@@ -41,6 +41,10 @@ bash arch/gfx1151/tools/build_qwen4.sh
 SERVE=1 PF=1 PF_C=512 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
 ```
 
+`KPROF=1` builds the runtime with per-kernel GPU timing (`arch/gfx1151/runtime/kfd_kprof.inc`): a GPU timestamp
+after every dispatch, one `KPROF` line per kernel on stderr at exit. Turn it into a table with
+`python3 -I arch/gfx1151/tools/kprof_report.py <stderr log>`. The default build is unchanged.
+
 `arch/gfx1151/tests/qwen4ctx/link_check.sh` assembles and links six engine configurations with placeholder
 blobs on any x86-64 Linux, without a GPU.
 

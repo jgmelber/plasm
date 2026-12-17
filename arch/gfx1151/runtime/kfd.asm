@@ -39,6 +39,22 @@ default rel
 
 %include "kfd_consts.inc"
 
+; Opt-in per-kernel GPU time (-DKFD_KPROF, see kfd_kprof.inc); the hooks are empty otherwise.
+%ifdef KFD_KPROF
+%include "kfd_kprof.inc"
+%else
+%macro KPROF_ALLOC 0
+%endmacro
+%macro KPROF_MARK_BATCH 0
+%endmacro
+%macro KPROF_AFTER_DISPATCH 0
+%endmacro
+%macro KPROF_COLLECT 0
+%endmacro
+%macro KPROF_REPORT 0
+%endmacro
+%endif
+
 %define KFD_RING_SIZE       0x80000             ; 512 KiB = 131,072 dwords
 %define KFD_RING_DWORDS     (KFD_RING_SIZE / 4) ; 131,072 dwords
 %define KFD_RING_MASK_DW    (KFD_RING_DWORDS - 1)
@@ -637,6 +653,7 @@ kfd_init:
 kfd_queue_start:
     cmp dword [q_state],2
     je .ok
+    KPROF_ALLOC
     call kfd_queue_create
     test rax,rax
     js .fail
@@ -984,6 +1001,7 @@ kfd_enqueue:
     mov rbx,[va_ring]
     lea rbx,[rbx + rax*4]       ; rbx = current PM4 ring write ptr
     xor ebp,ebp                 ; ebp = dwords emitted
+    KPROF_MARK_BATCH
 
     ; Barrier / Acquire logic
     cmp dword [queued_disps],0
@@ -1087,6 +1105,7 @@ kfd_enqueue:
     mov dword [rbx + rbp*4 + 12], 1
     mov dword [rbx + rbp*4 + 16], PM4_DISPATCH_INIT_WAVE32
     add ebp,5
+    KPROF_AFTER_DISPATCH
 
     add r10,rbp
     mov [wptr_val],r10
@@ -1294,6 +1313,7 @@ kfd_sync:
     jmp .ret
 .done:
     lfence
+    KPROF_COLLECT
     mov dword [queued_disps],0
     xor eax,eax
 .ret:
@@ -1305,6 +1325,7 @@ kfd_sync:
 ; kfd_fini() -> void
 ; ----------------------------------------------------------------------------
 kfd_fini:
+    KPROF_REPORT
     cmp dword [q_state],0
     je .no_queue
     lea rdx,[ioc_buf]
