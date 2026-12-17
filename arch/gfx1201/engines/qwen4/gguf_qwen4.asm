@@ -600,6 +600,23 @@ qwen4_load_models:
     mov [s2_size],rdx
     add rax,0xc0                ; verified data_start of shard 2
     mov [g_ple_table_host],rax
+%ifdef PLE_RESIDENT
+    ; Decode reads one per_layer_token_embd row per token from this mapping. Fault it all in now and
+    ; keep it resident, so a cold or evicted page cache (or a network filesystem) never puts a
+    ; page fault on the decode path: mlock(2), else MADV_POPULATE_READ (pre-faulted, not pinned).
+    mov rdi,[s2_base]
+    mov rsi,[s2_size]
+    mov eax,149                 ; SYS_mlock
+    syscall
+    test rax,rax
+    jns .ple_resident
+    mov rdi,[s2_base]
+    mov rsi,[s2_size]
+    mov edx,22                  ; MADV_POPULATE_READ (Linux 5.14)
+    mov eax,28                  ; SYS_madvise
+    syscall
+.ple_resident:
+%endif
 
     lea rdi,[m_uploaded]
     call kfd_print_str
