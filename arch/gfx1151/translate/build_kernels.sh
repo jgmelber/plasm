@@ -44,6 +44,7 @@ for t in "$NASM" "$MC" "$OBJDUMP"; do
   command -v "$t" >/dev/null || { echo "FAIL tool: $t not found" >&2; exit 1; }
 done
 mkdir -p "$OUT/bin" "$OUT/work"
+OUT="$(cd "$OUT" && pwd)"    # build_one runs nasm from the engine dir, so OUT must be absolute
 KROOT="$PORT/arch/gfx1201/engines"
 MCFLAGS12=(-triple=amdgcn-amd-amdhsa -mcpu=gfx1201 -mattr=+wavefrontsize32)
 MCFLAGS11=(-triple=amdgcn-amd-amdhsa -mcpu=gfx1151 -mattr=+wavefrontsize32)
