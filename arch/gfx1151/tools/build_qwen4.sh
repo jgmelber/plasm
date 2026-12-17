@@ -58,7 +58,7 @@ if [ "$PF" = 1 ]; then
     cp "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" build/
   fi
 fi
-W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DQ4_MAX_SEQ=$MAX_SEQ"
+W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DPLE_RESIDENT -DQ4_MAX_SEQ=$MAX_SEQ"
 RDEFS=()
 [ "$KPROF" = 1 ] && RDEFS+=(-DKFD_KPROF)
 "$NASM" -Wall -Werror -w-reloc-rel -w-reloc-abs "${RDEFS[@]}" -I.. -f elf64 ../kfd.asm -o build/kfd.o

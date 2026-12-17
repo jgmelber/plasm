@@ -20,6 +20,9 @@ builds the same engine as before. Everything below is opt-in.
 
 - Linux with the amdgpu KFD (tested: Linux 7.2.7, KFD ioctl 1.23, `amd_iommu=off`), a Strix Halo with gfx1151.
   GTT must hold the weights (21.7 GiB) plus the context store (about 48.6 KB per context position).
+  Host RAM must also hold shard 2 (11.5 GiB, per-layer token embeddings): the gfx1151 build (`-DPLE_RESIDENT`)
+  faults it in at load and `mlock`s it (falls back to `MADV_POPULATE_READ` if `RLIMIT_MEMLOCK` is smaller), so
+  decode, which reads one row per token, never takes a page fault on it, even with the model on NFS.
 - NASM 2.16, GNU ld, gcc, python3.
 - ROCm's LLVM in `/opt/rocm/llvm/bin` (`llvm-mc`, `llvm-objdump`, `ld.lld`; tested with AMD LLVM 23.0.0git).
   Set `LLVM=<dir>` for another LLVM 20 or later.
