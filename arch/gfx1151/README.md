@@ -18,12 +18,12 @@ builds the same engine as before. Everything below is opt-in.
 
 ## Requirements
 
-- Linux with the amdgpu KFD (tested: Linux 7.2.7, KFD ioctl 1.23, `amd_iommu=off`), a Strix Halo with gfx1151.
+- Linux with the amdgpu KFD (tested: Linux 7.2.7, KFD ioctl 1.23, `amd_iommu=off`; Linux 6.17.0-1011-oem, IOMMU on), a Strix Halo with gfx1151.
   GTT must hold the weights (21.7 GiB) plus the context store (about 48.6 KB per context position).
   Host RAM must also hold shard 2 (11.5 GiB, per-layer token embeddings): the gfx1151 build (`-DPLE_RESIDENT`)
   faults it in at load and `mlock`s it (falls back to `MADV_POPULATE_READ` if `RLIMIT_MEMLOCK` is smaller), so
   decode, which reads one row per token, never takes a page fault on it, even with the model on NFS.
-- NASM 2.16, GNU ld, gcc, python3.
+- NASM 2.16 or 3.01, GNU ld, gcc, python3.
 - ROCm's LLVM in `/opt/rocm/llvm/bin` (`llvm-mc`, `llvm-objdump`, `ld.lld`; tested with AMD LLVM 23.0.0git).
   Set `LLVM=<dir>` for another LLVM 20 or later.
 - The model as for the gfx1201 engine: `<models>/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-0000{1,2}-of-00002.gguf`.
@@ -74,6 +74,47 @@ LL=/path/to/llama.cpp/install bash arch/gfx1151/tests/ctx/gates.sh       # all o
 ```
 
 GPU steps hold `/tmp/qwen4-gpu.lock`, so two GPU jobs never overlap.
+
+## Benchmark
+
+`arch/gfx1151/tools/bench/bench_qwen4.py` runs Plasm's serve build and llama.cpp's `llama-server` on the same
+prompt ids (a chat turn around CPython's `argparse.py`, cut to exactly N tokens, as in `tests/p3/p3_ctx.sh`),
+greedy, 256 new tokens, and writes `results.jsonl` and `results.md`:
+
+```bash
+SERVE=1 PF=1 PF_C=512 MAX_SEQ=32768 B=arch/gfx1151/build/serve bash arch/gfx1151/tools/build_qwen4.sh
+python3 -I arch/gfx1151/tools/bench/bench_qwen4.py --engine arch/gfx1151/build/serve/qwen4/build/qwen4_kfd \
+    --ll /path/to/llama.cpp/build/bin --models $PLASM_MODEL_DIR --reps 3
+```
+
+Measured 2026-12-17 in one run: Ryzen AI MAX+ 395 (Radeon 8060S, 128 GB), Linux 6.17.0-1011-oem with the IOMMU on,
+ROCm 7.2, Mesa 25.0.7 RADV; llama.cpp v1.1.1 (`1579b02`, `-fa on -ngl 99`), same UD-Q4_K_M GGUF. Plasm: MTP=3,
+chunked prefill (`PF_C=512`). `*-mtp`: llama.cpp `--spec-type draft-mtp --spec-draft-n-max 3`. Mean of 3 runs;
+Plasm's runs are identical token for token, its spread is at most 1.1 tok/s.
+
+Decode tok/s (client side for Plasm, llama.cpp's `predicted_per_second`):
+
+| engine | 128 ctx | 1K ctx | 4K ctx | 16K ctx |
+| :--- | ---: | ---: | ---: | ---: |
+| **Plasm `/dev/kfd`** (MTP=3) | **100.2** | **106.3** | **90.1** | **99.9** |
+| llama.cpp Vulkan + MTP | 67.7 | 69.0 | 59.3 | 65.9 |
+| llama.cpp ROCm + MTP | 60.0 | 64.9 | 62.5 | 62.6 |
+| llama.cpp Vulkan | 46.0 | 45.7 | 43.8 | 43.5 |
+| llama.cpp ROCm | 40.8 | 40.8 | 39.6 | 37.1 |
+
+Plasm accepted 2.69, 2.87, 2.53 and 2.84 tokens per MTP step at these lengths, so its step time is 26.8, 27.0, 28.1
+and 28.4 ms: decode cost barely grows with context. llama.cpp's MTP accepted 53 to 70% of drafts.
+
+Prefill tok/s (Plasm: prompt length / time to first token; llama.cpp: `prompt_per_second`):
+
+| engine | 128 ctx | 1K ctx | 4K ctx | 16K ctx |
+| :--- | ---: | ---: | ---: | ---: |
+| **Plasm `/dev/kfd`** | **850** | **1261** | 1098 | 1008 |
+| llama.cpp ROCm | 570 | 1008 | **1139** | **1059** |
+| llama.cpp Vulkan | 401 | 929 | 952 | 907 |
+
+A llama-server holding about 30 GB of GTT was resident (idle) during the run. The model was on NFS; with
+`PLE_RESIDENT` that only affects load time.
 
 ## Known limits
 
