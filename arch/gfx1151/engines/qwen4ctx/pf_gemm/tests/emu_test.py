@@ -673,6 +673,8 @@ def main():
         if "--plant" in flags:
             text, note = plant(text, name)
         mode = m["notes"].get("mode")
+        if mode == "hcmix":
+            continue  # pf_gemm_hc_upmix: GPU-tested bit for bit against its kernel chain (tests/qwen4ctx/gpu_test_pfhc.c)
         fn = {
             "dense": test_dense,
             "bf16": test_bf16,
