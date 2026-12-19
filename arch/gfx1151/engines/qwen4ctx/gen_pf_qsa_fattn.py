@@ -8,15 +8,20 @@ with f32 partials (540 KB per row) merged by k_qsa_combine; prefill ran them on 
 spill the partials out of the 32 MB MALL) behind 4 serialized launches per 8 rows. Here a launch covers the
 whole chunk's rows (1024 rows = 2048 waves), nothing goes through memory but Q, K/V, gate and out.
 
-Per head the instruction sequence is k_qsa_attn's (lane owns dims 4l..4l+3 and 128+4l..; score = mul + 7 fmac,
-DPP xor 1/2/4/8 + v_permlanex16 butterfly, * scale*log2(e); per group of 4 entries m_new = max3(max3(m,s0,s1),
-s2,s3), alpha = exp2(m - m_new), p = exp2(s - m_new), l = l*alpha + p0 + p1 + p2 + p3, O = O*alpha + p0 V0 +
-p1 V1 + p2 V2 + p3 V3), restarted at every 64-entry chunk, so each chunk's (m, l, O) is bit-identical to
-k_qsa_attn's partial. At the end of a chunk the wave folds it into the row totals (M, L in SGPRs, O in 8 KB of
-LDS): M' = max(M, m), a = exp2(M - M'), b = exp2(m - M'), L = L*a + l*b, O = O*a + O_c*b. k_qsa_combine merges
-the same partials against the global max instead, so the outputs differ by float rounding only, and the error
-vs float64 stays that of the split-K pipeline (a single online softmax over all 2051 cells, without the chunk
-level, measured 2-4x worse). The LDS costs ~12% (occupancy) and the folds ~3% of the kernel time.
+Per group of 4 entries (cells c = 0..3) and head j = 0..7 the math is k_qsa_attn's: score = q . k (each lane
+holds 8 of the 256 dims: one mul + 7 fmac per lane, dual-issued with chains offset by one step), * scale*log2(e);
+m_new = max(m, s0..s3), alpha = exp2(m - m_new), p = exp2(s - m_new), l = l*alpha + sum p, O = O*alpha +
+sum p_c V_c. The 32 lane-partial sums of the 32 (j, c) scores are reduced by a transposed butterfly (5 steps,
+each folding one register-index bit onto one lane bit, 2 cndmask + 1 DPP add per pair: 94 instructions instead
+of 32 separate butterflies) that leaves score 4j + c in lane 4j + c, so the softmax runs once per lane (2
+v_exp per group instead of 40) with the head's 4 cells in one quad (DPP max / sum). p and alpha go to SGPRs
+(v_readlane, 16 heads' worth at a time) for the P*V update, dual-issued with the SGPR operand shared.
+Score sums use a different (equally deep) addition tree than k_qsa_attn's butterfly and the quad sum of p is
+pairwise, so results differ from the split-K pipeline by float rounding only.
+The state restarts at every 64-entry chunk; at a chunk end the wave folds (m, l, O) into row totals (M, L per
+lane, O in 8 KB of LDS): M' = max(M, m), a = exp2(M - M'), b = exp2(m - M'), L = L*a + l*b, O = O*a + O_c*b,
+like k_qsa_combine merges the chunk partials, so the error vs float64 stays that of the split-K pipeline (a
+single online softmax over all 2051 cells, without the chunk level, measured 2-4x worse).
 The epilogue is k_qsa_combine's: rcp(L), * O, * rcp(1 + exp2(-gate * log2(e))).
 One wave holds the 8 heads' Q (64 VGPRs) and chunk O (64 VGPRs), loads each group of 4 cells' K/V once (8 x b128
 each); the next group's K loads are issued as soon as the scores are formed (across chunk boundaries too) and
@@ -33,10 +38,11 @@ Usage: gen_pf_qsa_fattn.py <out.s>
 import os
 import sys
 
-Q, O, M, L, K, V, S = 8, 72, 136, 144, 152, 184, 216
-T, MN, AL = 248, 249, 250
-TMP = (248, 249, 250, 251, 252, 253, 254, 255)  # permlane / softmax / fold temporaries
-MT, LT = 80, 88  # SGPRs: row totals M_tot, L_tot per head
+Q, O, K, V, S = 8, 72, 136, 168, 200
+VM, VL, VMT, VLT = 232, 233, 234, 235  # per lane (head = lane / 4): chunk m, l and row totals M, L
+TMP = tuple(range(236, 256))  # temporaries
+SP, SA = 80, 96  # SGPRs: p of 16 lanes (one half of the heads), alpha / fold factors
+MASK = 100  # SGPRs 100..104: lanes with lane bit k set (k = 0..4)
 
 
 def gen():
@@ -99,15 +105,16 @@ def gen():
     e("    v_mul_f32_e32   v1, 0x3fb8aa3b, v1          // scale * log2(e)")
     e("    s_mov_b32       s38, 0x76543210")
     e("    s_mov_b32       s39, 0xfedcba98")
-    for j in range(8):
-        e(f"    v_mov_b32       v{M + j}, 0xf1000000")
-        e(f"    v_mov_b32       v{L + j}, 0")
+    for k, m in enumerate((0xAAAAAAAA, 0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000)):
+        e(f"    s_mov_b32       s{MASK + k}, 0x{m:08x}")
+    e("    v_and_b32       v3, 3, v0                   // cell of the group this lane scores")
+    e(f"    v_mov_b32       v{VM}, 0xf1000000")
+    e(f"    v_mov_b32       v{VL}, 0")
+    e(f"    v_mov_b32       v{VMT}, 0xf1000000")
+    e(f"    v_mov_b32       v{VLT}, 0")
     for i in range(64):
         e(f"    v_mov_b32       v{O + i}, 0")
-    # row totals: O_tot in LDS (lane's 64 values at lane*16 + (2j + h)*512), M_tot / L_tot in SGPRs
-    for j in range(8):
-        e(f"    s_mov_b32       s{MT + j}, 0xf1000000")
-        e(f"    s_mov_b32       s{LT + j}, 0")
+    # row totals: O_tot in LDS (lane's 64 values at lane*16 + (2j + h)*512)
     for i in range(16):
         e(f"    ds_store_b128   v2, v[{O}:{O + 3}] offset:{512 * i}")
     e("    s_mov_b32       s31, 0                      // first entry of the chunk")
@@ -198,27 +205,32 @@ def gen():
                     e("    " + sop(j, c + 1, 7))
                 else:
                     e("    " + sop(j, c, t, 1) + " :: " + sop(j, c + 1, t - 1, 1))
-    for dpp in ("quad_perm:[1,0,3,2]", "quad_perm:[2,3,0,1]", "row_xmask:4", "row_xmask:8"):
-        for s in range(S, S + 32):
-            e(f"    v_add_f32_dpp   v{s}, v{s}, v{s} {dpp} row_mask:0xf bank_mask:0xf")
-    for b in range(0, 32, len(TMP)):
-        for i, t in enumerate(TMP):
-            e(f"    v_permlanex16_b32 v{t}, v{S + b + i}, s38, s39")
-        for i, t in enumerate(TMP):
-            e(f"    v_add_f32_e32   v{S + b + i}, v{S + b + i}, v{t}")
-    for s in range(S, S + 32):
-        e(f"    v_mul_f32_e32   v{s}, v{s}, v1")
-    # invalid slots -> -inf (as k_qsa_attn)
+    # transposed reduction: fold register bit b of the 32 partial sums onto lane bit log2(d), halving the live
+    # registers each step (keep = lane bit ? hi : lo, send = the other, lo = keep + send[lane ^ d]); after the
+    # 5 steps lane L holds the full score of pair L = 4 j + c in v[S]
+    live = list(range(32))
+    for b, d in ((3, 8), (2, 4), (1, 2), (0, 1), (4, 16)):
+        lk = int(round(__import__("math").log2(d)))
+        pairs = [(i, i | 1 << b) for i in live if not i >> b & 1]
+        tk = TMP[: len(pairs)]
+        for (lo, hi), t in zip(pairs, tk):
+            e(f"    v_cndmask_b32_e64 v{t}, v{S + lo}, v{S + hi}, s{MASK + lk}")
+        for (lo, hi), t in zip(pairs, tk):
+            e(f"    v_cndmask_b32_e64 v{S + hi}, v{S + hi}, v{S + lo}, s{MASK + lk}")
+        if d < 16:
+            for (lo, hi), t in zip(pairs, tk):
+                e(f"    v_add_f32_dpp   v{S + lo}, v{S + hi}, v{t} row_xmask:{d} row_mask:0xf bank_mask:0xf")
+        else:
+            (lo, hi), t = pairs[0], tk[0]
+            e(f"    v_permlanex16_b32 v{S + hi}, v{S + hi}, s38, s39")
+            e(f"    v_add_f32_e32   v{S + lo}, v{S + hi}, v{t}")
+        live = [lo for lo, _ in pairs]
+    assert live == [0]
+    e(f"    v_mul_f32_e32   v{S}, v{S}, v1")
+    # invalid entries (cell c >= entries left in the chunk) -> -inf (as k_qsa_attn)
     e("    s_sub_u32       s44, s30, s40")
-    e("    s_cmp_ge_u32    s44, 4")
-    e("    s_cbranch_scc1  .Lallvalid")
-    for c, cond in ((3, None), (2, 2), (1, 1)):
-        if cond is not None:
-            e(f"    s_cmp_le_u32    s44, {cond}")
-            e("    s_cbranch_scc0  .Lallvalid")
-        for j in range(8):
-            e(f"    v_mov_b32       v{S + 4 * j + c}, 0xff800000")
-    e(".Lallvalid:")
+    e("    v_cmp_gt_u32_e32 vcc_lo, s44, v3")
+    e(f"    v_cndmask_b32_e32 v{S}, 0xff800000, v{S}, vcc_lo")
     # next group's K (K registers are free now), in this chunk or the next one
     e("    s_mov_b32       s46, 1                      // another group follows")
     e("    s_mov_b32       s47, 0                      // this group ends a chunk")
@@ -239,89 +251,75 @@ def gen():
     e("    s_mov_b32       s46, 0")
     e("    s_waitcnt       vmcnt(0)")
     e(".Lsoftmax:")
-    # online softmax + P*V, 4 heads interleaved (temporaries mn/al per head; each head's order is k_qsa_attn's)
-    for h0 in (0, 4):
-        hs = range(h0, h0 + 4)
-        mn = {j: TMP[2 * (j - h0)] for j in hs}
-        al = {j: TMP[2 * (j - h0) + 1] for j in hs}
-        sc = {j: [S + 4 * j + c for c in range(4)] for j in hs}
+    # online softmax per lane (the 4 lanes of a quad are the 4 cells of head j = lane / 4): m_new = max(m, the
+    # quad's scores), alpha = exp2(m - m_new), p = exp2(s - m_new), l = l*alpha + (quad sum of p)
+    t1, mn, al = TMP[0], TMP[1], TMP[2]
+    e(f"    v_max_f32_dpp   v{t1}, v{S}, v{S} quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf")
+    e(f"    v_max_f32_dpp   v{t1}, v{t1}, v{t1} quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf")
+    e(f"    v_max_f32_e32   v{mn}, v{VM}, v{t1}")
+    e(f"    v_sub_f32_e32   v{al}, v{VM}, v{mn}")
+    e(f"    v_sub_f32_e32   v{S}, v{S}, v{mn}")
+    e(f"    v_exp_f32_e32   v{al}, v{al}")
+    e(f"    v_exp_f32_e32   v{S}, v{S}")
+    e(f"    v_mov_b32       v{VM}, v{mn}")
+    e(f"    v_add_f32_dpp   v{t1}, v{S}, v{S} quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf")
+    e(f"    v_add_f32_dpp   v{t1}, v{t1}, v{t1} quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf")
+    e(f"    v_mul_f32_e32   v{VL}, v{VL}, v{al}")
+    e(f"    v_add_f32_e32   v{VL}, v{VL}, v{t1}")
+    # O = O*alpha + p0 V0 + p1 V1 + p2 V2 + p3 V3 per head with p, alpha in SGPRs (one half of the heads at a
+    # time), dual-issued: pairs (d, d+1) share the SGPR and read V / write O registers of different banks
+    for h in range(2):
+        for i in range(16):
+            e(f"    v_readlane_b32  s{SP + i}, v{S}, {16 * h + i}")
+        for jj in range(4):
+            e(f"    v_readlane_b32  s{SA + jj}, v{al}, {16 * h + 4 * jj}")
+        hs = range(4 * h, 4 * h + 4)
         for j in hs:
-            e(f"    v_max3_f32      v{mn[j]}, v{M + j}, v{sc[j][0]}, v{sc[j][1]}")
-        for j in hs:
-            e(f"    v_max3_f32      v{mn[j]}, v{mn[j]}, v{sc[j][2]}, v{sc[j][3]}")
-        for j in hs:
-            e(f"    v_sub_f32_e32   v{al[j]}, v{M + j}, v{mn[j]}")
-        for j in hs:
-            e(f"    v_exp_f32_e32   v{al[j]}, v{al[j]}")
+            for d in (0, 2, 4, 6):
+                ov = O + 8 * j + d
+                e(f"    v_dual_mul_f32 v{ov}, s{SA + j - 4 * h}, v{ov} :: v_dual_mul_f32 v{ov + 1}, s{SA + j - 4 * h}, v{ov + 1}")
         for c in range(4):
             for j in hs:
-                e(f"    v_sub_f32_e32   v{sc[j][c]}, v{sc[j][c]}, v{mn[j]}")
-        for c in range(4):
-            for j in hs:
-                e(f"    v_exp_f32_e32   v{sc[j][c]}, v{sc[j][c]}")
-        for j in hs:
-            e(f"    v_mul_f32_e32   v{L + j}, v{L + j}, v{al[j]}")
-        for c in range(4):
-            for j in hs:
-                e(f"    v_add_f32_e32   v{L + j}, v{L + j}, v{sc[j][c]}")
-        for j in hs:
-            e(f"    v_mov_b32       v{M + j}, v{mn[j]}")
-        for j in hs:
-            for d in range(8):
-                e(f"    v_mul_f32_e32   v{O + 8 * j + d}, v{O + 8 * j + d}, v{al[j]}")
-        # P*V: chain (j, d) over c = 0..3; chains with d odd run one step behind d even, so a VOPD pair
-        # (j, d, c) + (j, d+1, c-1) reads p and V registers of different banks and writes different parity
-        def pv(j, d, c, dual=False):
-            return ("v_dual_fmac_f32" if dual else "v_fmac_f32_e32") + f" v{O + 8 * j + d}, v{sc[j][c]}, v{V + 8 * c + d}"
-        for t in range(5):
-            for j in hs:
+                sp = SP + 4 * (j - 4 * h) + c
                 for d in (0, 2, 4, 6):
-                    if t == 0:
-                        e("    " + pv(j, d, 0))
-                    elif t == 4:
-                        e("    " + pv(j, d + 1, 3))
-                    else:
-                        e("    " + pv(j, d, t, True) + " :: " + pv(j, d + 1, t - 1, True))
+                    ov = O + 8 * j + d
+                    e(f"    v_dual_fmac_f32 v{ov}, s{sp}, v{V + 8 * c + d} :: v_dual_fmac_f32 v{ov + 1}, s{sp}, v{V + 8 * c + d + 1}")
     e("    s_cmp_eq_u32    s47, 0")
     e("    s_cbranch_scc1  .Lnomerge")
-    # chunk end: fold the chunk's (m, l, O) (k_qsa_attn's partial) into the row totals, then restart the
-    # chunk state: M' = max(M_tot, m), a = exp2(M_tot - M'), b = exp2(m - M'), L_tot = L_tot*a + l*b,
-    # O_tot = O_tot*a + O*b (the S registers hold O_tot here; T/MN/AL/TMP the per-head a, b)
+    # chunk end: fold the chunk's (m, l, O) into the row totals, then restart the chunk state:
+    # M' = max(M_tot, m), a = exp2(M_tot - M'), b = exp2(m - M'), L_tot = L_tot*a + l*b, O_tot = O_tot*a + O*b
+    t1, ta, tb = TMP[0], TMP[1], TMP[2]
+    e(f"    v_max_f32_e32   v{t1}, v{VMT}, v{VM}")
+    e(f"    v_sub_f32_e32   v{ta}, v{VMT}, v{t1}")
+    e(f"    v_sub_f32_e32   v{tb}, v{VM}, v{t1}")
+    e(f"    v_mov_b32       v{VMT}, v{t1}")
+    e(f"    v_exp_f32_e32   v{ta}, v{ta}")
+    e(f"    v_exp_f32_e32   v{tb}, v{tb}")
+    e(f"    v_mul_f32_e32   v{VLT}, v{VLT}, v{ta}")
+    e(f"    v_fmac_f32_e32  v{VLT}, v{VL}, v{tb}")
+    for j in range(8):
+        e(f"    v_readlane_b32  s{SP + j}, v{ta}, {4 * j}")
+        e(f"    v_readlane_b32  s{SP + 8 + j}, v{tb}, {4 * j}")
     for h0 in (0, 4):
         hs = range(h0, h0 + 4)
         ot = {j: S + 8 * (j - h0) for j in hs}
-        ta = {j: TMP[2 * (j - h0)] for j in hs}
-        tb = {j: TMP[2 * (j - h0) + 1] for j in hs}
         for j in hs:
             e(f"    ds_load_b128    v[{ot[j]}:{ot[j] + 3}], v2 offset:{1024 * j}")
             e(f"    ds_load_b128    v[{ot[j] + 4}:{ot[j] + 7}], v2 offset:{1024 * j + 512}")
-        for j in hs:
-            e(f"    v_max_f32_e32   v{tb[j]}, s{MT + j}, v{M + j}")
-        for j in hs:
-            e(f"    v_sub_f32_e32   v{ta[j]}, s{MT + j}, v{tb[j]}")
-            e(f"    v_sub_f32_e32   v{M + j}, v{M + j}, v{tb[j]}")
-            e(f"    v_readfirstlane_b32 s{MT + j}, v{tb[j]}")
-        for j in hs:
-            e(f"    v_exp_f32_e32   v{ta[j]}, v{ta[j]}")
-            e(f"    v_exp_f32_e32   v{M + j}, v{M + j}")
-        for j in hs:
-            e(f"    v_mul_f32_e32   v{tb[j]}, s{LT + j}, v{ta[j]}")
-            e(f"    v_fmac_f32_e32  v{tb[j]}, v{L + j}, v{M + j}")
-            e(f"    v_readfirstlane_b32 s{LT + j}, v{tb[j]}")
         e("    s_waitcnt       lgkmcnt(0)")
         for j in hs:
-            for d in range(8):
-                e(f"    v_mul_f32_e32   v{ot[j] + d}, v{ot[j] + d}, v{ta[j]}")
-            for d in range(8):
-                e(f"    v_fmac_f32_e32  v{ot[j] + d}, v{O + 8 * j + d}, v{M + j}")
+            for d in (0, 2, 4, 6):
+                e(f"    v_dual_mul_f32 v{ot[j] + d}, s{SP + j}, v{ot[j] + d} :: v_dual_mul_f32 v{ot[j] + d + 1}, s{SP + j}, v{ot[j] + d + 1}")
+        for j in hs:
+            for d in (0, 2, 4, 6):
+                e(f"    v_dual_fmac_f32 v{ot[j] + d}, s{SP + 8 + j}, v{O + 8 * j + d} :: v_dual_fmac_f32 v{ot[j] + d + 1}, s{SP + 8 + j}, v{O + 8 * j + d + 1}")
         for j in hs:
             e(f"    ds_store_b128   v2, v[{ot[j]}:{ot[j] + 3}] offset:{1024 * j}")
             e(f"    ds_store_b128   v2, v[{ot[j] + 4}:{ot[j] + 7}] offset:{1024 * j + 512}")
-        for j in hs:
-            e(f"    v_mov_b32       v{M + j}, 0xf1000000")
-            e(f"    v_mov_b32       v{L + j}, 0")
-            for d in range(8):
-                e(f"    v_mov_b32       v{O + 8 * j + d}, 0")
+    e(f"    v_mov_b32       v{VM}, 0xf1000000")
+    e(f"    v_mov_b32       v{VL}, 0")
+    for i in range(64):
+        e(f"    v_mov_b32       v{O + i}, 0")
     e(".Lnomerge:")
     e("    s_cmp_eq_u32    s46, 0")
     e("    s_cbranch_scc1  .Lepilogue")
@@ -340,11 +338,13 @@ def gen():
         og = 1024 * (j % 4)
         e(f"    global_load_b128 v[{G + 8 * j}:{G + 8 * j + 3}], v2, s[14:15] offset:{og}")
         e(f"    global_load_b128 v[{G + 8 * j + 4}:{G + 8 * j + 7}], v2, s[14:15] offset:{og + 512}")
+    e(f"    v_rcp_f32_e32   v{TMP[0]}, v{VLT}                 // 1 / L per lane (head = lane / 4)")
+    for j in range(8):
+        e(f"    v_readlane_b32  s{SP + j}, v{TMP[0]}, {4 * j}")
     e("    s_waitcnt       vmcnt(0) lgkmcnt(0)")
     for j in range(8):
-        e(f"    v_rcp_f32_e32   v{T}, s{LT + j}                  // 1 / L")
         for d in range(8):
-            e(f"    v_mul_f32_e32   v{O + 8 * j + d}, v{O + 8 * j + d}, v{T}")
+            e(f"    v_mul_f32_e32   v{O + 8 * j + d}, s{SP + j}, v{O + 8 * j + d}")
         for d in range(8):
             g = G + 8 * j + d
             e(f"    v_mul_f32_e32   v{g}, 0xbfb8aa3b, v{g}")
@@ -377,7 +377,7 @@ def gen():
     e("    .amdhsa_float_denorm_mode_32 3")
     e("    .amdhsa_float_denorm_mode_16_64 3")
     e("    .amdhsa_next_free_vgpr 256")
-    e("    .amdhsa_next_free_sgpr 96")
+    e("    .amdhsa_next_free_sgpr 105")
     e(".end_amdhsa_kernel")
     return "\n".join(o) + "\n"
 
