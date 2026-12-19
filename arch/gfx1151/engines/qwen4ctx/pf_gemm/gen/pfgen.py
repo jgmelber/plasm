@@ -2236,6 +2236,50 @@ def build_combine():
     return k
 
 
+def build_combine_h():
+    """f16 Ypair combine: out[t][n] = sum_{j<8} f32(Ypair16[tok_slot[t][j]][n]) in j order (acc = y0; acc += yj),
+    Ypair16 = f16 [C*8][2048] from pf_gemm_moe_hdn_*_y16. Grid C WGs x 256 threads, 8 columns per thread."""
+    k = Kern("pf_gemm_moe_combine_h")
+    o = [k.karg(n, 8) for n in ("out", "Ypair", "tok_slot")]
+    sO, sY, sT = [k.load_karg64(x) for x in o]
+    k("s_waitcnt lgkmcnt(0)")
+    sl = k.sa(8, align=4)
+    st = k.sa(2, align=2)
+    k("s_lshl_b32 s%d, s2, 5" % st)
+    k("s_load_b256 s[%d:%d], s[%d:%d], s%d" % (sl, sl + 7, sT, sT + 1, st))
+    vo = k.va(1)
+    k("v_lshlrev_b32 v%d, 4, v0" % vo)  # 8 halves per thread
+    acc = k.va(8)
+    x = k.va(4)
+    t = k.va(1)
+    vrow = k.va(1)
+    k("s_waitcnt lgkmcnt(0)")
+    for j in range(8):
+        k("s_lshl_b32 s%d, s%d, 12" % (st, sl + j))  # slot * 4096
+        k("v_add_nc_u32 v%d, s%d, v%d" % (vrow, st, vo))
+        k("global_load_b128 v[%d:%d], v%d, s[%d:%d]" % (x, x + 3, vrow, sY, sY + 1))
+        k("s_waitcnt vmcnt(0)")
+        for i in range(8):
+            src = x + i // 2
+            if i % 2 == 0:
+                k("v_cvt_f32_f16_e64 v%d, v%d" % (t, src))
+            else:
+                k("v_lshrrev_b32 v%d, 16, v%d" % (t, src))
+                k("v_cvt_f32_f16_e64 v%d, v%d" % (t, t))
+            if j == 0:
+                k("v_mov_b32 v%d, v%d" % (acc + i, t))
+            else:
+                k("v_add_f32_e32 v%d, v%d, v%d" % (acc + i, acc + i, t))
+    k("s_lshl_b32 s%d, s2, 13" % st)
+    k("v_lshlrev_b32 v%d, 5, v0" % vo)
+    k("v_add_nc_u32 v%d, s%d, v%d" % (vrow, st, vo))
+    k("global_store_b128 v%d, v[%d:%d], s[%d:%d]" % (vrow, acc, acc + 3, sO, sO + 1))
+    k("global_store_b128 v%d, v[%d:%d], s[%d:%d] offset:16" % (vrow, acc + 4, acc + 7, sO, sO + 1))
+    k("s_endpgm")
+    k.notes.update({"block": 256, "grid": "C", "LDS": 0, "mode": "combine"})
+    return k
+
+
 def build_dot():
     """y[t] = sum_k X[t][k] * w[k], K = 2048, f32 (shared-expert gate input). Grid C WGs x 32 threads."""
     K = 2048
@@ -2801,7 +2845,7 @@ def build_moe16(cfg):
     if gu:
         m16_epi_gu(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sT, vF, vtmp, LA, PB)
     else:
-        m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sS, sT, sCm, vF, vtmp)
+        m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sS, sT, sCm, vF, vtmp, cfg.get("yf16", False))
     k("s_add_u32 s%d, s%d, %d" % (sMg, sMg, BM))
     k("s_cmp_lt_u32 s%d, s%d" % (sMg, sCnt))
     k("s_cbranch_scc0 %s" % lend)
@@ -2953,9 +2997,10 @@ def m16_epi_gu(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sH, sT, vF, vtmp,
         k.lab(lq)
 
 
-def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm, vF, vtmp):
-    """acc * slot_w[row] -> Ypair[slot][tile*128 + 32w + 16c + lane16] (f32)."""
-    ld = 2048 * 4
+def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm, vF, vtmp, yf16=False):
+    """acc * slot_w[row] -> Ypair[slot][tile*128 + 32w + 16c + lane16] (f32, or f16 with yf16)."""
+    esz = 2 if yf16 else 4
+    ld = 2048 * esz
     vw, vi, vo = vF, vF + 1, vF + 2
     sYr = k.sa(2, align=2)
     sWb = k.sa(2, align=2)
@@ -2969,7 +3014,7 @@ def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm,
     k("s_lshl_b32 s%d, s%d, 5" % (sT + 1, sw))
     k("s_add_u32 s%d, s%d, s%d" % (sT, sT, sT + 1))
     k("v_add_nc_u32 v%d, s%d, v%d" % (vo, sT, v16))
-    k("v_lshlrev_b32 v%d, 2, v%d" % (vo, vo))
+    k("v_lshlrev_b32 v%d, %d, v%d" % (vo, esz.bit_length() - 1, vo))
     k("v_mad_u32_u24 v%d, %d, v%d, v%d" % (vo, ld, vh, vo))
     for tm in range(TM):
         ltm = k.new("dn_tm")
@@ -2999,7 +3044,11 @@ def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm,
             k("s_addc_u32 s%d, s%d, 0" % (sT + 3, sYr + 1))
             for cc in range(2):
                 acc = vacc + (tm * 2 + cc) * 8
-                k("global_store_b32 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 64 * cc))
+                if yf16:
+                    k("v_cvt_f16_f32_e64 v%d, v%d" % (acc + v, acc + v))
+                    k("global_store_b16 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 32 * cc))
+                else:
+                    k("global_store_b32 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 64 * cc))
             k("s_mov_b32 exec_lo, -1")
             k.lab(lskip)
         k.lab(ltm)
@@ -3373,6 +3422,9 @@ def variants(CMAX):
         V.append({"mode": "hgu", "CMAX": c, "fmt": f, "K": 2048, "TM": 8, "segs": [(f, 512), (f, 512)],
                   "name": "pf_gemm_moe_hgu_%s_c%d" % (f.lower().replace("_", ""), c)})
     for f in ("Q5_K", "Q6_K"):
+        V.append({"mode": "hdn", "CMAX": c, "fmt": f, "K": 512, "TM": 7, "segs": [(f, 2048)], "yf16": True,
+                  "name": "pf_gemm_moe_hdn_%s_y16_c%d" % (f.lower().replace("_", ""), c)})
+    for f in ("Q5_K", "Q6_K"):
         V.append({"mode": "hdn", "CMAX": c, "fmt": f, "K": 512, "TM": 7, "segs": [(f, 2048)],
                   "name": "pf_gemm_moe_hdn_%s_c%d" % (f.lower().replace("_", ""), c)})
     # dense f16: same ABI as the iu8 dense kernels above; gdn_in's Q8_0 beta/alpha rows go to pf_gemm_ba
@@ -3416,6 +3468,7 @@ def generate(outdir, cmaxes=(128, 256, 512)):
             put(build_bf16(cfg), cfg)
         put(build_group(c), {"CMAX": c})
     put(build_combine(), {})
+    put(build_combine_h(), {})
     put(build_dot(), {})
     Path(os.path.join(outdir, "pf_manifest.json")).write_text(json.dumps(man, indent=1, sort_keys=True))
     write_abi(outdir, man)
