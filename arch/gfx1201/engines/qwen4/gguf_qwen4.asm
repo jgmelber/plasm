@@ -255,6 +255,39 @@ resident_copy:
     pop r13
     pop r12
     ret
+
+; drop_file_cache(rdi = path, rsi = offset, rdx = bytes, 0 = to the end): posix_fadvise(POSIX_FADV_DONTNEED) on the
+; file's clean page-cache pages in that range, so the load does not hold a second copy of a table in the page cache.
+; Best effort: errors are ignored.
+drop_file_cache:
+    push r12
+    push r13
+    push r14
+    mov r12,rsi
+    mov r13,rdx
+    mov rsi,rdi
+    mov edi,AT_FDCWD
+    mov edx,O_RDONLY
+    xor r10d,r10d
+    mov eax,SYS_openat
+    syscall
+    test rax,rax
+    js .ret
+    mov r14,rax
+    mov edi,r14d
+    mov rsi,r12
+    mov rdx,r13
+    mov r10d,4                  ; POSIX_FADV_DONTNEED
+    mov eax,221                 ; SYS_fadvise64
+    syscall
+    mov edi,r14d
+    mov eax,SYS_close
+    syscall
+.ret:
+    pop r14
+    pop r13
+    pop r12
+    ret
 %endif
 
 ; mmap_ro_file(rdi = path) -> rax = base, rdx = size
@@ -677,6 +710,10 @@ qwen4_load_models:
     mov rsi,[s2_size]
     mov eax,SYS_munmap          ; the file mapping is no longer read
     syscall
+    mov rdi,r13                 ; shard2_path: drop the file's pages, the copy replaces them
+    xor esi,esi
+    xor edx,edx                 ; to the end of the file
+    call drop_file_cache
     jmp .tok_copy
 .ple_file:
     lea rdi,[m_ple_warn]
@@ -697,7 +734,20 @@ qwen4_load_models:
     mov rdx,[g_tok_embd_host]
     and edx,4095
     add rax,rdx
-    mov [g_tok_embd_host],rax
+    xchg rax,[g_tok_embd_host]  ; rax = the old pointer into the shard-1 mapping
+    add rax,4095                ; first page holding only token_embd (the page before may hold output.weight)
+    and rax,-4096
+    push rax
+    mov rdi,rax                 ; unmap the tail (no tensor follows token_embd), so its pages can be dropped
+    mov rsi,[s1_end]
+    sub rsi,rdi
+    mov eax,SYS_munmap
+    syscall
+    pop rsi
+    sub rsi,[s1_base]           ; file offset of the copied tail (page aligned)
+    mov rdi,r12                 ; shard1_path: drop the copied tail's pages
+    xor edx,edx                 ; to the end of the file
+    call drop_file_cache
     jmp .tok_done
 .tok_file:
     lea rdi,[m_ple_warn]
