@@ -194,6 +194,10 @@ pf_blob_tab:
 section .bss
 align 16
 pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
+%ifdef DUMP_YMAX
+pf_ymax_tag:    resd 1
+pf_ymax_v:      resd 2
+%endif
 pf_host:        resq 1          ; host-written embedding / PLE rows of this chunk (GTT coherent)
 pf_hbuf:        resq 2          ; the two halves of the host rows BO (chunk k uses one, k + 1 is written to the other)
 pf_host_fill:   resq 1          ; half pf_host_rows writes
@@ -563,6 +567,80 @@ pf_moe_slot:
 ;   8 experts; the shared expert is added by k_hc_combine). The pf_gemm build uses grouped GEMMs.
 ; Default: Plasm's B=1 MoE kernels per row (same kernargs as qwen4_forward_token).
 ; ----------------------------------------------------------------------------
+%ifdef DUMP_YMAX
+; ----------------------------------------------------------------------------
+; pf_ymax (f16 range check, build option DUMP_YMAX=1): after a layer's MoE, wait for the queue and
+; write "YMAX" + u32 max|Ypair| (f32 bits) + u32 max|H| (f16 bits) of the chunk's r12d rows to stderr.
+; ----------------------------------------------------------------------------
+pf_ymax:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    call pf_sync
+    mov rbx,[pf_bo]
+    lea rsi,[rbx+PFA_YPAIR]
+    mov ecx,r12d
+    shl ecx,12                              ; rows * 8 * 2048 floats / 4 per xmm
+    pcmpeqd xmm2,xmm2
+    psrld xmm2,1                            ; 0x7fffffff
+    pxor xmm0,xmm0
+.y:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxud xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .y
+    pshufd xmm1,xmm0,0x4e
+    pmaxud xmm0,xmm1
+    pshufd xmm1,xmm0,0xb1
+    pmaxud xmm0,xmm1
+    movd [pf_ymax_v],xmm0
+    lea rsi,[rbx+PFA_H_MOE]
+    mov ecx,r12d
+    shl ecx,9                               ; rows * 8 * 512 halves / 8 per xmm
+    pcmpeqw xmm2,xmm2
+    psrlw xmm2,1                            ; 0x7fff
+    pxor xmm0,xmm0
+.h:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxuw xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .h
+    pshufd xmm1,xmm0,0x4e
+    pmaxuw xmm0,xmm1
+    pshufd xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    pshuflw xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    pextrw eax,xmm0,0
+    mov [pf_ymax_v+4],eax
+    mov dword [pf_ymax_tag],'YMAX'
+    mov eax,1                               ; write(2, "YMAX" y h, 12)
+    mov edi,2
+    lea rsi,[pf_ymax_tag]
+    mov edx,12
+    syscall
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+%endif
+
 pf_moe_experts:
 %ifdef PF_PG_GEMM
     jmp pf_moe_pg
@@ -2200,6 +2278,9 @@ pf_ffn_block:
     GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_BLOCK
     ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_BLOCK, 0, 1
     ; (the HC combine with the shared expert is pf_hc_cn in the layer loop)
+%ifdef DUMP_YMAX
+    call pf_ymax
+%endif
 %endif
     ret
 %ifndef PF_GEMV_FALLBACK
