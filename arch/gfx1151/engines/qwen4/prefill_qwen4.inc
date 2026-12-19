@@ -21,6 +21,12 @@
 %error "the pf_gemm kernels exist for PF_C = 128, 256, 512, 1024 (or build with -DPF_GEMV_FALLBACK)"
 %endif
 %endif
+%ifndef PF_QSA_G
+%define PF_QSA_G                64          ; rows per QSA top-k launch (multiple of 8 dividing 512)
+%endif
+%if (PF_QSA_G % 8) != 0 || (512 % PF_QSA_G) != 0
+%error "PF_QSA_G must be a multiple of 8 that divides 512"
+%endif
 %define PF_SYNC_DISPS           2000        ; sync before the PM4 ring (~4365) or kernarg ring (5632) fills
 
 ; --- per-token strides (bytes) ---
@@ -119,7 +125,15 @@
 %define PFA_YPAIR       (PFA_H_MOE       + PF_ALIGN(PF_C * PFS_H_MOE))
 %define PFA_DUMMY       (PFA_YPAIR       + PF_ALIGN(PF_C * PFS_YPAIR))       ; unused f32 outputs (8 KiB rows)
 %define PFA_ENORM4      (PFA_DUMMY       + PF_ALIGN(PF_C * 8192))            ; blk.40 enorm x 4 (for k_hc_norm)
-%define PF_BO_SIZE      (PFA_ENORM4      + 0x10000)
+; QSA scratch (pf_qsa_groups): indexer q and selection of every row, scores of one group of PF_QSA_G rows
+; (qwen4_ctx.inc ACT_QSA_* layouts with more rows)
+%define PFS_QSA_IQ      2048        ; f32 [4][128]
+%define PFS_QSA_SEL     4096        ; u32 [1024] (QSA_SEL_STRIDE)
+%define PFS_QSA_SC      ((Q4_MAX_SEQ / 4 + 64) * 4)                         ; f32 [QSA_NPOOL_CAP]
+%define PFA_QSA_IQ      (PFA_ENORM4      + 0x10000)
+%define PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
+%define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
+%define PF_BO_SIZE      (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
 
 ; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
@@ -158,9 +172,8 @@
 %define PFK_G_MTP_HC_DN (26*8)
 %define PFK_G_MTP_HC_UP (27*8)
 %define PFK_G_MTP_QSA_IN (28*8)
-%define PFK_QSA_ATTN    (29*8)      ; pf_qsa_attn: k_qsa_attn with one wave per (row, kv head, chunk)
+%define PFK_QSA_FATTN   (29*8)      ; pf_qsa_fattn: QSA gathered attention, one wave per (row, kv head)
 %define PF_NKERN        30
-%define PF_QSA_ATTN_MIN_POS 1024    ; row groups ending past this position use pf_qsa_attn (else k_qsa_attn)
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
 %define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)

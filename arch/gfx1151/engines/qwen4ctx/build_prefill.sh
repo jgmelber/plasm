@@ -9,12 +9,12 @@ PORT="${PORT:-$(cd "$HERE/../../../.." && pwd)}"
 LLVM="${LLVM:-/opt/rocm/llvm/bin}"
 OUT="${OUT:-$HERE/build-prefill}"
 mkdir -p "$OUT"
-KERNELS="pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_attn"
+KERNELS="pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn"
 # The .s files are generated (gen_pf.py) and committed; regenerate and fail if they drift.
 python3 -I "$HERE/gen_pf.py" "$OUT" >/dev/null
-python3 -I "$HERE/gen_pf_qsa_attn.py" "$OUT/pf_qsa_attn.s"
+python3 -I "$HERE/gen_pf_qsa_fattn.py" "$OUT/pf_qsa_fattn.s"
 for k in $KERNELS; do
-  cmp -s "$OUT/$k.s" "$HERE/$k.s" || { echo "$k.s differs from its generator (gen_pf.py, gen_pf_qsa_attn.py) output" >&2; exit 1; }
+  cmp -s "$OUT/$k.s" "$HERE/$k.s" || { echo "$k.s differs from its generator (gen_pf.py, gen_pf_qsa_fattn.py) output" >&2; exit 1; }
 done
 printf '%-20s %8s %6s %6s %7s %s\n' kernel code_B vgpr sgpr lds rsrc1/rsrc2
 for k in $KERNELS; do

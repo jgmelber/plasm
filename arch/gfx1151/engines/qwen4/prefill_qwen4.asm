@@ -44,6 +44,11 @@ default rel
 %include "prefill_qwen4.inc"
 %ifdef PF_QSA
 %include "qwen4_ctx.inc"                ; QSA context store and kernel ABI
+%if PFS_QSA_SC != QSA_NPOOL_CAP * 4 || PFS_QSA_SEL != QSA_SEL_STRIDE || PFS_QSA_IQ != ACT_QSA_IQ_STRIDE
+%error "prefill QSA scratch strides differ from qwen4_ctx.inc"
+%endif
+%define KA_FA_OUT       KA_AT_PART_O    ; pf_qsa_fattn: k_qsa_attn's kernarg with out / gate for part_o / part_ml
+%define KA_FA_GATE      KA_AT_PART_ML
 %endif
 %ifndef PF_GEMV_FALLBACK
 %include "pf_abi.inc"                   ; pf_gemm matrix kernel ABI (arch/gfx1151/engines/qwen4ctx/pf_gemm)
@@ -113,7 +118,7 @@ PF_INCBIN pfb_attn_dense, "build/pf_misc_attn_dense.bin"
 PF_INCBIN pfb_rowdot,     "build/pf_misc_rowdot.bin"
 PF_INCBIN pfb_mtp_pack,   "build/pf_misc_mtp_pack.bin"
 PF_INCBIN pfb_rowcopy,    "build/pf_misc_rowcopy.bin"
-PF_INCBIN pfb_qsa_attn,   "build/pf_qsa_attn.bin"
+PF_INCBIN pfb_qsa_fattn,  "build/pf_qsa_fattn.bin"
 %ifndef PF_GEMV_FALLBACK
 %defstr PF_C_STR PF_C
 %macro PF_INCBIN_PG 2               ; label, kernel name without _c<PF_C>
@@ -160,7 +165,7 @@ pf_blob_tab:
 %else
     times (2 * (PF_NKERN - 9)) dq 0
 %endif
-    dq pfb_qsa_attn, pfb_qsa_attn_end
+    dq pfb_qsa_fattn, pfb_qsa_fattn_end
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
@@ -723,11 +728,17 @@ pf_attn:
 %ifdef PF_QSA
 ; ----------------------------------------------------------------------------
 ; pf_qsa_groups(ecx = 1: attention too, 0: indexer keys only), r15 = layer, r12d rows, r13d pos0.
-; QSA launch sequence (qwen4_ctx.inc section 4, c..f) per group of <= QSA_B_MAX rows in position
-; order, so each group sees the raw and pooled indexer keys of the groups before it. Inputs: PFA_IQK
-; rows (indexer GEMV), K/V already stored (pf_qk_rope). Outputs: IK/IP in the context store;
-; with ecx = 1 also PFA_ATTN_OUT rows. Top-k ncols = llama's value for a ubatch ending at pos0 + rows
-; (llama's prefill ubatch is 512 = PF_C); with PF_C > 512, for the 512-row ubatch holding the group.
+; QSA launch sequence (qwen4_ctx.inc section 4, c..f) for the chunk, with prefill scratch in the PF BO:
+;   c. k_qsa_iprep on every row, QSA_B_MAX rows per launch (its limit); the first launch waits for the
+;      indexer GEMV, the others run with it: with pos0 % 4 == 0 every pooled block lies inside one launch,
+;      so no launch reads an IK row another one writes (else each launch waits for the previous one).
+;      Indexer q rows -> PFA_QSA_IQ, raw/pooled keys -> IK/IP.
+;   d. per group of <= PF_QSA_G rows with a sparse row: k_qsa_score per QSA_B_MAX rows (sub-groups with a
+;      sparse row only; top-k reads no scores for dense rows), then k_qsa_topk -> the group's PFA_QSA_SEL rows.
+;      Each row's selection uses only keys of rows <= itself, all written by c., so grouping changes nothing.
+;   e+f. pf_qsa_fattn on every row: attention + normalize + gate -> PFA_ATTN_OUT rows (no partials).
+; Top-k ncols = llama's value for a ubatch ending at pos0 + rows (llama's prefill ubatch is 512 = PF_C);
+; with PF_C > 512, for the 512-row ubatch holding the group (PF_QSA_G divides 512).
 ; ----------------------------------------------------------------------------
 pf_qsa_groups:
     push rbx
@@ -736,7 +747,7 @@ pf_qsa_groups:
     push r13
     push r14
     push r15
-    sub rsp,16
+    sub rsp,32
     mov [rsp],ecx                           ; with attention
     lea eax,[r13d+r12d]
     cmp eax,Q4_MAX_SEQ
@@ -753,30 +764,32 @@ pf_qsa_groups:
     imul rax,rdx
     add rax,[g_ctx]
     mov r14,rax                             ; layer context store
-    mov rbx,[g_state]                       ; ACT_QSA_* scratch
     mov rbp,[pf_bo]
     mov r12d,r12d
-    xor r10d,r10d                           ; first row of the group
-    mov [rsp+8],r10d
-.grp:
+    ; c. k_qsa_iprep, QSA_B_MAX rows per launch
+    xor r10d,r10d
+    mov [rsp+8],r10d                        ; first row of the launch
+    mov dword [rsp+20],1                    ; barrier
+.ip:
     mov r10d,[rsp+8]
     mov eax,r12d
     sub eax,r10d
-    jbe .done
+    jbe .ip_done
     mov ecx,QSA_B_MAX
     cmp eax,ecx
     cmova eax,ecx
-    mov [rsp+12],eax                        ; nr
+    mov [rsp+12],eax                        ; rows of the launch
     call pf_maybe_sync
     mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]                    ; p = pos0 + first row
-    ; c. k_qsa_iprep (barrier: the previous group's scores read ACT_QSA_IQ and the IP it wrote)
     PF_KA r9
     mov eax,r10d
     imul eax,eax,PFS_IQK
     lea rdx,[rbp+PFA_IQK+rax]
     mov [r9+KA_IP_IQK],rdx
-    lea rdx,[rbx+ACT_QSA_IQ]
+    mov eax,r10d
+    shl eax,11                              ; * PFS_QSA_IQ
+    lea rdx,[rbp+PFA_QSA_IQ+rax]
     mov [r9+KA_IP_IQ_OUT],rdx
     mov rdx,CTX_IK_OFF
     add rdx,r14
@@ -791,44 +804,103 @@ pf_qsa_groups:
     mov [r9+KA_IP_POS0],r11d
     mov eax,[rsp+12]
     mov [r9+KA_IP_NROWS],eax
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_IPREP
+    mov rsi,r9
     mov edx,256
-    ENQM KSLOT_QSA_IPREP, 256, 4096, 1
-    cmp dword [rsp],0
-    je .next
-    mov r10d,[rsp+8]
-    lea r11d,[r13d+r10d]
+    mov ecx,256
+    mov r8d,4096
+    mov r9d,[rsp+20]
+    call pf_enq
+    xor eax,eax
+    test r13d,3
+    setnz al
+    mov [rsp+20],eax                        ; later launches: barrier only if a block can span two launches
     mov eax,[rsp+12]
-    lea eax,[r11d+eax]
-    shr eax,2                               ; nv_max
+    add [rsp+8],eax
+    jmp .ip
+.ip_done:
+    cmp dword [rsp],0
+    je .done
+    lea eax,[r13d+r12d]
+    shr eax,2
     cmp eax,QSA_DENSE_NV
-    jbe .dense
-    ; d. scores + top-k (some row of the group is sparse)
-    push rax
+    jbe .attn                               ; every row dense: no selection
+    xor r10d,r10d
+    mov [rsp+8],r10d                        ; first row of the group
+.grp:
+    mov r10d,[rsp+8]
+    mov eax,r12d
+    sub eax,r10d
+    jbe .attn
+    mov ecx,PF_QSA_G
+    cmp eax,ecx
+    cmova eax,ecx
+    mov [rsp+12],eax                        ; nr
+    call pf_maybe_sync
+    mov r10d,[rsp+8]
+    lea eax,[r13d+r10d]
+    add eax,[rsp+12]
+    shr eax,2                               ; nv_max of the group
+    cmp eax,QSA_DENSE_NV
+    jbe .grp_next                           ; every row of the group dense
+    ; d. scores per sub-group of QSA_B_MAX rows that has a sparse row (the first waits for c. and the
+    ;    previous group's top-k, which read the score rows), then top-k on the group -> its SEL rows
+    mov [rsp+16],r10d                       ; first row of the sub-group
+    mov dword [rsp+20],1
+.sc:
+    mov r10d,[rsp+16]
+    mov eax,[rsp+8]
+    add eax,[rsp+12]
+    sub eax,r10d
+    jbe .sc_done
+    mov ecx,QSA_B_MAX
+    cmp eax,ecx
+    cmova eax,ecx                           ; rows of the sub-group
+    lea r11d,[r13d+r10d]                    ; p
+    lea edx,[r11d+eax]
+    shr edx,2                               ; nv_max of the sub-group
+    cmp edx,QSA_DENSE_NV
+    jbe .sc_next
     PF_KA r9
-    pop rax
-    lea rdx,[rbx+ACT_QSA_IQ]
-    mov [r9+KA_SC_IQ],rdx
-    mov rdx,CTX_IP_OFF
-    add rdx,r14
-    mov [r9+KA_SC_IP],rdx
-    mov rdx,CTX_SCORES_OFF
-    add rdx,[g_ctx]
-    mov [r9+KA_SC_SCORES],rdx
+    mov ecx,r10d
+    shl ecx,11
+    lea rcx,[rbp+PFA_QSA_IQ+rcx]
+    mov [r9+KA_SC_IQ],rcx
+    mov rcx,CTX_IP_OFF
+    add rcx,r14
+    mov [r9+KA_SC_IP],rcx
+    mov ecx,r10d
+    sub ecx,[rsp+8]                         ; row in the group
+    imul rcx,rcx,(QSA_NPOOL_CAP * 4)
+    lea rcx,[rbp+PFA_QSA_SC+rcx]
+    mov [r9+KA_SC_SCORES],rcx
     mov [r9+KA_SC_POS0],r11d
-    mov ecx,[rsp+12]
-    mov [r9+KA_SC_NROWS],ecx
+    mov [r9+KA_SC_NROWS],eax
     mov dword [r9+KA_SC_STRIDE],QSA_NPOOL_CAP
-    mov [r9+KA_SC_NV_MAX],eax
-    lea edx,[rax+127]
+    mov [r9+KA_SC_NV_MAX],edx
+    add edx,127
     and edx,~127
-    ENQM KSLOT_QSA_SCORE, 128, 0, 1
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_SCORE
+    mov rsi,r9
+    mov ecx,128
+    xor r8d,r8d
+    mov r9d,[rsp+20]
+    call pf_enq
+    mov dword [rsp+20],0
+.sc_next:
+    add dword [rsp+16],QSA_B_MAX
+    jmp .sc
+.sc_done:
     mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]
     PF_KA r9
-    mov rdx,CTX_SCORES_OFF
-    add rdx,[g_ctx]
+    lea rdx,[rbp+PFA_QSA_SC]
     mov [r9+KA_TK_SCORES],rdx
-    lea rdx,[rbx+ACT_QSA_SEL]
+    mov eax,r10d
+    shl eax,12                              ; * PFS_QSA_SEL
+    lea rdx,[rbp+PFA_QSA_SEL+rax]
     mov [r9+KA_TK_SEL],rdx
     mov [r9+KA_TK_POS0],r11d
     mov ecx,[rsp+12]
@@ -856,14 +928,14 @@ pf_qsa_groups:
     mov edx,ecx
     shl edx,10
     ENQM KSLOT_QSA_TOPK, 1024, 40960, 1
-.dense:
-    ; e. gathered split-K attention, f. combine -> PFA_ATTN_OUT rows of the group
-    mov r10d,[rsp+8]
-    lea r11d,[r13d+r10d]
+.grp_next:
+    mov eax,[rsp+12]
+    add [rsp+8],eax
+    jmp .grp
+.attn:
+    ; e+f. fused gathered attention over every row -> PFA_ATTN_OUT rows
     PF_KA r9
-    mov eax,r10d
-    shl eax,14                              ; * PFS_ATTN_Q
-    lea rdx,[rbp+PFA_ATTN_Q+rax]
+    lea rdx,[rbp+PFA_ATTN_Q]
     mov [r9+KA_AT_Q],rdx
     mov rdx,CTX_K_OFF
     add rdx,r14
@@ -871,51 +943,21 @@ pf_qsa_groups:
     mov rdx,CTX_V_OFF
     add rdx,r14
     mov [r9+KA_AT_V_CACHE],rdx
-    lea rdx,[rbx+ACT_QSA_SEL]
+    lea rdx,[rbp+PFA_QSA_SEL]
     mov [r9+KA_AT_SEL],rdx
-    lea rdx,[rbx+ACT_QSA_PART_O]
-    mov [r9+KA_AT_PART_O],rdx
-    lea rdx,[rbx+ACT_QSA_PART_ML]
-    mov [r9+KA_AT_PART_ML],rdx
-    mov [r9+KA_AT_POS0],r11d
-    mov ecx,[rsp+12]
-    mov [r9+KA_AT_NROWS],ecx
+    lea rdx,[rbp+PFA_ATTN_OUT]
+    mov [r9+KA_FA_OUT],rdx
+    lea rdx,[rbp+PFA_ATTN_GATE]
+    mov [r9+KA_FA_GATE],rdx
+    mov [r9+KA_AT_POS0],r13d
+    mov [r9+KA_AT_NROWS],r12d
     mov dword [r9+KA_AT_SCALE],Q4_ATTN_SCALE_F32
     mov dword [r9+KA_AT_SCALE+4],0
-    lea eax,[r11d+ecx]
-    cmp eax,PF_QSA_ATTN_MIN_POS
-    jbe .attn_q
-    imul edx,ecx,(2*QSA_NCH*32)             ; pf_qsa_attn: one wave per (row, kv head, chunk), same outputs
-    ENQP PFK_QSA_ATTN, 32, 0, 1
-    jmp .attn_done
-.attn_q:
-    imul edx,ecx,(2*QSA_NCH*256)
-    ENQM KSLOT_QSA_ATTN, 256, 0, 1
-.attn_done:
-    mov r10d,[rsp+8]
-    lea r11d,[r13d+r10d]
-    PF_KA r9
-    mov eax,r10d
-    shl eax,14                              ; * PFS_ATTN_OUT (= PFS_ATTN_GATE)
-    lea rdx,[rbp+PFA_ATTN_OUT+rax]
-    mov [r9+KA_CB_OUT],rdx
-    lea rdx,[rbp+PFA_ATTN_GATE+rax]
-    mov [r9+KA_CB_GATE],rdx
-    lea rdx,[rbx+ACT_QSA_PART_O]
-    mov [r9+KA_CB_PART_O],rdx
-    lea rdx,[rbx+ACT_QSA_PART_ML]
-    mov [r9+KA_CB_PART_ML],rdx
-    mov [r9+KA_CB_POS0],r11d
-    mov ecx,[rsp+12]
-    mov [r9+KA_CB_NROWS],ecx
-    imul edx,ecx,(16*32)
-    ENQM KSLOT_QSA_COMBINE, 32, 0, 1
-.next:
-    mov eax,[rsp+12]
-    add [rsp+8],eax
-    jmp .grp
+    mov edx,r12d
+    shl edx,6                               ; rows * 2 kv heads * 32
+    ENQP PFK_QSA_FATTN, 32, 0, 1
 .done:
-    add rsp,16
+    add rsp,32
     pop r15
     pop r14
     pop r13
