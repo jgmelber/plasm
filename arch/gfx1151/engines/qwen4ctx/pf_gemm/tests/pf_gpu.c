@@ -561,6 +561,101 @@ static int test_moe16(const pf_kernel *gu, const pf_kernel *dn, int C) {
     return ok;
 }
 
+// --prec: end-to-end error of the iu8 MoE chain (moe_gu -> Q8_1 H -> moe_dn) and the f16 chain (moe_hgu -> f16 H
+// -> moe_hdn) against float64 computed from the unquantized f32 activations and exactly dequantized weights, same
+// routing, X and weights for both. Ypair checked for every slot of 24 experts on 64 down columns.
+static void enq_moe(const pf_kernel *k, uint64_t code, uint64_t X, uint64_t W0, uint64_t W1, uint64_t Y, uint64_t ei,
+                    uint64_t sl, int C, int gu) {
+    uint64_t ka = new_ka();
+    setk64(k, P(ka), gu ? "X" : "H", X); setk32(k, P(ka), "C", C);
+    if (gu) { setk64(k, P(ka), "Wgate", W0); setk64(k, P(ka), "Wup", W1); setk64(k, P(ka), "H", Y); setk64(k, P(ka), "slot_tok", sl); }
+    else { setk64(k, P(ka), "Wdown", W0); setk64(k, P(ka), "Ypair", Y); setk64(k, P(ka), "slot_w", sl); }
+    setk64(k, P(ka), "einfo", ei);
+    run(k, code, ka, k->grid_wg, 0);
+}
+
+static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
+    char n[5][64];
+    snprintf(n[0], 64, "pf_gemm_moe_group_c1024"); snprintf(n[1], 64, "pf_gemm_moe_gu_%s_c1024", gt_s);
+    snprintf(n[2], 64, "pf_gemm_moe_dn_%s_c1024", dt_s); snprintf(n[3], 64, "pf_gemm_moe_hgu_%s_c1024", gt_s);
+    snprintf(n[4], 64, "pf_gemm_moe_hdn_%s_c1024", dt_s);
+    const pf_kernel *K5[5]; uint64_t code[5];
+    for (int i = 0; i < 5; i++) { K5[i] = find(n[i]); if (!K5[i]) { printf("missing %s\n", n[i]); return 0; } code[i] = load_blob(n[i]); }
+    int K = 2048, gt = K5[1]->segt[0], dt = K5[2]->segt[0];
+    size_t grb = pf_row_bytes(gt, K), drb = pf_row_bytes(dt, 512);
+    uint64_t ids = gpu_alloc(4 * C * 8), tw = gpu_alloc(4 * C * 8), ei = gpu_alloc(2048), st = gpu_alloc(4 * (C * 8 + 64)),
+             sw = gpu_alloc(4 * (C * 8 + 64)), ts = gpu_alloc(4 * C * 8), X = gpu_alloc((size_t)C * K / 32 * 40),
+             Wg = gpu_alloc(grb * 512 * 256), Wu = gpu_alloc(grb * 512 * 256), Wd = gpu_alloc(drb * 2048 * 256),
+             Hq = gpu_alloc((size_t)(C * 8 + 64) * 640), Hh = gpu_alloc((size_t)(C * 8 + 64) * 1024),
+             Yq = gpu_alloc((size_t)C * 8 * 2048 * 4), Yh = gpu_alloc((size_t)C * 8 * 2048 * 4);
+    routing(C, (uint32_t *)P(ids), (float *)P(tw));
+    float *xf = malloc(sizeof(float) * (size_t)C * K);
+    for (long i = 0; i < (long)C * K; i++) xf[i] = pf_rand_f(-2, 2) * ((pf_rand_u32() % 50) ? 1.0f : 8.0f);
+    for (int r = 0; r < C; r++) pf_quant_q8_1(xf + (size_t)r * K, P(X) + (size_t)r * K / 32 * 40, K);
+    pf_rand_blocks(gt, P(Wg), grb * 512 * 256 / pf_blk_bytes(gt));
+    pf_rand_blocks(gt, P(Wu), grb * 512 * 256 / pf_blk_bytes(gt));
+    pf_rand_blocks(dt, P(Wd), drb * 2048 * 256 / pf_blk_bytes(dt));
+    for (int wi = 0; wi < 2; wi++) {   // |h| ~ 40 (see test_moe16)
+        uint8_t *wb = P(wi ? Wu : Wg);
+        size_t nb = grb * 512 * 256 / pf_blk_bytes(gt);
+        for (size_t b = 0; b < nb; b++)
+            for (int h2 = 0; h2 < (gt == PF_IQ4_XS ? 1 : 2); h2++) {
+                uint16_t v; memcpy(&v, wb + b * pf_blk_bytes(gt) + 2 * h2, 2);
+                v = pf_f32_to_f16((float)(pf_f16(v) / 16));
+                memcpy(wb + b * pf_blk_bytes(gt) + 2 * h2, &v, 2);
+            }
+    }
+    uint64_t ka = new_ka();
+    setk64(K5[0], P(ka), "topk_ids", ids); setk64(K5[0], P(ka), "topk_w", tw); setk32(K5[0], P(ka), "C", C);
+    setk64(K5[0], P(ka), "einfo", ei); setk64(K5[0], P(ka), "slot_tok", st); setk64(K5[0], P(ka), "slot_w", sw);
+    setk64(K5[0], P(ka), "tok_slot", ts);
+    run(K5[0], code[0], ka, 1, 0);
+    enq_moe(K5[1], code[1], X, Wg, Wu, Hq, ei, st, C, 1);
+    enq_moe(K5[2], code[2], Hq, Wd, 0, Yq, ei, sw, C, 0);
+    enq_moe(K5[3], code[3], X, Wg, Wu, Hh, ei, st, C, 1);
+    enq_moe(K5[4], code[4], Hh, Wd, 0, Yh, ei, sw, C, 0);
+    const uint32_t *E = (const uint32_t *)P(ei), *ST = (const uint32_t *)P(st);
+    const float *SW = (const float *)P(sw);
+    double *wg = malloc(sizeof(double) * 512 * K), *wu = malloc(sizeof(double) * 512 * K), *wd = malloc(sizeof(double) * 64 * 512);
+    double h[512], se[2] = {0, 0}, sr = 0, mx[2] = {0, 0};
+    long cnt_v = 0;
+    for (int e = 0; e < 256; e += 11) {
+        uint32_t off = E[2 * e], cnt = E[2 * e + 1];
+        if (!cnt) continue;
+        for (int r = 0; r < 512; r++) {
+            pf_dequant_row(gt, P(Wg) + ((size_t)e * 512 + r) * grb, wg + (size_t)r * K, K);
+            pf_dequant_row(gt, P(Wu) + ((size_t)e * 512 + r) * grb, wu + (size_t)r * K, K);
+        }
+        int c0 = (e % 32) * 64;
+        for (int j = 0; j < 64; j++) pf_dequant_row(dt, P(Wd) + ((size_t)e * 2048 + c0 + j) * drb, wd + (size_t)j * 512, 512);
+        for (uint32_t m = 0; m < cnt; m++) {
+            const float *x = xf + (size_t)ST[off + m] * K;
+            for (int r = 0; r < 512; r++) {
+                double g = 0, u = 0;
+                for (int q = 0; q < K; q++) { g += x[q] * wg[(size_t)r * K + q]; u += x[q] * wu[(size_t)r * K + q]; }
+                h[r] = g / (1 + exp(-g)) * u;
+            }
+            for (int j = 0; j < 64; j++) {
+                double y = 0, b = 0;
+                for (int q = 0; q < 512; q++) { y += h[q] * wd[(size_t)j * 512 + q]; b += fabs(h[q] * wd[(size_t)j * 512 + q]); }
+                y *= SW[off + m]; b *= SW[off + m];
+                double got[2] = {((float *)P(Yq))[(size_t)(off + m) * 2048 + c0 + j], ((float *)P(Yh))[(size_t)(off + m) * 2048 + c0 + j]};
+                for (int i = 0; i < 2; i++) {
+                    double d = got[i] - y;
+                    se[i] += d * d;
+                    if (b > 0 && fabs(d) / b > mx[i]) mx[i] = fabs(d) / b;
+                }
+                sr += y * y;
+                cnt_v++;
+            }
+        }
+    }
+    printf("  prec %s/%s C %d, %ld Ypair values vs float64 from f32 X: iu8 chain rel RMS %.3e, max err/sum|terms| %.3e;"
+           " f16 chain rel RMS %.3e, max %.3e\n", gt_s, dt_s, C, cnt_v, sqrt(se[0] / sr), mx[0], sqrt(se[1] / sr), mx[1]);
+    free(xf); free(wg); free(wu); free(wd);
+    return sqrt(se[1] / sr) <= sqrt(se[0] / sr);
+}
+
 static int test_dot(const pf_kernel *k, uint64_t code) {
     int C = 77, K = 2048;
     uint64_t y = gpu_alloc(4 * C), X = gpu_alloc((size_t)C * K * 4), w = gpu_alloc(K * 4);
@@ -601,6 +696,13 @@ int main(int argc, char **argv) {
     g_code_end = g_code + (32 << 20);
     g_ka = kfd_alloc(4096 * 128, GTT_COH);
     pf_rand_seed(12345);
+    if (getenv("PF_PREC")) {   // precision comparison only: exit 0 if the f16 chain is no less accurate
+        int C = atoi(getenv("PF_PREC")), okp = 1;
+        okp &= test_moe_prec("q4k", "q5k", C);
+        okp &= test_moe_prec("iq4xs", "q5k", C);
+        okp &= test_moe_prec("q5k", "q6k", C);
+        return okp ? 0 : 1;
+    }
     int pass = 0, fail = 0;
     for (int i = 0; i < PF_NKERNELS; i++) {
         const pf_kernel *k = &PF_KERNELS[i];
