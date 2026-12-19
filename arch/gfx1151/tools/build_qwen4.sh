@@ -73,14 +73,14 @@ if [ "$PF" = 1 ]; then
   if [ "$PF_GEMV" != 1 ]; then
     cp "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/pf_abi.inc" .
     for k in gdn_in qsa_in out hc_dn hc_up shexp_gu shexp_dn bf16_router bf16_ple bf16_indexer moe_group \
-             moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k moe_hdn_q6k mtp_eh mtp_hc_dn mtp_hc_up mtp_kv hc_upmix \
+             moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k_y16 moe_hdn_q6k_y16 mtp_eh mtp_hc_dn mtp_hc_up mtp_kv hc_upmix \
              ba h16_gdn_in h16_qsa_in h16_out h16_shexp_dn; do
       f="pf_gemm_${k}_c$PF_C.bin"
       [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512|1024)" >&2; exit 1; }
       cp "$PF_GEMM_KBIN/$f" build/
     done
-    [ -f "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" ] || { echo "missing pf_gemm kernel pf_gemm_moe_combine.bin" >&2; exit 1; }
-    cp "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" build/
+    [ -f "$PF_GEMM_KBIN/pf_gemm_moe_combine_h.bin" ] || { echo "missing pf_gemm kernel pf_gemm_moe_combine_h.bin" >&2; exit 1; }
+    cp "$PF_GEMM_KBIN/pf_gemm_moe_combine_h.bin" build/
   fi
 fi
 W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DPLE_RESIDENT -DPLE_B4 -DQ4_MAX_SEQ=$MAX_SEQ"
