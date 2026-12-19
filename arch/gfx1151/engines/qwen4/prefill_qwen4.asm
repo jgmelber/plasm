@@ -151,9 +151,9 @@ PF_INCBIN_PG pfb_g_moe_group, "pf_gemm_moe_group"
 PF_INCBIN_PG pfb_g_gu_q4k,    "pf_gemm_moe_hgu_q4k"
 PF_INCBIN_PG pfb_g_gu_q5k,    "pf_gemm_moe_hgu_q5k"
 PF_INCBIN_PG pfb_g_gu_iq4xs,  "pf_gemm_moe_hgu_iq4xs"
-PF_INCBIN_PG pfb_g_dn_q5k,    "pf_gemm_moe_hdn_q5k"
-PF_INCBIN_PG pfb_g_dn_q6k,    "pf_gemm_moe_hdn_q6k"
-PF_INCBIN pfb_g_combine, "build/pf_gemm_moe_combine.bin"
+PF_INCBIN_PG pfb_g_dn_q5k,    "pf_gemm_moe_hdn_q5k_y16"
+PF_INCBIN_PG pfb_g_dn_q6k,    "pf_gemm_moe_hdn_q6k_y16"
+PF_INCBIN pfb_g_combine, "build/pf_gemm_moe_combine_h.bin"
 PF_INCBIN_PG pfb_g_mtp_eh,    "pf_gemm_mtp_eh"
 PF_INCBIN_PG pfb_g_mtp_hc_dn, "pf_gemm_mtp_hc_dn"
 PF_INCBIN_PG pfb_g_mtp_hc_up, "pf_gemm_mtp_hc_up"
@@ -570,7 +570,7 @@ pf_moe_slot:
 %ifdef DUMP_YMAX
 ; ----------------------------------------------------------------------------
 ; pf_ymax (f16 range check, build option DUMP_YMAX=1): after a layer's MoE, wait for the queue and
-; write "YMAX" + u32 max|Ypair| (f32 bits) + u32 max|H| (f16 bits) of the chunk's r12d rows to stderr.
+; write "YMAX" + u32 max|Ypair| + u32 max|H| (f16 bits, both f16) of the chunk's r12d rows to stderr.
 ; ----------------------------------------------------------------------------
 pf_ymax:
     push rax
@@ -584,37 +584,19 @@ pf_ymax:
     push r11
     call pf_sync
     mov rbx,[pf_bo]
-    lea rsi,[rbx+PFA_YPAIR]
-    mov ecx,r12d
-    shl ecx,12                              ; rows * 8 * 2048 floats / 4 per xmm
-    pcmpeqd xmm2,xmm2
-    psrld xmm2,1                            ; 0x7fffffff
-    pxor xmm0,xmm0
-.y:
-    movdqu xmm1,[rsi]
-    pand xmm1,xmm2
-    pmaxud xmm0,xmm1
-    add rsi,16
-    dec ecx
-    jnz .y
-    pshufd xmm1,xmm0,0x4e
-    pmaxud xmm0,xmm1
-    pshufd xmm1,xmm0,0xb1
-    pmaxud xmm0,xmm1
-    movd [pf_ymax_v],xmm0
-    lea rsi,[rbx+PFA_H_MOE]
-    mov ecx,r12d
-    shl ecx,9                               ; rows * 8 * 512 halves / 8 per xmm
     pcmpeqw xmm2,xmm2
-    psrlw xmm2,1                            ; 0x7fff
+    psrlw xmm2,1                            ; 0x7fff (|f16|)
+    lea rsi,[rbx+PFA_YPAIR]                 ; f16 [rows][8][2048]
+    mov ecx,r12d
+    shl ecx,11                              ; / 8 halves per xmm
     pxor xmm0,xmm0
-.h:
+.ly:
     movdqu xmm1,[rsi]
     pand xmm1,xmm2
     pmaxuw xmm0,xmm1
     add rsi,16
     dec ecx
-    jnz .h
+    jnz .ly
     pshufd xmm1,xmm0,0x4e
     pmaxuw xmm0,xmm1
     pshufd xmm1,xmm0,0xb1
@@ -622,7 +604,26 @@ pf_ymax:
     pshuflw xmm1,xmm0,0xb1
     pmaxuw xmm0,xmm1
     pextrw eax,xmm0,0
-    mov [pf_ymax_v+4],eax
+    mov [pf_ymax_v + 0],eax
+    lea rsi,[rbx+PFA_H_MOE]                 ; f16 [rows][8][512]
+    mov ecx,r12d
+    shl ecx,9                              ; / 8 halves per xmm
+    pxor xmm0,xmm0
+.lh:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxuw xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .lh
+    pshufd xmm1,xmm0,0x4e
+    pmaxuw xmm0,xmm1
+    pshufd xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    pshuflw xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    pextrw eax,xmm0,0
+    mov [pf_ymax_v + 4],eax
     mov dword [pf_ymax_tag],'YMAX'
     mov eax,1                               ; write(2, "YMAX" y h, 12)
     mov edi,2
@@ -2241,17 +2242,17 @@ pf_ffn_block:
     call pf_pg_moe_kernel
     PF_KA r9
     lea rdx,[rbx+PFA_H_MOE]
-    mov [r9+PGF(MOE_HDN_Q5K,H)],rdx
-    mov [r9+PGF(MOE_HDN_Q5K,C)],r12d
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,H)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,C)],r12d
     mov rdx,[r15+Q4Layer.ffn_down_exps]
-    mov [r9+PGF(MOE_HDN_Q5K,WDOWN)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,WDOWN)],rdx
     lea rdx,[rbx+PFA_YPAIR]
-    mov [r9+PGF(MOE_HDN_Q5K,YPAIR)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,YPAIR)],rdx
     lea rdx,[rbx+PFA_EINFO]
-    mov [r9+PGF(MOE_HDN_Q5K,EINFO)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,EINFO)],rdx
     lea rdx,[rbx+PFA_SLOT_W]
-    mov [r9+PGF(MOE_HDN_Q5K,SLOT_W)],rdx
-    mov edx,(PGGRID(MOE_HDN_Q5K) * 128)
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,SLOT_W)],rdx
+    mov edx,(PGGRID(MOE_HDN_Q5K_Y16) * 128)
     mov rdi,[pf_kva + rdi]
     mov rsi,r9
     mov ecx,128
@@ -2270,13 +2271,13 @@ pf_ffn_block:
     ; sum of the 8 slots per token (in j order) -> MOE_OUT rows
     PF_KA r9
     lea rdx,[rbx+PFA_MOE_OUT]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_OUT],rdx
+    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_OUT],rdx
     lea rdx,[rbx+PFA_YPAIR]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_YPAIR],rdx
+    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_YPAIR],rdx
     lea rdx,[rbx+PFA_TOK_SLOT]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_TOK_SLOT],rdx
-    GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_BLOCK
-    ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_BLOCK, 0, 1
+    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_TOK_SLOT],rdx
+    GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_H_BLOCK
+    ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_H_BLOCK, 0, 1
     ; (the HC combine with the shared expert is pf_hc_cn in the layer loop)
 %ifdef DUMP_YMAX
     call pf_ymax
