@@ -133,9 +133,14 @@ A llama-server holding about 30 GB of GTT was resident (idle) during the run. Th
 
 ## Known limits
 
-- The queue-start fault is not root-caused. About 1 engine start in 24 still fails with a CPF permission fault
-  on the queue's write-pointer page; the start check catches it and the process exits with status 3 instead of
-  hanging. Restart it (the example unit does). It may be related to `amd_iommu=off`.
+- The queue-start fault is not root-caused (kernel/MES side). On an idle GPU, creating the compute queue can
+  raise a GPU VM fault (not present) on the queue's write-pointer or ring page while MES maps the queue; KFD
+  then evicts the process's queues, and HIP/ROCr is not affected. On some hosts it hit almost every start. The
+  runtime works around it (`arch/gfx1151/runtime/kfd.asm`, note 5): it starts the queue in `kfd_init`, before the
+  large allocations, right after a short-lived helper process has opened and closed its own KFD process. With
+  that, 16 of 16 engine starts passed on a host that had been failing every start. If a start still faults,
+  the runtime prints `KFD VM FAULT va: <address>` and exits with status 3 within about 0.1 s, before the
+  weight upload. Restart it (the example unit does). No GPU reset or reboot is needed.
 - Greedy ids match llama.cpp v1.1.1 for the first 4 to 26 tokens (1K to 16K prompts), then Plasm takes
   llama.cpp's second choice at a near-tie. This is consistent with the load-time repack the engine already does
   on gfx1201 (Q8_0 trunk projections to Q4_0, F32 routers to BF16), which llama.cpp does not do.
