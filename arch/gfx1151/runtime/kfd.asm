@@ -18,9 +18,13 @@
 ;   The PM4 SH register offsets, packet headers and the dispatch path are unchanged: they are
 ;   the same on gfx11.5 and gfx12 (gc_11_5_0_offset.h vs gc_12_0_0_offset.h, nvd.h).
 ;   5. GPU VM faults of this process are reported through a KFD memory-exception event. A queue
-;      start that faults (seen on idle Strix Halo hosts: NotPresent on the wptr page while MES maps
-;      the queue, after which KFD evicts the process's queues for good) fails in ~0.2 s with the
-;      fault address instead of spinning to the fence timeout.
+;      start that faults fails in ~0.1 s with the fault address instead of spinning to the fence
+;      timeout. Queue-start fault (Strix Halo, Linux 6.17/7.0, MES): on an idle GPU, CREATE_QUEUE
+;      often faults (NotPresent) on the queue's wptr or ring page while MES maps the queue; KFD
+;      then evicts the process's queues for good (rptr stays 0). Root cause not known (kernel/MES
+;      side). WORKAROUND, two measured parts: a KFD process torn down just before the queue memory
+;      is allocated (kfd_queue_create forks a helper that opens /dev/kfd and the render node, does
+;      ACQUIRE_VM and exits), and starting the queue in kfd_init, before the large allocations.
 ;
 ; Direct PM4 compute queue (KFD_QUEUE_TYPE_COMPUTE = 0), zero libc, raw syscalls.
 ;
@@ -110,7 +114,9 @@ m_qfail:        db 'KFD QUEUE START FAILED stage=',0
 m_qnl:          db 10,0
 m_stmo:         db 'KFD SYNC TIMEOUT rptr wptr fence expected:',0
 m_sp:           db ' ',0
+p_kfd_proc:     db '/sys/class/kfd/kfd/proc/',0
 m_vmfault:      db 'KFD VM FAULT va:',0
+ts_1ms:         dq 0, 1000000
 
 section .bss align=16
 fd_kfd:         resd 1
@@ -156,10 +162,12 @@ hex_buf:        resb 32
 dec_tmp:        resb 16
 path_buf:       resb 128
 props_buf:      resb PROPS_MAX
+render_path:    resb 64         ; /dev/dri/renderD<minor>, for the queue-start helper
 mem_event_id:   resd 1          ; KFD memory-exception event id
 mem_event_ok:   resd 1          ; 1 when the event exists
 ev_data:        resb 48         ; struct kfd_event_data
 ev_wait:        resb 24         ; struct kfd_ioctl_wait_events_args
+proc_path:      resb 64         ; /sys/class/kfd/kfd/proc/<helper pid>
 
 section .text
 global kfd_init
@@ -581,6 +589,20 @@ kfd_init:
     test rax,rax
     js .e3
     mov [fd_drm],eax
+    lea rsi,[path_buf]
+    lea rdi,[render_path]
+    mov ecx,63
+.cp_rp:
+    mov al,[rsi]
+    mov [rdi],al
+    test al,al
+    jz .cp_done
+    inc rsi
+    inc rdi
+    dec ecx
+    jnz .cp_rp
+    mov byte [rdi],0
+.cp_done:
 
     ; 4. AMDKFD_IOC_ACQUIRE_VM
     lea rdx,[ioc_buf]
@@ -631,11 +653,13 @@ kfd_init:
     mov [va_cursor],rax         ; +0x02400000 : user bump allocator base
     mov dword [q_state],0
 
-    ; The compute queue is NOT created here. Queue-start rule: the queue and its memory are created on
-    ; the first GPU use (kfd_enqueue / kfd_kick / kfd_sync -> kfd_queue_start), after the process's
-    ; long-lived allocations and uploads, and the start is verified by a real fence. On a Strix Halo
-    ; (amd_iommu=off) a queue created before ~22 GiB of allocations and first kicked ~5 s later never ran
-    ; in ~1 of 3 starts (CPF permission fault on the wptr page 0x1000200000, rptr 0).
+    ; 5b. Start the compute queue now, before the process's large allocations (note 5): the helper
+    ;    teardown, the queue memory, CREATE_QUEUE, a fault check and a verified fence. A failed start
+    ;    exits 3 here in ~0.2 s, before any upload. Measured on a Strix Halo system, engine allocation list + 11.5 GiB
+    ;    file read: started here with the helper 5/5; started after the allocations (the old lazy
+    ;    start) the engine got 7/16 with the helper and 0/6 without. The lazy start in kfd_enqueue /
+    ;    kfd_kick / kfd_sync stays as a fallback and is a no-op once the queue runs.
+    call kfd_queue_start
     xor eax,eax
     jmp .ret
 
@@ -659,7 +683,7 @@ kfd_init:
 ; ----------------------------------------------------------------------------
 ; kfd_queue_start() -> rax = 0, or the process exits with status 3.
 ; The one owner of queue start: creates the queue (kfd_queue_create) and verifies it with one fence
-; (kfd_sync). Called by kfd_enqueue, kfd_kick and kfd_sync when no queue exists yet.
+; (kfd_sync). Called by kfd_init, and by kfd_enqueue, kfd_kick and kfd_sync when no queue exists yet.
 ; A failed start prints one line "KFD QUEUE START FAILED stage=<hex>" (after "KFD VM FAULT va: <hex>" for a
 ; fault) and exits 3 (no half-started process goes on).
 ; Preserves rbx, rbp, r12..r15.
@@ -722,6 +746,10 @@ kfd_queue_create:
     push r13
     cmp dword [q_state],0
     jne .done0
+
+    ; 5c. Fork a helper that opens and closes its own KFD process now, before the queue memory is
+    ;     allocated and mapped (note 5; after the mapping it does not help).
+    call kfd_helper_run
 
     ; 6. Allocate PM4 ring (512 KiB, executable coherent GTT)
     mov rdi,[va_ring]
@@ -1441,6 +1469,96 @@ kfd_fault_check:
 .none:
     xor eax,eax
     ret
+
+; ----------------------------------------------------------------------------
+; kfd_helper_run() -> void (note 5). Forks a helper that opens /dev/kfd and the render node, does
+; ACQUIRE_VM and exits, so KFD creates and tears down a second process; reaps it and waits (at most
+; ~1 s) until KFD has torn that process down (/sys/class/kfd/kfd/proc/<pid> gone, ~10 ms). Best
+; effort: returns at once if fork fails. Preserves rbx, r12, r13.
+; ----------------------------------------------------------------------------
+kfd_helper_run:
+    push rbx
+    push r12
+    mov eax,SYS_fork
+    syscall
+    test rax,rax
+    js .out
+    jz .child
+    mov ebx,eax
+    mov edi,ebx
+    xor esi,esi
+    xor edx,edx
+    xor r10d,r10d
+    mov eax,SYS_wait4
+    syscall
+    lea rsi,[p_kfd_proc]
+    lea rdi,[proc_path]
+.cp:
+    mov al,[rsi]
+    test al,al
+    jz .cpd
+    mov [rdi],al
+    inc rsi
+    inc rdi
+    jmp .cp
+.cpd:
+    mov eax,ebx
+    call emit_u32_dec
+    mov byte [rdi],0
+    mov r12d,1000
+.poll:
+    lea rdi,[proc_path]
+    mov esi,F_OK
+    mov eax,SYS_access
+    syscall
+    test rax,rax
+    js .out                                   ; gone: torn down
+    lea rdi,[ts_1ms]
+    xor esi,esi
+    mov eax,SYS_nanosleep
+    syscall
+    dec r12d
+    jnz .poll
+.out:
+    pop r12
+    pop rbx
+    ret
+.child:
+    mov edi,[fd_kfd]                          ; the parent's files are not the helper's to use
+    mov eax,SYS_close
+    syscall
+    mov edi,[fd_drm]
+    mov eax,SYS_close
+    syscall
+    mov edi,AT_FDCWD
+    lea rsi,[p_kfd]
+    mov edx,O_RDWR | O_CLOEXEC
+    xor r10d,r10d
+    mov eax,SYS_openat
+    syscall
+    test rax,rax
+    js .c_exit
+    mov ebx,eax
+    mov edi,AT_FDCWD
+    lea rsi,[render_path]
+    mov edx,O_RDWR | O_CLOEXEC
+    xor r10d,r10d
+    mov eax,SYS_openat
+    syscall
+    test rax,rax
+    js .c_exit
+    lea rdx,[ioc_buf]
+    mov [rdx+0],eax                           ; drm_fd
+    mov eax,[gpu_id]
+    mov [rdx+4],eax
+    mov edi,ebx
+    mov esi,AMDKFD_IOC_ACQUIRE_VM
+    mov eax,SYS_ioctl
+    syscall
+.c_exit:
+    xor edi,edi
+    mov eax,SYS_exit_group
+    syscall
 
 ; ----------------------------------------------------------------------------
 ; kfd_fini() -> void
