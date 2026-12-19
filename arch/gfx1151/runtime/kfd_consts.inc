@@ -22,6 +22,11 @@
 %define SYS_exit                60
 %define SYS_clock_gettime       228
 %define SYS_openat              257
+%define SYS_nanosleep           35
+%define SYS_fork                57
+%define SYS_wait4               61
+%define SYS_exit_group          231
+%define F_OK                    0
 
 %define AT_FDCWD                -100
 %define R_OK                    4
