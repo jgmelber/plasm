@@ -66,7 +66,8 @@
 %define PFS_MTP_H_Q8    10240
 %define PFS_MTP_EH_Q8   20480       ; 4 rows of [e_q8 | h_q8(c)] (5120 B each)
 %define PFS_IQK         2560        ; QSA indexer GEMV out: q 4x128 | k_raw 128 (qwen4_ctx.inc ACT_QSA_IQK)
-%define PFS_LO_PACK     1040        ; pf_gemm hc_dn output [C][260]
+%define PFS_LO_PACK     1040        ; pf_gemm hc_dn output [C][260] (inject[0..3] at +1024)
+%define PFS_HC_RSTD     16          ; pf_hc_cn rstd f32 [4] per token (read by pf_gemm_hc_upmix)
 %define PFS_IQ_Q        2048        ; pf_gemm indexer q output [C][512]
 %define PFS_IQ_K        512         ; pf_gemm indexer k output [C][128]
 %define PFS_SLOT        32          ; pf_gemm MoE: slot_tok / slot_w / tok_slot, 8 x 4 B per token
@@ -133,7 +134,8 @@
 %define PFA_QSA_IQ      (PFA_ENORM4      + 0x10000)
 %define PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
 %define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
-%define PF_BO_SIZE      (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
+%define PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
+%define PF_BO_SIZE      (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))
 
 ; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
@@ -173,7 +175,10 @@
 %define PFK_G_MTP_HC_UP (27*8)
 %define PFK_G_MTP_QSA_IN (28*8)
 %define PFK_QSA_FATTN   (29*8)      ; pf_qsa_fattn: QSA gathered attention, one wave per (row, kv head)
-%define PF_NKERN        30
+%define PFK_HC_CN       (30*8)      ; pf_hc_cn: HC combine + grouped RMSNorm -> Q8_1 + rstd (gen_pf_hc.py)
+%define PFK_HC_SILU     (31*8)      ; pf_hc_silu: k_scale_silu on the hc_dn [C][260] rows
+%define PFK_G_HC_UPMIX  (32*8)      ; pf_gemm_hc_upmix: hc_up GEMM + k_hc_pre_mix epilogue (pf_gemm)
+%define PF_NKERN        33
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
 %define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)

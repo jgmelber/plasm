@@ -527,8 +527,11 @@ def setup_consts(k, fmts):
 # iu8 GEMM family: dense (pf_gemm_*), MoE gate/up (pf_gemm_moe_gu_*), MoE down (pf_gemm_moe_dn_*)
 # ----------------------------------------------------------------------------------------------
 def build_mm(cfg):
-    """cfg keys: name, mode ('dense'|'gu'|'dn'), K, segs [(fmt, N)], TM, TN, epi ('f32'|'swiglu'|'wstore'),
-    CMAX, xpf (prefetch X)."""
+    """cfg keys: name, mode ('dense'|'gu'|'dn'), K, segs [(fmt, N)], TM, TN, epi ('f32'|'swiglu'|'wstore'|'hcmix'),
+    CMAX, xpf (prefetch X).
+    epi 'hcmix' (dense, one segment of N = 2048 output columns): the HC up GEMM fused with
+    Plasm's k_hc_pre_mix. W has 4 * N rows (group c = rows c*N ..); wave w computes group c = w for the WG's
+    16*TN columns, so a WG holds all 4 groups of its columns (emit_hcmix)."""
     name, mode, K = cfg["name"], cfg["mode"], cfg["K"]
     segs, TM, TN, epi, CMAX = cfg["segs"], cfg["TM"], cfg["TN"], cfg["epi"], cfg["CMAX"]
     BM = 16 * TM
@@ -546,18 +549,27 @@ def build_mm(cfg):
     k_XP[0] = XP
     XBYTES = BM * XP
     Wrows = 64 * TN  # weight rows staged per WG (TN subtiles x 4 waves)
-    BNout = 64 if epi == "swiglu" else 64 * TN
+    hcmix = epi == "hcmix"
+    if hcmix:
+        assert mode == "dense" and len(segs) == 1
+    BNout = 64 if epi == "swiglu" else 16 * TN if hcmix else 64 * TN
     WOFF = (XBYTES + 15) // 16 * 16
     segb = {f: BK // FMT[f]["qk"] * FMT[f]["bb"] for f in fmts}
     # contiguous tile: one chunk of whole rows and no tail rows -> the WG's weight rows are one byte range
-    contig = nK == 1 and all(n % (Wrows // (2 if epi == "swiglu" else 1)) == 0 for _, n in segs)
+    wgroups = 2 if epi == "swiglu" else 4 if hcmix else 1
+    rows_per_group = Wrows // wgroups
+    contig = nK == 1 and all(n % rows_per_group == 0 for _, n in segs)
+    # weight load piece (bytes per lane load): the format's, or cfg "piece" (8 lets Q8_0 use BK = 128)
+    PIECE = {f: cfg.get("piece", FMT[f]["piece"]) for f in fmts}
     for f in fmts:
-        assert contig or segb[f] % FMT[f]["piece"] == 0, (name, f)
+        assert contig or segb[f] % PIECE[f] == 0, (name, f)
     WBYTES = max(Wrows * segb[f] for f in fmts)
     LDS = WOFF + WBYTES
     HP = 64 * 4 + 16
     if epi == "swiglu":
         LDS = max(LDS, BM * HP)
+    if hcmix:
+        LDS = max(LDS, BM * HCMIX_SP)
     LDS = (LDS + 511) // 512 * 512
     assert LDS <= 65536, (name, LDS)
     k.lds = LDS
@@ -573,6 +585,8 @@ def build_mm(cfg):
             o_Y.append(k.karg("Y%d" % i, 8))
         if epi == "swiglu":
             assert len(segs) == 2
+        if hcmix:
+            o_H = {nm: k.karg(nm, 8) for nm in ("RES", "RSTD", "NW", "CQ8")}
     elif mode == "gu":
         o_X = k.karg("X", 8)
         o_C = k.karg("C", 4)
@@ -601,6 +615,8 @@ def build_mm(cfg):
         sST = k.load_karg64(o_ST)
     if mode == "dn":
         sSW = k.load_karg64(o_SW)
+    if hcmix:
+        sH = {nm: k.load_karg64(o) for nm, o in o_H.items()}
     k("s_waitcnt lgkmcnt(0)")
     vl, v16, vh, sw, _vt = lane_setup(k)
     c = setup_consts(k, fmts)
@@ -622,8 +638,18 @@ def build_mm(cfg):
         assert MB & (MB - 1) == 0
         lg = MB.bit_length() - 1
         sNt = k.sa(1)
-        k("s_and_b32 s%d, s2, %d" % (sMg, MB - 1))
-        k("s_lshr_b32 s%d, s2, %d" % (sNt, lg))
+        if hcmix:
+            # column tile fastest: the WGs in flight share their rows' res_hc (contiguous 32 KiB rows)
+            assert MB * BM == CMAX
+            NTh = segs[0][1] // BNout
+            assert NTh & (NTh - 1) == 0
+            k("s_and_b32 s%d, s2, %d" % (sNt, NTh - 1))
+            k("s_lshr_b32 s%d, s2, %d" % (sMg, NTh.bit_length() - 1))
+            if cfg.get("mrev"):  # last row group first
+                k("s_sub_u32 s%d, %d, s%d" % (sMg, MB - 1, sMg))
+        else:
+            k("s_and_b32 s%d, s2, %d" % (sMg, MB - 1))
+            k("s_lshr_b32 s%d, s2, %d" % (sNt, lg))
         k("s_mul_i32 s%d, s%d, %d" % (sRow0, sMg, BM))
         k("s_cmp_ge_u32 s%d, s%d" % (sRow0, sC))
         k("s_cbranch_scc1 %s" % lend)
@@ -704,10 +730,8 @@ def build_mm(cfg):
     # register blocks shared by all bodies (allocated once)
     vt2 = k.va(4, "tmp")
     NXP = (BM * XPC + WG - 1) // WG
-    wgroups = 2 if epi == "swiglu" else 1
-    rows_per_group = Wrows // wgroups
-    maxNWP = max((rows_per_group * segb[f] // FMT[f]["piece"] + WG - 1) // WG for f in fmts)
-    maxpfw = max(((rows_per_group * segb[f] // FMT[f]["piece"] + WG - 1) // WG) * (FMT[f]["piece"] // 4) for f in fmts)
+    maxNWP = max((rows_per_group * segb[f] // PIECE[f] + WG - 1) // WG for f in fmts)
+    maxpfw = max(((rows_per_group * segb[f] // PIECE[f] + WG - 1) // WG) * (PIECE[f] // 4) for f in fmts)
     vtid8 = k.va(1)
     vwg = k.va(maxNWP * wgroups, "wg")
     vtid16 = k.va(1)
@@ -764,6 +788,10 @@ def build_mm(cfg):
     sTmp = k.sa(4, align=2)
     sCm = k.sa(1)
     sEx = k.sa(1)
+    if hcmix:
+        sWh = {g: k.sa(2, align=2) for g in range(1, 4)}  # weight tile base of group g
+        sNgb = k.sa(1)
+        sNgb0 = k.sa(1)
 
     # LDS address precompute (independent of format)
     def setup_lane_lds():
@@ -774,7 +802,13 @@ def build_mm(cfg):
 
     def wave_rows(tn, f):
         sb = segb[f]
-        if epi == "swiglu":
+        if hcmix:
+            # wave w = group c: LDS rows c*16TN + 16tn + lane16 (group c's columns n0 + 16tn + lane16)
+            k("s_mul_i32 s%d, s%d, %d" % (sTmp, sw, 16 * TN))
+            k("v_add_nc_u32 v%d, s%d, v%d" % (vWr + tn, sTmp, v16))
+            if tn:
+                k("v_add_nc_u32 v%d, %d, v%d" % (vWr + tn, 16 * tn, vWr + tn))
+        elif epi == "swiglu":
             # tn=0: gate rows 16w..16w+15 (rows 0..63), tn=1: up rows (64..127)
             k("s_lshl_b32 s%d, s%d, 4" % (sTmp, sw))
             k("v_add_nc_u32 v%d, s%d, v%d" % (vWr + tn, sTmp, v16))
@@ -818,7 +852,7 @@ def build_mm(cfg):
             k("v_add_nc_u32 v%d, v%d, v%d" % (vxg + i, vxg + i, vxpf + i))
 
     def w_offsets(f):
-        piece = FMT[f]["piece"]
+        piece = PIECE[f]
         sb = segb[f]
         rb = rowbytes(f, K)
         ppr = sb // piece
@@ -842,14 +876,14 @@ def build_mm(cfg):
         return nwp, ppr
 
     def wpieces(f, ppr):
-        return rows_per_group * segb[f] // FMT[f]["piece"]
+        return rows_per_group * segb[f] // PIECE[f]
 
     def issue_w(f, nwp, ppr, sbase, sbase2):
-        piece = FMT[f]["piece"]
+        piece = PIECE[f]
         P = wpieces(f, ppr)
         ldw = piece // 4
         for g in range(wgroups):
-            sb_ = sbase if g == 0 else sbase2
+            sb_ = sbase if g == 0 else sWh[g] if hcmix else sbase2
             for i in range(nwp):
                 dst = vwpf + (g * nwp + i) * ldw
                 partial = WG * (i + 1) > P
@@ -861,7 +895,7 @@ def build_mm(cfg):
                     k("s_mov_b32 exec_lo, s%d" % sEx)
 
     def store_w(f, nwp, ppr):
-        piece = FMT[f]["piece"]
+        piece = PIECE[f]
         P = wpieces(f, ppr)
         ldw = piece // 4
         sb = segb[f]
@@ -911,13 +945,13 @@ def build_mm(cfg):
         fm = FMT[f]
         sbsz = segb[f]
         nsteps = BK // 32
-        if f == "IQ4_XS":
+        if PIECE[f] == 8:
             k("v_lshlrev_b32 v%d, 3, v0" % vtid8)  # tid*8 for 8-B pieces
         setup_lane_lds()
         for tn in range(TN):
             wave_rows(tn, f)
         # this wave's first output column and activity
-        k("s_mul_i32 s%d, s%d, %d" % (sTmp, sw, 16 if epi == "swiglu" else 16 * TN))
+        k("s_mul_i32 s%d, s%d, %d" % (sTmp, sw, 0 if hcmix else 16 if epi == "swiglu" else 16 * TN))
         k("s_add_u32 s%d, s%d, s%d" % (sTmp + 1, sN0, sTmp))  # wave col0 within segment
         k("s_cmp_lt_u32 s%d, s%d" % (sTmp + 1, sNseg))
         k("s_cselect_b32 s%d, 1, 0" % sAct)
@@ -927,6 +961,12 @@ def build_mm(cfg):
         s_add64(k, sW, sW, "s%d" % sTmp)
         if epi == "swiglu":
             s_add64(k, sW2, sW2, "s%d" % sTmp)
+        if hcmix:
+            k("s_mov_b32 s%d, %s" % (sNgb0, h(segs[0][1] * rowbytes(f, K))))  # group stride: N rows
+            k("s_mov_b32 s%d, s%d" % (sNgb, sNgb0))
+            for g in range(1, 4):
+                s_add64(k, sWh[g], sW, "s%d" % sNgb)
+                k("s_add_u32 s%d, s%d, s%d" % (sNgb, sNgb, sNgb0))
         nwp, ppr = w_offsets(f)
 
         # ------------- M-group loop (dense: exactly one group)
@@ -983,6 +1023,9 @@ def build_mm(cfg):
             s_add64(k, sWc, sWc, sbsz)
             if epi == "swiglu":
                 s_add64(k, sW2c, sW2c, sbsz)
+            if hcmix:  # dense: one M-group, so the group bases advance in place
+                for g in range(1, 4):
+                    s_add64(k, sWh[g], sWh[g], sbsz)
             s_add64(k, sXc, sXc, XCH)
             issue_w(f, nwp, ppr, sWc, sW2c)
             if cfg.get("xpf", True):
@@ -1019,7 +1062,9 @@ def build_mm(cfg):
             k("s_cbranch_scc1 %s" % lk)
 
         # ------------- epilogue
-        if epi == "f32" or epi == "wstore":
+        if hcmix:
+            emit_hcmix(k, TM, TN, BM, vacc, vl, v16, vh, sw, sR, sRow0, sY, sN0, sTmp, sH, vT)
+        elif epi == "f32" or epi == "wstore":
             emit_store(
                 k,
                 mode,
@@ -1047,7 +1092,7 @@ def build_mm(cfg):
                 sSW if mode == "dn" else None,
                 vdv,
             )
-        else:
+        elif epi == "swiglu":
             emit_swiglu_q8(k, mode, TM, vacc, v16, vh, sw, sR, sRow0, sY, sN0, sAct, sTmp, vt2, vtmp, vT, vA, HP, BM, c)
         if mode != "dense":
             k("s_add_u32 s%d, s%d, %d" % (sMg, sMg, BM))
@@ -1073,6 +1118,7 @@ def build_mm(cfg):
             "mode": mode,
             "epi": epi,
             "CMAX": CMAX,
+            **({"mode": "hcmix"} if hcmix else {}),
             "XP": XP,
             "WOFF": WOFF,
         }
@@ -1303,6 +1349,191 @@ def emit_store(
             k.lab(ltm)
         emit_row_store(k, TM, TN, vacc, v16, vh, sw, sR, sYrow, ld, sColW, sNseg, sTmp, sCm, vt2, vtmp, 16)
     k.lab(lend)
+
+
+HC_N = 2048  # columns per HC stream (Q4_N_EMBD)
+HCMIX_SP = 4 * 32 * 4 + 16  # hcmix epilogue LDS row pitch: S[row][4][32] f32 + pad
+
+
+def emit_hcmix(k, TM, TN, BM, vacc, vl, v16, vh, sw, sR, sRow0, sCur, sN0, sTmp, sH, vT):
+    """HC up GEMM epilogue = Plasm's k_hc_pre_mix on the WG's BN = 16*TN columns n0.., rows row0..row0+R-1:
+      xn[c] = (res[row][c][col] * rstd[row][c]) * norm_w[c][col]   (k_hc_norm's f32 ops, recomputed)
+      cur[row][col] = 0.25 * fma chain over c = 0..3 of xn[c] * sigmoid(gate[c])   (k_hc_pre_mix's order)
+    and the Q8_1 block of each row's BN = 32 columns (Plasm's WAVE32_QUANT_Q8_1). acc[tm][tn] of wave w holds
+    gate[c = w]. Phase A: sigmoid(gate) -> LDS S[row][c][col]; phase B: wave w takes rows w, w+4, .. with
+    lane = column (coalesced res / cur rows), 4 rows per batch.
+    Kernarg: Y0 = cur f32 [C][2048], RES f32 [C][4][2048], RSTD f32 [C][4], NW f32 [4][2048] (the hc norm
+    weight), CQ8 = cur Q8_1 [C][64 blocks]."""
+    BN = 16 * TN
+    assert BN == 32 and BM % 4 == 0
+    SP = HCMIX_SP
+    assert SP == 4 * BN * 4 + 16
+    k.comment("---- hcmix epilogue: phase A, sigmoid(gate) -> LDS")
+    k("s_barrier")  # every wave done with the X / W tiles
+    # Plasm's elementwise kernels keep FP32 denormals (descriptor float_denorm_mode_32 = 3); the GEMM part ran
+    # with this descriptor's default (flush), as pf_gemm_hc_up does, so only the epilogue switches.
+    k("s_denorm_mode 0xf")
+    vtop_save = k.vtop
+    k.vtop = vT  # VGPRs from vT up (T, A, decoders, load staging) are dead after the K loop
+    va_ = k.va(1)
+    e = k.va(8)
+    k("s_mul_i32 s%d, s%d, %d" % (sTmp, sw, BN * 4))
+    k("v_lshl_add_u32 v%d, v%d, 2, s%d" % (va_, v16, sTmp))
+    k("v_mad_u32_u24 v%d, %d, v%d, v%d" % (va_, SP, vh, va_))
+    sl2e = s_const(k, 0xBFB8AA3B)
+    for tm in range(TM):
+        ltm = k.new("hm_tm")
+        k("s_cmp_le_u32 s%d, %d" % (sR, 16 * tm))
+        k("s_cbranch_scc1 %s" % ltm)
+        for tn in range(TN):
+            acc = vacc + (tm * TN + tn) * 8
+            for v in range(8):
+                k("v_mul_f32_e32 v%d, s%d, v%d" % (e + v, sl2e, acc + v))
+            for v in range(8):
+                k("v_exp_f32_e32 v%d, v%d" % (e + v, e + v))
+            k.depctr()
+            for v in range(8):
+                k("v_add_f32_e32 v%d, 1.0, v%d" % (e + v, e + v))
+            for v in range(8):
+                k("v_rcp_f32_e32 v%d, v%d" % (e + v, e + v))
+            k.depctr()
+            for v in range(8):
+                k("ds_store_b32 v%d, v%d offset:%d" % (va_, e + v, (16 * tm + 2 * v) * SP + 16 * tn * 4))
+        k.lab(ltm)
+    k("s_waitcnt lgkmcnt(0)")
+    k("s_barrier")
+    k.comment("---- phase B: wave w, rows w + 4i, lane = column")
+    k.vtop = vT  # phase A's registers are dead
+    RB = min(BM // 4, 8)
+    vcol = k.va(1)  # (n0 + lane) * 4
+    vad = k.va(4)  # c * 8192 + vcol
+    vw = k.va(4)  # norm_w[c][col]
+    vlb = k.va(1)  # LDS: w*SP + lane*4
+    vzero = k.va(1)
+    vres = k.va(4 * RB)
+    vsig = k.va(4 * RB)
+    vcur = k.va(RB)
+    vrs = k.va(4 * RB)  # rstd[row][0..3] per batch row (same address in every lane)
+    vq = vres  # quantizer temps (8 per row) reuse res + sig, dead once cur is formed
+    assert vsig == vres + 4 * RB
+    vo = vrs  # per-row store offsets (rstd is dead once cur is formed)
+    sel0, sel1 = k.sa(1), k.sa(1)
+    srow = k.sa(1)
+    sres = k.sa(2, align=2)  # bases of batch row 0 (row i adds 4i rows in the VGPR offset)
+    sq = k.sa(2, align=2)
+    sc = k.sa(2, align=2)
+    k("s_mov_b32 s%d, 0x76543210" % sel0)
+    k("s_mov_b32 s%d, 0xfedcba98" % sel1)
+    k("v_mov_b32 v%d, 0" % vzero)
+    k("s_lshl_b32 s%d, s%d, 2" % (sTmp, sN0))
+    k("v_lshl_add_u32 v%d, v%d, 2, s%d" % (vcol, vl, sTmp))
+    for c in range(4):
+        k("v_add_nc_u32 v%d, 0x%x, v%d" % (vad + c, c * HC_N * 4, vcol))
+    for c in range(4):
+        k("global_load_b32 v%d, v%d, s[%d:%d]" % (vw + c, vad + c, sH["NW"], sH["NW"] + 1))
+    k("s_mul_i32 s%d, s%d, %d" % (sTmp, sw, SP))
+    k("v_lshl_add_u32 v%d, v%d, 2, s%d" % (vlb, vl, sTmp))
+    lend = k.new("hm_end")
+    for b0 in range(0, BM // 4, RB):
+        # batch rows r_i = w + 4*(b0 + i); a row past R ends the wave's work (rows increase with i)
+        k("s_mov_b32 s%d, s%d" % (srow, sw))
+        k("s_add_u32 s%d, s%d, %d" % (srow, srow, 4 * b0))
+        k("s_cmp_ge_u32 s%d, s%d" % (srow, sR))
+        k("s_cbranch_scc1 %s" % lend)
+        k("s_add_u32 s%d, s%d, s%d" % (srow, srow, sRow0))  # global row of batch row 0
+        k("s_lshl_b32 s%d, s%d, 15" % (sTmp, srow))
+        s_add64(k, sres, sH["RES"], "s%d" % sTmp)
+        k("s_lshl_b32 s%d, s%d, 13" % (sTmp, srow))
+        s_add64(k, sc, sCur, "s%d" % sTmp)
+        k("s_lshl_b32 s%d, s%d, 4" % (sTmp, srow))
+        s_add64(k, sq, sH["RSTD"], "s%d" % sTmp)  # sq: rstd base until the loads are issued
+        for i in range(RB):
+            # row = srow + 4i (rows past C are inside the CMAX-row buffers; their results are not stored)
+            k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d" % (vrs + 4 * i, vrs + 4 * i + 3, vzero, sq, sq + 1, 64 * i))
+            for c in range(4):
+                x = vres + 4 * i + c
+                if i:
+                    k("v_add_nc_u32 v%d, 0x%x, v%d" % (x, 4 * i * 4 * HC_N * 4, vad + c))
+                k("global_load_b32 v%d, v%d, s[%d:%d]" % (x, x if i else vad + c, sres, sres + 1))
+            for c in range(4):
+                k("ds_load_b32 v%d, v%d offset:%d" % (vsig + 4 * i + c, vlb, 4 * (b0 + i) * SP + c * BN * 4))
+        k("s_mul_i32 s%d, s%d, 2560" % (sTmp, srow))
+        s_add64(k, sq, sH["CQ8"], "s%d" % sTmp)
+        k("s_lshr_b32 s%d, s%d, 5" % (sTmp, sN0))
+        k("s_mul_i32 s%d, s%d, 40" % (sTmp, sTmp))
+        s_add64(k, sq, sq, "s%d" % sTmp)
+        k("s_waitcnt vmcnt(0) lgkmcnt(0)")
+        for i in range(RB):
+            cur = vcur + i
+            k("v_mov_b32 v%d, 0" % cur)
+            for c in range(4):
+                x = vres + 4 * i + c
+                k("v_mul_f32_e32 v%d, v%d, v%d" % (x, x, vrs + 4 * i + c))  # x * rstd
+                k("v_mul_f32_e32 v%d, v%d, v%d" % (x, x, vw + c))  # * w
+                k("v_fmac_f32_e32 v%d, v%d, v%d" % (cur, x, vsig + 4 * i + c))
+            k("v_mul_f32_e32 v%d, 0x3e800000, v%d" % (cur, cur))
+        quant_q8_1_dpp(k, [vcur + i for i in range(RB)], vq, sel0, sel1)
+        for i in range(RB):
+            lsk = k.new("hm_row")
+            k("s_mov_b32 s%d, s%d" % (sTmp, sw))
+            k("s_add_u32 s%d, s%d, %d" % (sTmp, sTmp, 4 * (b0 + i)))
+            k("s_cmp_ge_u32 s%d, s%d" % (sTmp, sR))
+            k("s_cbranch_scc1 %s" % lsk)
+            k("v_add_nc_u32 v%d, 0x%x, v%d" % (vo + i, 4 * i * HC_N * 4, vcol))
+            k("global_store_b32 v%d, v%d, s[%d:%d]" % (vo + i, vcur + i, sc, sc + 1))
+            q = vq + 8 * i
+            k("v_add_nc_u32 v%d, 0x%x, v%d" % (vo + i, 4 * i * 2560, vl))
+            k("global_store_b8 v%d, v%d, s[%d:%d] offset:8" % (vo + i, q + 4, sq, sq + 1))
+            k("s_mov_b32 exec_lo, 1")
+            k("global_store_b64 v%d, v[%d:%d], s[%d:%d]" % (vo + i, q + 6, q + 7, sq, sq + 1))
+            k("s_mov_b32 exec_lo, -1")
+            k.lab(lsk)
+    k.lab(lend)
+    k.vtop = max(vtop_save, k.vtop)
+
+
+def quant_q8_1_dpp(k, vals, base, sel0, sel1):
+    """Plasm's WAVE32_QUANT_Q8_1 on len(vals) independent 32-lane blocks (arch/gfx1151/engines/qwen4ctx/
+    gen_dec.py quant_q8_1, same instructions and operand order for every rounded value; the |x| max and the
+    integer sum are exact in any order). Block i: v[base+8i+4] = int8 q per lane (low byte), v[base+8i+6:7] =
+    {d, s}. No stores."""
+    n = len(vals)
+    R = [base + 8 * i for i in range(n)]
+    a, u, inv, q, qi, sm, d, s2 = [[r + j for r in R] for j in range(8)]
+    for i in range(n):
+        k("v_and_b32_e32 v%d, 0x7fffffff, v%d" % (a[i], vals[i]))
+    for i in range(n):
+        k("v_permlanex16_b32 v%d, v%d, s%d, s%d" % (u[i], a[i], sel0, sel1))
+    for i in range(n):
+        k("v_max_f32_e32 v%d, v%d, v%d" % (a[i], a[i], u[i]))
+    for dpp in ("row_xmask:8", "row_xmask:4", "quad_perm:[2,3,0,1]", "quad_perm:[1,0,3,2]"):
+        for i in range(n):
+            k("v_max_f32_dpp v%d, v%d, v%d %s row_mask:0xf bank_mask:0xf" % (a[i], a[i], a[i], dpp))
+    for i in range(n):
+        k("v_mul_f32_e32 v%d, 0x3c010204, v%d" % (d[i], a[i]))  # d = amax / 127
+        k("v_rcp_f32_e32 v%d, v%d" % (inv[i], a[i]))
+    for i in range(n):
+        k("v_mul_f32_e32 v%d, 0x42fe0000, v%d" % (inv[i], inv[i]))
+        k("v_cmp_lt_f32_e32 vcc_lo, 0, v%d" % a[i])
+        k("v_cndmask_b32_e32 v%d, 0, v%d, vcc_lo" % (inv[i], inv[i]))
+    for i in range(n):
+        k("v_mul_f32_e32 v%d, v%d, v%d" % (q[i], vals[i], inv[i]))
+    for i in range(n):
+        k("v_rndne_f32_e32 v%d, v%d" % (q[i], q[i]))
+    for i in range(n):
+        k("v_min_f32_e32 v%d, 0x42fe0000, v%d" % (q[i], q[i]))
+    for i in range(n):
+        k("v_max_f32_e32 v%d, 0xc2fe0000, v%d" % (q[i], q[i]))
+    for i in range(n):
+        k("v_cvt_i32_f32_e32 v%d, v%d" % (qi[i], q[i]))
+        k("v_permlanex16_b32 v%d, v%d, s%d, s%d" % (u[i], q[i], sel0, sel1))
+    for i in range(n):
+        k("v_add_f32_e32 v%d, v%d, v%d" % (sm[i], q[i], u[i]))
+    for dpp in ("row_xmask:8", "row_xmask:4", "quad_perm:[2,3,0,1]", "quad_perm:[1,0,3,2]"):
+        for i in range(n):
+            k("v_add_f32_dpp v%d, v%d, v%d %s row_mask:0xf bank_mask:0xf" % (sm[i], sm[i], sm[i], dpp))
+    for i in range(n):
+        k("v_mul_f32_e32 v%d, v%d, v%d" % (s2[i], d[i], sm[i]))  # s = d * sum(q)
 
 
 def emit_swiglu_q8(k, mode, TM, vacc, v16, vh, sw, sR, sRow0, sH, sN0, sAct, sTmp, vt2, vtmp, vx, vS, HP, BM, c):
@@ -2803,6 +3034,11 @@ def variants(CMAX):
     V.append(dict(d, name="pf_gemm_shexp_dn_c%d" % c, K=512, segs=[("Q4_0", 2048)], TM=4, TN=1, epi="f32"))
     V.append(dict(d, name="pf_gemm_hc_dn_c%d" % c, K=8192, segs=[("Q8_0", 260)], TM=2, TN=1, epi="f32"))
     V.append(dict(d, name="pf_gemm_hc_up_c%d" % c, K=256, segs=[("Q8_0", 8192)], TM=4, TN=1, epi="f32"))
+    # hc up + k_hc_pre_mix (prefill_qwen4.asm pf_hc_rest). BK 128 with 8-byte pieces: 23 KiB LDS (5 WGs per WGP);
+    # mrev: last row group first, so the res_hc rows pf_hc_cn wrote last are read while still in the 32 MB MALL
+    V.append(
+        dict(d, name="pf_gemm_hc_upmix_c%d" % c, K=256, segs=[("Q8_0", 2048)], TM=2, TN=2, epi="hcmix", BK=128, piece=8, mrev=True)
+    )
     # MTP layer blk.40 (all Q5_K)
     V.append(dict(d, name="pf_gemm_mtp_eh_c%d" % c, K=4096, segs=[("Q5_K", 2048)], TM=4, TN=1, epi="f32"))
     V.append(
@@ -2907,7 +3143,7 @@ def generate(outdir, cmaxes=(128, 256, 512)):
 
 
 TYPEID = {"Q4_0": 2, "Q8_0": 8, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "BF16": 30}
-KIND = {"dense": 1, "bf16": 2, "gu": 3, "dn": 4, "group": 5, "combine": 6, "dot": 7, "hgu": 8, "hdn": 9}
+KIND = {"dense": 1, "bf16": 2, "gu": 3, "dn": 4, "group": 5, "combine": 6, "dot": 7, "hgu": 8, "hdn": 9, "hcmix": 10}
 
 
 def write_abi(outdir, man):

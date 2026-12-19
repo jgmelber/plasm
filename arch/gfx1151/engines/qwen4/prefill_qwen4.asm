@@ -19,7 +19,7 @@
 ;
 ; Per-op order per layer = qwen4_forward_token (main.asm:701-1247), on n rows:
 ;   [il == 1: PLE key/val GEMMs, norms, gate, norm, dilated conv + residual]
-;   HC mix (norm, down 260, scale-silu, up, pre-mix) ->
+;   HC mix (norm, down 260, scale-silu, up, pre-mix; pf_gemm build: pf_hc_cn, hc_dn, pf_hc_silu, hc_upmix) ->
 ;   GDN: QKVZ + BA GEMMs, conv4+SiLU (pf_conv_c), delta rule + norm + gate + Q8_1 (pf_gdn_scan),
 ;        ssm_out GEMM                                                  | QSA: Q/K/V GEMMs,
 ;        q/k norm + RoPE + KV store (k_qk_norm_rope), attention (seam), Q8_1, out GEMM
@@ -119,6 +119,8 @@ PF_INCBIN pfb_rowdot,     "build/pf_misc_rowdot.bin"
 PF_INCBIN pfb_mtp_pack,   "build/pf_misc_mtp_pack.bin"
 PF_INCBIN pfb_rowcopy,    "build/pf_misc_rowcopy.bin"
 PF_INCBIN pfb_qsa_fattn,  "build/pf_qsa_fattn.bin"
+PF_INCBIN pfb_hc_cn,      "build/pf_hc_cn.bin"
+PF_INCBIN pfb_hc_silu,    "build/pf_hc_silu.bin"
 %ifndef PF_GEMV_FALLBACK
 %defstr PF_C_STR PF_C
 %macro PF_INCBIN_PG 2               ; label, kernel name without _c<PF_C>
@@ -146,6 +148,7 @@ PF_INCBIN_PG pfb_g_mtp_eh,    "pf_gemm_mtp_eh"
 PF_INCBIN_PG pfb_g_mtp_hc_dn, "pf_gemm_mtp_hc_dn"
 PF_INCBIN_PG pfb_g_mtp_hc_up, "pf_gemm_mtp_hc_up"
 PF_INCBIN_PG pfb_g_mtp_qsa_in,"pf_gemm_mtp_qsa_in"
+PF_INCBIN_PG pfb_g_hc_upmix,  "pf_gemm_hc_upmix"
 %endif
 ; blob table in PFK_* order: {start, end}; a fallback build has no pf_gemm entries (end = start = 0)
 align 8
@@ -163,9 +166,15 @@ pf_blob_tab:
     dq pfb_g_mtp_eh, pfb_g_mtp_eh_end, pfb_g_mtp_hc_dn, pfb_g_mtp_hc_dn_end, pfb_g_mtp_hc_up, pfb_g_mtp_hc_up_end
     dq pfb_g_mtp_qsa_in, pfb_g_mtp_qsa_in_end
 %else
-    times (2 * (PF_NKERN - 9)) dq 0
+    times (2 * (PFK_QSA_FATTN / 8 - 8)) dq 0
 %endif
     dq pfb_qsa_fattn, pfb_qsa_fattn_end
+    dq pfb_hc_cn, pfb_hc_cn_end, pfb_hc_silu, pfb_hc_silu_end
+%ifndef PF_GEMV_FALLBACK
+    dq pfb_g_hc_upmix, pfb_g_hc_upmix_end
+%else
+    dq 0, 0
+%endif
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
@@ -1202,6 +1211,89 @@ pf_hc_mix:
     pop rbx
     ret
 
+%ifndef PF_GEMV_FALLBACK
+; ----------------------------------------------------------------------------
+; The trunk HC chain (pf_gemm build; pf_hc_mix stays for blk.40 and the fallback). Per mix:
+;   pf_hc_cn   [HC combine of the previous block +] grouped RMSNorm -> PFA_XN_Q8 rows, PFA_HC_RSTD
+;   pf_hc_rest hc_dn GEMM -> PFA_LO_PACK, pf_hc_silu -> PFA_LO_Q8, hc_upmix GEMM (up + k_hc_pre_mix,
+;              xn recomputed from PFA_RES_HC and rstd) -> PFA_CUR, PFA_CUR_Q8
+; Same arithmetic as k_hc_combine / k_hc_norm / k_scale_silu / k_hc_pre_mix, bit for bit
+; (tests/qwen4ctx/run_pfhc_tests.sh); PFA_XN, PFA_HC_GATE and the 2048-byte LO_INJ rows are not written.
+; ----------------------------------------------------------------------------
+; pf_hc_cn(rdi = norm_w (0: combine only), rsi = block_out BO offset (-1: norm only), edx = 1: + gated shexp)
+pf_hc_cn:
+    PF_KA r9
+    lea rax,[rbx+PFA_RES_HC]
+    mov [r9+0x00],rax
+    xor eax,eax
+    cmp rsi,-1
+    je .nocomb
+    lea rax,[rbx+rsi]
+.nocomb:
+    mov [r9+0x08],rax
+    lea rax,[rbx+PFA_LO_PACK+1024]          ; inject[0..3] of the last hc_dn rows
+    mov [r9+0x10],rax
+    xor eax,eax
+    test edx,edx
+    jz .nosh
+    lea rax,[rbx+PFA_SHEXP_OUT]
+.nosh:
+    mov [r9+0x18],rax
+    lea rax,[rbx+PFA_SHEXP_GATE]
+    mov [r9+0x20],rax
+    mov [r9+0x28],rdi
+    mov qword [r9+0x30],0
+    lea rax,[rbx+PFA_XN_Q8]
+    mov [r9+0x38],rax
+    lea rax,[rbx+PFA_HC_RSTD]
+    mov [r9+0x40],rax
+    mov dword [r9+0x48],PFS_LO_PACK
+    GRID_ROWS (4*256)
+    ENQP PFK_HC_CN, 256, 1024, 1
+    ret
+
+; pf_hc_rest(rdi = norm_w, rsi = down_w, rdx = up_w): hc_dn, silu, up + pre-mix over rows r12d
+pf_hc_rest:
+    push r13
+    push r14
+    mov r13,rdi
+    mov r14,rdx
+    lea rcx,[rbx+PFA_LO_PACK]
+    lea rdx,[rbx+PFA_XN_Q8]
+    PGSET rdx, rsi, rcx
+    PGGO PFK_G_HC_DN, HC_DN, 1
+    PF_KA r9
+    lea rdx,[rbx+PFA_LO_Q8]
+    mov [r9+0x00],rdx
+    lea rdx,[rbx+PFA_LO_PACK]
+    mov [r9+0x08],rdx
+    mov dword [r9+0x10],PFS_LO_PACK
+    GRID_ROWS 256
+    ENQP PFK_HC_SILU, 256, 0, 1
+    PF_KA r9
+    lea rdx,[rbx+PFA_LO_Q8]
+    mov [r9+PGF(HC_UPMIX,X)],rdx
+    mov [r9+PGF(HC_UPMIX,C)],r12d
+    mov [r9+PGF(HC_UPMIX,W0)],r14
+    lea rdx,[rbx+PFA_CUR]
+    mov [r9+PGF(HC_UPMIX,Y0)],rdx
+    lea rdx,[rbx+PFA_RES_HC]
+    mov [r9+PGF(HC_UPMIX,RES)],rdx
+    lea rdx,[rbx+PFA_HC_RSTD]
+    mov [r9+PGF(HC_UPMIX,RSTD)],rdx
+    mov [r9+PGF(HC_UPMIX,NW)],r13
+    lea rdx,[rbx+PFA_CUR_Q8]
+    mov [r9+PGF(HC_UPMIX,CQ8)],rdx
+    mov edx,(PGGRID(HC_UPMIX) * PGF(HC_UPMIX,BLOCK))
+    ENQP PFK_G_HC_UPMIX, PGF(HC_UPMIX,BLOCK), 0, 1
+    pop r14
+    pop r13
+    ret
+%if PGF(HC_UPMIX,KARGS) > KSLOT_KERNARG_STRIDE
+%error "pf_gemm_hc_upmix kernarg does not fit a kernarg slot"
+%endif
+%endif
+
 ; Dense GEMM over the chunk rows from PF BO offsets: DENSE y_off, w_operand, x_off, M, K, ys, xs, wt, bar
 %macro DENSE 9
     lea rax,[rbx+(%1)]
@@ -1329,11 +1421,25 @@ qwen4_prefill_chunk:
     jne .skip_ple
     call pf_ple_block
 .skip_ple:
+%ifdef PF_GEMV_FALLBACK
     mov rdi,[r15+Q4Layer.hc_attn_norm]
     mov rsi,[r15+Q4Layer.hc_attn_down_inject]
     mov rdx,[r15+Q4Layer.hc_attn_up]
     mov ecx,PF_WT_Q8_0
     call pf_hc_mix
+%else
+    cmp r14d,1
+    ja .attn_normed                         ; layers 2..39: normed by the previous FFN combine
+    mov rdi,[r15+Q4Layer.hc_attn_norm]
+    mov rsi,-1
+    xor edx,edx
+    call pf_hc_cn
+.attn_normed:
+    mov rdi,[r15+Q4Layer.hc_attn_norm]
+    mov rsi,[r15+Q4Layer.hc_attn_down_inject]
+    mov rdx,[r15+Q4Layer.hc_attn_up]
+    call pf_hc_rest
+%endif
     call pf_maybe_sync
     cmp dword [r15+Q4Layer.is_full_attn],0
     jne .full_attn
@@ -1443,6 +1549,7 @@ qwen4_prefill_chunk:
 %endif
 
 .after_mixer:
+%ifdef PF_GEMV_FALLBACK
     HC_COMBINE PFA_BLOCK_OUT, 0
     mov rdi,[r15+Q4Layer.hc_ffn_norm]
     mov rsi,[r15+Q4Layer.hc_ffn_down_inject]
@@ -1450,6 +1557,29 @@ qwen4_prefill_chunk:
     mov ecx,PF_WT_Q8_0
     call pf_hc_mix
     call pf_ffn_block
+%else
+    mov rdi,[r15+Q4Layer.hc_ffn_norm]
+    mov rsi,PFA_BLOCK_OUT
+    xor edx,edx
+    call pf_hc_cn
+    mov rdi,[r15+Q4Layer.hc_ffn_norm]
+    mov rsi,[r15+Q4Layer.hc_ffn_down_inject]
+    mov rdx,[r15+Q4Layer.hc_ffn_up]
+    call pf_hc_rest
+    call pf_ffn_block
+    ; FFN combine (+ gated shexp) fused with the next layer's attn norm; combine only before the
+    ; layer-1 PLE block and after the last layer
+    xor edi,edi
+    test r14d,r14d
+    jz .ffn_comb
+    cmp r14d,Q4_N_LAYER - 1
+    je .ffn_comb
+    mov rdi,[r15+Q4Layer_size+Q4Layer.hc_attn_norm]
+.ffn_comb:
+    mov rsi,PFA_MOE_OUT
+    mov edx,1
+    call pf_hc_cn
+%endif
 
     add r15,Q4Layer_size
     inc r14d
@@ -1801,6 +1931,7 @@ pf_ffn_block:
     mov ecx,r12d
     call pf_moe_experts
     DENSE PFA_SHEXP_OUT, [r15+Q4Layer.ffn_down_shexp], PFA_SHEXP_G_Q8, Q4_N_EMBD, Q4_N_FF_SHEXP, PFS_SHEXP_OUT, PFS_SHEXP_G_Q8, PF_WT_Q4_0, 1
+    HC_COMBINE PFA_MOE_OUT, 1
 %else
     call pf_maybe_sync
     ; router logits (BF16 256 x 2048 on f32 rows), shexp gate input dot, shexp gate/up + SwiGLU -> Q8_1
@@ -1913,8 +2044,8 @@ pf_ffn_block:
     mov [r9+PFK_PF_GEMM_MOE_COMBINE_TOK_SLOT],rdx
     GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_BLOCK
     ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_BLOCK, 0, 1
+    ; (the HC combine with the shared expert is pf_hc_cn in the layer loop)
 %endif
-    HC_COMBINE PFA_MOE_OUT, 1
     ret
 %ifndef PF_GEMV_FALLBACK
 .e_types:

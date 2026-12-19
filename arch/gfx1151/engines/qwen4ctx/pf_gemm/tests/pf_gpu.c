@@ -709,6 +709,7 @@ int main(int argc, char **argv) {
         int sel = nf == 0;
         for (int f = 0; f < nf; f++) sel |= strstr(k->name, filt[f]) != NULL;
         if (!sel || k->kind == 3 || k->kind == 5 || k->kind == 6 || k->kind == 8) continue;   // gu/group/combine run inside the MoE chain
+        if (k->kind == 10) continue;   // hcmix: tests/qwen4ctx/gpu_test_pfhc.c (bit-exact against the kernel chain it replaces)
         printf("%s\n", k->name);
         int ok = 1;
         if (k->kind == 1 || k->kind == 2) {
