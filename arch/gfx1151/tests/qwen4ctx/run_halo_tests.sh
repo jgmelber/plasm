@@ -15,7 +15,8 @@ F="${1:-}"
 LOCK="flock -E 75 -w ${LOCK_WAIT:-3600} /tmp/qwen4-gpu.lock"
 $LOCK bash -c "'$HERE/../../engines/qwen4ctx/build_qsa.sh' && '$HERE/build_gpu_tests.sh'" || { echo BUILD FAILED; exit 1; }
 fail=0
-# cases_*.txt, one line each: <test binary> <checker> <case name> <args...>
+# cases_{attn,rope,select}.txt, one line each: <test binary> <checker> <case name> <args...>
+# (cases_dec.txt has another format and is run by run_dec_tests.sh)
 while read -r bin chk name args; do
   [ -z "$bin" ] && continue
   case "$bin" in \#*) continue ;; esac
@@ -37,6 +38,6 @@ while read -r bin chk name args; do
          && echo "$pout" | grep -qE '^(FAIL |CHECK FAILED|all [0-9]+ planted corruptions caught)'; }; then
     echo "$pout" | tail -2; echo "PLANT NOT CAUGHT $name (rc=$prc)"; fail=1
   fi
-done < <(cat "$HERE"/cases_*.txt)
+done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt)
 [ $fail -eq 0 ] && echo "ALL QSA GPU TESTS PASS" || echo "QSA GPU TESTS FAILED"
 exit $fail

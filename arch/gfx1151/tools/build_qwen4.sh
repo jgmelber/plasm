@@ -1,7 +1,8 @@
 #!/bin/bash
 # arch/gfx1151/tools/build_qwen4.sh - build Plasm's qwen4 /dev/kfd engine (and its unit test) for gfx1151:
 # the arch/gfx1201/engines/qwen4 engine sources built with -DQSA_CTX + the host runtime (arch/gfx1151/runtime) + kernels from
-# the ISA translator (arch/gfx1151/translate) and the gfx1151 kernels in arch/gfx1151/engines/qwen4ctx.
+# the ISA translator (arch/gfx1151/translate) and the gfx1151 kernels in arch/gfx1151/engines/qwen4ctx (QSA, prefill,
+# and the decode kernels of build_dec.sh unless DEC=0).
 # Linux x86-64, CPU only (nasm, GNU ld): nothing here opens /dev/kfd.
 #
 # Layout it creates (nasm resolves "../kfd_consts.inc" and "build/k_*.bin" from the cwd, as Plasm's
@@ -15,6 +16,8 @@ B="${B:-$WORK/engine}"
 NASM="${NASM:-nasm}"
 KBIN="${KBIN:-$WORK/isa/bin}"                    # gfx1151 kernel blobs from arch/gfx1151/translate/build_kernels.sh
 KBIN_QSA="${KBIN_QSA:-$PORT/arch/gfx1151/engines/qwen4ctx/build}"  # QSA blobs from arch/gfx1151/engines/qwen4ctx/build_qsa.sh
+DEC="${DEC:-1}"                                  # 1: native gfx1151 decode kernels (-DGFX1151_DEC; 0 = translated only, A/B)
+KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"  # dec blobs from arch/gfx1151/engines/qwen4ctx/build_dec.sh
 MAX_SEQ="${MAX_SEQ:-16384}"                      # Q4_MAX_SEQ (context positions; multiple of 1024)
 QSA_LEGACY="${QSA_LEGACY:-0}"                    # 1: Plasm's dense attention kernels (contexts <= 2048 only; A/B)
 PLACEHOLDER="${PLACEHOLDER:-0}"                  # 1: zero-filled blobs for missing kernels (link check only, never run)
@@ -41,6 +44,13 @@ for k in $KERNELS $QSA_KERNELS; do
   elif [ "$PLACEHOLDER" = 1 ]; then head -c 512 /dev/zero > "build/$k.bin"; echo "placeholder $k.bin" >&2
   else echo "missing gfx1151 kernel $src" >&2; exit 1; fi
 done
+if [ "$DEC" = 1 ]; then
+  for k in router_dedup; do
+    src="$KBIN_DEC/k_dec_$k.bin"
+    [ -f "$src" ] || { echo "missing gfx1151 decode kernel $src (run build_dec.sh)" >&2; exit 1; }
+    cp "$src" build/
+  done
+fi
 if [ "$PF" = 1 ]; then
   for k in pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy; do
     [ -f "$PF_KBIN/$k.bin" ] || { echo "missing prefill kernel $k.bin in $PF_KBIN (run build_prefill.sh)" >&2; exit 1; }
@@ -59,6 +69,7 @@ if [ "$PF" = 1 ]; then
   fi
 fi
 W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DKFD_START_RC -DPLE_RESIDENT -DQ4_MAX_SEQ=$MAX_SEQ"
+[ "$DEC" = 1 ] && W="$W -DGFX1151_DEC"
 RDEFS=()
 [ "$KPROF" = 1 ] && RDEFS+=(-DKFD_KPROF)
 "$NASM" -Wall -Werror -w-reloc-rel -w-reloc-abs "${RDEFS[@]}" -I.. -f elf64 ../kfd.asm -o build/kfd.o

@@ -9,7 +9,7 @@
 #   link: link_check.sh (CPU: the gfx1151 engine configurations assemble and link), gfx1201_ident.sh (the gfx1201
 #        engines are byte-identical to BASE) and gfx1100_ident.sh (upstream's gfx1100 engine, PF=0 / SERVE=1 / PF=1,
 #        built from the shared sources, byte-identical to BASE; skipped without a gfx1100 tree)
-#   2. unit:  QSA kernel tests, prefill harness, pf_gemm pf_gpu (each against float64 or bit-exact references, with
+#   2. unit:  QSA kernel tests, decode kernel tests, prefill harness, pf_gemm pf_gpu (each against float64 or bit-exact references, with
 #        planted failures); tokenizer vs llama.cpp (not in "pr")
 #   ids: idcheck.py: b-pf greedy ids on REF's 4 prompts (pN.ids.json) identical to REF's plasm.pN.r0.json
 #   3. gates: for N in 1024 4096 16384: llama.cpp greedy ids (p3_ctx.sh, same GGUF), then Plasm b-pf on the same
@@ -71,6 +71,7 @@ build_all() { # build_all PORT WORK: kernels and the two serve engines of the tr
   $L bash $P/arch/gfx1151/engines/qwen4ctx/build_qsa.sh > $O/b-qsa.log 2>&1; res "build qsa" $? ""
   $L bash $P/arch/gfx1151/engines/qwen4ctx/build_prefill.sh > $O/b-prefill.log 2>&1; res "build prefill" $? ""
   $L bash $P/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh > $O/b-pf.log 2>&1; res "build pf_gemm" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/build_dec.sh > $O/b-dec.log 2>&1; res "build dec" $? ""
   $L env WORK=$W B=$W/b-pf SERVE=1 PF=1 MAX_SEQ=32768 bash $P/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-pf.log 2>&1; res "build engine pf" $? ""
   $L env WORK=$W B=$W/b-tok SERVE=1 MAX_SEQ=32768 bash $P/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-tok.log 2>&1; res "build engine tok" $? ""
 }
@@ -111,6 +112,7 @@ if on all link pr; then
 fi
 if on all unit pr; then
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_halo_tests.sh > $O/u-qsa.log 2>&1; res "qsa kernels" $? "$(tail -1 $O/u-qsa.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh > $O/u-dec.log 2>&1; res "decode kernels" $? "$(tail -1 $O/u-dec.log)"
   (cd $PORT/arch/gfx1151/tests/qwen4ctx && bash run_halo.sh harness && bash run_halo.sh gemm) > $O/u-pf.log 2>&1; res "prefill kernels" $? "$(tail -1 $O/u-pf.log)"
 fi
 if on all unit; then

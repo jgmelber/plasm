@@ -1,0 +1,9 @@
+# gpu_test_dec <dec_dir> <translated_dir> <dump> <case> <n> <mode>   (check_dec.py); run by run_dec_tests.sh
+router_b4_rand router 4 0
+router_b4_ties router 4 1
+router_b4_overlap router 4 2
+router_b4_wide router 4 3
+router_b1_rand router 1 0
+router_b1_ties router 1 1
+router_b2_overlap router 2 2
+router_b3_rand router 3 0
