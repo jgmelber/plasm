@@ -616,6 +616,20 @@ qwen4_load_models:
     mov eax,28                  ; SYS_madvise
     syscall
 .ple_resident:
+    ; The same for shard 1's tail from token_embd.weight to the end (~0.35 GiB, not uploaded):
+    ; qwen4_embed_token reads one Q5_K row of it per prompt and generated token.
+    mov rdi,[g_tok_embd_host]
+    and rdi,-4096
+    mov rsi,[s1_end]
+    sub rsi,rdi
+    mov eax,149                 ; SYS_mlock (syscall keeps rdi, rsi)
+    syscall
+    test rax,rax
+    jns .tok_resident
+    mov edx,22                  ; MADV_POPULATE_READ
+    mov eax,28                  ; SYS_madvise
+    syscall
+.tok_resident:
 %endif
 
     lea rdi,[m_uploaded]
