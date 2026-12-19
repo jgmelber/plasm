@@ -28,7 +28,7 @@ PRINT_IDS="${PRINT_IDS:-0}"                      # 1: print [token id] before ea
 SERVE="${SERVE:-0}"                              # 1: serve build (one request on stdin, ids on stdout)
 KPROF="${KPROF:-0}"                              # 1: per-kernel GPU time to stderr at exit (runtime/kfd_kprof.inc)
 PF="${PF:-0}"                                    # 1: chunked prefill (prefill_qwen4.asm, arch/gfx1151/engines/qwen4ctx)
-PF_C="${PF_C:-512}"                              # prefill rows per chunk
+PF_C="${PF_C:-1024}"                             # prefill rows per chunk (pf_gemm: 128, 256, 512, 1024)
 PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.bin from arch/gfx1151/engines/qwen4ctx/build_prefill.sh
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
@@ -82,7 +82,7 @@ if [ "$PF" = 1 ]; then
     for k in gdn_in qsa_in out hc_dn hc_up shexp_gu shexp_dn bf16_router bf16_ple bf16_indexer moe_group \
              moe_gu_q4k moe_gu_q5k moe_gu_iq4xs moe_dn_q5k moe_dn_q6k mtp_eh mtp_hc_dn mtp_hc_up mtp_qsa_in; do
       f="pf_gemm_${k}_c$PF_C.bin"
-      [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512)" >&2; exit 1; }
+      [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512|1024)" >&2; exit 1; }
       cp "$PF_GEMM_KBIN/$f" build/
     done
     [ -f "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" ] || { echo "missing pf_gemm kernel pf_gemm_moe_combine.bin" >&2; exit 1; }
