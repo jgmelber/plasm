@@ -1657,7 +1657,10 @@ def build_bf16(cfg):
 def build_group(CMAX):
     """One workgroup of 1024 threads. In: topk_ids u32[C][8], topk_w f32[C][8], C.
     Out: einfo {u32 off, u32 cnt}[256], slot_tok u32[C*8], slot_w f32[C*8], tok_slot u32[C][8].
-    Slots of expert e are off[e] .. off[e]+cnt[e]-1 in ascending token order (bitmap ranks)."""
+    Slots of expert e are off[e] .. off[e]+cnt[e]-1 in ascending token order (bitmap ranks).
+    CMAX > 1024: the bitmap (256 x CMAX bits) would not fit in LDS; see build_group_blocks."""
+    if CMAX > 1024:
+        return build_group_blocks(CMAX)
     name = "pf_gemm_moe_group_c%d" % CMAX
     k = Kern(name)
     NW = CMAX // 32  # bitmap dwords per expert
@@ -1787,6 +1790,181 @@ def build_group(CMAX):
         k("s_waitcnt vmcnt(0)")
         k("global_store_b32 v%d, v%d, s[%d:%d]" % (v[7], v[6], sSW, sSW + 1))
         k("s_mov_b32 exec_lo, -1")
+    k("s_endpgm")
+    k.notes.update({"block": 1024, "grid_wg": 1, "LDS": k.lds, "mode": "group", "CMAX": CMAX})
+    return k
+
+
+def build_group_blocks(CMAX):
+    """build_group for CMAX > 1024: tokens in blocks of 1024, one 32 KiB bitmap (256 experts x 1024 bits) at a
+    time. Pass 1 counts every expert per block; the totals give off[e] as before; pass 2 rebuilds each block's
+    bitmap and ranks a pair (t, e) as off[e] + (count of e in earlier blocks) + (bits of e below t in its block).
+    Same outputs as the single-bitmap kernel."""
+    name = "pf_gemm_moe_group_c%d" % CMAX
+    k = Kern(name)
+    NB = CMAX // 1024
+    NW = 32  # bitmap dwords per expert per block
+    BMB = 256 * NW * 4  # bitmap bytes
+    CNTB = BMB  # per-block counts [NB][256]
+    CNT = CNTB + NB * 1024  # totals [256], then the inclusive scan [256]
+    LDS = CNT + 2048
+    k.lds = (LDS + 511) // 512 * 512
+    assert k.lds <= 65536
+    o = [k.karg(n, 8) for n in ("topk_ids", "topk_w")]
+    oc = k.karg("C", 4)
+    k.karg("pad", 4)
+    oo = [k.karg(n, 8) for n in ("einfo", "slot_tok", "slot_w", "tok_slot")]
+    sI, sWt = k.load_karg64(o[0]), k.load_karg64(o[1])
+    sC = k.load_karg32(oc)
+    sE, sST, sSW, sTS = [k.load_karg64(x) for x in oo]
+    k("s_waitcnt lgkmcnt(0)")
+    v = [k.va(1) for _ in range(12)]
+    sP = k.sa(1)
+    k("s_lshl_b32 s%d, s%d, 3" % (sP, sC))
+    NPT = CMAX * 8 // 1024
+    ids = [k.va(1) for _ in range(NPT)]
+    sx = k.sa(1)
+    # all expert ids up front: pair p = tid + 1024 i (p < 8C)
+    for i in range(NPT):
+        k("v_add_nc_u32 v%d, %d, v0" % (v[2], 1024 * i))
+        k("v_cmp_gt_u32_e32 vcc_lo, s%d, v%d" % (sP, v[2]))
+        k("s_and_saveexec_b32 s%d, vcc_lo" % sx)
+        k("v_lshlrev_b32 v%d, 2, v%d" % (v[3], v[2]))
+        k("global_load_b32 v%d, v%d, s[%d:%d]" % (ids[i], v[3], sI, sI + 1))
+        k("s_mov_b32 exec_lo, -1")
+    k("s_waitcnt vmcnt(0)")
+
+    def zero_bitmap():
+        k("v_mov_b32 v%d, 0" % v[1])
+        k("v_lshlrev_b32 v%d, 2, v0" % v[0])
+        for i in range(BMB // 4096):
+            k("ds_store_b32 v%d, v%d offset:%d" % (v[0], v[1], 4096 * i))
+        k("s_waitcnt lgkmcnt(0)")
+        k("s_barrier")
+
+    def set_bits(b):
+        for i in range(8 * b, 8 * b + 8):
+            k("v_add_nc_u32 v%d, %d, v0" % (v[2], 1024 * i))
+            k("v_cmp_gt_u32_e32 vcc_lo, s%d, v%d" % (sP, v[2]))
+            k("s_and_saveexec_b32 s%d, vcc_lo" % sx)
+            k("v_lshrrev_b32 v%d, 3, v%d" % (v[4], v[2]))  # token
+            k("v_subrev_nc_u32 v%d, %d, v%d" % (v[4], 1024 * b, v[4]))  # token in block
+            k("v_lshrrev_b32 v%d, 5, v%d" % (v[5], v[4]))
+            k("v_mad_u32_u24 v%d, %d, v%d, v%d" % (v[5], NW, ids[i], v[5]))  # e*NW + (tl>>5)
+            k("v_lshlrev_b32 v%d, 2, v%d" % (v[5], v[5]))
+            k("v_and_b32 v%d, 31, v%d" % (v[6], v[4]))
+            k("v_lshlrev_b32 v%d, v%d, 1" % (v[6], v[6]))
+            k("ds_or_b32 v%d, v%d" % (v[5], v[6]))
+            k("s_mov_b32 exec_lo, -1")
+        k("s_waitcnt lgkmcnt(0)")
+        k("s_barrier")
+
+    sM256 = k.sa(1)
+    k("v_cmp_gt_u32_e64 s%d, 256, v0" % sM256)
+    # pass 1: per-block counts
+    for b in range(NB):
+        zero_bitmap()
+        set_bits(b)
+        k("s_mov_b32 exec_lo, s%d" % sM256)
+        k("v_mul_u32_u24 v%d, %d, v0" % (v[1], NW * 4))
+        k("v_mov_b32 v%d, 0" % v[2])
+        for w in range(NW):
+            k("ds_load_b32 v%d, v%d offset:%d" % (v[3], v[1], 4 * w))
+            k("s_waitcnt lgkmcnt(0)")
+            k("v_bcnt_u32_b32 v%d, v%d, v%d" % (v[2], v[3], v[2]))
+        k("v_lshlrev_b32 v%d, 2, v0" % v[3])
+        k("ds_store_b32 v%d, v%d offset:%d" % (v[3], v[2], CNTB + 1024 * b))
+        k("s_mov_b32 exec_lo, -1")
+        k("s_waitcnt lgkmcnt(0)")
+        k("s_barrier")
+    # totals -> CNT and the scan buffer CNT+1024
+    k("s_mov_b32 exec_lo, s%d" % sM256)
+    k("v_lshlrev_b32 v%d, 2, v0" % v[3])
+    k("v_mov_b32 v%d, 0" % v[2])
+    for b in range(NB):
+        k("ds_load_b32 v%d, v%d offset:%d" % (v[4], v[3], CNTB + 1024 * b))
+        k("s_waitcnt lgkmcnt(0)")
+        k("v_add_nc_u32 v%d, v%d, v%d" % (v[2], v[2], v[4]))
+    k("ds_store_b32 v%d, v%d offset:%d" % (v[3], v[2], CNT))
+    k("ds_store_b32 v%d, v%d offset:%d" % (v[3], v[2], CNT + 1024))
+    k("s_mov_b32 exec_lo, -1")
+    k("s_waitcnt lgkmcnt(0)")
+    k("s_barrier")
+    # inclusive scan over 256 (Hillis-Steele, 8 steps) in CNT+1024
+    sMd = k.sa(1)
+    for st in range(8):
+        d = 1 << st
+        k("v_cmp_le_u32_e64 s%d, %d, v0" % (sMd, d))
+        k("s_and_b32 s%d, s%d, s%d" % (sMd, sMd, sM256))
+        k("s_mov_b32 exec_lo, s%d" % sM256)
+        k("v_lshlrev_b32 v%d, 2, v0" % v[3])
+        k("v_mov_b32 v%d, 0" % v[4])
+        k("ds_load_b32 v%d, v%d offset:%d" % (v[5], v[3], CNT + 1024))
+        k("s_mov_b32 exec_lo, s%d" % sMd)
+        k("ds_load_b32 v%d, v%d offset:%d" % (v[4], v[3], CNT + 1024 - 4 * d))
+        k("s_mov_b32 exec_lo, s%d" % sM256)
+        k("s_waitcnt lgkmcnt(0)")
+        k("v_add_nc_u32 v%d, v%d, v%d" % (v[5], v[5], v[4]))
+        k("s_mov_b32 exec_lo, -1")
+        k("s_barrier")
+        k("s_mov_b32 exec_lo, s%d" % sM256)
+        k("ds_store_b32 v%d, v%d offset:%d" % (v[3], v[5], CNT + 1024))
+        k("s_mov_b32 exec_lo, -1")
+        k("s_waitcnt lgkmcnt(0)")
+        k("s_barrier")
+    # einfo[e] = {incl - cnt, cnt}
+    k("s_mov_b32 exec_lo, s%d" % sM256)
+    k("v_lshlrev_b32 v%d, 2, v0" % v[3])
+    k("ds_load_b32 v%d, v%d offset:%d" % (v[4], v[3], CNT))
+    k("ds_load_b32 v%d, v%d offset:%d" % (v[5], v[3], CNT + 1024))
+    k("s_waitcnt lgkmcnt(0)")
+    k("v_sub_nc_u32 v%d, v%d, v%d" % (v[6], v[5], v[4]))
+    k("v_mov_b32 v%d, v%d" % (v[7], v[4]))
+    k("v_lshlrev_b32 v%d, 3, v0" % v[3])
+    k("global_store_b64 v%d, v[%d:%d], s[%d:%d]" % (v[3], v[6], v[7], sE, sE + 1))
+    k("s_mov_b32 exec_lo, -1")
+    # pass 2: ranks; the last block's bitmap is still in LDS, the others are rebuilt
+    for bi, b in enumerate([NB - 1] + list(range(NB - 1))):
+        if bi:
+            k("s_waitcnt lgkmcnt(0)")
+            k("s_barrier")  # every rank of the previous block read its bitmap
+            zero_bitmap()
+            set_bits(b)
+        for i in range(8 * b, 8 * b + 8):
+            k("v_add_nc_u32 v%d, %d, v0" % (v[2], 1024 * i))
+            k("v_cmp_gt_u32_e32 vcc_lo, s%d, v%d" % (sP, v[2]))
+            k("s_and_saveexec_b32 s%d, vcc_lo" % sx)
+            k("v_lshrrev_b32 v%d, 3, v%d" % (v[4], v[2]))  # token t
+            k("v_lshlrev_b32 v%d, 2, v%d" % (v[3], ids[i]))
+            k("ds_load_b32 v%d, v%d offset:%d" % (v[5], v[3], CNT + 1024))  # inclusive
+            k("ds_load_b32 v%d, v%d offset:%d" % (v[6], v[3], CNT))  # total
+            k("s_waitcnt lgkmcnt(0)")
+            k("v_sub_nc_u32 v%d, v%d, v%d" % (v[5], v[5], v[6]))  # off
+            for bp in range(b):
+                k("ds_load_b32 v%d, v%d offset:%d" % (v[6], v[3], CNTB + 1024 * bp))
+                k("s_waitcnt lgkmcnt(0)")
+                k("v_add_nc_u32 v%d, v%d, v%d" % (v[5], v[5], v[6]))
+            k("v_subrev_nc_u32 v%d, %d, v%d" % (v[11], 1024 * b, v[4]))  # token in block
+            k("v_mul_u32_u24 v%d, %d, v%d" % (v[7], NW * 4, ids[i]))  # bitmap row
+            k("v_lshrrev_b32 v%d, 5, v%d" % (v[8], v[11]))  # word index
+            k("v_and_b32 v%d, 31, v%d" % (v[11], v[11]))
+            for w in range(NW):
+                k("ds_load_b32 v%d, v%d offset:%d" % (v[9], v[7], 4 * w))
+                k("s_waitcnt lgkmcnt(0)")
+                k("v_cmp_lt_u32_e32 vcc_lo, %d, v%d" % (w, v[8]))
+                k("v_cndmask_b32_e32 v%d, 0, v%d, vcc_lo" % (v[10], v[9]))
+                k("v_cmp_eq_u32_e32 vcc_lo, %d, v%d" % (w, v[8]))
+                k("v_bfe_u32 v%d, v%d, 0, v%d" % (v[6], v[9], v[11]))  # bits below t&31
+                k("v_cndmask_b32_e32 v%d, v%d, v%d, vcc_lo" % (v[10], v[10], v[6]))
+                k("v_bcnt_u32_b32 v%d, v%d, v%d" % (v[5], v[10], v[5]))
+            k("v_lshlrev_b32 v%d, 2, v%d" % (v[3], v[2]))
+            k("global_load_b32 v%d, v%d, s[%d:%d]" % (v[6], v[3], sWt, sWt + 1))
+            k("global_store_b32 v%d, v%d, s[%d:%d]" % (v[3], v[5], sTS, sTS + 1))
+            k("v_lshlrev_b32 v%d, 2, v%d" % (v[7], v[5]))
+            k("global_store_b32 v%d, v%d, s[%d:%d]" % (v[7], v[4], sST, sST + 1))
+            k("s_waitcnt vmcnt(0)")
+            k("global_store_b32 v%d, v%d, s[%d:%d]" % (v[7], v[6], sSW, sSW + 1))
+            k("s_mov_b32 exec_lo, -1")
     k("s_endpgm")
     k.notes.update({"block": 1024, "grid_wg": 1, "LDS": k.lds, "mode": "group", "CMAX": CMAX})
     return k
