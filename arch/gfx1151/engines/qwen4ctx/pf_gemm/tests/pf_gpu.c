@@ -215,13 +215,14 @@ static int test_dense(const pf_kernel *k, uint64_t code, int C, double *us_out, 
                 if (sel_col(j, n)) cols[nsel++] = j;
             uint8_t *ws = malloc(wrb[s] * nsel);
             for (int i = 0; i < nsel; i++) memcpy(ws + i * wrb[s], P(W[s]) + cols[i] * wrb[s], wrb[s]);
-            if (g_plant && s == 0) ws[7 * wrb[s] + 5] ^= 0x22;
+            if (g_plant && s == 0) ws[7 * wrb[s] + (k->kind == 11 ? 1 : 5)] ^= (k->kind == 11 ? 0x08 : 0x22);  // h16: d exponent
             double *R = malloc(sizeof(double) * C * nsel), *B = malloc(sizeof(double) * C * nsel);
             pf_ref_mm_q8(P(X), C, K, k->segt[s], ws, nsel, R, nsel);
             pf_ref_mm_q8_abs(P(X), C, K, k->segt[s], ws, nsel, B, nsel);
             const float *y = (const float *)P(Y[s]);
             for (int m = 0; m < C; m++)
-                for (int i = 0; i < nsel; i++) cmp_val(&c, y[(size_t)m * n + cols[i]], R[m * nsel + i], B[m * nsel + i], 1e-5);
+                for (int i = 0; i < nsel; i++) cmp_val(&c, y[(size_t)m * n + cols[i]], R[m * nsel + i], B[m * nsel + i],
+                                                       k->kind == 11 ? 2e-3 : 1e-5);
             for (int m = C; m < k->CMAX; m++)           // rows beyond C untouched
                 for (int j = 0; j < n; j += 13) {
                     c.checked++;
@@ -656,6 +657,73 @@ static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
     return sqrt(se[1] / sr) <= sqrt(se[0] / sr);
 }
 
+// --prec for the dense f16 kernels (pfrest): pf_gemm_h16_<x> and the iu8 pf_gemm_<x> on the same Q8_1 rows of
+// random f32 activations (2% outliers x8) and the same weights, against float64 from the f32 activations and
+// exactly dequantized weights. Per segment, sampled columns: max |err| / sum|x w| and rms err / rms ref.
+// Pass if the f16 kernel's max and rms errors are no larger than 1.02x the iu8 kernel's.
+static int test_dense_prec(const pf_kernel *kh, int C) {
+    char in[64];
+    const char *stem = kh->name + strlen("pf_gemm_h16_");
+    snprintf(in, sizeof in, "pf_gemm_%s", stem);
+    const pf_kernel *ki = find(in);
+    if (!ki) { printf("  no iu8 twin %s\n", in); return 0; }
+    uint64_t ch = load_blob(kh->name), ci = load_blob(ki->name);
+    int K = kh->K, ok = 1;
+    size_t xrow = (size_t)K / 32 * 40;
+    float *xf = malloc(sizeof(float) * (size_t)C * K);
+    for (long i = 0; i < (long)C * K; i++) xf[i] = pf_rand_f(-2, 2) * ((pf_rand_u32() % 50) ? 1.0f : 8.0f);
+    uint64_t X = gpu_alloc(xrow * C);
+    for (int r = 0; r < C; r++) pf_quant_q8_1(xf + (size_t)r * K, P(X) + (size_t)r * xrow, K);
+    uint64_t W[4], Yh[4], Yi[4];
+    size_t wrb[4];
+    // the iu8 twin may have more segments (gdn_in: + Q8_0 beta/alpha): every segment of both gets W and Y
+    for (int s = 0; s < ki->nseg; s++) {
+        if (s < kh->nseg && (kh->segt[s] != ki->segt[s] || kh->segn[s] != ki->segn[s])) { printf("  segment mismatch\n"); return 0; }
+        wrb[s] = pf_row_bytes(ki->segt[s], K);
+        W[s] = gpu_alloc(wrb[s] * ki->segn[s]);
+        pf_rand_blocks(ki->segt[s], P(W[s]), wrb[s] * ki->segn[s] / pf_blk_bytes(ki->segt[s]));
+        Yh[s] = gpu_alloc((size_t)ki->CMAX * ki->segn[s] * 4);
+        Yi[s] = gpu_alloc((size_t)ki->CMAX * ki->segn[s] * 4);
+    }
+    for (int v = 0; v < 2; v++) {
+        const pf_kernel *kk = v ? ki : kh;
+        uint64_t ka = new_ka();
+        setk64(kk, P(ka), "X", X);
+        setk32(kk, P(ka), "C", C);
+        for (int s = 0; s < kk->nseg; s++) {
+            char f[8];
+            snprintf(f, sizeof f, "W%d", s); setk64(kk, P(ka), f, W[s]);
+            snprintf(f, sizeof f, "Y%d", s); setk64(kk, P(ka), f, v ? Yi[s] : Yh[s]);
+        }
+        run(kk, v ? ci : ch, ka, kk->grid_wg, 0);
+    }
+    double *w = malloc(sizeof(double) * K);
+    for (int s = 0; s < kh->nseg; s++) {
+        double mx[2] = {0, 0}, se[2] = {0, 0}, sr = 0;
+        for (int j = 0; j < kh->segn[s]; j += 61) {
+            pf_dequant_row(kh->segt[s], P(W[s]) + (size_t)j * wrb[s], w, K);
+            for (int m = 0; m < C; m += 3) {
+                double y = 0, b = 0;
+                for (int q = 0; q < K; q++) { y += (double)xf[(size_t)m * K + q] * w[q]; b += fabs(xf[(size_t)m * K + q] * w[q]); }
+                const float *g[2] = {(const float *)P(Yh[s]), (const float *)P(Yi[s])};
+                for (int v = 0; v < 2; v++) {
+                    double e = fabs(g[v][(size_t)m * kh->segn[s] + j] - y);
+                    if (e / b > mx[v]) mx[v] = e / b;
+                    se[v] += e * e;
+                }
+                sr += y * y;
+            }
+        }
+        double rh = sqrt(se[0] / sr), ri = sqrt(se[1] / sr);
+        int pass = mx[0] <= 1.02 * mx[1] && rh <= 1.02 * ri;
+        printf("  seg %d: max err/sum|xw| f16 %.3e iu8 %.3e; rms rel f16 %.4e iu8 %.4e -> %s\n", s, mx[0], mx[1], rh, ri,
+               pass ? "f16 no worse" : "F16 WORSE");
+        ok &= pass;
+    }
+    free(w); free(xf);
+    return ok;
+}
+
 static int test_dot(const pf_kernel *k, uint64_t code) {
     int C = 77, K = 2048;
     uint64_t y = gpu_alloc(4 * C), X = gpu_alloc((size_t)C * K * 4), w = gpu_alloc(K * 4);
@@ -712,12 +780,14 @@ int main(int argc, char **argv) {
         if (k->kind == 10) continue;   // hcmix: tests/qwen4ctx/gpu_test_pfhc.c (bit-exact against the kernel chain it replaces)
         printf("%s\n", k->name);
         int ok = 1;
-        if (k->kind == 1 || k->kind == 2) {
+        if (k->kind == 11 && getenv("PF_DPREC")) {
+            ok = test_dense_prec(k, atoi(getenv("PF_DPREC")));
+        } else if (k->kind == 1 || k->kind == 2 || k->kind == 11) {
             uint64_t code = load_blob(k->name);
             int Cs[2] = {k->CMAX, k->CMAX - 37};
             for (int ci = 0; ci < 2; ci++) {
                 double us, by, fl;
-                int r = (k->kind == 1 ? test_dense : test_bf16)(k, code, Cs[ci], &us, &by, &fl);
+                int r = (k->kind == 2 ? test_bf16 : test_dense)(k, code, Cs[ci], &us, &by, &fl);
                 ok &= r;
                 if (g_time && ci == 0)
                     printf("  time C %d: %.1f us; %.1f GB/s (%.0f%% of 256); %.2f TFLOP/s (%.0f%% of 59.4); floor %.1f us\n",
