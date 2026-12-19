@@ -18,6 +18,7 @@ LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh" | tail -1   # QS
 LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_dec.sh" | tail -1   # decode small kernels -> qwen4ctx/build/dec
 OUT="$W/pf-build" LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh"
 LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh" | tail -1   # pf_gemm kernels -> pf_gemm/build/bin
+LLVM="$LLVM" bash "$PORT/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh" | tail -1   # decode Q4_0 GEMV -> qwen4ctx/build-q4gemv
 for cfg in "PF=0 SERVE=0" "PF=1 SERVE=0" "PF=1 SERVE=1" "PF=1 PF_C=256" "PF=1 PF_C=128" "PF=1 PF_GEMV=1 PF_C=1024" "PF=1 SERVE=1 DEC=0"; do
   echo "== $cfg"
   env $cfg B="$W/b" NASM="$NASM" KBIN="$W/placeholder-kbin" PF_KBIN="$W/pf-build" \

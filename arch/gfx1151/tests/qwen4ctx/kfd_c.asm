@@ -5,6 +5,9 @@
 ;   uint64_t c_kfd_alloc(uint64_t size, uint32_t flags);                  /* VA == CPU pointer, 0 on failure */
 ;   int64_t  c_kfd_dispatch(uint64_t desc_va, uint64_t kernarg_va, uint32_t grid_x_threads,
 ;                           uint32_t block_x, uint32_t lds_bytes);        /* blocking, 0 ok, <0 timeout */
+;   void     c_kfd_enqueue(uint64_t desc_va, uint64_t kernarg_va, uint32_t grid_x_threads,
+;                          uint32_t block_x, uint32_t lds_bytes, uint32_t barrier);  /* queue, no wait */
+;   int64_t  c_kfd_sync(void);                                            /* 0 ok, <0 timeout */
 ;   void     c_kfd_fini(void);
 bits 64
 default rel
@@ -12,10 +15,14 @@ extern kfd_init
 extern kfd_alloc
 extern kfd_dispatch
 extern kfd_fini
+extern kfd_enqueue
+extern kfd_sync
 global c_kfd_init
 global c_kfd_alloc
 global c_kfd_dispatch
 global c_kfd_fini
+global c_kfd_enqueue
+global c_kfd_sync
 
 %macro SAVE 0
     push rbx
@@ -55,6 +62,16 @@ c_kfd_dispatch:
 c_kfd_fini:
     SAVE
     call kfd_fini
+    RESTORE
+    ret
+c_kfd_enqueue:
+    SAVE
+    call kfd_enqueue
+    RESTORE
+    ret
+c_kfd_sync:
+    SAVE
+    call kfd_sync
     RESTORE
     ret
 section .note.GNU-stack noalloc noexec nowrite progbits
