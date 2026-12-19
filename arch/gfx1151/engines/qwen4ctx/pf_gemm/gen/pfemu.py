@@ -52,6 +52,23 @@ def h2f(b):
     return struct.unpack("<e", struct.pack("<H", b & 0xFFFF))[0]
 
 
+def f2h(x):
+    """f32/f64 value -> f16 bits, round to nearest even (overflow -> inf)."""
+    try:
+        return struct.unpack("<H", struct.pack("<e", x))[0]
+    except (OverflowError, struct.error):
+        if math.isnan(x):
+            return 0x7E00
+        return 0x7C00 if x > 0 else 0xFC00
+
+
+def pk16(fn, *srcs):
+    """Packed f16 op: fn on (lo halves), (hi halves) in float64, one rounding to f16."""
+    lo = f2h(fn(*[h2f(v) for v in srcs]))
+    hi = f2h(fn(*[h2f(v >> 16) for v in srcs]))
+    return lo | hi << 16
+
+
 def bf2f(b):
     return b2f((b & 0xFFFF) << 16)
 
@@ -152,6 +169,8 @@ def parse_operand(t):
     m = re.match(r"^([vs])(\d+)$", t)
     if m:
         return {"kind": m.group(1), "idx": int(m.group(2)), "n": 1, "abs": absm, "neg": neg}
+    if t == "off":
+        return {"kind": "off", "n": 1}
     if t in (VCC, EXEC, NULL, M0):
         return {"kind": "special", "name": t, "n": 1, "abs": absm, "neg": neg}
     if t == "1.0":
@@ -364,7 +383,7 @@ class Emu:
         ka = self.mem.alloc(kernarg, "kernarg")
         lds_n = max(lds_bytes or 0, self.prog.meta.get("group_segment_fixed_size", 0))
         for g in wgs:
-            self.lds = bytearray(lds_n) if lds_n else bytearray(0)
+            self.lds = bytearray(b"\xff" * lds_n) if lds_n else bytearray(0)  # garbage, as on the GPU
             nw = (block + 31) // 32
             waves = [Wave(self, w, 32 * w, min(32, block - 32 * w)) for w in range(nw)]
             for w in waves:
@@ -603,6 +622,30 @@ class Emu:
             A, B = w.vread(ops[1]), w.vread(ops[2])
             sel = w.sget(ops[3]) if len(ops) > 3 else w.sp[VCC]
             res = [B[l] if sel >> l & 1 else A[l] for l in range(32)]
+        elif base in ("v_pk_add_f16", "v_pk_mul_f16", "v_pk_fma_f16"):
+            U = [w.vread(o) for o in ops[1:]]
+            fn = {"v_pk_add_f16": lambda a, b: a + b, "v_pk_mul_f16": lambda a, b: a * b,
+                  "v_pk_fma_f16": lambda a, b, c: a * b + c}[base]
+            res = [pk16(fn, *[u[l] for u in U]) for l in range(32)]
+        elif base == "v_pack_b32_f16":
+            A, B = w.vread(ops[1]), w.vread(ops[2])
+            res = [(A[l] & 0xFFFF) | (B[l] & 0xFFFF) << 16 for l in range(32)]
+        elif base == "v_cvt_f16_f32":
+            res = [f2h(x) for x in self.fsrc(w, ops[1])]
+        elif base in ("v_add_co_u32", "v_add_co_ci_u32"):
+            # v_add_co_u32 vD, vcc_lo, a, b ; v_add_co_ci_u32 vD, vcc_lo, a, b, vcc_lo
+            A, B = w.vread(ops[2]), w.vread(ops[3])
+            cin = w.sget(ops[4]) if base == "v_add_co_ci_u32" else 0
+            res, cout = [], 0
+            for l in range(32):
+                t = A[l] + B[l] + (cin >> l & 1)
+                res.append(t & MASK)
+                if ex >> l & 1 and t >> 32:
+                    cout |= 1 << l
+            w.vwrite(d, res)
+            w.sset(ops[1], cout)
+            self._valu_done(w, base, d)
+            return
         elif base == "v_permlanex16_b32":
             src = w.vread(ops[1])
             s1, s2 = w.sget(ops[2]), w.sget(ops[3])
@@ -710,8 +753,9 @@ class Emu:
             if neg[1]:
                 Bm = [[sx(x, 8) for x in row] for row in Bm]
         else:
-            Am = [[bf2f(x) for x in row] for row in Am]
-            Bm = [[bf2f(x) for x in row] for row in Bm]
+            cv = h2f if "_f16" in base else bf2f
+            Am = [[cv(x) for x in row] for row in Am]
+            Bm = [[cv(x) for x in row] for row in Bm]
         if C["kind"] == "imm":
             Cm = [[C["val"] if iu8 else b2f(C["val"])] * 16 for _ in range(16)]
         else:
@@ -791,6 +835,14 @@ class Emu:
                 self.lds_rw(A[l] + off, 4 * n, struct.pack("<%dI" % n, *[Dv[j][l] for j in range(n)]))
             w.add_pend("lgkm", False, [], None)
             return
+        if mn == "ds_store_b16":
+            a, dsrc = ops[0], ops[1]
+            A, Dv = w.vread(a), w.vread(dsrc)
+            off = int(mods.get("offset", 0))
+            for l in lanes:
+                self.lds_rw(A[l] + off, 2, struct.pack("<H", Dv[l] & 0xFFFF))
+            w.add_pend("lgkm", False, [], None)
+            return
         if mn == "ds_store_2addr_b64":
             a, d0, d1 = ops
             A = w.vread(a)
@@ -821,17 +873,31 @@ class Emu:
         off = int(mods.get("offset", 0))
         if off < -4096 or off > 4095:
             raise EmuError("global offset out of 13-bit range")
-        if mn.startswith("global_load_b"):
-            n = int(mn[13:]) // 32
+        if mn.startswith("global_load_b") or mn == "global_load_u16":
+            u16 = mn == "global_load_u16"
+            n = 1 if u16 else int(mn[13:]) // 32
             d, vo, sb = ops
-            base = w.sget(sb, 0) | w.sget(sb, 1) << 32
-            V0 = w.vread(vo)
             vals = {}
-            for l in lanes:
-                addr = base + V0[l] + off
-                if addr % (4 * n) and n in (1, 2, 4):
-                    raise EmuError("misaligned global load %d B at 0x%x (%s)" % (4 * n, addr, w.cur))
-                vals[l] = struct.unpack("<%dI" % n, self.mem.read(addr, 4 * n))
+            if sb["kind"] == "off":
+                # 64-bit VGPR address. The f16 MoE kernels read Q6_K rows (210-B superblocks) with dword and
+                # 16-B loads at 2-aligned addresses: the driver's SH_MEM_CONFIG alignment_mode = unaligned.
+                V0, V1 = w.vread(vo, 0), w.vread(vo, 1)
+                addrs = {l: (V0[l] | V1[l] << 32) + off for l in lanes}
+                for l, addr in addrs.items():
+                    if addr % 2:
+                        raise EmuError("odd global load address 0x%x (%s)" % (addr, w.cur))
+            else:
+                base = w.sget(sb, 0) | w.sget(sb, 1) << 32
+                V0 = w.vread(vo)
+                addrs = {l: base + V0[l] + off for l in lanes}
+                for l, addr in addrs.items():
+                    if addr % (2 if u16 else 4 * n) and n in (1, 2, 4):
+                        raise EmuError("misaligned global load %d B at 0x%x (%s)" % (4 * n, addr, w.cur))
+            for l, addr in addrs.items():
+                if u16:
+                    vals[l] = (struct.unpack("<H", self.mem.read(addr, 2))[0],)
+                else:
+                    vals[l] = struct.unpack("<%dI" % n, self.mem.read(addr, 4 * n))
             regs = [("v", d["idx"] + j) for j in range(n)]
 
             def ap(d=d, vals=vals, n=n):
@@ -878,6 +944,7 @@ INT_OPS = {
     "v_max_u32": lambda a, b: max(a, b),
     "v_alignbyte_b32": lambda a, b, c: ((a << 32 | b) >> (8 * (c & 3))) & MASK,
     "v_bfi_b32": lambda a, b, c: (a & b) | (~a & c),
+    "v_and_or_b32": lambda a, b, c: (a & b) | c,
     "v_add3_u32": lambda a, b, c: a + b + c,
     "v_bcnt_u32_b32": lambda a, b: (a).bit_count() + b,
     "v_perm_b32": None,
