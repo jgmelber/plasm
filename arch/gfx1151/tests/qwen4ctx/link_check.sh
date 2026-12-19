@@ -13,7 +13,8 @@ NASM="${NASM:-nasm}"
 LLVM="${LLVM:-/opt/rocm/llvm/bin}"
 mkdir -p "$W/placeholder-kbin"
 KERNELS=$(sed -n '/^KERNELS :=/,/^KERNEL_BINS/p' "$PORT/arch/gfx1201/engines/qwen4/Makefile" | grep -o 'k_[a-z0-9_]*')
-for k in $KERNELS; do head -c 4096 /dev/zero > "$W/placeholder-kbin/$k.bin"; done
+# 512 B, as build_qwen4.sh's PLACEHOLDER=1: the smallest shared code slots are 1 KiB (KSLOT_CHECK in main.asm)
+for k in $KERNELS; do head -c 512 /dev/zero > "$W/placeholder-kbin/$k.bin"; done
 LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh" | tail -1   # QSA kernels -> qwen4ctx/build (NOLINK=1 without ld.lld)
 LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_dec.sh" | tail -1   # decode small kernels -> qwen4ctx/build/dec
 OUT="$W/pf-build" LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh"
