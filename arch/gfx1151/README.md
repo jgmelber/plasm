@@ -139,7 +139,7 @@ A llama-server holding about 30 GB of GTT was resident (idle) during the run. Th
 - A prompt of zero tokens is an error. The MTP layer does work at prefill that is not used.
 - The DFlash2 engine (`arch/gfx1201/engines/qwen4-dflash2`) builds for gfx1151 with
   `arch/gfx1151/tools/build_dflash2.sh`, as a CLI demo only: dense attention, 2048 positions, per-token prefill,
-  no serve mode, shard 2 not resident. All 88 kernels it uses translate (`translate/lists/dflash2_e2e.txt`).
+  no serve mode (shard 2 is kept resident, `-DPLE_RESIDENT`, as in the base build). All 88 kernels it uses translate (`translate/lists/dflash2_e2e.txt`).
   Only two kernels in its directory need a hand rewrite, and the engine uses neither:
   `k_df_wmma_fp4_b8` (FP8 WMMA and FP8 converts, which gfx11 does not have) and `k_gemv_q4_0_b16_wmma`
   (iu8 WMMA in the gfx12 register layout; `isa-map.tsv` rows `wmma_iu8`, `wmma_fp8`, `cvt_fp8`).
