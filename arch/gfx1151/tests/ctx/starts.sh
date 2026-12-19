@@ -7,9 +7,10 @@
 # start -> READY seconds, major page faults, host memory state (MemAvailable, page cache, GTT in use) and UTC start
 # time (OUT/starts.tsv; a failed start's last engine lines in OUT/err.<i>, to match against the kernel log), then
 # reports the failure rate, the longest run of consecutive failures (clustering) and P50/P95 start time.
-# Classification: STOP_AFTER (default 5) consecutive failed starts stop the run as PERSISTENT: the GPU's compute
-# queue is wedged (seen after a faulting kernel; only a reset clears it), retrying is pointless. Failures that a later
-# start recovers from are TRANSIENT (retry on exit 3 is the remedy). A hang stops the run (report, never retry).
+# Classification of queue-start faults (exit 3): STOP_AFTER (default 5) consecutive ones stop the run as PERSISTENT:
+# the GPU's compute queue is wedged (seen after a faulting kernel; only a reset clears it), retrying is pointless.
+# Queue-start faults that a later start recovers from are TRANSIENT (retry on exit 3 is the remedy).
+# A hang stops the run (report, never retry).
 # Env: WORK (default arch/gfx1151/build), IDS (prompt ids {"prompt": [...]}, default $WORK/p3ctx/g1024.ids.json from
 #      gates.sh; the first 128 are used), OUT (default $WORK/starts), PLASM_MODEL_DIR,
 #      COLD=1 (evict both model shards from the page cache before every start: cold_start.py --evict-only),
@@ -37,8 +38,8 @@ for i in $(seq 1 "$N"); do
   [ -s "$OUT/err.$i" ] || rm -f "$OUT/err.$i"     # kept only for failed starts: the engine's last lines
   echo "$i $line $ts" | tee -a "$T"
   case "$line" in hang*) echo "HANG at start $i: stopping"; break ;; esac
-  case "$line" in ok*) run=0 ;; *) run=$(( ${run:-0} + 1 )) ;; esac
-  [ "$run" -ge "${STOP_AFTER:-5}" ] && { echo "$run consecutive failed starts: stopping (persistent)"; break; }
+  case "$line" in exit3*) run=$(( ${run:-0} + 1 )) ;; *) run=0 ;; esac
+  [ "$run" -ge "${STOP_AFTER:-5}" ] && { echo "$run consecutive queue-start faults: stopping (persistent)"; break; }
 done
 python3 -I - "$T" "${STOP_AFTER:-5}" <<'PY'
 import sys
@@ -55,9 +56,11 @@ for r in rows:
 loads = sorted(float(r[3]) for r in rows if r[3] != "-")
 q = lambda p: loads[min(len(loads) - 1, int(p * (len(loads) - 1) + 0.5))] if loads else float("nan")
 mf = [int(r[4]) for r in rows if r[1] == "ok"]
-tail = len(rows) - max([i + 1 for i, f in enumerate(fail) if not f] or [0])  # failures at the end, unrecovered
+q3 = [r[1] == "exit3" for r in rows]
+tail = len(rows) - max([i + 1 for i, f in enumerate(q3) if not f] or [0])  # exit-3 starts at the end, unrecovered
 persistent = tail >= int(sys.argv[2]) or any(r[1] == "hang" for r in rows)
-cls = "PERSISTENT (queue wedged: needs a reset)" if persistent else ("TRANSIENT" if any(fail) else "none")
+cls = ("queue-start faults PERSISTENT (queue wedged: needs a reset)" if persistent else
+       "queue-start faults TRANSIENT" if any(q3) else "no queue-start fault")
 print("STARTS %d: failures %d (%.1f%%) %s, %s, longest failure run %d, start->READY P50 %.1f s P95 %.1f s, "
       "majflt median %d" % (n, sum(fail), 100.0 * sum(fail) / max(n, 1),
                             " ".join("%s=%d" % kv for kv in sorted(by.items())), cls, best, q(0.5), q(0.95),

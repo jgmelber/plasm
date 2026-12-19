@@ -3,7 +3,8 @@
 Prints one line: status rc load_s majflt n_tokens avail_gib cache_gib gtt_gib kind   (--json: one JSON object that also has the ids, decode tok/s and
 the major faults taken during the request and the engine's mlock-ed GiB after the load, for cold_start.py)
   status: ok | exit3 (the known queue-start fault, README "Known limits") | died (any other exit) | hang (a deadline
-  passed: the engine is killed) | bad (malformed reply or exit status != 0 after EOF)
+  passed: the engine is killed) | bad (malformed reply, more than max_new tokens, a token count that differs from
+  the engine's "Decoded tokens", or exit status != 0 after EOF)
   load_s: start -> READY (- if not reached); majflt: the engine's major page faults (RUSAGE_CHILDREN after exit);
   avail/cache/gtt: host MemAvailable, page cache and GPU GTT in use just before the start (GiB; gtt - if unknown).
 When the engine fails, its last output lines go to stderr. kind names an exit-3 queue-start fault by its signature:
@@ -40,7 +41,10 @@ try:
     res["majflt_req"] = e.majflt() - f0
     res["ids"], res["dec"] = r["ids"], r.get("decode_tok_s", 0.0)
     res["rc"] = e.close()
-    if r["bad"] or res["rc"] != 0 or not 1 <= len(r["ids"]) <= max_new:
+    dec = next((l for l in r["stats"] if "Decoded tokens:" in l), None)
+    # 0 tokens is a valid reply (the first greedy token was end-of-turn) when the engine's own count agrees
+    if (r["bad"] or res["rc"] != 0 or len(r["ids"]) > max_new or dec is None
+            or int(dec.split("Decoded tokens:")[1].split()[0]) != len(r["ids"])):
         res["status"] = "bad"
 except sc.EngineDied as x:
     res["rc"] = x.rc
