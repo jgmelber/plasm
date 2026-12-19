@@ -1,7 +1,8 @@
 #!/bin/bash
 # arch/gfx1151/tools/build_dflash2.sh - build Plasm's DFlash2 engine (arch/gfx1201/engines/qwen4-dflash2) for gfx1151:
-# its unchanged sources + the gfx1151 host runtime (arch/gfx1151/runtime) + the 88 kernels it uses (Makefile_e2e + cpu_drafter)
-# translated by arch/gfx1151/translate (list: translate/lists/dflash2_e2e.txt). Builds both binaries:
+# its sources (gfx1151 options behind defines set here) + the gfx1151 host runtime (arch/gfx1151/runtime) + the 88 kernels
+# it uses (Makefile_e2e + cpu_drafter) translated by arch/gfx1151/translate (list: translate/lists/dflash2_e2e.txt), 5 of
+# them replaced by the native gfx1151 decode kernels of arch/gfx1151/engines/qwen4ctx/build_dec.sh. Builds both binaries:
 #   qwen4_dflash2_kfd      --draft gpu (static, zero libc)
 #   qwen4_dflash2_kfd_cpu  --draft gpu|cpu (gcc + cpu_drafter/libdflash2_cpu.a, AVX-512 VNNI; the fused B=7 target
 #                          LM head + top-16 that the CPU path runs on the GPU is embedded from the translated blobs)
@@ -23,6 +24,8 @@ NASM="${NASM:-nasm}"
 KBIN="${KBIN:-$WORK/isa-dflash2/bin}"
 PLE_RESIDENT="${PLE_RESIDENT:-1}"                # 1: mlock the 11.5 GB per-layer embedding shard at load (-DPLE_RESIDENT)
 ACC_HIST="${ACC_HIST:-1}"                        # 1: print accepted drafts per step histogram (-DDF_ACC_HIST)
+DEC="${DEC:-1}"                                  # 1: native gfx1151 decode small kernels (build_dec.sh) for their translated twins
+KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"
 KPROF="${KPROF:-0}"                              # 1: per-kernel GPU time to stderr at exit (runtime/kfd_kprof.inc)
 SRC="$PORT/arch/gfx1201/engines/qwen4-dflash2"
 rm -rf "$B/qwen4-dflash2" "$B/cpu_drafter"; mkdir -p "$B/qwen4-dflash2/build_e2e" "$B/cpu_drafter"
@@ -33,6 +36,17 @@ for k in $(grep -v '^#' "$PORT/arch/gfx1151/translate/lists/dflash2_e2e.txt" | c
   [ -f "$KBIN/$k.bin" ] || { echo "missing gfx1151 kernel $KBIN/$k.bin" >&2; exit 1; }
   cp "$KBIN/$k.bin" "$B/qwen4-dflash2/build_e2e/"
 done
+if [ "$DEC" = 1 ]; then
+  # Same drop-ins as tools/build_qwen4.sh (same kernarg, launch and results bit for bit; their grids are per token,
+  # so the B=8 verify uses them unchanged). Not k_dec_hc_comb_norm: this engine's k_hc_comb_norm is a different
+  # kernel (it sums in another order, so the tokens would change); not k_dec_router_dedup (B <= 4 only).
+  for p in hc_norm:4096 hc_pre_mix:4096 scale_silu:4096 quant_q8_1:1024 swiglu:4096; do
+    k=${p%%:*}; slot=${p##*:}; src="$KBIN_DEC/k_dec_$k.bin"
+    [ -f "$src" ] || { echo "missing gfx1151 decode kernel $src (run build_dec.sh)" >&2; exit 1; }
+    [ "$(stat -c %s "$src")" -le "$slot" ] || { echo "$src does not fit its $slot-byte code slot" >&2; exit 1; }
+    cp "$src" "$B/qwen4-dflash2/build_e2e/k_$k.bin"
+  done
+fi
 cd "$B/qwen4-dflash2"
 INC=(-I.. -I. -I"$PORT/toolchain/isa/" -I"$PORT/tools/prof/" -I"$PORT/serving/")
 W=(-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs)
