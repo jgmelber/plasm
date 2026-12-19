@@ -11,7 +11,8 @@ D="$B/dumps"; mkdir -p "$D"
 F="${1:-}"
 flock -w 600 /tmp/qwen4-gpu.lock bash -c "'$HERE/../../engines/qwen4ctx/build_qsa.sh' && '$HERE/build_gpu_tests.sh'" || { echo BUILD FAILED; exit 1; }
 fail=0
-# cases_*.txt, one line each: <test binary> <checker> <case name> <args...>
+# cases_{attn,rope,select}.txt, one line each: <test binary> <checker> <case name> <args...>
+# (cases_dec.txt has another format and is run by run_dec_tests.sh)
 while read -r bin chk name args; do
   [ -z "$bin" ] && continue
   case "$bin" in \#*) continue ;; esac
@@ -22,6 +23,6 @@ while read -r bin chk name args; do
   if [ $rc -ne 0 ]; then echo "RUN FAIL $name rc=$rc"; fail=1; [ $rc -eq 2 ] && { echo "dispatch timeout: stop"; exit 2; }; continue; fi
   python3 -I "$HERE/$chk" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
   if python3 -I "$HERE/$chk" --plant "$dump" > /dev/null 2>&1; then echo "PLANT NOT CAUGHT $name"; fail=1; fi
-done < <(cat "$HERE"/cases_*.txt)
+done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt)
 [ $fail -eq 0 ] && echo "ALL QSA GPU TESTS PASS" || echo "QSA GPU TESTS FAILED"
 exit $fail
