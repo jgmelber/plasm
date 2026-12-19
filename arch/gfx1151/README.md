@@ -14,7 +14,7 @@ builds the same engine as before. Everything below is opt-in.
 | `arch/gfx1201/engines/qwen4/` | Engine options, all off in the default build: `-DQSA_CTX` (QSA attention over a context store sized by `-DQ4_MAX_SEQ`, up to the model's 1,048,576), `-DPF_CHUNK` (chunked prefill, `PF_C` = 128, 256, 512 or 1024 rows per chunk; needs `QSA_CTX`), `-DSERVE_STDIN` (persistent engine: load once, then requests on stdin), `-DPRINT_IDS` (parity output). The tokenizer is a port of llama.cpp's `qwen4` pre-tokenizer and is used by every build. |
 | `arch/gfx1151/tools/` | `build_qwen4.sh` (builds the gfx1151 engine: engine sources with `-DQSA_CTX`, `arch/gfx1151/runtime/`, translated kernels, and native gfx1151 kernels), `build_dflash2.sh` (the DFlash2 demo engine, see Known limits) and `mkblob.py` (packs ELF `.so` kernels into Plasm blobs). |
 | `arch/gfx1151/tools/serve/` | `plasm_openai.py`, a Python stdlib OpenAI-style HTTP front for the `SERVE_STDIN` build, and an example systemd unit (`plasm-qwen4.service`). For HTTP-based `plasm-serve` deployments with `tokenizer.json` and Jinja2 templates, see top-level `serving/openai_proxy.py`. |
-| `arch/gfx1151/tests/` | `qwen4ctx/` (kernel unit/GPU tests), `p1/` (P1 queue and dispatch smoke test with ROCr reference), `p3/` (greedy-id parity against llama.cpp), and `ctx/` (`gates.sh`: build, unit tests, 1K/4K/16K parity with timed prefill and decode). |
+| `arch/gfx1151/tests/` | `qwen4ctx/` (kernel unit/GPU tests), `p1/` (P1 queue and dispatch smoke test with ROCr reference), `p3/` (greedy-id parity against llama.cpp), and `ctx/` (`gates.sh`: build, link check, gfx1201 byte identity, unit tests, 4-prompt id check, 1K/4K/16K parity with timed prefill and decode; opt-in reliability: `starts.sh`, `soak.py`, `cold_start.py`). |
 
 ## Requirements
 
@@ -82,6 +82,9 @@ bash arch/gfx1151/tests/qwen4ctx/run_pfattn_tests.sh     # prefill QSA attention
 bash arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh     # decode Q4_0 GEMV: bit-exact vs gfx1201 arithmetic, float64, plants (GPU)
 bash arch/gfx1151/engines/qwen4ctx/pf_gemm/tests/run_cpu_checks.sh   # pf_gemm CPU emulator vs float64 (CPU)
 LL=/path/to/llama.cpp/install bash arch/gfx1151/tests/ctx/gates.sh       # all of the above + tokenizer + 1K/4K/16K parity
+REF=/path/to/ref BASE=origin/main bash arch/gfx1151/tests/ctx/gates.sh pr   # a change's gate: build, link check, gfx1201 identical
+                                                     # to BASE, kernel tests, ids on REF's 4 prompts (no llama.cpp)
+SOAK=1 REF=/path/to/ref bash arch/gfx1151/tests/ctx/gates.sh pr  # + 100 engine starts, 200-request serve soak, cold start
 ```
 
 GPU steps hold `/tmp/qwen4-gpu.lock`, so two GPU jobs never overlap.
