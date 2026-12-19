@@ -16,6 +16,8 @@ B="${B:-$WORK/engine}"
 NASM="${NASM:-nasm}"
 KBIN="${KBIN:-$WORK/isa/bin}"                    # gfx1151 kernel blobs from arch/gfx1151/translate/build_kernels.sh
 KBIN_QSA="${KBIN_QSA:-$PORT/arch/gfx1151/engines/qwen4ctx/build}"  # QSA blobs from arch/gfx1151/engines/qwen4ctx/build_qsa.sh
+KBIN_GEMV="${KBIN_GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/gemv/build}"  # gfx1151 GEMVs from .../gemv/build_gemv.sh
+GEMV_KERNELS="k_gemv_bf16"                       # replace the translated blobs of the same name (same kernarg ABI)
 DEC="${DEC:-1}"                                  # 1: native gfx1151 decode kernels (-DGFX1151_DEC; 0 = translated only, A/B)
 KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"  # dec blobs from arch/gfx1151/engines/qwen4ctx/build_dec.sh
 MAX_SEQ="${MAX_SEQ:-16384}"                      # Q4_MAX_SEQ (context positions; multiple of 1024)
@@ -46,6 +48,7 @@ LMH_KERNELS=""
 [ "$LMH" = 1 ] && LMH_KERNELS="k_lmh_screen_b1 k_lmh_pick"
 for k in $KERNELS $QSA_KERNELS $LMH_KERNELS; do
   src="$KBIN/$k.bin"; case "$k" in k_qsa_*) src="$KBIN_QSA/$k.bin" ;; k_lmh_*) src="$KBIN_LMH/$k.bin" ;; esac
+  case " $GEMV_KERNELS " in *" $k "*) src="$KBIN_GEMV/$k.bin" ;; esac   # main.asm's KSLOT_CHECK checks it fits
   [ "$k" = k_gemv_q4_0_b4_fast ] && [ "$Q4GEMV_LEGACY" != 1 ] && src="$KBIN_Q4GEMV/$k.bin"
   if [ -f "$src" ]; then cp "$src" build/
   elif [ "$PLACEHOLDER" = 1 ]; then head -c 512 /dev/zero > "build/$k.bin"; echo "placeholder $k.bin" >&2

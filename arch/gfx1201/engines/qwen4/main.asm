@@ -2237,8 +2237,12 @@ qwen4_forward_batch4:
     lea esi,[r13d+r14d]
     mov rdx,r14
     shl rdx,13
+%ifdef PLE_B4
+    lea rdx,[rbx+rdx+ACT_PLE_EMB] ; VRAM: the GEMVs below read it from every wave (L2-cached)
+%else
     add rdx,[g_arena]
     add rdx,KSLOT_HOST_PLE
+%endif
     call qwen4_ple_lookup
 
     inc r14d
@@ -2283,21 +2287,21 @@ qwen4_forward_batch4:
 %ifdef PLE_B4
     ; ple_key / ple_val for all B_VERIFY tokens: the batched BF16 GEMV reads each weight once
     ; (32 + 8 MiB) instead of once per token; per-token arithmetic is identical to the B=1 path.
+    ; x = the PLE lookups the CPU wrote to ACT_PLE_EMB (VRAM) before this batch, not to the
+    ; uncached host arena: every wave of the GEMV reads all of x.
     lea rdi,[rbx+ACT_PLE_KEY]
     mov rsi,[g_ple_key]
-    mov rdx,[g_arena]
-    add rdx,KSLOT_HOST_PLE
+    lea rdx,[rbx+ACT_PLE_EMB]
     mov ecx,Q4_HC_DIM
     mov r8d,Q4_N_EMBD
     mov r9d,1
     mov eax,32768               ; y row stride (ACT_PLE_KEY)
-    mov r10d,8192               ; x row stride (KSLOT_HOST_PLE)
+    mov r10d,8192               ; x row stride (ACT_PLE_EMB)
     call run_gemv_bf16_b4
 
     lea rdi,[rbx+ACT_PLE_VAL]
     mov rsi,[g_ple_val]
-    mov rdx,[g_arena]
-    add rdx,KSLOT_HOST_PLE
+    lea rdx,[rbx+ACT_PLE_EMB]
     mov ecx,Q4_N_EMBD
     mov r8d,Q4_N_EMBD
     xor r9d,r9d
