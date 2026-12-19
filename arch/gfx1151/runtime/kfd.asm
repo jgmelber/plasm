@@ -686,12 +686,12 @@ kfd_init:
 ; (kfd_sync). Called by kfd_init, and by kfd_enqueue, kfd_kick and kfd_sync when no queue exists yet.
 ; A failed start prints one line "KFD QUEUE START FAILED stage=<hex>" (after "KFD VM FAULT va: <hex>" for a
 ; fault) and exits 3 (no half-started process goes on).
+; Rule (note 5): no KFD mapping (kfd_alloc, ALLOC/MAP ioctls) between kfd_init and kfd_queue_create.
 ; Preserves rbx, rbp, r12..r15.
 ; ----------------------------------------------------------------------------
 kfd_queue_start:
     cmp dword [q_state],2
     je .ok
-    KPROF_ALLOC
     call kfd_queue_create
     test rax,rax
     js .fail
@@ -705,6 +705,9 @@ kfd_queue_start:
     mov dword [q_starting],0
     test rax,rax
     js .fail
+    ; The KPROF timestamp buffer is mapped only now. A KFD mapping made before kfd_queue_create (that is,
+    ; before the helper teardown, note 5) brings the queue-start fault back: 10/10 KPROF starts faulted.
+    KPROF_ALLOC
 .ok:
     xor eax,eax
     ret
