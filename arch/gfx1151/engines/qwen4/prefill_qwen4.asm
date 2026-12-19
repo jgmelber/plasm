@@ -10,6 +10,8 @@
 ;   prompt (pos0 + n == n_prompt) it also runs the last token's output HC mix, LM head and argmax,
 ;   writes ACT_H_MTP (post-L39 h of the last token) as qwen4_forward_token does, and returns the
 ;   argmax token id; other chunks return 0. One kfd_sync per call (plus one per PF_SYNC_DISPS).
+;   Other chunks write the host rows (embeddings, PLE) of the next chunk, as main.asm calls it, into the
+;   other half of the host BO while the GPU runs this one; the next call uses them if pos0/n match.
 ;
 ; State after the call is exactly what decode reads: GDN state, GDN conv state and PLE history are
 ; updated in place in the active slot (g_gdn_cur, g_conv_cur, g_ple_cur, as qwen4_forward_token
@@ -166,7 +168,14 @@ pf_blob_tab:
 section .bss
 align 16
 pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
-pf_host:        resq 1          ; host-written embedding / PLE rows (GTT coherent)
+pf_host:        resq 1          ; host-written embedding / PLE rows of this chunk (GTT coherent)
+pf_hbuf:        resq 2          ; the two halves of the host rows BO (chunk k uses one, k + 1 is written to the other)
+pf_host_fill:   resq 1          ; half pf_host_rows writes
+pf_pre_tok:     resq 1          ; rows prepared in the other half during the previous chunk: tok_hist,
+pf_pre_pos:     resd 1          ;   pos0,
+pf_pre_n:       resd 1          ;   n,
+pf_pre_ok:      resd 1          ;   valid
+pf_hcur:        resd 1          ; half in use (0, 1)
 pf_code:        resq 1          ; prefill kernel blobs
 pf_kva:         resq PF_NKERN   ; descriptor VA per PFK_* entry
 pf_ndisp:       resd 1          ; dispatches since the last sync
@@ -327,12 +336,15 @@ qwen4_prefill_alloc:
     test rax,rax
     jz .err
     mov [pf_bo],rax
-    mov rdi,PF_HOST_SIZE
+    mov rdi,(2 * PF_HOST_SIZE)
     mov rsi,KFD_ALLOC_GTT_COHERENT
     call kfd_alloc
     test rax,rax
     jz .err
     mov [pf_host],rax
+    mov [pf_hbuf],rax
+    add rax,PF_HOST_SIZE
+    mov [pf_hbuf+8],rax
     mov rdi,PF_CODE_SIZE
     mov rsi,(KFD_ALLOC_VRAM_PUBLIC | KFD_MEM_EXECUTABLE)
     call kfd_alloc
@@ -1229,37 +1241,31 @@ qwen4_prefill_chunk:
     sub eax,ecx
     mov [pf_m],eax
 
-    ; 1. Host rows: embeddings (n rows + the next token for the MTP), PLE n-gram lookups
-    xor r14d,r14d
-.host_lp:
+    ; 1. Host rows: embeddings (n rows + the next token for the MTP), PLE n-gram lookups. The previous
+    ;    chunk wrote them into the other half while the GPU ran it (step 7) when it predicted this call.
+    cmp dword [pf_pre_ok],0
+    je .host_now
+    mov dword [pf_pre_ok],0
+    cmp [pf_pre_pos],r13d
+    jne .host_now
+    cmp [pf_pre_n],r12d
+    jne .host_now
     mov rax,[pf_tok]
-    lea ecx,[r13d+r14d]
-    mov edi,[rax+rcx*4]
-    mov rsi,r14
-    shl rsi,13
-    add rsi,[pf_host]
-    add rsi,PFH_EMB
-    call qwen4_embed_token
-    mov rdi,[pf_tok]
-    lea esi,[r13d+r14d]
-    mov rdx,r14
-    shl rdx,13
-    add rdx,[pf_host]
-    add rdx,PFH_PLE
-    call qwen4_ple_lookup
-    inc r14d
-    cmp r14d,r12d
-    jb .host_lp
-    cmp dword [pf_final],0
-    jne .host_done
-    mov rax,[pf_tok]
-    lea ecx,[r13d+r12d]
-    mov edi,[rax+rcx*4]
-    mov rsi,r12
-    shl rsi,13
-    add rsi,[pf_host]
-    add rsi,PFH_EMB
-    call qwen4_embed_token
+    cmp [pf_pre_tok],rax
+    jne .host_now
+    xor dword [pf_hcur],1
+    mov eax,[pf_hcur]
+    mov rax,[pf_hbuf+rax*8]
+    mov [pf_host],rax
+    jmp .host_done
+.host_now:
+    mov eax,[pf_hcur]
+    mov rax,[pf_hbuf+rax*8]
+    mov [pf_host],rax
+    mov [pf_host_fill],rax
+    mov edi,r13d
+    mov esi,r12d
+    call pf_host_rows
 .host_done:
 
     ; 2. res_hc[t][c] = emb[t] for c = 0..3 (k_init_hc, row-generic)
@@ -1445,8 +1451,30 @@ qwen4_prefill_chunk:
     ; 6. Last chunk: output HC mix + LM head + argmax for the last token (main.asm B=1 tail)
     xor eax,eax
     cmp dword [pf_final],0
-    je .sync
+    je .next_rows
     call pf_lm_tail
+    jmp .sync
+.next_rows:
+    ; 7. The next chunk's host rows (as main.asm will call it: min(PF_C, rest) rows) into the other half
+    ;    while the GPU runs this chunk
+    call kfd_kick
+    mov edi,[pf_pos0]
+    add edi,[pf_n]
+    mov esi,[pf_nprompt]
+    sub esi,edi
+    mov eax,PF_C
+    cmp esi,eax
+    cmova esi,eax
+    mov [pf_pre_pos],edi
+    mov [pf_pre_n],esi
+    mov rax,[pf_tok]
+    mov [pf_pre_tok],rax
+    mov eax,[pf_hcur]
+    xor eax,1
+    mov rax,[pf_hbuf+rax*8]
+    mov [pf_host_fill],rax
+    call pf_host_rows
+    mov dword [pf_pre_ok],1
 .sync:
     call pf_sync
     xor eax,eax
@@ -1464,6 +1492,58 @@ qwen4_prefill_chunk:
 .bad:
     mov rdi,0xE045
     jmp pf_fatal
+
+; ----------------------------------------------------------------------------
+; pf_host_rows(edi = pos0, esi = n): embedding and PLE rows of prompt positions pos0 .. pos0+n-1 into the
+; host half [pf_host_fill], plus the embedding of token pos0+n as row n when pos0+n < n_prompt (MTP input)
+; ----------------------------------------------------------------------------
+pf_host_rows:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r13d,edi
+    mov r12d,esi
+    mov rbx,[pf_host_fill]
+    xor r14d,r14d
+.lp:
+    mov rax,[pf_tok]
+    lea ecx,[r13d+r14d]
+    mov edi,[rax+rcx*4]
+    mov rsi,r14
+    shl rsi,13
+    add rsi,rbx
+    add rsi,PFH_EMB
+    call qwen4_embed_token
+    mov rdi,[pf_tok]
+    lea esi,[r13d+r14d]
+    mov rdx,r14
+    shl rdx,13
+    add rdx,rbx
+    add rdx,PFH_PLE
+    call qwen4_ple_lookup
+    inc r14d
+    cmp r14d,r12d
+    jb .lp
+    lea eax,[r13d+r12d]
+    cmp eax,[pf_nprompt]
+    jae .done
+    mov rax,[pf_tok]
+    lea ecx,[r13d+r12d]
+    mov edi,[rax+rcx*4]
+    mov rsi,r12
+    shl rsi,13
+    add rsi,rbx
+    add rsi,PFH_EMB
+    call qwen4_embed_token
+.done:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
 
 ; ----------------------------------------------------------------------------
 ; pf_qk_rope: Q/gate split + q/k RMSNorm + partial RoPE + K/V store for rows r12d at pos0 r13d
