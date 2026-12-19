@@ -135,6 +135,10 @@ m_prof_9:       db ' moe_gu=',0
 m_prof_10:      db ' moe_dn=',0
 m_prof_11:      db ' lmhead=',0
 %endif
+%ifdef DF_ACC_HIST
+m_hist_hdr:     db '  Accepted drafts per step (m=0..7):',0
+m_sp:           db ' ',0
+%endif
 m_fail:         db 'QWEN4-DFLASH2 FAIL code=0x',0
 m_nl:           db 10,0
 
@@ -268,6 +272,9 @@ g_v4_passes:    resq 1
 g_draft_us:     resq 1
 g_absorb_us:    resq 1
 g_verify_us:    resq 1
+%ifdef DF_ACC_HIST
+g_acc_hist:     resq 8          ; steps by accepted-draft count m (tokens per step = m + 1)
+%endif
 ts_start:       resq 2
 ts_end:         resq 2
 ts_t0:          resq 2
@@ -3495,6 +3502,9 @@ _start:
     inc ebx
     jmp .m_chk
 .m_done:
+%ifdef DF_ACC_HIST
+    inc qword [g_acc_hist+rbx*8]
+%endif
     ; 0.000 ms O(1) checkpoint commit for slot m in 0..7!
     mov eax,[g_b8_slots+rbx*4]
     mov [g_cur_slot],eax
@@ -3662,6 +3672,23 @@ _start:
     call print_u64
     lea rdi,[m_nl]
     call kfd_print_str
+%ifdef DF_ACC_HIST
+    lea rdi,[m_hist_hdr]
+    call kfd_print_str
+    xor r13d,r13d
+.hist_lp:
+    lea rdi,[m_sp]
+    call kfd_print_str
+    lea rax,[g_acc_hist]
+    mov rdi,[rax+r13*8]
+    call print_u64
+    inc r13d
+    cmp r13d,8
+    jb .hist_lp
+    lea rdi,[m_nl]
+    call kfd_print_str
+    mov r13,[g_df_steps]
+%endif
 %ifdef PROFILE_VERIFY
 %macro PRINT_PROF_B 2
     lea rdi,[%1]

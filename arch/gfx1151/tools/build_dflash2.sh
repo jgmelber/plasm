@@ -22,6 +22,8 @@ B="${B:-$WORK/dflash2}"
 NASM="${NASM:-nasm}"
 KBIN="${KBIN:-$WORK/isa-dflash2/bin}"
 PLE_RESIDENT="${PLE_RESIDENT:-1}"                # 1: mlock the 11.5 GB per-layer embedding shard at load (-DPLE_RESIDENT)
+ACC_HIST="${ACC_HIST:-1}"                        # 1: print accepted drafts per step histogram (-DDF_ACC_HIST)
+KPROF="${KPROF:-0}"                              # 1: per-kernel GPU time to stderr at exit (runtime/kfd_kprof.inc)
 SRC="$PORT/arch/gfx1201/engines/qwen4-dflash2"
 rm -rf "$B/qwen4-dflash2" "$B/cpu_drafter"; mkdir -p "$B/qwen4-dflash2/build_e2e" "$B/cpu_drafter"
 cp "$PORT/arch/gfx1151/runtime/kfd.asm" "$PORT/arch/gfx1151/runtime/kfd_consts.inc" \
@@ -35,12 +37,13 @@ cd "$B/qwen4-dflash2"
 INC=(-I.. -I. -I"$PORT/toolchain/isa/" -I"$PORT/tools/prof/" -I"$PORT/serving/")
 W=(-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs)
 O=build_e2e
-"$NASM" -Wall -Werror -w-reloc-rel -w-reloc-abs -I.. -f elf64 ../kfd.asm -o $O/kfd.o
+MDEF=(); [ "$ACC_HIST" = 1 ] && MDEF+=(-DDF_ACC_HIST)
+"$NASM" -Wall -Werror -w-reloc-rel -w-reloc-abs $([ "$KPROF" = 1 ] && echo -DKFD_KPROF) -I.. -f elf64 ../kfd.asm -o $O/kfd.o
 "$NASM" "${W[@]}" "${INC[@]}" $([ "$PLE_RESIDENT" = 1 ] && echo -DPLE_RESIDENT) -f elf64 gguf_qwen4.asm -o $O/gguf_qwen4.o
 "$NASM" "${W[@]}" "${INC[@]}" -f elf64 tokenizer_qwen4.asm -o $O/tokenizer_qwen4.o
-"$NASM" "${W[@]}" "${INC[@]}" -DMTP_K=3 -f elf64 dflash2_main.asm -o $O/dflash2_main.o
+"$NASM" "${W[@]}" "${INC[@]}" -DMTP_K=3 "${MDEF[@]}" -f elf64 dflash2_main.asm -o $O/dflash2_main.o
 ld -static -nostdlib -z noexecstack -o $O/qwen4_dflash2_kfd $O/dflash2_main.o $O/gguf_qwen4.o $O/tokenizer_qwen4.o $O/kfd.o
-"$NASM" "${W[@]}" "${INC[@]}" -DMTP_K=3 -DWITH_CPU_DRAFTER -f elf64 dflash2_main.asm -o $O/dflash2_main_cpu.o
+"$NASM" "${W[@]}" "${INC[@]}" -DMTP_K=3 "${MDEF[@]}" -DWITH_CPU_DRAFTER -f elf64 dflash2_main.asm -o $O/dflash2_main_cpu.o
 objcopy --redefine-sym _start=dflash2_asm_start $O/dflash2_main_cpu.o $O/dflash2_main_crt.o
 
 # CPU drafter (cpu_drafter/Makefile, built out of tree with the gfx1151 LM head blobs)
