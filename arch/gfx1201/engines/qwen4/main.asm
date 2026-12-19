@@ -3147,11 +3147,52 @@ _start:
     mov [g_code_vram],rax
     mov rbx,rax
 
+; LOAD_K slot, blob: copy a kernel blob into its code slot and record the slot for KSLOT_CHECK.
+%assign KS_N 0
 %macro LOAD_K 2
+%assign KS_AT%[KS_N] (%1)
+%xdefine KS_BLOB%[KS_N] %2
+%assign KS_N KS_N + 1
     lea rdi,[rbx+%1]
     lea rsi,[%2]
     mov ecx,%2_SZ
     rep movsb
+%endmacro
+
+; KSLOT_CHECK, after the last LOAD_K: a code slot ends where the next loaded slot (or the code arena) starts.
+; Two blobs loaded at the same offset stop the assembly with %error. A blob larger than its slot stops it
+; with "label `bk_..._SZ' inconsistently redefined": KS_FIT redefines bk_..._SZ as its size, plus 1 if the
+; blob does not fit, so the check names the blob and adds no symbol and no byte.
+%macro KS_FIT 3                 ; blob, slot, slot end
+[warning push]
+[warning -label-redef]
+%1_SZ equ (%1_end - %1) + ((%1_end - %1) > ((%3) - (%2)))
+[warning pop]
+%endmacro
+%macro KSLOT_CHECK 0
+%assign %%i 0
+%rep KS_N
+%assign %%end KSLOT_CODE_SIZE
+%assign %%j 0
+%rep KS_N
+%if %%j != %%i && KS_AT%[%%j] == KS_AT%[%%i]
+%if %%j > %%i
+%defstr %%a KS_BLOB%[%%i]
+%defstr %%b KS_BLOB%[%%j]
+%error code slot conflict: %%a and %%b both load at %hex(KS_AT%[%%i])
+%endif
+%elif KS_AT%[%%j] > KS_AT%[%%i] && KS_AT%[%%j] < %%end
+%assign %%end KS_AT%[%%j]
+%endif
+%assign %%j %%j + 1
+%endrep
+%if KS_AT%[%%i] >= KSLOT_CODE_SIZE
+%defstr %%a KS_BLOB%[%%i]
+%error %%a loads at %hex(KS_AT%[%%i]), outside the code arena (KSLOT_CODE_SIZE %hex(KSLOT_CODE_SIZE))
+%endif
+    KS_FIT KS_BLOB%[%%i], KS_AT%[%%i], %%end
+%assign %%i %%i + 1
+%endrep
 %endmacro
 
     LOAD_K KSLOT_GEMV_Q8,      bk_gemv_q8
@@ -3218,8 +3259,13 @@ _start:
     LOAD_K KSLOT_GEMV_Q8_B4_K8192, bk_gemv_q8_b4_k8192
 
 %ifdef QSA_CTX
-; QSA blobs: each must fit its 8 KiB slot (checked at load: fatal 0xE043)
+; QSA blobs: each must fit its 8 KiB slot (checked at load: fatal 0xE043; KSLOT_CHECK also checks the map
+; at assembly time). Same instructions as before KSLOT_CHECK, so the QSA_CTX builds of other targets
+; (gfx1100) keep their bytes.
 %macro LOAD_QSA 2
+%assign KS_AT%[KS_N] (%1)
+%xdefine KS_BLOB%[KS_N] %2
+%assign KS_N KS_N + 1
     mov ecx,%2_SZ
     cmp ecx,KSLOT_QSA_SLOT_SIZE
     ja .e_slot
@@ -3235,11 +3281,9 @@ _start:
     LOAD_QSA KSLOT_QSA_COMBINE, bk_qsa_combine
 %endif
 %ifdef GFX1151_DEC
-    mov ecx,bk_dec_router_dedup_SZ  ; must fit its 4 KiB slot (fatal 0xE043)
-    cmp ecx,KSLOT_DEC_SLOT_SIZE
-    ja .e_slot
     LOAD_K KSLOT_DEC_ROUTER_DEDUP, bk_dec_router_dedup
 %endif
+    KSLOT_CHECK
 
     ; Allocate 512 MiB VRAM state + activation + 5-slot checkpoint ring
     mov rdi,ST_TOTAL_SIZE
