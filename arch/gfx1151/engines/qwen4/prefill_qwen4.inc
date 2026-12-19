@@ -178,7 +178,8 @@
 %define PFK_HC_CN       (30*8)      ; pf_hc_cn: HC combine + grouped RMSNorm -> Q8_1 + rstd (gen_pf_hc.py)
 %define PFK_HC_SILU     (31*8)      ; pf_hc_silu: k_scale_silu on the hc_dn [C][260] rows
 %define PFK_G_HC_UPMIX  (32*8)      ; pf_gemm_hc_upmix: hc_up GEMM + k_hc_pre_mix epilogue (pf_gemm)
-%define PF_NKERN        33
+%define PFK_G_BA        (33*8)      ; pf_gemm_ba: gdn_in's Q8_0 beta/alpha rows alone (PF_H16 builds)
+%define PF_NKERN        34
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
 %define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)

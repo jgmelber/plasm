@@ -127,13 +127,23 @@ PF_INCBIN pfb_hc_silu,    "build/pf_hc_silu.bin"
   %strcat %%f "build/", %2, "_c", PF_C_STR, ".bin"
   PF_INCBIN %1, %%f
 %endmacro
+%ifdef PF_H16                          ; dense f16 GEMMs (gdn_in's Q8_0 beta/alpha rows: pf_gemm_ba)
+PF_INCBIN_PG pfb_g_gdn_in,    "pf_gemm_h16_gdn_in"
+PF_INCBIN_PG pfb_g_qsa_in,    "pf_gemm_h16_qsa_in"
+PF_INCBIN_PG pfb_g_out,       "pf_gemm_h16_out"
+%else
 PF_INCBIN_PG pfb_g_gdn_in,    "pf_gemm_gdn_in"
 PF_INCBIN_PG pfb_g_qsa_in,    "pf_gemm_qsa_in"
 PF_INCBIN_PG pfb_g_out,       "pf_gemm_out"
+%endif
 PF_INCBIN_PG pfb_g_hc_dn,     "pf_gemm_hc_dn"
 PF_INCBIN_PG pfb_g_hc_up,     "pf_gemm_hc_up"
 PF_INCBIN_PG pfb_g_shexp_gu,  "pf_gemm_shexp_gu"
+%ifdef PF_H16
+PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_h16_shexp_dn"
+%else
 PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_shexp_dn"
+%endif
 PF_INCBIN_PG pfb_g_router,    "pf_gemm_bf16_router"
 PF_INCBIN_PG pfb_g_ple,       "pf_gemm_bf16_ple"
 PF_INCBIN_PG pfb_g_indexer,   "pf_gemm_bf16_indexer"
@@ -149,6 +159,7 @@ PF_INCBIN_PG pfb_g_mtp_hc_dn, "pf_gemm_mtp_hc_dn"
 PF_INCBIN_PG pfb_g_mtp_hc_up, "pf_gemm_mtp_hc_up"
 PF_INCBIN_PG pfb_g_mtp_qsa_in,"pf_gemm_mtp_qsa_in"
 PF_INCBIN_PG pfb_g_hc_upmix,  "pf_gemm_hc_upmix"
+PF_INCBIN_PG pfb_g_ba,        "pf_gemm_ba"
 %endif
 ; blob table in PFK_* order: {start, end}; a fallback build has no pf_gemm entries (end = start = 0)
 align 8
@@ -172,8 +183,9 @@ pf_blob_tab:
     dq pfb_hc_cn, pfb_hc_cn_end, pfb_hc_silu, pfb_hc_silu_end
 %ifndef PF_GEMV_FALLBACK
     dq pfb_g_hc_upmix, pfb_g_hc_upmix_end
+    dq pfb_g_ba, pfb_g_ba_end
 %else
-    dq 0, 0
+    dq 0, 0, 0, 0
 %endif
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
@@ -1589,8 +1601,18 @@ qwen4_prefill_chunk:
     lea r8,[rbx+PFA_CUR_Q8]
     lea r10,[rbx+PFA_QKVZ]
     lea r11,[rbx+PFA_BA]
+%ifdef PF_H16
+    ; QKVZ (Q4_0 12288, f16 GEMM), beta/alpha (Q8_0 64, iu8) in parallel on the same Q8_1 rows
+    PGSET r8, [r15+Q4Layer.attn_q], r10
+    PGGO PFK_G_GDN_IN, H16_GDN_IN, 1
+    lea r8,[rbx+PFA_CUR_Q8]
+    lea r11,[rbx+PFA_BA]
+    PGSET r8, [r15+Q4Layer.attn_k], r11
+    PGGO PFK_G_BA, BA, 0
+%else
     PGSET r8, [r15+Q4Layer.attn_q], r10, [r15+Q4Layer.attn_k], r11
     PGGO PFK_G_GDN_IN, GDN_IN, 1
+%endif
 %endif
     ; conv1d (k=4) + SiLU over the rows, then the conv-state carry
     mov eax,[r15+Q4Layer.state_idx]
@@ -1661,7 +1683,11 @@ qwen4_prefill_chunk:
     DENSE PFA_ATTN_V, [r15+Q4Layer.attn_v], PFA_CUR_Q8, 512, Q4_N_EMBD, PFS_ATTN_V, PFS_CUR_Q8, PF_WT_Q4_0, 0
 %else
     mov edi,PFK_G_QSA_IN
+%ifdef PF_H16
+    mov esi,PGGRID(H16_QSA_IN)
+%else
     mov esi,PGGRID(QSA_IN)
+%endif
     call pf_pg_qkv
 %endif
 %ifdef PF_QSA
@@ -2167,7 +2193,11 @@ pf_ffn_block:
     lea r8,[rbx+PFA_SHEXP_G_Q8]
     lea r10,[rbx+PFA_SHEXP_OUT]
     PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
+%ifdef PF_H16
+    PGGO PFK_G_SHEXP_DN, H16_SHEXP_DN, 0
+%else
     PGGO PFK_G_SHEXP_DN, SHEXP_DN, 0
+%endif
     ; sum of the 8 slots per token (in j order) -> MOE_OUT rows
     PF_KA r9
     lea rdx,[rbx+PFA_MOE_OUT]
@@ -2191,7 +2221,11 @@ pf_pg_out:
     lea r8,[rbx+PFA_MIX_Q8]
     lea r10,[rbx+PFA_BLOCK_OUT]
     PGSET r8, [r15+Q4Layer.attn_out], r10
+%ifdef PF_H16
+    PGGO PFK_G_OUT, H16_OUT, 1
+%else
     PGGO PFK_G_OUT, OUT, 1
+%endif
     ret
 
 ; pf_pg_qkv(edi = PFK entry, esi = grid): q (8192), k (512), v (512) on the CUR_Q8 rows in one launch
