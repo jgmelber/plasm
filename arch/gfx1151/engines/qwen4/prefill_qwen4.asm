@@ -129,11 +129,11 @@ PF_INCBIN_PG pfb_g_router,    "pf_gemm_bf16_router"
 PF_INCBIN_PG pfb_g_ple,       "pf_gemm_bf16_ple"
 PF_INCBIN_PG pfb_g_indexer,   "pf_gemm_bf16_indexer"
 PF_INCBIN_PG pfb_g_moe_group, "pf_gemm_moe_group"
-PF_INCBIN_PG pfb_g_gu_q4k,    "pf_gemm_moe_gu_q4k"
-PF_INCBIN_PG pfb_g_gu_q5k,    "pf_gemm_moe_gu_q5k"
-PF_INCBIN_PG pfb_g_gu_iq4xs,  "pf_gemm_moe_gu_iq4xs"
-PF_INCBIN_PG pfb_g_dn_q5k,    "pf_gemm_moe_dn_q5k"
-PF_INCBIN_PG pfb_g_dn_q6k,    "pf_gemm_moe_dn_q6k"
+PF_INCBIN_PG pfb_g_gu_q4k,    "pf_gemm_moe_hgu_q4k"
+PF_INCBIN_PG pfb_g_gu_q5k,    "pf_gemm_moe_hgu_q5k"
+PF_INCBIN_PG pfb_g_gu_iq4xs,  "pf_gemm_moe_hgu_iq4xs"
+PF_INCBIN_PG pfb_g_dn_q5k,    "pf_gemm_moe_hdn_q5k"
+PF_INCBIN_PG pfb_g_dn_q6k,    "pf_gemm_moe_hdn_q6k"
 PF_INCBIN pfb_g_combine, "build/pf_gemm_moe_combine.bin"
 PF_INCBIN_PG pfb_g_mtp_eh,    "pf_gemm_mtp_eh"
 PF_INCBIN_PG pfb_g_mtp_hc_dn, "pf_gemm_mtp_hc_dn"
@@ -1726,7 +1726,7 @@ pf_ffn_block:
     mov [r9+PGF(MOE_GROUP,TOK_SLOT)],rdx
     mov edx,(PGGRID(MOE_GROUP) * PGF(MOE_GROUP,BLOCK))
     ENQP PFK_G_MOE_GROUP, PGF(MOE_GROUP,BLOCK), 0, 1
-    ; routed experts gate/up + SwiGLU -> H (Q8_1 per slot)
+    ; routed experts gate/up + SwiGLU -> H (f16 per slot, pf_abi.inc: k0 k2 k1 k3 order in each group of 4)
     mov eax,[r15+Q4Layer.t_gate_exps]
     cmp eax,[r15+Q4Layer.t_up_exps]
     jne .e_types
@@ -1734,19 +1734,19 @@ pf_ffn_block:
     call pf_pg_moe_kernel
     PF_KA r9
     lea rdx,[rbx+PFA_CUR_Q8]
-    mov [r9+PGF(MOE_GU_Q4K,X)],rdx
-    mov [r9+PGF(MOE_GU_Q4K,C)],r12d
+    mov [r9+PGF(MOE_HGU_Q4K,X)],rdx
+    mov [r9+PGF(MOE_HGU_Q4K,C)],r12d
     mov rdx,[r15+Q4Layer.ffn_gate_exps]
-    mov [r9+PGF(MOE_GU_Q4K,WGATE)],rdx
+    mov [r9+PGF(MOE_HGU_Q4K,WGATE)],rdx
     mov rdx,[r15+Q4Layer.ffn_up_exps]
-    mov [r9+PGF(MOE_GU_Q4K,WUP)],rdx
+    mov [r9+PGF(MOE_HGU_Q4K,WUP)],rdx
     lea rdx,[rbx+PFA_H_MOE]
-    mov [r9+PGF(MOE_GU_Q4K,H)],rdx
+    mov [r9+PGF(MOE_HGU_Q4K,H)],rdx
     lea rdx,[rbx+PFA_EINFO]
-    mov [r9+PGF(MOE_GU_Q4K,EINFO)],rdx
+    mov [r9+PGF(MOE_HGU_Q4K,EINFO)],rdx
     lea rdx,[rbx+PFA_SLOT_TOK]
-    mov [r9+PGF(MOE_GU_Q4K,SLOT_TOK)],rdx
-    mov edx,(PGGRID(MOE_GU_Q4K) * 128)
+    mov [r9+PGF(MOE_HGU_Q4K,SLOT_TOK)],rdx
+    mov edx,(PGGRID(MOE_HGU_Q4K) * 128)
     mov rdi,[pf_kva + rdi]
     mov rsi,r9
     mov ecx,128
@@ -1759,17 +1759,17 @@ pf_ffn_block:
     call pf_pg_moe_kernel
     PF_KA r9
     lea rdx,[rbx+PFA_H_MOE]
-    mov [r9+PGF(MOE_DN_Q5K,H)],rdx
-    mov [r9+PGF(MOE_DN_Q5K,C)],r12d
+    mov [r9+PGF(MOE_HDN_Q5K,H)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K,C)],r12d
     mov rdx,[r15+Q4Layer.ffn_down_exps]
-    mov [r9+PGF(MOE_DN_Q5K,WDOWN)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K,WDOWN)],rdx
     lea rdx,[rbx+PFA_YPAIR]
-    mov [r9+PGF(MOE_DN_Q5K,YPAIR)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K,YPAIR)],rdx
     lea rdx,[rbx+PFA_EINFO]
-    mov [r9+PGF(MOE_DN_Q5K,EINFO)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K,EINFO)],rdx
     lea rdx,[rbx+PFA_SLOT_W]
-    mov [r9+PGF(MOE_DN_Q5K,SLOT_W)],rdx
-    mov edx,(PGGRID(MOE_DN_Q5K) * 128)
+    mov [r9+PGF(MOE_HDN_Q5K,SLOT_W)],rdx
+    mov edx,(PGGRID(MOE_HDN_Q5K) * 128)
     mov rdi,[pf_kva + rdi]
     mov rsi,r9
     mov ecx,128

@@ -64,7 +64,7 @@
 %define PFS_IQ_Q        2048        ; pf_gemm indexer q output [C][512]
 %define PFS_IQ_K        512         ; pf_gemm indexer k output [C][128]
 %define PFS_SLOT        32          ; pf_gemm MoE: slot_tok / slot_w / tok_slot, 8 x 4 B per token
-%define PFS_H_MOE       5120        ; pf_gemm MoE gate/up H: 8 slots x Q8_1[512] (640 B) per token
+%define PFS_H_MOE       8192        ; pf_gemm MoE gate/up H: 8 slots x f16[512] (1024 B) per token
 %define PFS_YPAIR       65536       ; pf_gemm MoE down Ypair: 8 slots x f32[2048] per token
 
 ; --- offsets in the prefill activation BO (each region PF_C rows, 64 KiB aligned) ---
