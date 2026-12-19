@@ -463,6 +463,22 @@ run_gemv_q4_0_b4:
 %if B_VERIFY == 4
     cmp r8d,2048
     jb .q4_slow
+%ifdef Q4GEMV_ROWS_LOG2
+    ; gfx1151 port: the gfx1151 kernel (arch/gfx1151/engines/qwen4ctx/gen_q4gemv.py) does 2^Q4GEMV_ROWS_LOG2
+    ; rows per 64-thread workgroup at K = 2048, 2^Q4GEMV_ROWS_LOG2_K4096 at K = 4096: grid = ceil(M / rows).
+    ; It handles only K = 2048 and 4096; any other K takes the k_gemv_q4_0_b4 path.
+    mov ecx,Q4GEMV_ROWS_LOG2
+    cmp r8d,2048
+    je .q4_rows
+    mov ecx,Q4GEMV_ROWS_LOG2_K4096
+    cmp r8d,4096
+    jne .q4_slow
+.q4_rows:
+    mov eax,1
+    shl eax,cl
+    lea edx,[edx+eax-1]
+    shr edx,cl
+%endif
     shl edx,6                   ; M * 64 (2 Wave32s, b128, 0 K-loop for K=2048!)
     add rdi,KSLOT_GEMV_Q4_0_B4_FAST
     mov ecx,64

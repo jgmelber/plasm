@@ -30,6 +30,8 @@ PF_C="${PF_C:-512}"                              # prefill rows per chunk
 PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.bin from arch/gfx1151/engines/qwen4ctx/build_prefill.sh
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
+KBIN_Q4GEMV="${KBIN_Q4GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/build-q4gemv}"  # k_gemv_q4_0_b4_fast.bin (build_q4gemv.sh)
+Q4GEMV_LEGACY="${Q4GEMV_LEGACY:-0}"              # 1: the translated gfx1201 k_gemv_q4_0_b4_fast instead of the gfx1151 one (A/B)
 rm -rf "$B/qwen4"; mkdir -p "$B/qwen4/build"
 cp "$PORT/arch/gfx1151/runtime/kfd_consts.inc" "$B/kfd_consts.inc"
 cp "$PORT/arch/gfx1151/runtime/kfd.asm" "$PORT/arch/gfx1151/runtime/kfd_kprof.inc" "$B/"
@@ -40,6 +42,7 @@ KERNELS=$(sed -n '/^KERNELS :=/,/^KERNEL_BINS/p' "$PORT/arch/gfx1201/engines/qwe
 QSA_KERNELS="k_qsa_qk_rope k_qsa_iprep k_qsa_score k_qsa_topk k_qsa_attn k_qsa_combine"
 for k in $KERNELS $QSA_KERNELS; do
   src="$KBIN/$k.bin"; case "$k" in k_qsa_*) src="$KBIN_QSA/$k.bin" ;; esac
+  [ "$k" = k_gemv_q4_0_b4_fast ] && [ "$Q4GEMV_LEGACY" != 1 ] && src="$KBIN_Q4GEMV/$k.bin"
   if [ -f "$src" ]; then cp "$src" build/
   elif [ "$PLACEHOLDER" = 1 ]; then head -c 512 /dev/zero > "build/$k.bin"; echo "placeholder $k.bin" >&2
   else echo "missing gfx1151 kernel $src" >&2; exit 1; fi
@@ -73,6 +76,17 @@ if [ "$PF" = 1 ]; then
 fi
 W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DKFD_START_RC -DPLE_RESIDENT -DQ4_MAX_SEQ=$MAX_SEQ"
 [ "$DEC" = 1 ] && W="$W -DGFX1151_DEC"
+if [ "$Q4GEMV_LEGACY" != 1 ] && [ "$PLACEHOLDER" != 1 -o -f "$KBIN_Q4GEMV/k_gemv_q4_0_b4_fast.rows" ]; then
+  # the gfx1151 k_gemv_q4_0_b4_fast does 2^n rows per workgroup (K = 2048, K = 4096); the engine sizes its grid
+  # from the same n
+  read -r q4r2k q4r4k < "$KBIN_Q4GEMV/k_gemv_q4_0_b4_fast.rows"
+  log2() { case "$1" in 1) echo 0 ;; 2) echo 1 ;; 4) echo 2 ;; 8) echo 3 ;; 16) echo 4 ;; 32) echo 5 ;; *) echo bad ;; esac; }
+  n2k=$(log2 "$q4r2k"); n4k=$(log2 "${q4r4k:-x}")
+  if [ "$n2k" = bad ] || [ "$n2k" = 0 ] || [ "$n4k" = bad ]; then
+    echo "bad rows per workgroup '$q4r2k $q4r4k' in $KBIN_Q4GEMV/k_gemv_q4_0_b4_fast.rows" >&2; exit 1
+  fi
+  W="$W -DQ4GEMV_ROWS_LOG2=$n2k -DQ4GEMV_ROWS_LOG2_K4096=$n4k"
+fi
 RDEFS=()
 [ "$KPROF" = 1 ] && RDEFS+=(-DKFD_KPROF)
 "$NASM" -Wall -Werror -w-reloc-rel -w-reloc-abs "${RDEFS[@]}" -I.. -f elf64 ../kfd.asm -o build/kfd.o
