@@ -34,6 +34,7 @@ if [ $stage = all ] || [ $stage = unit ]; then
   TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh > $O/u-dec.log 2>&1; log "decode kernels rc=$? $(tail -1 $O/u-dec.log)"
   (cd $PORT/arch/gfx1151/tests/qwen4ctx && bash run_halo.sh harness && bash run_halo.sh gemm) > $O/u-pf.log 2>&1; log "prefill kernels rc=$? $(tail -1 $O/u-pf.log)"
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh > $O/u-q4gemv.log 2>&1; log "q4gemv kernel rc=$? $(tail -1 $O/u-q4gemv.log)"
+  bash $PORT/arch/gfx1151/tests/qwen4ctx/run_pfattn_tests.sh > $O/u-pfattn.log 2>&1; log "pf attention rc=$? $(tail -1 $O/u-pfattn.log)"
   T=$PORT/arch/gfx1201/tests/tok
   python3 -I $T/gen_corpus.py $WORK/tok-corpus ${WORKLOADS:-} > $O/u-tok.log 2>&1
   MODEL=$SHARD1 bash $T/llama_ids.sh $WORK/tok-corpus $WORK/tok-llama-ids >> $O/u-tok.log 2>&1; log "tokenizer llama ids rc=$?"
