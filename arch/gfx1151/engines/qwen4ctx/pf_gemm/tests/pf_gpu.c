@@ -421,6 +421,146 @@ static int test_moe(const pf_kernel *gu, const pf_kernel *dn, int C) {
     return ok;
 }
 
+
+// f16 MoE chain (pf_gemm_moe_hgu_* -> H f16 -> pf_gemm_moe_hdn_*): weights and activations rounded to f16
+// once each, f32 accumulate. H[slot][p] holds column sigma(p) (k0 k2 k1 k3 inside every group of 4).
+
+static int sigma4(int c) { return (c & ~3) | ((c & 1) << 1) | ((c >> 1) & 1); }
+
+static int g_uniform = 0;
+
+static int test_moe16(const pf_kernel *gu, const pf_kernel *dn, int C) {
+    char gname[64];
+    snprintf(gname, sizeof gname, "pf_gemm_moe_group_c%d", gu->CMAX);
+    const pf_kernel *gk = find(gname), *ck = find("pf_gemm_moe_combine");
+    uint64_t gcode = load_blob(gk->name), gucode = load_blob(gu->name), dncode = load_blob(dn->name),
+             ccode = load_blob(ck->name);
+    int K = 2048, ok = 1, CM = gu->CMAX;
+    uint64_t ids = gpu_alloc(4 * CM * 8), tw = gpu_alloc(4 * CM * 8), ei = gpu_alloc(2048),
+             st = gpu_alloc(4 * (CM * 8 + 64)), sw = gpu_alloc(4 * (CM * 8 + 64)), ts = gpu_alloc(4 * CM * 8);
+    if (g_uniform) {
+        uint32_t *I = (uint32_t *)P(ids); float *W = (float *)P(tw);
+        for (int t = 0; t < C; t++) {
+            int used[256] = {0}; float sm = 0;
+            for (int j = 0; j < 8; j++) { int e; do e = pf_rand_u32() % 256; while (used[e]); used[e] = 1;
+                I[t * 8 + j] = e; W[t * 8 + j] = pf_rand_f(0.01f, 1); sm += W[t * 8 + j]; }
+            for (int j = 0; j < 8; j++) W[t * 8 + j] /= sm;
+        }
+    } else routing(C, (uint32_t *)P(ids), (float *)P(tw));
+    uint64_t ka = new_ka();
+    setk64(gk, P(ka), "topk_ids", ids); setk64(gk, P(ka), "topk_w", tw); setk32(gk, P(ka), "C", C);
+    setk64(gk, P(ka), "einfo", ei); setk64(gk, P(ka), "slot_tok", st); setk64(gk, P(ka), "slot_w", sw);
+    setk64(gk, P(ka), "tok_slot", ts);
+    run(gk, gcode, ka, 1, 0);
+    uint32_t *rei = malloc(2048), *rst = malloc(4 * C * 8), *rts = malloc(4 * C * 8);
+    float *rsw = malloc(4 * C * 8);
+    pf_ref_group((uint32_t *)P(ids), (float *)P(tw), C, rei, rst, rsw, rts);
+    ok &= !(memcmp(rei, P(ei), 2048) || memcmp(rst, P(st), 4 * C * 8));
+    int gt = gu->segt[0], dt = dn->segt[0];
+    size_t grb = pf_row_bytes(gt, K), drb = pf_row_bytes(dt, 512);
+    uint64_t X = gpu_alloc((size_t)C * K / 32 * 40), Wg = gpu_alloc(grb * 512 * 256), Wu = gpu_alloc(grb * 512 * 256),
+             H = gpu_alloc((size_t)(CM * 8 + 64) * 1024), Wd = gpu_alloc(drb * 2048 * 256),
+             Yp = gpu_alloc((size_t)CM * 8 * 2048 * 4), out = gpu_alloc((size_t)CM * 2048 * 4);
+    fill_q8_rows(P(X), C, K);
+    pf_rand_blocks(gt, P(Wg), grb * 512 * 256 / pf_blk_bytes(gt));
+    pf_rand_blocks(gt, P(Wu), grb * 512 * 256 / pf_blk_bytes(gt));
+    pf_rand_blocks(dt, P(Wd), drb * 2048 * 256 / pf_blk_bytes(dt));
+    // f16 H holds |h| < 65504: the shared random blocks give |g|, |u| ~ 100 (|h| ~ 1e4, tails overflow), far
+    // above real activations; scale the gate/up super-block scales by 1/16 (|h| ~ 40), values unchanged
+    for (int wi = 0; wi < 2; wi++) {
+        uint8_t *wb = P(wi ? Wu : Wg);
+        size_t nb = grb * 512 * 256 / pf_blk_bytes(gt);
+        for (size_t b = 0; b < nb; b++) {
+            uint8_t *blk = wb + b * pf_blk_bytes(gt);
+            for (int h2 = 0; h2 < (gt == PF_IQ4_XS ? 1 : 2); h2++) {
+                uint16_t v; memcpy(&v, blk + 2 * h2, 2);
+                v = pf_f32_to_f16((float)(pf_f16(v) / 16));
+                memcpy(blk + 2 * h2, &v, 2);
+            }
+        }
+    }
+    memset(P(H), 0xFF, (size_t)(CM * 8 + 64) * 1024);   // NaN canary: every slot row must be written
+    ka = new_ka();
+    setk64(gu, P(ka), "X", X); setk32(gu, P(ka), "C", C); setk64(gu, P(ka), "Wgate", Wg); setk64(gu, P(ka), "Wup", Wu);
+    setk64(gu, P(ka), "H", H); setk64(gu, P(ka), "einfo", ei); setk64(gu, P(ka), "slot_tok", st);
+    double us_gu = run(gu, gucode, ka, gu->grid_wg, g_time);
+    // check one 64-column tile per expert (rotating) plus every value of H for finiteness
+    chk c = {0, 0, 0};
+    int planted = 0, planted_dn = 0;
+    long nonfin = 0;
+    for (long i = 0; i < (long)C * 8 * 512; i++) {
+        uint16_t v = ((uint16_t *)P(H))[i];
+        nonfin += (v & 0x7C00) == 0x7C00;
+    }
+    double *G = malloc(sizeof(double) * C * 8 * 64), *U = malloc(sizeof(double) * C * 8 * 64),
+           *GB = malloc(sizeof(double) * C * 8 * 64), *UB = malloc(sizeof(double) * C * 8 * 64);
+    uint8_t *xg = malloc((size_t)C * 8 * K / 32 * 40);
+    for (int e = 0; e < 256; e++) {
+        uint32_t off = rei[2 * e], cnt = rei[2 * e + 1];
+        if (!cnt) continue;
+        for (uint32_t r = 0; r < cnt; r++)
+            memcpy(xg + r * (K / 32 * 40), P(X) + (size_t)rst[off + r] * (K / 32 * 40), K / 32 * 40);
+        int c0 = (e % 8) * 64;
+        pf_ref_mm_q8(xg, cnt, K, gt, P(Wg) + ((size_t)e * 512 + c0) * grb, 64, G, 64);
+        pf_ref_mm_q8(xg, cnt, K, gt, P(Wu) + ((size_t)e * 512 + c0) * grb, 64, U, 64);
+        pf_ref_mm_q8_abs(xg, cnt, K, gt, P(Wg) + ((size_t)e * 512 + c0) * grb, 64, GB, 64);
+        pf_ref_mm_q8_abs(xg, cnt, K, gt, P(Wu) + ((size_t)e * 512 + c0) * grb, 64, UB, 64);
+        for (uint32_t m = 0; m < cnt; m++)
+            for (int j = 0; j < 64; j++) {
+                double g = G[m * 64 + j], u = U[m * 64 + j], sg = 1 / (1 + exp(-g)), hr = g * sg * u;
+                double got = pf_f16(((uint16_t *)P(H))[(size_t)(off + m) * 512 + c0 + sigma4(j)]);
+                // d h / d g <= 1.1 |u|; f16 rounding of A and W (2^-11 each, < 2e-3 of the abs sums), f16 out
+                double bound = 2e-3 * (1.1 * fabs(u) * GB[m * 64 + j] + fabs(g * sg) * UB[m * 64 + j]) + 1e-3 * fabs(hr);
+                if (g_plant && !planted++) hr += 3 * bound;   // one reference value off by 3 bounds
+                cmp_val(&c, got, hr, bound, 1.0);
+            }
+    }
+    printf("  %s C %d: %ld H values checked (one 64-col tile per expert), worst err/bound %.2e, %ld bad, %ld non-finite\n",
+           gu->name, C, c.checked, c.worst, c.bad, nonfin);
+    ok &= c.bad == 0 && nonfin == 0;
+    // down (input: the GPU's H)
+    ka = new_ka();
+    setk64(dn, P(ka), "H", H); setk32(dn, P(ka), "C", C); setk64(dn, P(ka), "Wdown", Wd); setk64(dn, P(ka), "Ypair", Yp);
+    setk64(dn, P(ka), "einfo", ei); setk64(dn, P(ka), "slot_w", sw);
+    double us_dn = run(dn, dncode, ka, dn->grid_wg, g_time);
+    chk c2 = {0, 0, 0};
+    double *hd = malloc(sizeof(double) * 512), *wd = malloc(sizeof(double) * 512);
+    for (int e = 0; e < 256; e++) {
+        uint32_t off = rei[2 * e], cnt = rei[2 * e + 1];
+        if (!cnt) continue;
+        int c0 = (e % 16) * 128;
+        for (int j = 0; j < 128; j += (e & 1) ? 1 : 3) {
+            pf_dequant_row(dt, P(Wd) + ((size_t)e * 2048 + c0 + j) * drb, wd, 512);
+            for (uint32_t m = 0; m < cnt; m++) {
+                const uint16_t *hr = (const uint16_t *)P(H) + (size_t)(off + m) * 512;
+                double r = 0, b = 0;
+                for (int q = 0; q < 512; q++) {
+                    double x = pf_f16(hr[sigma4(q)]);
+                    r += x * wd[q];
+                    b += fabs(x * wd[q]);
+                }
+                double wsl = rsw[off + m];
+                if (g_plant && !planted_dn++) r += 4.5e-3 * b;   // one reference value off by 3 bounds
+                cmp_val(&c2, ((float *)P(Yp))[(size_t)(off + m) * 2048 + c0 + j], r * wsl, b * wsl, 1.5e-3);
+            }
+        }
+    }
+    printf("  %s C %d: %ld outputs checked, worst err/bound %.2e, %ld bad\n", dn->name, C, c2.checked, c2.worst, c2.bad);
+    ok &= c2.bad == 0;
+    ka = new_ka();
+    setk64(ck, P(ka), "out", out); setk64(ck, P(ka), "Ypair", Yp); setk64(ck, P(ka), "tok_slot", ts);
+    double us_c = run(ck, ccode, ka, C, g_time);
+    if (g_time) {
+        long rows = (long)C * 8;
+        double fl_gu = 2.0 * rows * K * 1024, fl_dn = 2.0 * rows * 512 * 2048;
+        printf("  time: gate/up %.1f us = %.2f TFLOP/s (%.0f%% of 54.3); down %.1f us = %.2f TFLOP/s (%.0f%%); combine %.1f us\n",
+               us_gu, fl_gu / us_gu / 1e6, 100 * fl_gu / us_gu / 1e6 / 54.3, us_dn, fl_dn / us_dn / 1e6,
+               100 * fl_dn / us_dn / 1e6 / 54.3, us_c);
+    }
+    free(rei); free(rst); free(rts); free(rsw); free(G); free(U); free(GB); free(UB); free(xg); free(hd); free(wd);
+    return ok;
+}
+
 static int test_dot(const pf_kernel *k, uint64_t code) {
     int C = 77, K = 2048;
     uint64_t y = gpu_alloc(4 * C), X = gpu_alloc((size_t)C * K * 4), w = gpu_alloc(K * 4);
@@ -452,6 +592,7 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--time") && i + 1 < argc) g_time = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--plant")) g_plant = 1;
+        else if (!strcmp(argv[i], "--uniform")) g_uniform = 1;
         else if (nf < 32) filt[nf++] = argv[i];
     }
     if (kfd_init() < 0) { fprintf(stderr, "kfd_init failed\n"); return 2; }
@@ -465,7 +606,7 @@ int main(int argc, char **argv) {
         const pf_kernel *k = &PF_KERNELS[i];
         int sel = nf == 0;
         for (int f = 0; f < nf; f++) sel |= strstr(k->name, filt[f]) != NULL;
-        if (!sel || k->kind == 3 || k->kind == 5 || k->kind == 6) continue;   // gu/group/combine run inside the MoE chain
+        if (!sel || k->kind == 3 || k->kind == 5 || k->kind == 6 || k->kind == 8) continue;   // gu/group/combine run inside the MoE chain
         printf("%s\n", k->name);
         int ok = 1;
         if (k->kind == 1 || k->kind == 2) {
@@ -489,6 +630,16 @@ int main(int argc, char **argv) {
             if (k->segt[0] == PF_Q5_K) {
                 snprintf(gn, sizeof gn, "pf_gemm_moe_gu_iq4xs_c%d", cm);
                 ok &= test_moe(find(gn), k, cm);
+            }
+        } else if (k->kind == 9) {
+            char gn[64];
+            int cm = k->CMAX;
+            const char *gus[3] = {"q4k", "iq4xs", "q5k"};
+            for (int g = 0; g < 3; g++) {
+                if ((k->segt[0] == PF_Q6_K) != (g == 2)) continue;
+                snprintf(gn, sizeof gn, "pf_gemm_moe_hgu_%s_c%d", gus[g], cm);
+                if (getenv("PF_ONLYC")) { ok &= test_moe16(find(gn), k, atoi(getenv("PF_ONLYC"))); continue; }
+                ok &= test_moe16(find(gn), k, cm) && test_moe16(find(gn), k, cm - 37);
             }
         } else if (k->kind == 7) {
             ok = test_dot(k, load_blob(k->name));
