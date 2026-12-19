@@ -158,7 +158,9 @@
 %define PFK_G_MTP_HC_DN (26*8)
 %define PFK_G_MTP_HC_UP (27*8)
 %define PFK_G_MTP_QSA_IN (28*8)
-%define PF_NKERN        29
+%define PFK_QSA_ATTN    (29*8)      ; pf_qsa_attn: k_qsa_attn with one wave per (row, kv head, chunk)
+%define PF_NKERN        30
+%define PF_QSA_ATTN_MIN_POS 1024    ; row groups ending past this position use pf_qsa_attn (else k_qsa_attn)
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
 %define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)

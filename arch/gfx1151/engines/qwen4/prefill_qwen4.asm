@@ -111,6 +111,7 @@ PF_INCBIN pfb_attn_dense, "build/pf_misc_attn_dense.bin"
 PF_INCBIN pfb_rowdot,     "build/pf_misc_rowdot.bin"
 PF_INCBIN pfb_mtp_pack,   "build/pf_misc_mtp_pack.bin"
 PF_INCBIN pfb_rowcopy,    "build/pf_misc_rowcopy.bin"
+PF_INCBIN pfb_qsa_attn,   "build/pf_qsa_attn.bin"
 %ifndef PF_GEMV_FALLBACK
 %defstr PF_C_STR PF_C
 %macro PF_INCBIN_PG 2               ; label, kernel name without _c<PF_C>
@@ -155,8 +156,9 @@ pf_blob_tab:
     dq pfb_g_mtp_eh, pfb_g_mtp_eh_end, pfb_g_mtp_hc_dn, pfb_g_mtp_hc_dn_end, pfb_g_mtp_hc_up, pfb_g_mtp_hc_up_end
     dq pfb_g_mtp_qsa_in, pfb_g_mtp_qsa_in_end
 %else
-    times (2 * (PF_NKERN - 8)) dq 0
+    times (2 * (PF_NKERN - 9)) dq 0
 %endif
+    dq pfb_qsa_attn, pfb_qsa_attn_end
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
@@ -713,7 +715,7 @@ pf_attn:
 ; order, so each group sees the raw and pooled indexer keys of the groups before it. Inputs: PFA_IQK
 ; rows (indexer GEMV), K/V already stored (pf_qk_rope). Outputs: IK/IP in the context store;
 ; with ecx = 1 also PFA_ATTN_OUT rows. Top-k ncols = llama's value for a ubatch ending at pos0 + rows
-; (llama's prefill ubatch is 512 = PF_C).
+; (llama's prefill ubatch is 512 = PF_C); with PF_C > 512, for the 512-row ubatch holding the group.
 ; ----------------------------------------------------------------------------
 pf_qsa_groups:
     push rbx
@@ -820,7 +822,24 @@ pf_qsa_groups:
     mov ecx,[rsp+12]
     mov [r9+KA_TK_NROWS],ecx
     mov dword [r9+KA_TK_STRIDE],QSA_NPOOL_CAP
+%if PF_C > 512
+    ; llama's prefill ubatch is 512 rows: ncols as for the 512-row ubatch holding this group (chunks start at
+    ; multiples of PF_C), so 1024-row chunks select exactly what 512-row chunks do
+    mov eax,[rsp+8]
+    and eax,~511
+    add eax,512
+    cmp eax,r12d
+    cmova eax,r12d
+    add eax,r13d
+    shr eax,2
+    add eax,64
+    and eax,~63
+    mov edx,64
+    cmp eax,edx
+    cmovb eax,edx
+%else
     mov eax,[rsp+4]
+%endif
     mov [r9+KA_TK_NCOLS],eax
     mov edx,ecx
     shl edx,10
@@ -851,8 +870,16 @@ pf_qsa_groups:
     mov [r9+KA_AT_NROWS],ecx
     mov dword [r9+KA_AT_SCALE],Q4_ATTN_SCALE_F32
     mov dword [r9+KA_AT_SCALE+4],0
+    lea eax,[r11d+ecx]
+    cmp eax,PF_QSA_ATTN_MIN_POS
+    jbe .attn_q
+    imul edx,ecx,(2*QSA_NCH*32)             ; pf_qsa_attn: one wave per (row, kv head, chunk), same outputs
+    ENQP PFK_QSA_ATTN, 32, 0, 1
+    jmp .attn_done
+.attn_q:
     imul edx,ecx,(2*QSA_NCH*256)
     ENQM KSLOT_QSA_ATTN, 256, 0, 1
+.attn_done:
     mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]
     PF_KA r9
