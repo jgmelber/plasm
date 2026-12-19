@@ -16,6 +16,12 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef DF_GFX1151
+#include <limits.h>
+#include <time.h>
+#include <linux/futex.h>
+#include <sys/syscall.h>
+#endif
 
 #define DF_MAX_THREADS 96
 #define DF_CCD_COUNT   12
@@ -26,6 +32,13 @@
 #define DF_MAX_SPLITS  6
 
 // Packed Q8_0 file header (256 bytes, matches pack_dflash2.py)
+#ifdef DF_GFX1151
+// Strix Halo: 2 CCDs x 8 cores, logical CPUs 0..15 = one thread per physical core (16..31 = SMT siblings).
+#define DF_TID_CCD(t) (((t) / DF_CORES_CCD) % DF_CCD_COUNT)
+#else
+#define DF_TID_CCD(t) ((t) % DF_CCD_COUNT)
+#endif
+
 typedef struct __attribute__((packed)) {
     char     magic[8];
     uint32_t version;
@@ -118,7 +131,7 @@ static inline void barrier_init(spin_barrier_t *b, int n) {
     memset(b, 0, sizeof(*b));
     b->nthreads = n;
     for (int t = 0; t < n; ++t) {
-        int ccd = t % DF_CCD_COUNT;
+        int ccd = DF_TID_CCD(t);
         b->ccd_size[ccd]++;
     }
     int active = 0;
@@ -134,7 +147,7 @@ static inline void barrier_init(spin_barrier_t *b, int n) {
 static inline void barrier_wait(spin_barrier_t *b, int tid) {
     if (b->nthreads <= 1) return;
     int g = atomic_load_explicit(&b->gen, memory_order_relaxed);
-    int ccd = tid % DF_CCD_COUNT;
+    int ccd = DF_TID_CCD(tid);
     if (atomic_fetch_add_explicit(&b->ccd_arrived[ccd][0], 1, memory_order_acq_rel) == b->ccd_size[ccd] - 1) {
         atomic_store_explicit(&b->ccd_arrived[ccd][0], 0, memory_order_relaxed);
         if (atomic_fetch_add_explicit(&b->global_arrived, 1, memory_order_acq_rel) == b->n_active_ccds - 1) {
@@ -228,6 +241,9 @@ typedef struct {
     pthread_t      workers[DF_MAX_THREADS];
     alignas(64) atomic_int job_gen;
     alignas(64) atomic_int job_kind;
+#ifdef DF_GFX1151
+    alignas(64) atomic_int sleepers;  // workers parked in futex_wait on job_gen
+#endif
 
     // Current job arguments
     const float *job_in;
@@ -1451,6 +1467,35 @@ static void exec_draft_b8(int tid) {
     barrier_wait(&G.bar, tid);
 }
 
+#ifdef DF_GFX1151
+// Idle workers spin briefly (absorb and draft are dispatched back to back), then sleep in futex_wait, so they
+// don't spin through the GPU verify (~30 ms per step): on Strix Halo the CPU and GPU share one power budget.
+// DF_CPU_SPIN_US=<us> overrides the spin window (A/B; a large value spins through verify like the gfx1201 build).
+static long g_spin_ns = 200000L;
+static inline long now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000000000L + ts.tv_nsec;
+}
+
+static int wait_job(int last_gen) {
+    int cur;
+    long t0 = now_ns();
+    for (int i = 0;; ++i) {
+        if ((cur = atomic_load_explicit(&G.job_gen, memory_order_acquire)) != last_gen) return cur;
+        _mm_pause();
+        if ((i & 255) == 255 && now_ns() - t0 > g_spin_ns) break;
+    }
+    for (;;) {
+        atomic_fetch_add_explicit(&G.sleepers, 1, memory_order_seq_cst);
+        if ((cur = atomic_load_explicit(&G.job_gen, memory_order_seq_cst)) == last_gen)
+            syscall(SYS_futex, &G.job_gen, FUTEX_WAIT_PRIVATE, last_gen, NULL, NULL, 0);
+        atomic_fetch_sub_explicit(&G.sleepers, 1, memory_order_relaxed);
+        if ((cur = atomic_load_explicit(&G.job_gen, memory_order_acquire)) != last_gen) return cur;
+    }
+}
+#endif
+
 static void *worker_thread_main(void *arg) {
     int tid = (int)(intptr_t)arg;
     pin_thread(tid);
@@ -1458,9 +1503,13 @@ static void *worker_thread_main(void *arg) {
     int last_gen = 0;
     for (;;) {
         int cur_gen;
+#ifdef DF_GFX1151
+        cur_gen = wait_job(last_gen);
+#else
         while ((cur_gen = atomic_load_explicit(&G.job_gen, memory_order_acquire)) == last_gen) {
             _mm_pause();
         }
+#endif
         last_gen = cur_gen;
 
         int kind = atomic_load_explicit(&G.job_kind, memory_order_relaxed);
@@ -1482,7 +1531,13 @@ static void *worker_thread_main(void *arg) {
 
 static void dispatch_job(job_kind_t kind) {
     atomic_store_explicit(&G.job_kind, (int)kind, memory_order_relaxed);
+#ifdef DF_GFX1151
+    atomic_fetch_add_explicit(&G.job_gen, 1, memory_order_seq_cst);
+    if (atomic_load_explicit(&G.sleepers, memory_order_seq_cst) > 0)
+        syscall(SYS_futex, &G.job_gen, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
+#else
     atomic_fetch_add_explicit(&G.job_gen, 1, memory_order_release);
+#endif
 
     if (kind == JOB_INIT_SHARDS) {
         worker_init_shards(0);
@@ -1507,8 +1562,17 @@ int df_cpu_init_ex(const char *q8_0_path, const char *codebooks_path, int n_thre
     int n_online = (int)sysconf(_SC_NPROCESSORS_ONLN);
     int max_phys = (n_online >= 192) ? 96 : (n_online > 0 ? n_online : 1);
     if (max_phys > DF_MAX_THREADS) max_phys = DF_MAX_THREADS;
+#ifdef DF_GFX1151
+    // Strix Halo: one thread per physical core (CPUs 0..15; the SMT siblings only add contention).
+    // DF_CPU_THREADS=<n> overrides (A/B).
+    if (n_online >= 32) max_phys = n_online / 2;
+    if (n_threads <= 0) { const char *e = getenv("DF_CPU_THREADS"); if (e && e[0]) n_threads = atoi(e); }
+    if (n_threads <= 0) n_threads = max_phys;
+    { const char *e = getenv("DF_CPU_SPIN_US"); if (e && e[0]) g_spin_ns = atol(e) * 1000L; }
+#else
     // Default to 64 threads (sweet spot on 9995WX) if n_threads == 0
     if (n_threads <= 0) n_threads = (max_phys >= 64) ? 64 : max_phys;
+#endif
     if (n_threads > max_phys) n_threads = max_phys;
     G.n_threads = n_threads;
 
@@ -1675,6 +1739,9 @@ void df_cpu_free(void) {
 
     atomic_store_explicit(&G.job_kind, (int)JOB_EXIT, memory_order_relaxed);
     atomic_fetch_add_explicit(&G.job_gen, 1, memory_order_release);
+#ifdef DF_GFX1151
+    syscall(SYS_futex, &G.job_gen, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
+#endif
     for (int t = 1; t < G.n_threads; ++t) {
         pthread_join(G.workers[t], NULL);
     }

@@ -27,6 +27,7 @@ ACC_HIST="${ACC_HIST:-1}"                        # 1: print accepted drafts per 
 DEC="${DEC:-1}"                                  # 1: native gfx1151 decode small kernels (build_dec.sh) for their translated twins
 KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"
 KPROF="${KPROF:-0}"                              # 1: per-kernel GPU time to stderr at exit (runtime/kfd_kprof.inc)
+CPU_TUNE="${CPU_TUNE:-1}"                        # 1: CPU drafter on Strix Halo: 1 thread/core, 2-CCD barrier, futex idle (-DDF_GFX1151)
 SRC="$PORT/arch/gfx1201/engines/qwen4-dflash2"
 rm -rf "$B/qwen4-dflash2" "$B/cpu_drafter"; mkdir -p "$B/qwen4-dflash2/build_e2e" "$B/cpu_drafter"
 cp "$PORT/arch/gfx1151/runtime/kfd.asm" "$PORT/arch/gfx1151/runtime/kfd_consts.inc" \
@@ -71,6 +72,7 @@ pathlib.Path("df_lmhead_kbin.h").write_text(
     fmt("k_df_topk16_s2_r128_bin", (d / "k_df_topk16_s2_r128.bin").read_bytes()))
 EOF
 CF=(-O3 -march=native -std=gnu11 -Wall -Wextra -Wno-unused-function -pthread -I"$SRC/cpu_drafter" -I.)
+[ "$CPU_TUNE" = 1 ] && CF+=(-DDF_GFX1151)
 for f in dflash2_cpu df_cpu_bridge df_crt_entry; do gcc "${CF[@]}" -c "$SRC/cpu_drafter/$f.c" -o $f.o; done
 ar rcs libdflash2_cpu.a dflash2_cpu.o df_cpu_bridge.o
 gcc "${CF[@]}" "$SRC/cpu_drafter/bench_dflash2_cpu.c" libdflash2_cpu.a -o bench_dflash2_cpu -lm
