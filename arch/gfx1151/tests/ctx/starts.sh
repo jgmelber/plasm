@@ -1,0 +1,63 @@
+#!/bin/bash
+# arch/gfx1151/tests/ctx/starts.sh N [engine] - engine start reliability: N serve-engine starts, each under
+# /tmp/qwen4-gpu.lock (taken per start), each running one short request (start_once.py: the first 128 prompt ids,
+# 16 new tokens).
+# Records per start: status (ok / exit3 = the known queue-start fault / died / hang / bad), exit status,
+# start -> READY seconds, major page faults, host memory state (MemAvailable, page cache, GTT in use) and UTC start
+# time (OUT/starts.tsv; a failed start's last engine lines in OUT/err.<i>, to match against the kernel log), then reports the failure rate, the longest run of
+# consecutive failures (clustering) and P50/P95 start time. A hang stops the run (GPU hang: report, never retry).
+# Env: WORK (default arch/gfx1151/build), IDS (prompt ids {"prompt": [...]}, default $WORK/p3ctx/g1024.ids.json from
+#      gates.sh; the first 128 are used), OUT (default $WORK/starts), PLASM_MODEL_DIR,
+#      COLD=1 (evict both model shards from the page cache before every start: cold_start.py --evict-only).
+# Exit: 0 when every start is ok, 1 otherwise.
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PORT="$(cd "$HERE/../../../.." && pwd)"
+WORK=${WORK:-$PORT/arch/gfx1151/build}
+N=${1:?usage: starts.sh N [engine]}
+ENG=${2:-$WORK/serve/qwen4/build/qwen4_kfd}
+IDS=${IDS:-$WORK/p3ctx/g1024.ids.json}
+OUT=${OUT:-$WORK/starts}; mkdir -p "$OUT"
+[ -x "$ENG" ] || { echo "no engine $ENG"; exit 1; }
+[ -f "$IDS" ] || { echo "no prompt ids $IDS"; exit 1; }
+T="$OUT/starts.tsv"
+: > "$T"
+for i in $(seq 1 "$N"); do
+  [ "${COLD:-0}" = 1 ] && python3 -I "$HERE/cold_start.py" --evict-only
+  ts=$(date -u +%FT%TZ)
+  line=$(flock -w 3600 /tmp/qwen4-gpu.lock timeout -k 10 900 python3 -I "$HERE/start_once.py" "$ENG" "$IDS" 16 128 \
+         2> "$OUT/err.$i")
+  [ -z "$line" ] && line="hang -1 - 0 0 - - -"    # the client itself timed out
+  [ -s "$OUT/err.$i" ] || rm -f "$OUT/err.$i"     # kept only for failed starts: the engine's last lines
+  echo "$i $line $ts" | tee -a "$T"
+  case "$line" in hang*) echo "HANG at start $i: stopping"; break ;; esac
+done
+python3 -I - "$T" <<'PY'
+import sys
+rows = [l.split() for l in open(sys.argv[1]) if l.strip()]
+n = len(rows)
+fail = [r[1] != "ok" for r in rows]
+run = best = 0
+for f in fail:
+    run = run + 1 if f else 0
+    best = max(best, run)
+by = {}
+for r in rows:
+    by[r[1]] = by.get(r[1], 0) + 1
+loads = sorted(float(r[3]) for r in rows if r[3] != "-")
+q = lambda p: loads[min(len(loads) - 1, int(p * (len(loads) - 1) + 0.5))] if loads else float("nan")
+mf = [int(r[4]) for r in rows if r[1] == "ok"]
+print("STARTS %d: failures %d (%.1f%%) %s, longest failure run %d, start->READY P50 %.1f s P95 %.1f s, "
+      "majflt median %d" % (n, sum(fail), 100.0 * sum(fail) / max(n, 1),
+                            " ".join("%s=%d" % kv for kv in sorted(by.items())), best, q(0.5), q(0.95),
+                            sorted(mf)[len(mf) // 2] if mf else -1))
+if any(fail):
+    print("failed starts: " + " ".join("%s(%s@%s)" % (r[0], r[1], r[-1]) for r in rows if r[1] != "ok"))
+    def avg(rs, k):
+        v = [float(r[k]) for r in rs if r[k] != "-"]
+        return "%.1f" % (sum(v) / len(v)) if v else "-"
+    for name, rs in (("ok", [r for r in rows if r[1] == "ok"]), ("failed", [r for r in rows if r[1] != "ok"])):
+        print("  %s starts: mean MemAvailable %s GiB, page cache %s GiB, GTT in use %s GiB" % (
+            name, avg(rs, 6), avg(rs, 7), avg(rs, 8)))
+sys.exit(1 if any(fail) else 0)
+PY
