@@ -8,7 +8,9 @@
 //   - untouched: output rows/tokens outside the call stay at a sentinel;
 //   - BF16 with B > 1: every token equals a B = 1 run of the translated kernel (the PLE_B4 batching);
 //   - planted (--plant): one weight byte of a private copy is changed; the exact check must then fail.
-// Shapes without a gfx1151 kernel (Q8_0 hc_*, Q5_K MTP) run the translated kernel only (float64 check, timing).
+// q8_hc_up_mix_b4: the gfx1151 hc_up (k_gemv_q8_b4_k256, -DHC_UP_MIX) against the 3-dispatch chain it replaces
+// (k_scale_silu + k_gemv_q8_b4_k256 + k_hc_pre_mix): ACT_CUR and ACT_CUR_Q8 bit-identical, float64, planted weight.
+// Shapes without a gfx1151 kernel (Q8_0 hc_dn, Q5_K MTP, the plain hc_up GEMV) run the translated kernel only (float64 check, timing).
 // --time N: N back-to-back dispatches with the engine's barrier (bar = 1), weights rotated over copies that
 // exceed the 32 MB MALL, so the bandwidth is DRAM bandwidth (as in decode, where every weight is cold).
 //
@@ -409,6 +411,109 @@ static int test_case(const case_t *c, const char *refdir, const char *neudir) {
     return ok;
 }
 
+// hc_up mix (-DHC_UP_MIX): one gfx1151 dispatch = Plasm's k_scale_silu + k_gemv_q8_b4_k256 + k_hc_pre_mix for the
+// 4 verify tokens. Compares ACT_CUR (f32) and ACT_CUR_Q8 (Q8_1) bit for bit with the translated 3-dispatch chain.
+static int test_mix(const char *refdir, const char *neudir) {
+    const uint32_t M = 8192, K = 256, B = 4;
+    size_t rb = row_bytes(T_Q8, K), wsz = ((size_t)M * rb + 4095) & ~(size_t)4095;
+    int ncopy = g_time ? 44 : 1;
+    uint64_t W = gpu_alloc(wsz * (ncopy + 1)), WP = W + (uint64_t)ncopy * wsz;
+    uint64_t LO = gpu_alloc(B * 2048), XQ = gpu_alloc(B * 320), XN = gpu_alloc(B * 32768), G = gpu_alloc(B * 32768);
+    uint64_t CUR = gpu_alloc(B * 8192 + 4096), CQ = gpu_alloc(B * 2560 + 4096);
+    fill_w(T_Q8, P(W), M, K);
+    for (int i = 1; i < ncopy; i++) memcpy(P(W + (uint64_t)i * wsz), P(W), wsz);
+    for (uint32_t i = 0; i < B * 512; i++) { float f = rng_f(-6, 6) * ((rng_u64() % 40) ? 1.0f : 5.0f); memcpy(P(LO) + 4 * i, &f, 4); }
+    for (uint32_t i = 0; i < B * 8192; i++) { float f = rng_f(-3, 3); memcpy(P(XN) + 4 * i, &f, 4); }
+    // DEC_DIR=<qwen4ctx/build/dec>: the reference chain uses the native k_dec_scale_silu / k_dec_hc_pre_mix that the
+    // gfx1151 build swaps in (build_dec.sh) instead of the translated ones
+    const char *dd = getenv("DEC_DIR");
+    uint64_t sc = dd ? load_blob(dd, "k_dec_scale_silu") : load_blob(refdir, "k_scale_silu"),
+             gc = load_blob(refdir, "k_gemv_q8_b4_k256"),
+             pc = dd ? load_blob(dd, "k_dec_hc_pre_mix") : load_blob(refdir, "k_hc_pre_mix"),
+             nc = load_blob(neudir, "k_gemv_q8_b4_k256");
+    uint64_t ks = new_ka(), kg[64], kp = new_ka(), kn[64];
+    uint32_t n256 = 256, ys = 32768, xs = 320, ls = 2048;
+    memcpy(P(ks), &XQ, 8); memcpy(P(ks) + 8, &LO, 8); memcpy(P(ks) + 16, &n256, 4);
+    memcpy(P(kp), &CUR, 8); memcpy(P(kp) + 8, &XN, 8); memcpy(P(kp) + 16, &G, 8); memcpy(P(kp) + 24, &CQ, 8);
+    for (int i = 0; i <= ncopy; i++) {
+        uint64_t w = W + (uint64_t)i * wsz;
+        kg[i % 64] = new_ka();
+        uint8_t *k = P(kg[i % 64]);
+        memcpy(k, &G, 8); memcpy(k + 8, &w, 8); memcpy(k + 16, &XQ, 8); memcpy(k + 24, &M, 4); memcpy(k + 28, &K, 4);
+        memcpy(k + 32, &ys, 4); memcpy(k + 36, &xs, 4); memcpy(k + 40, &B, 4);
+        kn[i % 64] = new_ka();
+        k = P(kn[i % 64]);
+        memcpy(k, &G, 8); memcpy(k + 8, &w, 8); memcpy(k + 16, &LO, 8); memcpy(k + 24, &M, 4); memcpy(k + 28, &K, 4);
+        memcpy(k + 32, &ys, 4); memcpy(k + 36, &ls, 4); memcpy(k + 40, &B, 4);
+        memcpy(k + 48, &XN, 8); memcpy(k + 56, &CUR, 8); memcpy(k + 64, &CQ, 8);
+    }
+    size_t ncur = B * 8192, ncq = B * 2560;
+    uint8_t *rc = malloc(ncur), *rq = malloc(ncq);
+    memset(P(CUR), 0x5A, ncur); memset(P(CQ), 0x5A, ncq);
+    kfd_enqueue(sc, ks, B * 256, 256, 0, 2);
+    kfd_enqueue(gc, kg[0], M * 8, 32, 0, 1);
+    kfd_enqueue(pc, kp, B * 2048, 256, 0, 1);
+    sync_or_die("mix ref");
+    memcpy(rc, P(CUR), ncur); memcpy(rq, P(CQ), ncq);
+    memset(P(CUR), 0x5A, ncur); memset(P(CQ), 0x5A, ncq);
+    kfd_enqueue(nc, kn[0], M / 128 * 256, 256, 0, 2);
+    sync_or_die("mix");
+    int dc = memcmp(rc, P(CUR), ncur) != 0, dq = memcmp(rq, P(CQ), ncq) != 0;
+    // float64: cur[t][i] = 0.25 * sum_c xn * sigmoid(gate), gate from the float64 GEMV on the reference Q8_1 x
+    double worst = 0;
+    long bad = 0;
+    for (uint32_t t = 0; t < B; t++)
+        for (uint32_t i = 0; i < 2048; i++) {
+            double acc = 0, bnd = 0;
+            for (int c = 0; c < 4; c++) {
+                double gb, g = ref_dot(T_Q8, P(W) + (size_t)(c * 2048 + i) * rb, P(XQ + t * 320), K, &gb);
+                double x = ((float *)P(XN))[t * 8192 + c * 2048 + i], sg = 1 / (1 + exp(-g));
+                acc += x * sg; bnd += fabs(x) * (sg + 1e-4 * gb);
+            }
+            double e = fabs(((float *)rc)[t * 2048 + i] - 0.25 * acc) / (0.25 * bnd * 1e-3 + 1e-30);
+            if (!(e <= 1)) bad++;
+            if (e > worst) worst = e;
+        }
+    printf("%-24s cur %s, cur_q8 %s (bit-identical to k_scale_silu + k_gemv_q8_b4_k256 + k_hc_pre_mix), float64 %s (worst %.3f of bound)\n",
+           "q8_hc_up_mix_b4", dc ? "DIFFER" : "ok", dq ? "DIFFER" : "ok", bad ? "FAIL" : "ok", worst);
+    int ok = !dc && !dq && !bad;
+    if (g_plant) {
+        memcpy(P(WP), P(W), wsz);
+        P(WP)[(size_t)(2048 + 77) * rb + 34 * 3 + 9] ^= 0x5A;
+        memcpy(P(kn[ncopy % 64]) + 8, &WP, 8);
+        kfd_enqueue(nc, kn[ncopy % 64], M / 128 * 256, 256, 0, 2);
+        sync_or_die("mix plant");
+        int caught = memcmp(rc, P(CUR), ncur) != 0;
+        printf("  planted weight change row %u: %s\n", 2048 + 77, caught ? "caught" : "MISSED");
+        ok &= caught;
+    }
+    if (g_time) {
+        double tr = 1e30, tn = 1e30;
+        for (int rep = 0; rep < 8; rep++) {
+            struct timespec t0, t1;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            for (int i = 0; i < g_time; i++) {
+                kfd_enqueue(sc, ks, B * 256, 256, 0, 1);
+                kfd_enqueue(gc, kg[i % ncopy], M * 8, 32, 0, 1);
+                kfd_enqueue(pc, kp, B * 2048, 256, 0, 1);
+            }
+            sync_or_die("mix time");
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            double u = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / g_time / 1e3;
+            if (rep && u < tr) tr = u;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            for (int i = 0; i < g_time; i++) kfd_enqueue(nc, kn[i % ncopy], M / 128 * 256, 256, 0, 1);
+            sync_or_die("mix time");
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            u = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / g_time / 1e3;
+            if (rep && u < tn) tn = u;
+        }
+        printf("  time ref (3 dispatches) %7.2f us, gfx1151 (1) %7.2f us (%.2fx)\n", tr, tn, tr / tn);
+    }
+    free(rc); free(rq);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: gemv_gpu <translated bin dir> <gfx1151 bin dir> [substr ...] [--time N] [--plant]\n"); return 2; }
     const char *filt[32];
@@ -430,6 +535,9 @@ int main(int argc, char **argv) {
         if (!sel) continue;
         if (test_case(&CASES[i], argv[1], argv[2])) pass++; else fail++;
     }
+    int selm = nf == 0;
+    for (int f = 0; f < nf; f++) selm |= strstr("q8_hc_up_mix_b4", filt[f]) != NULL;
+    if (selm) { if (test_mix(argv[1], argv[2])) pass++; else fail++; }
     printf("%s: %d passed, %d failed\n", fail ? "FAIL" : "PASS", pass, fail);
     return fail ? 1 : 0;
 }
