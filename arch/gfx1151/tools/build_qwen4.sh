@@ -17,7 +17,7 @@ NASM="${NASM:-nasm}"
 KBIN="${KBIN:-$WORK/isa/bin}"                    # gfx1151 kernel blobs from arch/gfx1151/translate/build_kernels.sh
 KBIN_QSA="${KBIN_QSA:-$PORT/arch/gfx1151/engines/qwen4ctx/build}"  # QSA blobs from arch/gfx1151/engines/qwen4ctx/build_qsa.sh
 KBIN_GEMV="${KBIN_GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/gemv/build}"  # gfx1151 GEMVs from .../gemv/build_gemv.sh
-GEMV_KERNELS="k_gemv_bf16"                       # replace the translated blobs of the same name (same kernarg ABI)
+GEMV_KERNELS="k_gemv_bf16 k_gemv_q8_b4_k256"     # replace the translated blobs of the same name (k256: -DHC_UP_SILU)
 DEC="${DEC:-1}"                                  # 1: native gfx1151 decode kernels (-DGFX1151_DEC; 0 = translated only, A/B)
 KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"  # dec blobs from arch/gfx1151/engines/qwen4ctx/build_dec.sh
 MAX_SEQ="${MAX_SEQ:-16384}"                      # Q4_MAX_SEQ (context positions; multiple of 1024)
@@ -77,7 +77,7 @@ if [ "$PF" = 1 ]; then
     cp "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" build/
   fi
 fi
-W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DPLE_RESIDENT -DPLE_B4 -DQ4_MAX_SEQ=$MAX_SEQ"
+W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DPLE_RESIDENT -DPLE_B4 -DHC_UP_SILU -DQ4_MAX_SEQ=$MAX_SEQ"
 [ "$DEC" = 1 ] && W="$W -DGFX1151_DEC"
 if [ "$Q4GEMV_LEGACY" != 1 ] && [ "$PLACEHOLDER" != 1 -o -f "$KBIN_Q4GEMV/k_gemv_q4_0_b4_fast.rows" ]; then
   # the gfx1151 k_gemv_q4_0_b4_fast does 2^n rows per workgroup (K = 2048, K = 4096); the engine sizes its grid

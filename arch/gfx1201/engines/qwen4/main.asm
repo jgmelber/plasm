@@ -370,9 +370,17 @@ run_gemv_q8_b4:
     mov r8d,128
     jmp kfd_enqueue
 .q8_k256:
+%ifdef HC_UP_SILU
+    add edx,31                  ; gfx1151 k_gemv_q8_b4_k256: x = lo (f32), k_scale_silu folded in,
+    shr edx,5                   ; 8 waves x 4 rows per workgroup: ceil(M / 32) * 256
+    shl edx,8
+    add rdi,KSLOT_GEMV_Q8_B4_K256
+    mov ecx,256
+%else
     shl edx,3                   ; (M / 4) * 32 = M * 8 (4 rows/Wave32, 0% idle lanes for K=256 hc_up!)
     add rdi,KSLOT_GEMV_Q8_B4_K256
     mov ecx,32
+%endif
     xor r8d,r8d
     jmp kfd_enqueue
 .q8_slow:
@@ -2067,6 +2075,19 @@ hc_b4_body:
     mov r10d,10240
     call run_gemv_q8_b4
 
+%ifdef HC_UP_SILU
+    ; 3+4. up_w (Q8_0) @ Q8_1(silu(0.25 * ACT_HC_LO_INJ[0..B-1])) -> ACT_HC_GATE[0..B-1]: the gfx1151
+    ; k_gemv_q8_b4_k256 does k_scale_silu's work itself (same results bit for bit)
+    lea rdi,[rbx+ACT_HC_GATE]
+    mov rsi,r14
+    lea rdx,[rbx+ACT_HC_LO_INJ]
+    mov ecx,Q4_HC_DIM
+    mov r8d,Q4_HC_LR
+    mov r9d,1
+    mov eax,32768
+    mov r10d,2048               ; lo row stride (ACT_HC_LO_INJ)
+    call run_gemv_q8_b4
+%else
     ; 3. ONE batched k_scale_silu (B_VERIFY workgroups -> ACT_LO_Q8[0..B-1]!)
     ALLOC_KA r9
     lea rdx,[rbx+ACT_LO_Q8]
@@ -2086,6 +2107,7 @@ hc_b4_body:
     mov eax,32768
     mov r10d,320
     call run_gemv_q8_b4
+%endif
 
     ; 5. ONE batched k_hc_pre_mix -> ACT_CUR & ACT_CUR_Q8!
     ALLOC_KA r9

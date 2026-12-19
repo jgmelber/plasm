@@ -8,7 +8,9 @@
 //   - untouched: output rows/tokens outside the call stay at a sentinel;
 //   - BF16 with B > 1: every token equals a B = 1 run of the translated kernel (the PLE_B4 batching);
 //   - planted (--plant): one weight byte of a private copy is changed; the exact check must then fail.
-// Shapes without a gfx1151 kernel (Q8_0 hc_*, Q5_K MTP) run the translated kernel only (float64 check, timing).
+// hc_up with k_scale_silu folded in (*_silu_*): the reference is k_scale_silu + the translated k_gemv_q8_b4_k256
+// (SILU_DEC_DIR=<qwen4ctx/build/dec>: the native k_dec_scale_silu of the gfx1151 build instead).
+// Shapes without a gfx1151 kernel (Q8_0 hc_dn, Q5_K MTP) run the translated kernel only (float64 check, timing).
 // --time N: N back-to-back dispatches with the engine's barrier (bar = 1), weights rotated over copies that
 // exceed the 32 MB MALL, so the bandwidth is DRAM bandwidth (as in decode, where every weight is cold).
 //
@@ -215,32 +217,34 @@ typedef struct {
     uint32_t ystride, xstride;   // bytes (ntok > 1); ntok == 1: y_stride = 0
     const char *ref;    // translated blob
     const char *neu;    // gfx1151 blob (NULL: the translated kernel only, float64 check and timing)
+    int silu;           // gfx1151 kernel takes lo (f32, xstride_lo bytes per token) and folds k_scale_silu in
 } case_t;
 
 static const case_t CASES[] = {
     // BF16: PLE key/value (B=4, layer 1), router (B=4 trunk, B=1 MTP), QSA indexer (B=4 trunk, B=1 MTP)
-    {"bf16_ple_key_b4", T_BF16, 8192, 2048, 4, 32768, 8192, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_ple_val_b4", T_BF16, 2048, 2048, 4, 8192, 8192, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_router_b4", T_BF16, 256, 2048, 4, 1024, 8192, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_indexer_b4", T_BF16, 640, 2048, 4, 2560, 8192, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_router_b1", T_BF16, 256, 2048, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_indexer_b1", T_BF16, 640, 2048, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_ple_key_b1", T_BF16, 8192, 2048, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16"},
+    {"bf16_ple_key_b4", T_BF16, 8192, 2048, 4, 32768, 8192, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_ple_val_b4", T_BF16, 2048, 2048, 4, 8192, 8192, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_router_b4", T_BF16, 256, 2048, 4, 1024, 8192, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_indexer_b4", T_BF16, 640, 2048, 4, 2560, 8192, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_router_b1", T_BF16, 256, 2048, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_indexer_b1", T_BF16, 640, 2048, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_ple_key_b1", T_BF16, 8192, 2048, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16", 0},
     // ABI coverage beyond the engine's calls: B = 5, 6 (MTP_K = 4, 5), odd M, K != 2048 (the block loop)
-    {"bf16_abi_b5", T_BF16, 330, 2048, 5, 1600, 8448, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_abi_b6_k1152", T_BF16, 77, 1152, 6, 512, 4608, "k_gemv_bf16", "k_gemv_bf16"},
-    {"bf16_abi_b1_k4096", T_BF16, 129, 4096, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16"},
+    {"bf16_abi_b5", T_BF16, 330, 2048, 5, 1600, 8448, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_abi_b6_k1152", T_BF16, 77, 1152, 6, 512, 4608, "k_gemv_bf16", "k_gemv_bf16", 0},
+    {"bf16_abi_b1_k4096", T_BF16, 129, 4096, 1, 0, 0, "k_gemv_bf16", "k_gemv_bf16", 0},
     // Q8_0 hc_* (B=4 trunk): hc_dn (260/256 x 8192), hc_up (8192 x 256)
-    {"q8_hc_dn260_b4", T_Q8, 260, 8192, 4, 2048, 10240, "k_gemv_q8_b4_k8192", NULL},
-    {"q8_hc_dn256_b4", T_Q8, 256, 8192, 4, 2048, 10240, "k_gemv_q8_b4_k8192", NULL},
-    {"q8_hc_up_b4", T_Q8, 8192, 256, 4, 32768, 320, "k_gemv_q8_b4_k256", NULL},
+    {"q8_hc_dn260_b4", T_Q8, 260, 8192, 4, 2048, 10240, "k_gemv_q8_b4_k8192", NULL, 0},
+    {"q8_hc_dn256_b4", T_Q8, 256, 8192, 4, 2048, 10240, "k_gemv_q8_b4_k8192", NULL, 0},
+    {"q8_hc_up_silu_b4", T_Q8, 8192, 256, 4, 32768, 320, "k_gemv_q8_b4_k256", "k_gemv_q8_b4_k256", 1},
+    {"q8_hc_up_silu_abi_m100", T_Q8, 100, 256, 4, 512, 320, "k_gemv_q8_b4_k256", "k_gemv_q8_b4_k256", 1},
     // Q5_K MTP layer (B=1)
-    {"q5k_eh_2048x4096", T_Q5K, 2048, 4096, 1, 0, 0, "k_gemv_q5k", NULL},
-    {"q5k_hc_up_8192x256", T_Q5K, 8192, 256, 1, 0, 0, "k_gemv_q5k", NULL},
-    {"q5k_hc_dn_260x8192", T_Q5K, 260, 8192, 1, 0, 0, "k_gemv_q5k", NULL},
-    {"q5k_q_8192x2048", T_Q5K, 8192, 2048, 1, 0, 0, "k_gemv_q5k", NULL},
-    {"q5k_kv_512x2048", T_Q5K, 512, 2048, 1, 0, 0, "k_gemv_q5k", NULL},
-    {"q5k_shexp_dn_2048x512", T_Q5K, 2048, 512, 1, 0, 0, "k_gemv_q5k", NULL},
+    {"q5k_eh_2048x4096", T_Q5K, 2048, 4096, 1, 0, 0, "k_gemv_q5k", NULL, 0},
+    {"q5k_hc_up_8192x256", T_Q5K, 8192, 256, 1, 0, 0, "k_gemv_q5k", NULL, 0},
+    {"q5k_hc_dn_260x8192", T_Q5K, 260, 8192, 1, 0, 0, "k_gemv_q5k", NULL, 0},
+    {"q5k_q_8192x2048", T_Q5K, 8192, 2048, 1, 0, 0, "k_gemv_q5k", NULL, 0},
+    {"q5k_kv_512x2048", T_Q5K, 512, 2048, 1, 0, 0, "k_gemv_q5k", NULL, 0},
+    {"q5k_shexp_dn_2048x512", T_Q5K, 2048, 512, 1, 0, 0, "k_gemv_q5k", NULL, 0},
 };
 
 // grid/block/lds of the translated kernels (main.asm run_gemv_q8_b4 / run_gemv_bf16 / run_gemv_q5k)
@@ -253,6 +257,7 @@ static void ref_launch(const case_t *c, uint32_t *grid, uint32_t *block, uint32_
 // launch of the gfx1151 kernels: they keep the launch of the kernels they replace
 static void neu_launch(const case_t *c, uint32_t *grid, uint32_t *block, uint32_t *lds) {
     ref_launch(c, grid, block, lds);
+    if (c->silu) { *grid = (c->M + 31) / 32 * 256; *block = 256; *lds = 0; }   // hc_up with k_scale_silu folded in
 }
 
 static void set_ka(uint64_t ka, const case_t *c, uint64_t y, uint64_t w, uint64_t x) {
@@ -314,6 +319,40 @@ static void time_pair(uint64_t rcode, uint64_t ncode, const case_t *c, uint64_t 
     }
 }
 
+// hc_up with the fold: the reference is k_scale_silu + k_gemv_q8_b4_k256 (bar 1 each), as the engine ran them
+static void time_silu(uint64_t rcode, uint64_t scode, uint64_t ncode, const case_t *c, const case_t *cn, uint64_t y,
+                      uint64_t wbase, size_t wsz, int ncopy, uint64_t xq, uint64_t xl, int n, double *tr, double *tn) {
+    uint32_t g[2], b[2], l[2];
+    ref_launch(c, &g[0], &b[0], &l[0]);
+    neu_launch(cn, &g[1], &b[1], &l[1]);
+    uint64_t kr[64], kn[64], ks = new_ka();
+    uint32_t n256 = 256;
+    memcpy(P(ks), &xq, 8); memcpy(P(ks) + 8, &xl, 8); memcpy(P(ks) + 16, &n256, 4);
+    for (int i = 0; i < ncopy; i++) {
+        kr[i] = new_ka(); set_ka(kr[i], c, y, wbase + (uint64_t)i * wsz, xq);
+        kn[i] = new_ka(); set_ka(kn[i], cn, y, wbase + (uint64_t)i * wsz, xl);
+    }
+    *tr = *tn = 1e30;
+    for (int rep = 0; rep < 8; rep++) {   // first round is the warm-up
+        struct timespec t0, t1;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        for (int i = 0; i < n; i++) {
+            kfd_enqueue(scode, ks, c->ntok * 256, 256, 0, 1);
+            kfd_enqueue(rcode, kr[i % ncopy], g[0], b[0], l[0], 1);
+        }
+        sync_or_die(c->name);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        double u = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / n / 1e3;
+        if (rep && u < *tr) *tr = u;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        for (int i = 0; i < n; i++) kfd_enqueue(ncode, kn[i % ncopy], g[1], b[1], l[1], 1);
+        sync_or_die(c->name);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        u = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / n / 1e3;
+        if (rep && u < *tn) *tn = u;
+    }
+}
+
 static int test_case(const case_t *c, const char *refdir, const char *neudir) {
     size_t rb = row_bytes(c->t, c->K), wsz = ((size_t)c->M * rb + 4095) & ~(size_t)4095;
     size_t xs = c->ntok > 1 ? c->xstride : xtok_bytes(c->t, c->K);
@@ -327,6 +366,25 @@ static int test_case(const case_t *c, const char *refdir, const char *neudir) {
     for (int i = 1; i < ncopy; i++) memcpy(P(W + (uint64_t)i * wsz), P(W), wsz);
     for (uint32_t t = 0; t < c->ntok; t++) fill_x(c->t, P(X + t * xs), c->K);
     uint64_t rcode = load_blob(refdir, c->ref), ncode = c->neu ? load_blob(neudir, c->neu) : 0;
+    // silu: lo (f32, 2048 B per token as ACT_HC_LO_INJ) -> Plasm's k_scale_silu -> X (Q8_1) for the reference
+    case_t cn = *c;
+    uint64_t XL = 0, scode = 0;
+    if (c->silu) {
+        XL = gpu_alloc(2048 * c->ntok + 256);
+        for (uint32_t t = 0; t < c->ntok; t++)
+            for (int i = 0; i < 512; i++) { float f = rng_f(-6, 6) * ((rng_u64() % 40) ? 1.0f : 5.0f); memcpy(P(XL + t * 2048) + 4 * i, &f, 4); }
+        // SILU_DEC_DIR=<qwen4ctx/build/dec>: the reference uses the native k_dec_scale_silu the gfx1151 build
+        // swaps in for k_scale_silu (build_dec.sh), instead of the translated one
+        const char *dd = getenv("SILU_DEC_DIR");
+        scode = dd ? load_blob(dd, "k_dec_scale_silu") : load_blob(refdir, "k_scale_silu");
+        uint64_t ka = new_ka();
+        uint32_t n = 256;
+        memcpy(P(ka), &X, 8); memcpy(P(ka) + 8, &XL, 8); memcpy(P(ka) + 16, &n, 4);
+        kfd_enqueue(scode, ka, c->ntok * 256, 256, 0, 2);
+        sync_or_die("k_scale_silu");
+        cn.xstride = 2048;
+    }
+    uint64_t XN = c->silu ? XL : X;
     size_t ysz = ys * (c->ntok + 1);
     float *yr = malloc(ysz), *yn = malloc(ysz);
     for (size_t i = 0; i < ysz / 4; i++) memcpy(P(Y) + 4 * i, &SENT, 4);
@@ -335,7 +393,7 @@ static int test_case(const case_t *c, const char *refdir, const char *neudir) {
     int ok = 1;
     if (ncode) {
         for (size_t i = 0; i < ysz / 4; i++) memcpy(P(Y) + 4 * i, &SENT, 4);
-        run_once(ncode, c, 1, Y, W, X);
+        run_once(ncode, &cn, 1, Y, W, XN);
         memcpy(yn, P(Y), ysz);
     } else memcpy(yn, yr, ysz);
     // exact + untouched: every float of the y region (including the gaps between tokens) equal to ref
@@ -386,7 +444,7 @@ static int test_case(const case_t *c, const char *refdir, const char *neudir) {
         if (c->t == T_Q5K) pb = 48 + 17;                     // qs byte of the first super-block
         P(WP)[(size_t)pr * rb + pb] ^= 0x5A;
         for (size_t i = 0; i < ysz / 4; i++) memcpy(P(Y) + 4 * i, &SENT, 4);
-        run_once(ncode, c, 1, Y, WP, X);
+        run_once(ncode, &cn, 1, Y, WP, XN);
         long d = 0, d64 = 0;
         for (size_t i = 0; i < ysz / 4; i++) { uint32_t a, b; memcpy(&a, yr + i, 4); memcpy(&b, P(Y) + 4 * i, 4); d += a != b; }
         for (uint32_t t = 0; t < c->ntok; t++) {   // the float64 check against the unchanged weights
@@ -401,7 +459,8 @@ static int test_case(const case_t *c, const char *refdir, const char *neudir) {
     if (g_time) {
         double bytes = (double)c->M * rb + (double)c->ntok * c->K * (c->t == T_BF16 ? 4 : 1.25);
         double tr, tn;
-        time_pair(rcode, ncode, c, Y, W, wsz, ncopy, X, g_time, &tr, &tn);
+        if (c->silu) time_silu(rcode, scode, ncode, c, &cn, Y, W, wsz, ncopy, X, XL, g_time, &tr, &tn);
+        else time_pair(rcode, ncode, c, Y, W, wsz, ncopy, X, g_time, &tr, &tn);
         printf("  time ref     %7.2f us  %6.1f GB/s\n", tr, bytes / tr / 1e3);
         if (ncode) printf("  time gfx1151 %7.2f us  %6.1f GB/s  (%.2fx)\n", tn, bytes / tn / 1e3, tr / tn);
     }
