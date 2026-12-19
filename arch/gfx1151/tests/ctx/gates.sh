@@ -74,6 +74,7 @@ build_all() { # build_all PORT WORK: kernels and the two serve engines of the tr
   $L bash $P/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh > $O/b-pf.log 2>&1; res "build pf_gemm" $? ""
   $L bash $P/arch/gfx1151/engines/qwen4ctx/build_dec.sh > $O/b-dec.log 2>&1; res "build dec" $? ""
   $L bash $P/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh > $O/b-q4gemv.log 2>&1; res "build q4gemv" $? ""
+  $L env TEST=1 bash $P/arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh > $O/b-gemv.log 2>&1; res "build gemv" $? ""
   $L env WORK=$W B=$W/b-pf SERVE=1 PF=1 MAX_SEQ=32768 bash $P/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-pf.log 2>&1; res "build engine pf" $? ""
   $L env WORK=$W B=$W/b-tok SERVE=1 MAX_SEQ=32768 bash $P/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-tok.log 2>&1; res "build engine tok" $? ""
 }
@@ -117,6 +118,7 @@ if on all unit pr; then
   TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh > $O/u-dec.log 2>&1; res "decode kernels" $? "$(tail -1 $O/u-dec.log)"
   (cd $PORT/arch/gfx1151/tests/qwen4ctx && bash run_halo.sh harness && bash run_halo.sh gemm) > $O/u-pf.log 2>&1; res "prefill kernels" $? "$(tail -1 $O/u-pf.log)"
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh > $O/u-q4gemv.log 2>&1; res "q4gemv kernel" $? "$(tail -1 $O/u-q4gemv.log)"
+  ( . $PORT/arch/gfx1151/tests/qwen4ctx/gpu_run.sh; gpu_run 600 $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build/gemv_gpu $WORK/isa/bin $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build --plant ) > $O/u-gemv.log 2>&1; res "decode gemv kernels" $? "$(tail -1 $O/u-gemv.log)"
 fi
 if on all unit; then
   T=$PORT/arch/gfx1201/tests/tok
