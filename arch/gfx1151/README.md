@@ -12,7 +12,7 @@ builds the same engine as before. Everything below is opt-in.
 | `arch/gfx1151/translate/` | Source-to-source translator from Plasm's gfx1201 kernels to gfx1151. NASM assembles each unchanged kernel to gfx12 words; `llvm-objdump` lifts them (the lift must re-assemble byte for byte); `plasm_isa.py` rewrites the text; `llvm-mc --mcpu=gfx1151` assembles it; the descriptor is rebuilt for gfx11. Every rule and its LLVM citation is in `isa-map.tsv`. |
 | `arch/gfx1151/engines/qwen4ctx/` | Native gfx1151 kernels (LLVM AMDGPU assembly): QSA long-context attention (`qsa_*.s`), chunked prefill (`pf_*.s`, from `gen_pf.py`), the prefill matrix kernels with iu8 WMMA (`pf_gemm/`, from `gen/pfgen.py`) and decode kernels (`dec_*.s`, `build_dec.sh`) that give the same results as the translated Plasm kernels they replace, bit for bit, in fewer dispatches or less time, and the decode Q4_0 GEMV for the 4 verify rows (`k_gemv_q4_0_b4_fast`, from `gen_q4gemv.py`; bit-identical to the gfx1201 kernel it replaces). Each has CPU float64 references, a CPU emulator check where it applies, and a GPU test with planted failures. |
 | `arch/gfx1201/engines/qwen4/` | Engine options, all off in the default build: `-DQSA_CTX` (QSA attention over a context store sized by `-DQ4_MAX_SEQ`, up to the model's 1,048,576), `-DPF_CHUNK` (chunked prefill, `PF_C` = 128, 256 or 512 rows per chunk; needs `QSA_CTX`), `-DSERVE_STDIN` (persistent engine: load once, then requests on stdin), `-DPRINT_IDS` (parity output). The tokenizer is a port of llama.cpp's `qwen4` pre-tokenizer and is used by every build. |
-| `arch/gfx1151/tools/` | `build_qwen4.sh` (builds the gfx1151 engine: engine sources with `-DQSA_CTX`, `arch/gfx1151/runtime/`, translated kernels, and native gfx1151 kernels) and `mkblob.py` (packs ELF `.so` kernels into Plasm blobs). |
+| `arch/gfx1151/tools/` | `build_qwen4.sh` (builds the gfx1151 engine: engine sources with `-DQSA_CTX`, `arch/gfx1151/runtime/`, translated kernels, and native gfx1151 kernels), `build_dflash2.sh` (the DFlash2 demo engine, see Known limits) and `mkblob.py` (packs ELF `.so` kernels into Plasm blobs). |
 | `arch/gfx1151/tools/serve/` | `plasm_openai.py`, a Python stdlib OpenAI-style HTTP front for the `SERVE_STDIN` build, and an example systemd unit (`plasm-qwen4.service`). For HTTP-based `plasm-serve` deployments with `tokenizer.json` and Jinja2 templates, see top-level `serving/openai_proxy.py`. |
 | `arch/gfx1151/tests/` | `qwen4ctx/` (kernel unit/GPU tests), `p1/` (P1 queue and dispatch smoke test with ROCr reference), `p3/` (greedy-id parity against llama.cpp), and `ctx/` (`gates.sh`: build, unit tests, 1K/4K/16K parity with timed prefill and decode). |
 
@@ -136,6 +136,14 @@ A llama-server holding about 30 GB of GTT was resident (idle) during the run. Th
   on gfx1201 (Q8_0 trunk projections to Q4_0, F32 routers to BF16), which llama.cpp does not do.
 - Parity was measured up to 16K positions. The 1,048,576-position build loads and runs; it is not measured.
 - A prompt of zero tokens is an error. The MTP layer does work at prefill that is not used.
-- Only the base `qwen4` engine is ported. The DFlash2 and EXL3 kernels use WMMA in the gfx12 register layout
-  (a hand rewrite for gfx11), and DFlash2 also uses FP8 WMMA and FP8 converts, which gfx11 does not have
-  (`isa-map.tsv` rows `wmma_iu8`, `wmma_fp8`, `cvt_fp8`).
+- The DFlash2 engine (`arch/gfx1201/engines/qwen4-dflash2`) builds for gfx1151 with
+  `arch/gfx1151/tools/build_dflash2.sh`, as a CLI demo only: dense attention, 2048 positions, per-token prefill,
+  no serve mode, shard 2 not resident. All 88 kernels it uses translate (`translate/lists/dflash2_e2e.txt`).
+  Only two kernels in its directory need a hand rewrite, and the engine uses neither:
+  `k_df_wmma_fp4_b8` (FP8 WMMA and FP8 converts, which gfx11 does not have) and `k_gemv_q4_0_b16_wmma`
+  (iu8 WMMA in the gfx12 register layout; `isa-map.tsv` rows `wmma_iu8`, `wmma_fp8`, `cvt_fp8`).
+  On the 2026-12-18 runs it decodes coherently but is not faster than the base engine. A B=8 verify takes 32 to
+  33 ms against 26 to 28 ms for a whole MTP=3 step. The drafter runs in series with the verify: 7 ms per step
+  on the CPU (it does not fit in the 64 MiB L3), 4 to 6 ms on the GPU. The drafter weights
+  (RadixArk/Qwen4-35B-A3B-Dflash2, packed by `pack_dflash2.py`) are not in the repository. The EXL3 engine is
+  not ported: it uses iu8 WMMA in the gfx12 layout.
