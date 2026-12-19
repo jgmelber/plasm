@@ -173,7 +173,7 @@
 %define PFK_G_MTP_EH    (25*8)
 %define PFK_G_MTP_HC_DN (26*8)
 %define PFK_G_MTP_HC_UP (27*8)
-%define PFK_G_MTP_QSA_IN (28*8)
+%define PFK_G_MTP_KV    (28*8)      ; blk.40 K/V GEMM (pf_gemm_mtp_kv)
 %define PFK_QSA_FATTN   (29*8)      ; pf_qsa_fattn: QSA gathered attention, one wave per (row, kv head)
 %define PFK_HC_CN       (30*8)      ; pf_hc_cn: HC combine + grouped RMSNorm -> Q8_1 + rstd (gen_pf_hc.py)
 %define PFK_HC_SILU     (31*8)      ; pf_hc_silu: k_scale_silu on the hc_dn [C][260] rows

@@ -3316,9 +3316,9 @@ def variants(CMAX):
     V.append(
         dict(
             d,
-            name="pf_gemm_mtp_qsa_in_c%d" % c,
+            name="pf_gemm_mtp_kv_c%d" % c,  # blk.40 K and V only: the MTP layer's prefill never reads q
             K=2048,
-            segs=[("Q5_K", 8192), ("Q5_K", 512), ("Q5_K", 512)],
+            segs=[("Q5_K", 512), ("Q5_K", 512)],
             TM=4,
             TN=1,
             epi="f32",

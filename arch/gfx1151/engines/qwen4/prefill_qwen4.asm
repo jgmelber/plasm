@@ -157,7 +157,7 @@ PF_INCBIN pfb_g_combine, "build/pf_gemm_moe_combine.bin"
 PF_INCBIN_PG pfb_g_mtp_eh,    "pf_gemm_mtp_eh"
 PF_INCBIN_PG pfb_g_mtp_hc_dn, "pf_gemm_mtp_hc_dn"
 PF_INCBIN_PG pfb_g_mtp_hc_up, "pf_gemm_mtp_hc_up"
-PF_INCBIN_PG pfb_g_mtp_qsa_in,"pf_gemm_mtp_qsa_in"
+PF_INCBIN_PG pfb_g_mtp_kv,    "pf_gemm_mtp_kv"
 PF_INCBIN_PG pfb_g_hc_upmix,  "pf_gemm_hc_upmix"
 PF_INCBIN_PG pfb_g_ba,        "pf_gemm_ba"
 %endif
@@ -175,7 +175,7 @@ pf_blob_tab:
     dq pfb_g_gu_q4k, pfb_g_gu_q4k_end, pfb_g_gu_q5k, pfb_g_gu_q5k_end, pfb_g_gu_iq4xs, pfb_g_gu_iq4xs_end
     dq pfb_g_dn_q5k, pfb_g_dn_q5k_end, pfb_g_dn_q6k, pfb_g_dn_q6k_end, pfb_g_combine, pfb_g_combine_end
     dq pfb_g_mtp_eh, pfb_g_mtp_eh_end, pfb_g_mtp_hc_dn, pfb_g_mtp_hc_dn_end, pfb_g_mtp_hc_up, pfb_g_mtp_hc_up_end
-    dq pfb_g_mtp_qsa_in, pfb_g_mtp_qsa_in_end
+    dq pfb_g_mtp_kv, pfb_g_mtp_kv_end
 %else
     times (2 * (PFK_QSA_FATTN / 8 - 8)) dq 0
 %endif
@@ -2349,9 +2349,12 @@ pf_mtp_block:
     DENSE PFA_ATTN_K, [r15+Q4Layer.attn_k], PFA_CUR_Q8, 512, Q4_N_EMBD, PFS_ATTN_K, PFS_CUR_Q8, PF_WT_Q5_K, 1
     DENSE PFA_ATTN_V, [r15+Q4Layer.attn_v], PFA_CUR_Q8, 512, Q4_N_EMBD, PFS_ATTN_V, PFS_CUR_Q8, PF_WT_Q5_K, 0
 %else
-    mov edi,PFK_G_MTP_QSA_IN                ; q rows too (pf_gemm fuses q/k/v; the q output is not used)
-    mov esi,PGGRID(MTP_QSA_IN)
-    call pf_pg_qkv
+    ; blk.40 K and V (Q5_K 512 + 512) on the CUR_Q8 rows; the MTP K/V needs no q
+    lea r8,[rbx+PFA_CUR_Q8]
+    lea r10,[rbx+PFA_ATTN_K]
+    lea r11,[rbx+PFA_ATTN_V]
+    PGSET r8, [r15+Q4Layer.attn_k], r10, [r15+Q4Layer.attn_v], r11
+    PGGO PFK_G_MTP_KV, MTP_KV, 1
 %endif
 %ifdef PF_QSA
     call pf_qsa_index_gemv                  ; blk.40 indexer keys (decode's MTP QSA reads them)
