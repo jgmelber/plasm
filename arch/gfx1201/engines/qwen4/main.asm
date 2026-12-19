@@ -2280,6 +2280,31 @@ qwen4_forward_batch4:
     cmp r14d,1
     jne .b4_skip_ple
 
+%ifdef PLE_B4
+    ; ple_key / ple_val for all B_VERIFY tokens: the batched BF16 GEMV reads each weight once
+    ; (32 + 8 MiB) instead of once per token; per-token arithmetic is identical to the B=1 path.
+    lea rdi,[rbx+ACT_PLE_KEY]
+    mov rsi,[g_ple_key]
+    mov rdx,[g_arena]
+    add rdx,KSLOT_HOST_PLE
+    mov ecx,Q4_HC_DIM
+    mov r8d,Q4_N_EMBD
+    mov r9d,1
+    mov eax,32768               ; y row stride (ACT_PLE_KEY)
+    mov r10d,8192               ; x row stride (KSLOT_HOST_PLE)
+    call run_gemv_bf16_b4
+
+    lea rdi,[rbx+ACT_PLE_VAL]
+    mov rsi,[g_ple_val]
+    mov rdx,[g_arena]
+    add rdx,KSLOT_HOST_PLE
+    mov ecx,Q4_N_EMBD
+    mov r8d,Q4_N_EMBD
+    xor r9d,r9d
+    mov eax,8192                ; y row stride (ACT_PLE_VAL)
+    mov r10d,8192
+    call run_gemv_bf16_b4
+%else
 %assign _t 0
 %rep B_VERIFY
     lea rdi,[rbx+ACT_PLE_KEY + _t*32768]
@@ -2305,6 +2330,7 @@ qwen4_forward_batch4:
     call run_gemv_bf16
 %assign _t (_t + 1)
 %endrep
+%endif
 
 %assign _t 0
 %rep B_VERIFY
