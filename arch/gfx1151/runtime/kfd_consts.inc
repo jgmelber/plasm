@@ -45,6 +45,9 @@
 %define AMDKFD_IOC_FREE_MEMORY_OF_GPU       0x40084b17
 %define AMDKFD_IOC_MAP_MEMORY_TO_GPU        0xc0184b18
 %define AMDKFD_IOC_UNMAP_MEMORY_FROM_GPU    0xc0184b19
+%define AMDKFD_IOC_CREATE_EVENT             0xc0204b08  ; _IOWR('K', 0x08, 32 B)
+%define AMDKFD_IOC_WAIT_EVENTS              0xc0184b0c  ; _IOWR('K', 0x0C, 24 B)
+%define KFD_IOC_EVENT_MEMORY                8           ; GPU VM fault (memory exception) event
 
 ; --- KFD_IOC_ALLOC_MEM_FLAGS ---
 %define KFD_MEM_VRAM            0x00000001

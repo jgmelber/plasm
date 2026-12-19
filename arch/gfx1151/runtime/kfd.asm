@@ -17,6 +17,10 @@
 ;      allowed (kfd_chardev.c:1088-1097, amdgpu_amdkfd.c:537-539).
 ;   The PM4 SH register offsets, packet headers and the dispatch path are unchanged: they are
 ;   the same on gfx11.5 and gfx12 (gc_11_5_0_offset.h vs gc_12_0_0_offset.h, nvd.h).
+;   5. GPU VM faults of this process are reported through a KFD memory-exception event. A queue
+;      start that faults (seen on idle Strix Halo hosts: NotPresent on the wptr page while MES maps
+;      the queue, after which KFD evicts the process's queues for good) fails in ~0.2 s with the
+;      fault address instead of spinning to the fence timeout.
 ;
 ; Direct PM4 compute queue (KFD_QUEUE_TYPE_COMPUTE = 0), zero libc, raw syscalls.
 ;
@@ -106,6 +110,7 @@ m_qfail:        db 'KFD QUEUE START FAILED stage=',0
 m_qnl:          db 10,0
 m_stmo:         db 'KFD SYNC TIMEOUT rptr wptr fence expected:',0
 m_sp:           db ' ',0
+m_vmfault:      db 'KFD VM FAULT va:',0
 
 section .bss align=16
 fd_kfd:         resd 1
@@ -129,7 +134,7 @@ last_lds_bytes: resd 1          ; SH reg cache: last dynamic LDS bytes
 last_block_x:   resd 1          ; SH reg cache: last COMPUTE_NUM_THREAD_X
 queued_disps:   resd 1          ; dispatches queued since last kfd_sync
 q_state:        resd 1          ; 0 = no queue yet, 1 = created (not verified), 2 = started (first fence seen)
-_pad0:          resd 1
+q_starting:     resd 1          ; 1 while kfd_queue_start waits for the start fence
 
 node_idx:       resd 1
 gfx_ver:        resd 1
@@ -151,6 +156,10 @@ hex_buf:        resb 32
 dec_tmp:        resb 16
 path_buf:       resb 128
 props_buf:      resb PROPS_MAX
+mem_event_id:   resd 1          ; KFD memory-exception event id
+mem_event_ok:   resd 1          ; 1 when the event exists
+ev_data:        resb 48         ; struct kfd_event_data
+ev_wait:        resb 24         ; struct kfd_ioctl_wait_events_args
 
 section .text
 global kfd_init
@@ -602,6 +611,10 @@ kfd_init:
     syscall
     mov [rt_enable_ret],rax
 
+    ; 4c. Memory-exception event (best effort): reports a GPU VM fault of this process (fault address
+    ;     included), used by kfd_queue_start and the sync timeout message.
+    call kfd_mem_event_create
+
     ; 5. Assign fixed internal VAs inside GPUVM aperture
     mov rax,0x0000001000000000
     mov [gpuvm_base],rax
@@ -646,8 +659,9 @@ kfd_init:
 ; ----------------------------------------------------------------------------
 ; kfd_queue_start() -> rax = 0, or the process exits with status 3.
 ; The one owner of queue start: creates the queue (kfd_queue_create) and verifies it with one fence
-; (kfd_sync). Called by kfd_enqueue, kfd_kick and kfd_sync when no queue exists yet. A failed start
-; prints one line "KFD QUEUE START FAILED stage=<hex>" and exits 3 (no half-started process goes on).
+; (kfd_sync). Called by kfd_enqueue, kfd_kick and kfd_sync when no queue exists yet.
+; A failed start prints one line "KFD QUEUE START FAILED stage=<hex>" (after "KFD VM FAULT va: <hex>" for a
+; fault) and exits 3 (no half-started process goes on).
 ; Preserves rbx, rbp, r12..r15.
 ; ----------------------------------------------------------------------------
 kfd_queue_start:
@@ -657,8 +671,14 @@ kfd_queue_start:
     call kfd_queue_create
     test rax,rax
     js .fail
+    mov edi,20                  ; a map-time VM fault is reported within a few ms of CREATE_QUEUE
+    call kfd_fault_check
+    test rax,rax
+    jnz .fault
     mov dword [q_state],2
+    mov dword [q_starting],1
     call kfd_sync               ; fence-only batch: init packets + RELEASE_MEM; must complete
+    mov dword [q_starting],0
     test rax,rax
     js .fail
 .ok:
@@ -675,6 +695,21 @@ kfd_queue_start:
     mov edi,3
     mov eax,231                 ; exit_group
     syscall
+
+; A GPU VM fault while MES mapped the new queue: KFD has evicted this process's queues, so no retry
+; in this process can work. "KFD VM FAULT va: <hex>" then the usual stage line (stage -2), exit 3.
+.fault:
+    push rax
+    lea rdi,[m_vmfault]
+    call kfd_print_str
+    lea rdi,[m_sp]
+    call kfd_print_str
+    pop rdi
+    call kfd_print_hex64
+    lea rdi,[m_qnl]
+    call kfd_print_str
+    mov rax,-2
+    jmp .fail
 
 ; ----------------------------------------------------------------------------
 ; kfd_queue_create() -> rax (0 ok, negative stage code): allocate the queue memory, CREATE_QUEUE, map
@@ -1282,10 +1317,34 @@ kfd_sync:
     mov rax,[doorbell_ptr]
     mov [rax],r10
     sfence
+    cmp dword [q_starting],0    ; during the start fence only: a GPU VM fault ends the wait at once
+    je .no_reknock
+    push rcx
+    xor edi,edi
+    call kfd_fault_check
+    pop rcx
+    test rax,rax
+    jnz .timeout
 .no_reknock:
     pause
     dec rcx
     jnz .wait
+.timeout:
+    ; A GPU VM fault of this process explains most timeouts: "KFD VM FAULT va: <hex>" first.
+    xor edi,edi
+    call kfd_fault_check
+    test rax,rax
+    jz .no_fault
+    push rax
+    lea rdi,[m_vmfault]
+    call kfd_print_str
+    lea rdi,[m_sp]
+    call kfd_print_str
+    pop rdi
+    call kfd_print_hex64
+    lea rdi,[m_qnl]
+    call kfd_print_str
+.no_fault:
     ; Debug: one whole line "KFD SYNC TIMEOUT rptr wptr fence expected: <4 x hex>" (never glued to the
     ; caller's next line)
     lea rdi,[m_stmo]
@@ -1319,6 +1378,68 @@ kfd_sync:
 .ret:
     pop r12
     pop rbx
+    ret
+
+; ----------------------------------------------------------------------------
+; kfd_mem_event_create() -> void. AMDKFD_IOC_CREATE_EVENT(KFD_IOC_EVENT_MEMORY); sets mem_event_ok.
+; ----------------------------------------------------------------------------
+kfd_mem_event_create:
+    lea rdi,[ioc_buf]
+    xor eax,eax
+    mov ecx,4
+    rep stosq
+    lea rdx,[ioc_buf]
+    mov dword [rdx+12],KFD_IOC_EVENT_MEMORY   ; event_type
+    mov edi,[fd_kfd]
+    mov esi,AMDKFD_IOC_CREATE_EVENT
+    mov eax,SYS_ioctl
+    syscall
+    test rax,rax
+    jnz .out
+    mov eax,[ioc_buf+24]                      ; event_id
+    mov [mem_event_id],eax
+    mov dword [mem_event_ok],1
+.out:
+    ret
+
+; ----------------------------------------------------------------------------
+; kfd_fault_check(edi = timeout ms) -> rax = faulting VA (1 if KFD gave none), 0 if no GPU VM fault
+; of this process was reported within the timeout (or the event is unavailable).
+; ----------------------------------------------------------------------------
+kfd_fault_check:
+    cmp dword [mem_event_ok],0
+    je .none
+    push rdi
+    lea rdi,[ev_data]
+    xor eax,eax
+    mov ecx,6
+    rep stosq
+    pop rdi
+    mov eax,[mem_event_id]
+    mov [ev_data+40],eax                      ; kfd_event_data.event_id
+    lea rax,[ev_data]
+    mov [ev_wait+0],rax                       ; events_ptr
+    mov dword [ev_wait+8],1                   ; num_events
+    mov dword [ev_wait+12],1                  ; wait_for_all
+    mov [ev_wait+16],edi                      ; timeout (ms)
+    mov dword [ev_wait+20],0xFFFFFFFF         ; wait_result
+    lea rdx,[ev_wait]
+    mov edi,[fd_kfd]
+    mov esi,AMDKFD_IOC_WAIT_EVENTS
+    mov eax,SYS_ioctl
+    syscall
+    test rax,rax
+    jnz .none
+    cmp dword [ev_wait+20],0                  ; KFD_IOC_WAIT_RESULT_COMPLETE
+    jne .none
+    mov rax,[ev_data+16]                      ; memory_exception_data.va
+    test rax,rax
+    jnz .out
+    mov eax,1
+.out:
+    ret
+.none:
+    xor eax,eax
     ret
 
 ; ----------------------------------------------------------------------------
