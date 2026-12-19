@@ -2160,6 +2160,29 @@ hc_b4_body:
     mov r10d,10240
     call run_gemv_q8_b4
 
+%ifdef HC_UP_MIX
+%if B_VERIFY != 4 || Q4_HC_DIM != 8192 || Q4_HC_LR != 256
+%error HC_UP_MIX: the gfx1151 k_gemv_q8_b4_k256 is built for 4 tokens, hc_up 8192 x 256
+%endif
+    ; 3+4+5. ACT_CUR / ACT_CUR_Q8 = pre_mix(ACT_XN, up_w @ Q8_1(silu(0.25 * ACT_HC_LO_INJ))) for all
+    ; B_VERIFY tokens in one dispatch: the gfx1151 k_gemv_q8_b4_k256 does k_scale_silu and k_hc_pre_mix
+    ; itself (same results bit for bit; the gate stays in LDS)
+    ALLOC_KA r9
+    mov [r9+0x08],r14           ; up_w
+    lea rdx,[rbx+ACT_HC_LO_INJ]
+    mov [r9+0x10],rdx
+    mov dword [r9+0x18],Q4_HC_DIM
+    mov dword [r9+0x1C],Q4_HC_LR
+    mov dword [r9+0x24],2048    ; lo row stride (ACT_HC_LO_INJ)
+    mov dword [r9+0x28],B_VERIFY
+    lea rdx,[rbx+ACT_XN]
+    mov [r9+0x30],rdx
+    lea rdx,[rbx+ACT_CUR]
+    mov [r9+0x38],rdx
+    lea rdx,[rbx+ACT_CUR_Q8]
+    mov [r9+0x40],rdx
+    ENQ KSLOT_GEMV_Q8_B4_K256, ((Q4_N_EMBD / 32) * 256), 256, 0, 1
+%else
     ; 3. ONE batched k_scale_silu (B_VERIFY workgroups -> ACT_LO_Q8[0..B-1]!)
     ALLOC_KA r9
     lea rdx,[rbx+ACT_LO_Q8]
@@ -2191,6 +2214,7 @@ hc_b4_body:
     lea rdx,[rbx+ACT_CUR_Q8]
     mov [r9+0x18],rdx
     ENQ KSLOT_HC_PRE_MIX, (B_VERIFY*Q4_N_EMBD), 256, 0, 1
+%endif
 
     pop r15
     pop r14
