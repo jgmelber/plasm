@@ -24,11 +24,13 @@ if [ $stage = all ] || [ $stage = build ]; then
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh > $O/b-qsa.log 2>&1; log "qsa rc=$?"
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh > $O/b-prefill.log 2>&1; log "prefill rc=$?"
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh > $O/b-pf.log 2>&1; log "pf_gemm rc=$?"
+  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_dec.sh > $O/b-dec.log 2>&1; log "dec rc=$?"
   $L env B=$WORK/b-pf SERVE=1 PF=1 PF_C=512 MAX_SEQ=32768 bash $PORT/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-pf.log 2>&1; log "engine pf rc=$?"
   $L env B=$WORK/b-tok SERVE=1 MAX_SEQ=32768 bash $PORT/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-tok.log 2>&1; log "engine tok rc=$?"
 fi
 if [ $stage = all ] || [ $stage = unit ]; then
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_halo_tests.sh > $O/u-qsa.log 2>&1; log "qsa kernels rc=$? $(tail -1 $O/u-qsa.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh > $O/u-dec.log 2>&1; log "decode kernels rc=$? $(tail -1 $O/u-dec.log)"
   (cd $PORT/arch/gfx1151/tests/qwen4ctx && bash run_halo.sh harness && bash run_halo.sh gemm) > $O/u-pf.log 2>&1; log "prefill kernels rc=$? $(tail -1 $O/u-pf.log)"
   T=$PORT/arch/gfx1201/tests/tok
   python3 -I $T/gen_corpus.py $WORK/tok-corpus ${WORKLOADS:-} > $O/u-tok.log 2>&1

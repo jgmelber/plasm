@@ -21,6 +21,18 @@ default rel
 %endif
 %endif
 
+; gfx1151 (-DGFX1151_DEC): the verify step routes and deduplicates its experts in one dispatch (k_dec_router_dedup,
+; up to 4 tokens); 0 = Plasm's k_moe_router + k_moe_dedup_b6.
+%ifdef GFX1151_DEC
+%if B_VERIFY <= 4
+%define B4_DEC_RTR      1
+%else
+%define B4_DEC_RTR      0
+%endif
+%else
+%define B4_DEC_RTR      0
+%endif
+
 ; Most prompt + output tokens: one MTP verify step writes MTP_K + 1 positions from its base.
 %define Q4_MAX_TOTAL    (Q4_MAX_SEQ - MTP_K - 1)
 
@@ -162,6 +174,13 @@ INCBIN_K bk_qsa_score,   "build/k_qsa_score.bin"
 INCBIN_K bk_qsa_topk,    "build/k_qsa_topk.bin"
 INCBIN_K bk_qsa_attn,    "build/k_qsa_attn.bin"
 INCBIN_K bk_qsa_combine, "build/k_qsa_combine.bin"
+%endif
+%ifdef GFX1151_DEC
+%ifndef QSA_CTX
+%error "GFX1151_DEC (native gfx1151 decode kernels) needs -DQSA_CTX"
+%endif
+; native gfx1151 decode kernels (LLVM asm, arch/gfx1151/engines/qwen4ctx/build_dec.sh)
+INCBIN_K bk_dec_router_dedup, "build/k_dec_router_dedup.bin"
 %endif
 
 section .bss
@@ -1795,7 +1814,13 @@ qwen4_mtp_step:
     mov [r9+0x08],rdx
     lea rdx,[rbx+ACT_ROUTER_LOGITS]
     mov [r9+0x10],rdx
+%ifdef GFX1151_DEC
+    mov qword [r9+0x18],0       ; no dedup
+    mov dword [r9+0x30],1       ; one token
+    ENQ KSLOT_DEC_ROUTER_DEDUP, 32, 32, 0, 1
+%else
     ENQ KSLOT_MOE_ROUTER, 256, 256, 3072, 1
+%endif
 
     ALLOC_KA r9
     lea rdx,[rbx+ACT_SHEXP_G]
@@ -2569,6 +2594,46 @@ qwen4_forward_batch4:
     mov r10d,8192
     call run_gemv_f32_b4
 
+%if B4_DEC_RTR
+    ; gfx1151: Shexp SwiGLU->Q8_1 + ONE-dispatch Router Top-8 + Dedup (k_dec_router_dedup) IN PARALLEL;
+    ; Shexp Down waits for both (BAR), so the deduplicated MoE Gate+Up needs no barrier of its own.
+    ALLOC_KA r9
+    lea rdx,[rbx+ACT_SHEXP_G]
+    mov [r9+0x00],rdx
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+ACT_SHEXP_U]
+    mov [r9+0x10],rdx
+    mov dword [r9+0x18],(B_VERIFY*Q4_N_FF_SHEXP)
+    lea rdx,[rbx+ACT_SHEXP_G_Q8]
+    mov [r9+0x20],rdx
+    ENQ KSLOT_SWIGLU, (B_VERIFY*Q4_N_FF_SHEXP), 256, 0, 1
+
+    ALLOC_KA r9
+    lea rdx,[rbx+ACT_TOPK_IDS]
+    mov [r9+0x00],rdx
+    lea rdx,[rbx+ACT_TOPK_W]
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+ACT_ROUTER_LOGITS]
+    mov [r9+0x10],rdx
+    lea rdx,[rbx+ACT_UNIQ_IDS]
+    mov [r9+0x18],rdx
+    lea rdx,[rbx+ACT_UNIQ_MASK]
+    mov [r9+0x20],rdx
+    lea rdx,[rbx+ACT_UNIQ_SLOTS]
+    mov [r9+0x28],rdx
+    mov dword [r9+0x30],B_VERIFY
+    ENQ KSLOT_DEC_ROUTER_DEDUP, (B_VERIFY*32), (B_VERIFY*32), 0, 0
+
+    lea rdi,[rbx+ACT_SHEXP_OUT]
+    mov rsi,[r15+Q4Layer.ffn_down_shexp]
+    lea rdx,[rbx+ACT_SHEXP_G_Q8]
+    mov ecx,Q4_N_EMBD
+    mov r8d,Q4_N_FF_SHEXP
+    mov r9d,1
+    mov eax,8192
+    mov r10d,640
+    call run_gemv_q4_0_b4
+%else
     ; ONE batched Router Top-8 Softmax (B_VERIFY parallel WGs!) + Shexp SwiGLU->Q8_1 IN PARALLEL!
     ALLOC_KA r9
     lea rdx,[rbx+ACT_TOPK_IDS]
@@ -2612,6 +2677,7 @@ qwen4_forward_batch4:
     mov eax,8192
     mov r10d,640
     call run_gemv_q4_0_b4
+%endif
 
     ; ONE Deduplicated Fused MoE Gate+Up+SwiGLU
     ALLOC_KA r9
@@ -2635,7 +2701,7 @@ qwen4_forward_batch4:
     mov rsi,r9
     mov eax,[r15+Q4Layer.t_gate_exps]
     mov edx,(B_VERIFY * Q4_N_EXPERT_USED * Q4_N_FF_EXP * 32)
-    mov r9d,1
+    mov r9d,(1 - B4_DEC_RTR)
     call run_moe_gu_by_type
 
     ; Quantize ACT_EXP_GATE -> ACT_EXP_G_Q8
@@ -3151,6 +3217,12 @@ _start:
     LOAD_QSA KSLOT_QSA_TOPK,    bk_qsa_topk
     LOAD_QSA KSLOT_QSA_ATTN,    bk_qsa_attn
     LOAD_QSA KSLOT_QSA_COMBINE, bk_qsa_combine
+%endif
+%ifdef GFX1151_DEC
+    mov ecx,bk_dec_router_dedup_SZ  ; must fit its 4 KiB slot (fatal 0xE043)
+    cmp ecx,KSLOT_DEC_SLOT_SIZE
+    ja .e_slot
+    LOAD_K KSLOT_DEC_ROUTER_DEDUP, bk_dec_router_dedup
 %endif
 
     ; Allocate 512 MiB VRAM state + activation + 5-slot checkpoint ring
