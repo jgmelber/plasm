@@ -96,6 +96,9 @@ m_nl:           db 10,0
 m_pid:          db 'P:',0
 ; gfx1151 port, serve build (-DSERVE_STDIN): persistent; requests on stdin, token ids on stdout.
 m_ready:        db 'READY',10,0
+%ifdef DUMP_PF_LOGITS
+m_pflogits:     db 'PFLOGITS 993280',10,0
+%endif
 m_ctx:          db 'C:',0
 m_tok:          db 'T:',0
 
@@ -3671,6 +3674,21 @@ _start:
     cmp r14,r13
     jb .pf_lp
 .pf_done:
+%ifdef DUMP_PF_LOGITS
+    ; A/B accuracy check (gfx1151 build option DUMP_PF_LOGITS=1): the f32 logits of the first generated token
+    ; (ACT_LOGITS row 0 after the prompt) to stderr, after a line "PFLOGITS <bytes>"
+    mov eax,1                   ; write(2, "PFLOGITS 993280\n", 16)
+    mov edi,2
+    lea rsi,[m_pflogits]
+    mov edx,16
+    syscall
+    mov eax,1                   ; write(2, logits, Q4_N_VOCAB * 4)
+    mov edi,2
+    mov rsi,[g_state]
+    add rsi,ACT_LOGITS
+    mov edx,Q4_N_VOCAB * 4
+    syscall
+%endif
 
     mov qword [mtp_steps],0
     mov rax,[g_state]
