@@ -108,6 +108,9 @@ s_idx_kn:       db '.indexer.k_norm.weight',0
 
 m_uploading:    db 'QWEN4-KFD: uploading 21.7 GiB weights to Navi 48 VRAM...',10,0
 m_uploaded:     db 'QWEN4-KFD: VRAM upload complete! Shard 2 Engram (11.5 GiB) mmap-ed in host RAM.',10,0
+%ifdef PLE_RESIDENT
+m_ple_warn:     db 'QWEN4-KFD WARNING: PLE_RESIDENT could not lock a host table copy (RLIMIT_MEMLOCK?): decode may page-fault',10,0
+%endif
 m_err_gguf:     db 'QWEN4-KFD FATAL: GGUF load error code=0x',0
 m_nl:           db 10,0
 align 4
@@ -203,6 +206,56 @@ gg_fatal:
     mov edi,1
     mov eax,SYS_exit
     syscall
+
+%ifdef PLE_RESIDENT
+; resident_copy(rdi = src, rsi = bytes) -> rax = an mlock-ed, read-only anonymous copy of [src, src + bytes),
+; or 0 when it cannot be mapped or locked (nothing is left mapped then).
+resident_copy:
+    push r12
+    push r13
+    push r14
+    mov r12,rdi
+    mov r13,rsi
+    xor edi,edi
+    mov edx,PROT_READ | PROT_WRITE
+    mov r10d,MAP_PRIVATE | MAP_ANONYMOUS
+    mov r8,-1
+    xor r9d,r9d
+    mov eax,SYS_mmap
+    syscall
+    cmp rax,-4095
+    jae .fail
+    mov r14,rax
+    mov rdi,rax
+    mov rsi,r13
+    mov eax,149                 ; SYS_mlock: allocates and pins every page now
+    syscall
+    test rax,rax
+    jnz .unmap
+    mov rdi,r14
+    mov rsi,r12
+    mov rcx,r13
+    rep movsb
+    mov rdi,r14
+    mov rsi,r13
+    mov edx,PROT_READ
+    mov eax,10                  ; SYS_mprotect: the tables are never written
+    syscall
+    mov rax,r14
+    jmp .ret
+.unmap:
+    mov rdi,r14
+    mov rsi,r13
+    mov eax,SYS_munmap
+    syscall
+.fail:
+    xor eax,eax
+.ret:
+    pop r14
+    pop r13
+    pop r12
+    ret
+%endif
 
 ; mmap_ro_file(rdi = path) -> rax = base, rdx = size
 mmap_ro_file:
@@ -607,35 +660,56 @@ qwen4_load_models:
     add rax,0xc0                ; verified data_start of shard 2
     mov [g_ple_table_host],rax
 %ifdef PLE_RESIDENT
-    ; Decode reads one per_layer_token_embd row per token from this mapping. Fault it all in now and
-    ; keep it resident, so a cold or evicted page cache (or a network filesystem) never puts a
-    ; page fault on the decode path: mlock(2), else MADV_POPULATE_READ (pre-faulted, not pinned).
+    ; Decode reads one per_layer_token_embd row (shard 2) and one token_embd row (the ~0.33 GiB tail of shard 1,
+    ; not uploaded) per prompt and generated token. Copy both tables into mlock-ed anonymous memory, so a cold
+    ; or evicted page cache (or a network filesystem) never puts a page fault on the decode path. mlock on the
+    ; file mappings themselves returned 0 but did not hold under memory pressure (Linux 7.0: up to 20% of the
+    ; locked pages left again), while mlock-ed anonymous memory stayed resident. When the copy cannot be locked
+    ; (RLIMIT_MEMLOCK), print a warning and pre-fault the file mapping instead (MADV_POPULATE_READ, not pinned).
     mov rdi,[s2_base]
     mov rsi,[s2_size]
-    mov eax,149                 ; SYS_mlock
-    syscall
+    call resident_copy
     test rax,rax
-    jns .ple_resident
+    jz .ple_file
+    add rax,0xc0                ; same data_start in the copy
+    mov [g_ple_table_host],rax
+    mov rdi,[s2_base]
+    mov rsi,[s2_size]
+    mov eax,SYS_munmap          ; the file mapping is no longer read
+    syscall
+    jmp .tok_copy
+.ple_file:
+    lea rdi,[m_ple_warn]
+    call kfd_print_str
     mov rdi,[s2_base]
     mov rsi,[s2_size]
     mov edx,22                  ; MADV_POPULATE_READ (Linux 5.14)
     mov eax,28                  ; SYS_madvise
     syscall
-.ple_resident:
-    ; The same for shard 1's tail from token_embd.weight to the end (~0.35 GiB, not uploaded):
-    ; qwen4_embed_token reads one Q5_K row of it per prompt and generated token.
+.tok_copy:
     mov rdi,[g_tok_embd_host]
     and rdi,-4096
     mov rsi,[s1_end]
     sub rsi,rdi
-    mov eax,149                 ; SYS_mlock (syscall keeps rdi, rsi)
-    syscall
+    call resident_copy
     test rax,rax
-    jns .tok_resident
+    jz .tok_file
+    mov rdx,[g_tok_embd_host]
+    and edx,4095
+    add rax,rdx
+    mov [g_tok_embd_host],rax
+    jmp .tok_done
+.tok_file:
+    lea rdi,[m_ple_warn]
+    call kfd_print_str
+    mov rdi,[g_tok_embd_host]
+    and rdi,-4096
+    mov rsi,[s1_end]
+    sub rsi,rdi
     mov edx,22                  ; MADV_POPULATE_READ
     mov eax,28                  ; SYS_madvise
     syscall
-.tok_resident:
+.tok_done:
 %endif
 
     lea rdi,[m_uploaded]
