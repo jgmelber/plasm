@@ -139,12 +139,17 @@ A llama-server holding about 30 GB of GTT was resident (idle) during the run. Th
 - A prompt of zero tokens is an error. The MTP layer does work at prefill that is not used.
 - The DFlash2 engine (`arch/gfx1201/engines/qwen4-dflash2`) builds for gfx1151 with
   `arch/gfx1151/tools/build_dflash2.sh`, as a CLI demo only: dense attention, 2048 positions, per-token prefill,
-  no serve mode (shard 2 is kept resident, `-DPLE_RESIDENT`, as in the base build). All 88 kernels it uses translate (`translate/lists/dflash2_e2e.txt`).
+  no serve mode (shard 2 is kept resident, `-DPLE_RESIDENT`, as in the base build). All 88 kernels it uses
+  translate (`translate/lists/dflash2_e2e.txt`).
   Only two kernels in its directory need a hand rewrite, and the engine uses neither:
   `k_df_wmma_fp4_b8` (FP8 WMMA and FP8 converts, which gfx11 does not have) and `k_gemv_q4_0_b16_wmma`
   (iu8 WMMA in the gfx12 register layout; `isa-map.tsv` rows `wmma_iu8`, `wmma_fp8`, `cvt_fp8`).
-  On the 2026-12-18 runs it decodes coherently but is not faster than the base engine. A B=8 verify takes 32 to
-  33 ms against 26 to 28 ms for a whole MTP=3 step. The drafter runs in series with the verify: 7 ms per step
-  on the CPU (it does not fit in the 64 MiB L3), 4 to 6 ms on the GPU. The drafter weights
+  It decodes coherently but is not faster than the base engine overall. On 2026-12-19 (one host, 12 prompts,
+  3 runs, 256 tokens) it ranged from 4% slower to 27% faster on code and math generation (up to 6.4 tokens per
+  step) and was 10 to 40% slower on prose and on the `bench_qwen4.py` prompts (1.9 to 3.9 tokens per step);
+  geometric mean 97.0 against 109.8 tok/s. A B=8 verify takes 31 to 34 ms (42 ms at 1K context: dense attention) against 25.7 ms for a whole
+  MTP=3 step, and the drafter runs in series with it: 4.4 to 4.7 ms on the GPU, 7.7 to 8.6 ms on the CPU
+  (`--draft cpu`; it does not fit in the 64 MiB L3). Its first three drafts are accepted about as often as MTP's
+  (a 4-token verify would get -7% to +4% of MTP=3's tokens per step), so a narrower verify does not help. The drafter weights
   (RadixArk/Qwen4-35B-A3B-Dflash2, packed by `pack_dflash2.py`) are not in the repository. The EXL3 engine is
   not ported: it uses iu8 WMMA in the gfx12 layout.
