@@ -11,7 +11,7 @@ builds the same engine as before. Everything below is opt-in.
 | `arch/gfx1151/runtime/` | Host runtime: raw KFD ioctls and a PM4 compute queue for gfx1151, with the same symbols as `arch/gfx1201/runtime/kfd.asm`. It finds the gfx11.5 KFD node from the topology, maps the doorbell slice as ROCr does, enables the runtime (`AMDKFD_IOC_RUNTIME_ENABLE`) before the queue exists, and creates the queue only on the first GPU use, after the process's large allocations, then checks it with one fence. A queue that fails to start ends the process with exit status 3. |
 | `arch/gfx1151/translate/` | Source-to-source translator from Plasm's gfx1201 kernels to gfx1151. NASM assembles each unchanged kernel to gfx12 words; `llvm-objdump` lifts them (the lift must re-assemble byte for byte); `plasm_isa.py` rewrites the text; `llvm-mc --mcpu=gfx1151` assembles it; the descriptor is rebuilt for gfx11. Every rule and its LLVM citation is in `isa-map.tsv`. |
 | `arch/gfx1151/engines/qwen4ctx/` | Native gfx1151 kernels (LLVM AMDGPU assembly): QSA long-context attention (`qsa_*.s`), chunked prefill (`pf_*.s`, from `gen_pf.py`), the prefill matrix kernels with iu8 WMMA (`pf_gemm/`, from `gen/pfgen.py`) and decode kernels (`dec_*.s`, `build_dec.sh`) that give the same results as the translated Plasm kernels they replace, bit for bit, in fewer dispatches or less time, and the decode Q4_0 GEMV for the 4 verify rows (`k_gemv_q4_0_b4_fast`, from `gen_q4gemv.py`; bit-identical to the gfx1201 kernel it replaces). Each has CPU float64 references, a CPU emulator check where it applies, and a GPU test with planted failures. |
-| `arch/gfx1201/engines/qwen4/` | Engine options, all off in the default build: `-DQSA_CTX` (QSA attention over a context store sized by `-DQ4_MAX_SEQ`, up to the model's 1,048,576), `-DPF_CHUNK` (chunked prefill, `PF_C` = 128, 256 or 512 rows per chunk; needs `QSA_CTX`), `-DSERVE_STDIN` (persistent engine: load once, then requests on stdin), `-DPRINT_IDS` (parity output). The tokenizer is a port of llama.cpp's `qwen4` pre-tokenizer and is used by every build. |
+| `arch/gfx1201/engines/qwen4/` | Engine options, all off in the default build: `-DQSA_CTX` (QSA attention over a context store sized by `-DQ4_MAX_SEQ`, up to the model's 1,048,576), `-DPF_CHUNK` (chunked prefill, `PF_C` = 128, 256, 512 or 1024 rows per chunk; needs `QSA_CTX`), `-DSERVE_STDIN` (persistent engine: load once, then requests on stdin), `-DPRINT_IDS` (parity output). The tokenizer is a port of llama.cpp's `qwen4` pre-tokenizer and is used by every build. |
 | `arch/gfx1151/tools/` | `build_qwen4.sh` (builds the gfx1151 engine: engine sources with `-DQSA_CTX`, `arch/gfx1151/runtime/`, translated kernels, and native gfx1151 kernels), `build_dflash2.sh` (the DFlash2 demo engine, see Known limits) and `mkblob.py` (packs ELF `.so` kernels into Plasm blobs). |
 | `arch/gfx1151/tools/serve/` | `plasm_openai.py`, a Python stdlib OpenAI-style HTTP front for the `SERVE_STDIN` build, and an example systemd unit (`plasm-qwen4.service`). For HTTP-based `plasm-serve` deployments with `tokenizer.json` and Jinja2 templates, see top-level `serving/openai_proxy.py`. |
 | `arch/gfx1151/tests/` | `qwen4ctx/` (kernel unit/GPU tests), `p1/` (P1 queue and dispatch smoke test with ROCr reference), `p3/` (greedy-id parity against llama.cpp), and `ctx/` (`gates.sh`: build, unit tests, 1K/4K/16K parity with timed prefill and decode). |
@@ -43,7 +43,7 @@ bash arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh
 # one-shot CLI engine, 16K context, per-token prefill:
 bash arch/gfx1151/tools/build_qwen4.sh
 # serve engine, full context, chunked prefill:
-SERVE=1 PF=1 PF_C=512 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
+SERVE=1 PF=1 PF_C=1024 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
 ```
 
 `DEC=0` builds the engine with the translated decode kernels only (no `-DGFX1151_DEC`; the A/B reference):
@@ -92,7 +92,7 @@ prompt ids (a chat turn around CPython's `argparse.py`, cut to exactly N tokens,
 greedy, 256 new tokens, and writes `results.jsonl` and `results.md`:
 
 ```bash
-SERVE=1 PF=1 PF_C=512 MAX_SEQ=32768 B=arch/gfx1151/build/serve bash arch/gfx1151/tools/build_qwen4.sh
+SERVE=1 PF=1 PF_C=1024 MAX_SEQ=32768 B=arch/gfx1151/build/serve bash arch/gfx1151/tools/build_qwen4.sh
 python3 -I arch/gfx1151/tools/bench/bench_qwen4.py --engine arch/gfx1151/build/serve/qwen4/build/qwen4_kfd \
     --ll /path/to/llama.cpp/build/bin --models $PLASM_MODEL_DIR --reps 3
 ```
