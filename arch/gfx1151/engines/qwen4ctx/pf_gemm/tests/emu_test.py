@@ -42,6 +42,7 @@ class Ref:
         L.pf_ref_mm_bf16.argtypes = [P, I, I, P, I, P, I]
         L.pf_deq_q8_1.argtypes = [P, P, I]
         L.pf_ref_group.argtypes = [P, P, I, P, P, P, P]
+        L.pf_dequant_row.argtypes = [I, P, P, I]
 
     def quant(self, xs):
         n = len(xs)
@@ -321,6 +322,137 @@ def routing(C, rng, hot=None, hot_n=0):
     return ids, w
 
 
+def sigma4(c):
+    return (c & ~3) | ((c & 1) << 1) | ((c >> 1) & 1)
+
+
+def h16(b):
+    return pfemu.h2f(b)
+
+
+def test_moe16(name, man, text, ref, rng, quick):
+    """f16 MoE kernels: hgu (Q8_1 X -> H f16 in sigma column order) and hdn (H f16 -> Ypair f32).
+    Tolerance: A and W rounded to f16 once each (2^-11) -> 2e-3 of sum|x w| (gu also f16 output: + 1e-3 |h|);
+    dn 1.5e-3 of sum|h w| times the routing weight."""
+    cfg = man["cfg"]
+    mode, K, f = cfg["mode"], cfg["K"], cfg["fmt"]
+    gu = mode == "hgu"
+    C = 48
+    hot = 7
+    ids, w = routing(C, rng, hot=hot, hot_n=40)  # expert 7: 40+ rows -> nT = 3
+    ei, st, sw, _ts = ref.group(ids, w, C)
+    one = next(e for e in range(256) if ei[2 * e + 1] == 1)
+    zero = next((e for e in range(256) if ei[2 * e + 1] == 0), None)
+    mem = pfemu.Mem()
+    NE = 512 if gu else 2048
+    rb = pfgen.rowbytes(f, K)
+    exps = [hot, one] + ([zero] if zero is not None else [])
+    tensors = []
+    for g in range(2 if gu else 1):
+        buf = bytearray(256 * NE * rb)
+        for e in exps:
+            buf[e * NE * rb : (e + 1) * NE * rb] = rand_matrix(f, NE, K, rng)
+        tensors.append(bytes(buf))
+    ea = mem.alloc(struct.pack("<512I", *ei), "einfo")
+    NAN16 = b"\xff\xff"
+    if gu:
+        xs = [rng.uniform(-2, 2) for _ in range(C * K)]
+        X = ref.quant(xs)
+        H = mem.alloc(NAN16 * ((C * 8 + 64) * 512), "H")
+        sta = mem.alloc(struct.pack("<%dI" % (C * 8 + 64), *(st + [0] * 64)), "slot_tok")
+        vals = {"X": mem.alloc(X, "X"), "C": C, "Wgate": mem.alloc(tensors[0]), "Wup": mem.alloc(tensors[1]),
+                "H": H, "einfo": ea, "slot_tok": sta}
+    else:
+        hv = [pfemu.f2h(rng.uniform(-1, 1)) for _ in range(C * 8 * K)]
+        ha = mem.alloc(struct.pack("<%dH" % len(hv), *hv), "H")
+        Yp = mem.alloc(NANB * (C * 8 * 2048), "Ypair")
+        swa = mem.alloc(struct.pack("<%df" % (C * 8 + 64), *(sw + [0.0] * 64)), "slot_w")
+        vals = {"H": ha, "C": C, "Wdown": mem.alloc(tensors[0]), "Ypair": Yp, "einfo": ea, "slot_w": swa}
+    emu = pfemu.Emu(text, mem)
+    NT = man["notes"]["NT"]
+    nts = [0, NT - 1] if not quick else [NT - 1]
+    wgs = [e * NT + t for e in exps for t in nts]
+    emu.dispatch(pack_kargs(man, vals), 128, wgs, order=OPTS["order"])
+    worst, nbad, ncheck = 0.0, 0, 0
+    TIDf = TID[f]
+    if gu:
+        Hb = bytes(mem.region(H))
+        hval = lambda s_, p_: h16(struct.unpack_from("<H", Hb, 2 * (s_ * 512 + p_))[0])
+        tested = set()
+        for e in exps[:2]:
+            off, cnt = ei[2 * e], ei[2 * e + 1]
+            Xg = b"".join(X[st[s_] * (K // 32 * 40) : (st[s_] + 1) * (K // 32 * 40)] for s_ in range(off, off + cnt))
+            for t in nts:
+                c0 = t * 64
+                Wg = tensors[0][e * NE * rb + c0 * rb : e * NE * rb + (c0 + 64) * rb]
+                Wu = tensors[1][e * NE * rb + c0 * rb : e * NE * rb + (c0 + 64) * rb]
+                G, U = ref.mm(Xg, cnt, K, TIDf, Wg, 64), ref.mm(Xg, cnt, K, TIDf, Wu, 64)
+                GB, UB = ref.mm(Xg, cnt, K, TIDf, Wg, 64, absv=True), ref.mm(Xg, cnt, K, TIDf, Wu, 64, absv=True)
+                for m in range(cnt):
+                    for j in range(64):
+                        g, u = G[m][j], U[m][j]
+                        hr = silu(g) * u
+                        got = hval(off + m, c0 + sigma4(j))
+                        sg = 1 / (1 + math.exp(-g)) if g > -700 else 0.0
+                        bnd = 2e-3 * (1.1 * abs(u) * GB[m][j] + abs(g * sg) * UB[m][j]) + 1e-3 * abs(hr)
+                        e_ = abs(got - hr) if not math.isnan(got) else math.inf
+                        worst = max(worst, e_ / (bnd + 1e-30))
+                        nbad += not (e_ <= bnd + 1e-30)
+                        ncheck += 1
+                    tested |= {(off + m, c0 + j) for j in range(64)}
+        # untouched: every other (slot, col) of H must still be the NaN canary
+        for s_ in range(C * 8):
+            for p_ in range(512):
+                if (s_, p_) not in tested and not any(ei[2 * e] <= s_ < ei[2 * e] + ei[2 * e + 1] and (p_ // 64) in nts for e in exps):
+                    if Hb[2 * (s_ * 512 + p_) : 2 * (s_ * 512 + p_) + 2] != NAN16:
+                        nbad += 1
+        return worst, nbad, ncheck, len(wgs)
+    Yg = readf(mem, Yp, C * 8 * 2048)
+    hb = struct.pack("<%dH" % len(hv), *hv)
+    for e in exps:
+        off, cnt = ei[2 * e], ei[2 * e + 1]
+        if cnt == 0:
+            continue
+        for t in nts:
+            c0 = t * 128
+            Wt = tensors[0][e * NE * rb + c0 * rb : e * NE * rb + (c0 + 128) * rb]
+            # dequantized weights via the Q8_1 reference with a one-hot X would be slow; use H as Q8_1-free
+            # float64: R[m][n] = sum_k h[m][sigma(k)] * W[n][k]
+            Wd = deq_rows(ref, f, Wt, 128, K)
+            for m in range(cnt):
+                hrow = [h16(hv[(off + m) * K + sigma4(q)]) for q in range(K)]
+                ws = sw[off + m]
+                for n in range(128):
+                    r = sum(a * b for a, b in zip(hrow, Wd[n]))
+                    b = sum(abs(a * b) for a, b in zip(hrow, Wd[n]))
+                    got = Yg[(off + m) * 2048 + c0 + n]
+                    e_ = abs(got - r * ws) if not math.isnan(got) else math.inf
+                    worst = max(worst, e_ / (b * ws + 1e-30))
+                    nbad += not (e_ <= 1.5e-3 * b * ws + 1e-30)
+                    ncheck += 1
+    tested = set()
+    for e in exps:
+        tested |= set(range(ei[2 * e], ei[2 * e] + ei[2 * e + 1]))
+    for s_ in range(C * 8):
+        row = Yg[s_ * 2048 : (s_ + 1) * 2048]
+        for n in range(2048):
+            written = s_ in tested and (n // 128) in nts
+            if written != (not math.isnan(row[n])):
+                nbad += 1
+    return worst, nbad, ncheck, len(wgs)
+
+
+def deq_rows(ref, f, W, N, K):
+    out = []
+    buf = (ctypes.c_double * K)()
+    rb = pfgen.rowbytes(f, K)
+    for n in range(N):
+        rbuf = ctypes.create_string_buffer(W[n * rb : (n + 1) * rb], rb)
+        ref.L.pf_dequant_row(TID[f], rbuf, buf, K)
+        out.append(list(buf))
+    return out
+
+
 def test_moe(name, man, text, ref, rng, quick):
     cfg = man["cfg"]
     mode, K, f, _CMAX = cfg["mode"], cfg["K"], cfg["segs"][0][0], cfg["CMAX"]
@@ -512,6 +644,9 @@ def plant(text, name):
     m = re.search(r"v_wmma_f32_16x16x16_bf16 (v\[\d+:\d+\]), (v\[\d+:\d+\]), (v\[\d+:\d+\]), (v\[\d+:\d+\])", text)
     if m:
         return text.replace(m.group(0), "v_nop", 1), "drop one bf16 WMMA"
+    m = re.search(r"v_wmma_f32_16x16x16_f16 (v\[\d+:\d+\]), (v\[\d+:\d+\]), (v\[\d+:\d+\]), (v\[\d+:\d+\])", text)
+    if m:
+        return text.replace(m.group(0), "v_nop", 1), "drop one f16 WMMA"
     if "global_load_b128" in text:
         i = text.index("v_add_f32_e32")
         return text[:i] + "v_sub_f32_e32" + text[i + len("v_add_f32_e32") :], "add -> sub"
@@ -543,6 +678,8 @@ def main():
             "bf16": test_bf16,
             "gu": test_moe,
             "dn": test_moe,
+            "hgu": test_moe16,
+            "hdn": test_moe16,
             "group": test_group,
             "combine": test_combine,
             "dot": test_dot,
