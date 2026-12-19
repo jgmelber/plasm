@@ -7,7 +7,8 @@
  *   k_dec_scale_silu, pf_gemm_hc_up (gate), k_dec_hc_pre_mix.
  * New chain: pf_hc_cn (combine + norm -> Q8_1 + rstd), pf_gemm_hc_dn, pf_hc_silu, pf_gemm_hc_upmix.
  * Both chains run on the same seeded inputs (random Q8_0 weights; activations uniform with 1 in 64 values x8);
- * every output must be EQUAL bit for bit (res_hc, xn Q8_1, the dn rows, lo Q8_1, cur, cur Q8_1). The old chain's
+ * every output must be EQUAL bit for bit (res_hc, xn Q8_1, the dn rows, lo Q8_1, cur, cur Q8_1), also when the new chain
+ * runs as the engine's two row pieces (pf_hc_mix2). The old chain's
  * gate and cur are also checked against float64 references (so equal outputs are not equal garbage), and with
  * plant = 1 one byte of the new cur Q8_1 is flipped before the comparison, which must then fail.
  * time = N > 0: then us per chain (N back-to-back chains each) and per launch of every kernel (N launches);
@@ -156,7 +157,7 @@ int main(int argc, char **argv) {
         a[4] = (uint64_t)xq[0];
         run("old k_dec_hc_norm", k_norm, k, n * 4 * 256, 256, 1024);
         k = KA(2); a[0] = (uint64_t)xq[0]; k[2] = n; a[2] = (uint64_t)wdn; a[3] = (uint64_t)lop[0];
-        run("old pf_gemm_hc_dn", k_dn, k, 160 * 128, 128, 0);
+        run("old pf_gemm_hc_dn", k_dn, k, 320 * 128, 128, 0);
         k = KA(3); a[0] = (uint64_t)loiA; a[1] = (uint64_t)lop[0]; k[4] = 2048; k[5] = 1040; k[6] = 1040 / 16;
         run("old rowcopy", k_rc, k, n * 256, 256, 0);
         k = KA(4); a[0] = (uint64_t)loq[0]; a[1] = (uint64_t)loiA; k[4] = 256;
@@ -215,6 +216,43 @@ int main(int argc, char **argv) {
                (unsigned long long)nbad);
         bad |= nbad != 0;
     }
+    if (norm && n >= 2) {
+        /* the engine's row pieces (prefill_qwen4.asm pf_hc_mix2): [0, h) then [h, n), h = n/2 rounded up to 16
+           rows, every kernel on row-offset pointers; must equal the old chain too */
+        uint32_t h = ((n / 2) + 15) & ~15u;
+        if (h >= n) h = n / 2;
+        memcpy(resB, res0, (uint64_t)CM * 32768);
+        memset(xq[1], SENT, (uint64_t)CM * 10240); memset(lop[1], SENT, (uint64_t)CM * 1040);
+        memset(loq[1], SENT, (uint64_t)CM * 320); memset(cur[1], SENT, (uint64_t)CM * 8192);
+        memset(cq[1], SENT, (uint64_t)CM * 2560);
+        for (int pc = 0; pc < 2; pc++) {
+            uint64_t r0 = pc ? h : 0;
+            uint32_t ns = pc ? n - h : h;
+            uint32_t *q = KA(40 + 4 * pc);
+            a[0] = (uint64_t)resB + r0 * 32768; a[1] = comb ? (uint64_t)blk + r0 * 8192 : 0;
+            a[2] = (uint64_t)(injB + 256) + r0 * 1040; a[3] = shexp ? (uint64_t)sh + r0 * 8192 : 0;
+            a[4] = (uint64_t)sg + r0 * 16; a[5] = (uint64_t)nw; a[6] = 0; a[7] = (uint64_t)xq[1] + r0 * 10240;
+            a[8] = (uint64_t)rstd + r0 * 16; q[18] = 1040;
+            gpu_run(k_cn, q, ns * 1024, 256, 1024);
+            q = KA(41 + 4 * pc); a[0] = (uint64_t)xq[1] + r0 * 10240; q[2] = ns; a[2] = (uint64_t)wdn;
+            a[3] = (uint64_t)lop[1] + r0 * 1040;
+            gpu_run(k_dn2, q, 320 * 128, 128, 0);
+            q = KA(42 + 4 * pc); a[0] = (uint64_t)loq[1] + r0 * 320; a[1] = (uint64_t)lop[1] + r0 * 1040; q[4] = 1040;
+            gpu_run(k_silu, q, ns * 256, 256, 0);
+            q = KA(43 + 4 * pc); a[0] = (uint64_t)loq[1] + r0 * 320; q[2] = ns; a[2] = (uint64_t)wup;
+            a[3] = (uint64_t)cur[1] + r0 * 8192; a[4] = (uint64_t)resB + r0 * 32768; a[5] = (uint64_t)rstd + r0 * 16;
+            a[6] = (uint64_t)nw; a[7] = (uint64_t)cq[1] + r0 * 2560;
+            gpu_run(k_upmix, q, 2048 * 128, 128, 0);
+        }
+        printf("  two row pieces (h = %u):\n", h);
+        if (plant) cq[1][(uint64_t)(n - 1) * 2560 + 2560 - 1] ^= 0x01;
+        bad |= cmp("res_hc", resA, resB, n, 32768, 32768);
+        bad |= cmp("xn_q8", xq[0], xq[1], n, 10240, 10240);
+        bad |= cmp("dn", lop[0], lop[1], n, 1040, 1040);
+        bad |= cmp("lo_q8", loq[0], loq[1], n, 320, 320);
+        bad |= cmp("cur", cur[0], cur[1], n, 8192, 8192);
+        bad |= cmp("cur_q8", cq[0], cq[1], n, 2560, 2560);
+    }
     if (ntime > 0 && getenv("PFHC_UPMIX") && *getenv("PFHC_UPMIX")) k_upmix = blob(argv[4], getenv("PFHC_UPMIX"));
 
     for (int ch = 0; ntime > 0 && ch < 2; ch++) {   /* whole chains back to back: cache effects between kernels */
@@ -229,14 +267,12 @@ int main(int argc, char **argv) {
         printf("  time %s chain %8.1f us\n", ch ? "new" : "old", (now_us() - t0) / ntime);
     }
     /* PFHC_SPLIT=S (experiment): the new chain as S sub-chunks of n/S rows each, back to back */
-    int split = getenv("PFHC_SPLIT") ? atoi(getenv("PFHC_SPLIT")) : 0, pipe = getenv("PFHC_PIPE") != 0;
+    int split = getenv("PFHC_SPLIT") ? atoi(getenv("PFHC_SPLIT")) : 0;
     if (ntime > 0 && norm && split > 0 && n % split == 0) {
         uint32_t ns = n / split;
         double t0 = now_us();
         for (int i = 0; i < ntime; i++)
             for (int sc = 0; sc < split; sc++) {
-                /* PFHC_PIPE: cn_s and dn_s without the barrier bit, so cn_s overlaps dn_{s-1} and dn_s overlaps
-                   upmix_{s-1}; issue order cn0 dn0 | cn1 silu0 upmix0 dn1 | ... | silu_{S-1} upmix_{S-1} */
                 uint64_t r0 = (uint64_t)sc * ns;
                 uint32_t *q = KA(20 + 4 * sc);
                 a[0] = (uint64_t)resB + r0 * 32768; a[1] = comb ? (uint64_t)blk + r0 * 8192 : 0;
@@ -253,19 +289,13 @@ int main(int argc, char **argv) {
                 a[3] = (uint64_t)cur[1] + r0 * 8192; a[4] = (uint64_t)resB + r0 * 32768; a[5] = (uint64_t)rstd + r0 * 16;
                 a[6] = (uint64_t)nw; a[7] = (uint64_t)cq[1] + r0 * 2560;
                 g_qup[sc] = q;
-                c_kfd_enqueue(k_cn, (uint64_t)qcn, ns * 1024, 256, 1024, !pipe || sc == 0);
-                if (pipe && sc > 0) {
-                    c_kfd_enqueue(k_silu, (uint64_t)g_qsilu[sc - 1], ns * 256, 256, 0, 1);
-                    c_kfd_enqueue(k_upmix, (uint64_t)g_qup[sc - 1], 2048 * 128, 128, 0, 1);
-                }
-                c_kfd_enqueue(k_dn2, (uint64_t)qdn, 320 * 128, 128, 0, !pipe || sc == 0);
-                if (!pipe || sc == split - 1) {
-                    c_kfd_enqueue(k_silu, (uint64_t)g_qsilu[sc], ns * 256, 256, 0, 1);
-                    c_kfd_enqueue(k_upmix, (uint64_t)g_qup[sc], 2048 * 128, 128, 0, 1);
-                }
+                c_kfd_enqueue(k_cn, (uint64_t)qcn, ns * 1024, 256, 1024, 1);
+                c_kfd_enqueue(k_dn2, (uint64_t)qdn, 320 * 128, 128, 0, 1);
+                c_kfd_enqueue(k_silu, (uint64_t)g_qsilu[sc], ns * 256, 256, 0, 1);
+                c_kfd_enqueue(k_upmix, (uint64_t)g_qup[sc], 2048 * 128, 128, 0, 1);
             }
         if (c_kfd_sync() < 0) die("timeout");
-        printf("  time new chain split %d%s %8.1f us\n", split, pipe ? " pipelined" : "", (now_us() - t0) / ntime);
+        printf("  time new chain split %d %8.1f us\n", split, (now_us() - t0) / ntime);
     }
     for (int d = 0; ntime > 0 && d < g_nd; d++) {
         Disp *x = &g_d[d];

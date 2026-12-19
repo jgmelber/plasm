@@ -3032,7 +3032,9 @@ def variants(CMAX):
         dict(d, name="pf_gemm_shexp_gu_c%d" % c, K=2048, segs=[("Q4_0", 512), ("Q4_0", 512)], TM=2, TN=2, epi="swiglu")
     )
     V.append(dict(d, name="pf_gemm_shexp_dn_c%d" % c, K=512, segs=[("Q4_0", 2048)], TM=4, TN=1, epi="f32"))
-    V.append(dict(d, name="pf_gemm_hc_dn_c%d" % c, K=8192, segs=[("Q8_0", 260)], TM=2, TN=1, epi="f32"))
+    # hc down (K 8192, N 260): 16-row tiles, BK 128 (8-byte pieces) -> 11.5 KB LDS and 2x the workgroups of
+    # TM 2 / BK 256; same per-output arithmetic (one f32 accumulation over the 256 K blocks in order)
+    V.append(dict(d, name="pf_gemm_hc_dn_c%d" % c, K=8192, segs=[("Q8_0", 260)], TM=1, TN=1, epi="f32", BK=128, piece=8))
     V.append(dict(d, name="pf_gemm_hc_up_c%d" % c, K=256, segs=[("Q8_0", 8192)], TM=4, TN=1, epi="f32"))
     # hc up + k_hc_pre_mix (prefill_qwen4.asm pf_hc_rest). BK 128 with 8-byte pieces: 23 KiB LDS (5 WGs per WGP);
     # mrev: last row group first, so the res_hc rows pf_hc_cn wrote last are read while still in the 32 MB MALL
