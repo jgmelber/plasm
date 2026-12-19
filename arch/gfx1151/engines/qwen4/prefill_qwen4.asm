@@ -216,6 +216,15 @@ pg_x:           resq 1
 pg_w:           resq 3
 pg_y:           resq 3
 pg_c:           resd 1
+phc_nw:         resq 1          ; pf_hc_mix2 arguments and the current row piece
+phc_blk:        resq 1
+phc_wdn:        resq 1
+phc_wup:        resq 1
+phc_sh:         resd 1
+phc_all:        resd 1
+phc_h:          resd 1
+phc_r0:         resd 1
+phc_n:          resd 1
 
 section .text
 
@@ -1215,80 +1224,207 @@ pf_hc_mix:
 ; ----------------------------------------------------------------------------
 ; The trunk HC chain (pf_gemm build; pf_hc_mix stays for blk.40 and the fallback). Per mix:
 ;   pf_hc_cn   [HC combine of the previous block +] grouped RMSNorm -> PFA_XN_Q8 rows, PFA_HC_RSTD
-;   pf_hc_rest hc_dn GEMM -> PFA_LO_PACK, pf_hc_silu -> PFA_LO_Q8, hc_upmix GEMM (up + k_hc_pre_mix,
-;              xn recomputed from PFA_RES_HC and rstd) -> PFA_CUR, PFA_CUR_Q8
+;   hc_dn GEMM -> PFA_LO_PACK ([C][260]; inject[0..3] at +1024), pf_hc_silu -> PFA_LO_Q8,
+;   hc_upmix GEMM (up + k_hc_pre_mix, xn recomputed from PFA_RES_HC and rstd) -> PFA_CUR, PFA_CUR_Q8
 ; Same arithmetic as k_hc_combine / k_hc_norm / k_scale_silu / k_hc_pre_mix, bit for bit
 ; (tests/qwen4ctx/run_pfhc_tests.sh); PFA_XN, PFA_HC_GATE and the 2048-byte LO_INJ rows are not written.
+; Chunks of >= PF_HC_SPLIT_MIN rows run the four kernels on two row pieces in turn, so each piece's
+; res_hc rows (16 MB at 512 rows) are read back by its up + pre-mix while still in the 32 MB MALL.
+; (Overlapping the pieces' kernels without the barrier bit measured slower.)
 ; ----------------------------------------------------------------------------
-; pf_hc_cn(rdi = norm_w (0: combine only), rsi = block_out BO offset (-1: norm only), edx = 1: + gated shexp)
-pf_hc_cn:
+%ifndef PF_HC_SPLIT_MIN
+%define PF_HC_SPLIT_MIN 128
+%endif
+
+; enqueue prefill kernel %1 (PFK_*) with block %2, LDS %3, barrier r10d; edx = grid, kernarg r9
+%macro ENQPB 3
+    mov rdi,[pf_kva + (%1)]
+    mov rsi,r9
+    mov ecx,(%2)
+    mov r8d,(%3)
+    mov r9d,r10d
+    call pf_enq
+%endmacro
+
+; pf_hc_mix2(rdi = norm_w (0: combine only), rsi = block_out BO offset (-1: norm only),
+;            edx = 1: + gated shexp, rcx = down_w, r8 = up_w), rows r12d
+pf_hc_mix2:
+    mov [phc_nw],rdi
+    mov [phc_blk],rsi
+    mov [phc_sh],edx
+    mov [phc_wdn],rcx
+    mov [phc_wup],r8
+    push r12
+    mov [phc_all],r12d
+    mov dword [phc_r0],0
+    mov [phc_n],r12d
+    cmp qword [phc_nw],0
+    je .one_cn                              ; combine only: one launch
+    cmp r12d,PF_HC_SPLIT_MIN
+    jb .one
+    mov eax,r12d                            ; piece 0 = [0, h), h = n/2 rounded up to 16 rows
+    shr eax,1
+    add eax,15
+    and eax,~15
+    mov [phc_h],eax
+    mov [phc_n],eax
+    mov r10d,1
+    call phc_cn
+    mov r10d,1
+    call phc_dn
+    mov r10d,1
+    call phc_silu
+    mov r10d,1
+    call phc_up
+    call phc_piece1
+    mov r10d,1
+    call phc_cn
+    mov r10d,1
+    call phc_dn
+    mov r10d,1
+    call phc_silu
+    mov r10d,1
+    call phc_up
+    jmp .done
+.one_cn:
+    mov r10d,1
+    call phc_cn
+    jmp .done
+.one:
+    mov r10d,1
+    call phc_cn
+    mov r10d,1
+    call phc_dn
+    mov r10d,1
+    call phc_silu
+    mov r10d,1
+    call phc_up
+.done:
+    pop r12
+    ret
+
+phc_piece0:
+    mov dword [phc_r0],0
+    mov eax,[phc_h]
+    mov [phc_n],eax
+    ret
+phc_piece1:
+    mov eax,[phc_h]
+    mov [phc_r0],eax
+    mov ecx,[phc_all]
+    sub ecx,eax
+    mov [phc_n],ecx
+    ret
+
+; phc_cn: pf_hc_cn on rows [phc_r0, phc_r0 + phc_n), barrier r10d (helpers clobber r10, r11, r12)
+phc_cn:
+    mov r11d,[phc_r0]
+    mov r12d,[phc_n]
     PF_KA r9
-    lea rax,[rbx+PFA_RES_HC]
+    imul rax,r11,PFS_RES_HC
+    lea rax,[rbx+PFA_RES_HC+rax]
     mov [r9+0x00],rax
     xor eax,eax
+    mov rsi,[phc_blk]
     cmp rsi,-1
     je .nocomb
-    lea rax,[rbx+rsi]
+    imul rax,r11,PFS_BLOCK_OUT              ; (= PFS_MOE_OUT)
+    add rax,rsi
+    add rax,rbx
 .nocomb:
     mov [r9+0x08],rax
-    lea rax,[rbx+PFA_LO_PACK+1024]          ; inject[0..3] of the last hc_dn rows
+    imul rax,r11,PFS_LO_PACK
+    lea rax,[rbx+PFA_LO_PACK+1024+rax]      ; inject[0..3] of the last hc_dn rows
     mov [r9+0x10],rax
     xor eax,eax
-    test edx,edx
-    jz .nosh
-    lea rax,[rbx+PFA_SHEXP_OUT]
+    cmp dword [phc_sh],0
+    je .nosh
+    imul rax,r11,PFS_SHEXP_OUT
+    lea rax,[rbx+PFA_SHEXP_OUT+rax]
 .nosh:
     mov [r9+0x18],rax
-    lea rax,[rbx+PFA_SHEXP_GATE]
+    imul rax,r11,PFS_SHEXP_GATE
+    lea rax,[rbx+PFA_SHEXP_GATE+rax]
     mov [r9+0x20],rax
-    mov [r9+0x28],rdi
+    mov rax,[phc_nw]
+    mov [r9+0x28],rax
     mov qword [r9+0x30],0
-    lea rax,[rbx+PFA_XN_Q8]
+    imul rax,r11,PFS_XN_Q8
+    lea rax,[rbx+PFA_XN_Q8+rax]
     mov [r9+0x38],rax
-    lea rax,[rbx+PFA_HC_RSTD]
+    imul rax,r11,PFS_HC_RSTD
+    lea rax,[rbx+PFA_HC_RSTD+rax]
     mov [r9+0x40],rax
     mov dword [r9+0x48],PFS_LO_PACK
     GRID_ROWS (4*256)
-    ENQP PFK_HC_CN, 256, 1024, 1
+    ENQPB PFK_HC_CN, 256, 1024
     ret
 
-; pf_hc_rest(rdi = norm_w, rsi = down_w, rdx = up_w): hc_dn, silu, up + pre-mix over rows r12d
-pf_hc_rest:
-    push r13
-    push r14
-    mov r13,rdi
-    mov r14,rdx
-    lea rcx,[rbx+PFA_LO_PACK]
-    lea rdx,[rbx+PFA_XN_Q8]
-    PGSET rdx, rsi, rcx
-    PGGO PFK_G_HC_DN, HC_DN, 1
+; phc_dn: hc_dn GEMM, XN_Q8 rows -> LO_PACK rows
+phc_dn:
+    mov r11d,[phc_r0]
     PF_KA r9
-    lea rdx,[rbx+PFA_LO_Q8]
-    mov [r9+0x00],rdx
-    lea rdx,[rbx+PFA_LO_PACK]
-    mov [r9+0x08],rdx
+    imul rax,r11,PFS_XN_Q8
+    lea rax,[rbx+PFA_XN_Q8+rax]
+    mov [r9+PGF(HC_DN,X)],rax
+    mov eax,[phc_n]
+    mov [r9+PGF(HC_DN,C)],eax
+    mov rax,[phc_wdn]
+    mov [r9+PGF(HC_DN,W0)],rax
+    imul rax,r11,PFS_LO_PACK
+    lea rax,[rbx+PFA_LO_PACK+rax]
+    mov [r9+PGF(HC_DN,Y0)],rax
+    mov edx,(PGGRID(HC_DN) * PGF(HC_DN,BLOCK))
+    ENQPB PFK_G_HC_DN, PGF(HC_DN,BLOCK), 0
+    ret
+
+; phc_silu: k_scale_silu on the LO_PACK rows -> LO_Q8 rows
+phc_silu:
+    mov r11d,[phc_r0]
+    mov r12d,[phc_n]
+    PF_KA r9
+    imul rax,r11,PFS_LO_Q8
+    lea rax,[rbx+PFA_LO_Q8+rax]
+    mov [r9+0x00],rax
+    imul rax,r11,PFS_LO_PACK
+    lea rax,[rbx+PFA_LO_PACK+rax]
+    mov [r9+0x08],rax
     mov dword [r9+0x10],PFS_LO_PACK
     GRID_ROWS 256
-    ENQP PFK_HC_SILU, 256, 0, 1
-    PF_KA r9
-    lea rdx,[rbx+PFA_LO_Q8]
-    mov [r9+PGF(HC_UPMIX,X)],rdx
-    mov [r9+PGF(HC_UPMIX,C)],r12d
-    mov [r9+PGF(HC_UPMIX,W0)],r14
-    lea rdx,[rbx+PFA_CUR]
-    mov [r9+PGF(HC_UPMIX,Y0)],rdx
-    lea rdx,[rbx+PFA_RES_HC]
-    mov [r9+PGF(HC_UPMIX,RES)],rdx
-    lea rdx,[rbx+PFA_HC_RSTD]
-    mov [r9+PGF(HC_UPMIX,RSTD)],rdx
-    mov [r9+PGF(HC_UPMIX,NW)],r13
-    lea rdx,[rbx+PFA_CUR_Q8]
-    mov [r9+PGF(HC_UPMIX,CQ8)],rdx
-    mov edx,(PGGRID(HC_UPMIX) * PGF(HC_UPMIX,BLOCK))
-    ENQP PFK_G_HC_UPMIX, PGF(HC_UPMIX,BLOCK), 0, 1
-    pop r14
-    pop r13
+    ENQPB PFK_HC_SILU, 256, 0
     ret
+
+; phc_up: hc_upmix GEMM -> CUR, CUR_Q8 rows
+phc_up:
+    mov r11d,[phc_r0]
+    PF_KA r9
+    imul rax,r11,PFS_LO_Q8
+    lea rax,[rbx+PFA_LO_Q8+rax]
+    mov [r9+PGF(HC_UPMIX,X)],rax
+    mov eax,[phc_n]
+    mov [r9+PGF(HC_UPMIX,C)],eax
+    mov rax,[phc_wup]
+    mov [r9+PGF(HC_UPMIX,W0)],rax
+    imul rax,r11,PFS_CUR
+    lea rax,[rbx+PFA_CUR+rax]
+    mov [r9+PGF(HC_UPMIX,Y0)],rax
+    imul rax,r11,PFS_RES_HC
+    lea rax,[rbx+PFA_RES_HC+rax]
+    mov [r9+PGF(HC_UPMIX,RES)],rax
+    imul rax,r11,PFS_HC_RSTD
+    lea rax,[rbx+PFA_HC_RSTD+rax]
+    mov [r9+PGF(HC_UPMIX,RSTD)],rax
+    mov rax,[phc_nw]
+    mov [r9+PGF(HC_UPMIX,NW)],rax
+    imul rax,r11,PFS_CUR_Q8
+    lea rax,[rbx+PFA_CUR_Q8+rax]
+    mov [r9+PGF(HC_UPMIX,CQ8)],rax
+    mov edx,(PGGRID(HC_UPMIX) * PGF(HC_UPMIX,BLOCK))
+    ENQPB PFK_G_HC_UPMIX, PGF(HC_UPMIX,BLOCK), 0
+    ret
+%if PFS_BLOCK_OUT != PFS_MOE_OUT || PGF(HC_DN,X) != 0 || PGF(HC_DN,Y0) != 0x18
+%error "pf_hc_mix2 row strides / hc_dn kernarg layout changed"
+%endif
 %if PGF(HC_UPMIX,KARGS) > KSLOT_KERNARG_STRIDE
 %error "pf_gemm_hc_upmix kernarg does not fit a kernarg slot"
 %endif
@@ -1428,17 +1564,17 @@ qwen4_prefill_chunk:
     mov ecx,PF_WT_Q8_0
     call pf_hc_mix
 %else
-    cmp r14d,1
-    ja .attn_normed                         ; layers 2..39: normed by the previous FFN combine
     mov rdi,[r15+Q4Layer.hc_attn_norm]
-    mov rsi,-1
+    mov rsi,-1                              ; layers 0, 1 (after the PLE block): norm only
     xor edx,edx
-    call pf_hc_cn
-.attn_normed:
-    mov rdi,[r15+Q4Layer.hc_attn_norm]
-    mov rsi,[r15+Q4Layer.hc_attn_down_inject]
-    mov rdx,[r15+Q4Layer.hc_attn_up]
-    call pf_hc_rest
+    cmp r14d,1
+    jbe .attn_cn
+    mov rsi,PFA_MOE_OUT                     ; layers 2..39: the previous FFN's combine (+ gated shexp) first
+    mov edx,1
+.attn_cn:
+    mov rcx,[r15+Q4Layer.hc_attn_down_inject]
+    mov r8,[r15+Q4Layer.hc_attn_up]
+    call pf_hc_mix2
 %endif
     call pf_maybe_sync
     cmp dword [r15+Q4Layer.is_full_attn],0
@@ -1561,24 +1697,22 @@ qwen4_prefill_chunk:
     mov rdi,[r15+Q4Layer.hc_ffn_norm]
     mov rsi,PFA_BLOCK_OUT
     xor edx,edx
-    call pf_hc_cn
-    mov rdi,[r15+Q4Layer.hc_ffn_norm]
-    mov rsi,[r15+Q4Layer.hc_ffn_down_inject]
-    mov rdx,[r15+Q4Layer.hc_ffn_up]
-    call pf_hc_rest
+    mov rcx,[r15+Q4Layer.hc_ffn_down_inject]
+    mov r8,[r15+Q4Layer.hc_ffn_up]
+    call pf_hc_mix2
     call pf_ffn_block
-    ; FFN combine (+ gated shexp) fused with the next layer's attn norm; combine only before the
-    ; layer-1 PLE block and after the last layer
-    xor edi,edi
+    ; the FFN combine (+ gated shexp) runs in the next layer's attn mix, except before the layer-1
+    ; PLE block and after the last layer (combine only)
     test r14d,r14d
     jz .ffn_comb
     cmp r14d,Q4_N_LAYER - 1
-    je .ffn_comb
-    mov rdi,[r15+Q4Layer_size+Q4Layer.hc_attn_norm]
+    jne .ffn_comb_done
 .ffn_comb:
+    xor edi,edi
     mov rsi,PFA_MOE_OUT
     mov edx,1
-    call pf_hc_cn
+    call pf_hc_mix2
+.ffn_comb_done:
 %endif
 
     add r15,Q4Layer_size
