@@ -63,6 +63,11 @@ def main():
                   m, r.get("rc"), a.shards.replace(",", "/"), cached, (r.get("mem") or [0])[0],
                   r.get("load_s") or 0, "-" if lk is None else "%.1f" % lk,
                   r.get("majflt", "-"), r.get("majflt_req", "-"), r.get("dec") or 0, len(r.get("ids", []))))
+        cr = r.get("cached_ready") or []
+        if cr:
+            print("    at READY: shards 1/2 in page cache %s, host page cache %.1f GiB, MemAvailable %.1f GiB" % (
+                "/".join("-" if x is None else "%.0f%%" % (100 * x) for x in cr), r["mem_ready"][1],
+                r["mem_ready"][0]))
         if "err" in r:
             print("  " + r["err"].replace("\n", " | "))
     ref = (w.get("dec", 0) + w2.get("dec", 0)) / 2

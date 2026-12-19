@@ -33,6 +33,9 @@ try:
     e = sc.Engine(eng, load_timeout=float(os.environ.get("LOAD_TIMEOUT", 600)))
     res["load_s"] = e.load_s
     res["locked_gib"] = e.locked_gib()
+    res["mem_ready"] = sc.host_mem()
+    if as_json:  # page-cache residency of the shards at READY (what the load leaves behind besides its own copy)
+        res["cached_ready"] = [sc.resident_fraction(sc.shard_path(k)) for k in (1, 2)]
     f0 = e.majflt()
     r = e.request(ids, max_new, timeout=float(os.environ.get("REQ_TIMEOUT", 120)))
     res["majflt_req"] = e.majflt() - f0
