@@ -2,7 +2,7 @@
 # arch/gfx1151/tools/build_qwen4.sh - build Plasm's qwen4 /dev/kfd engine (and its unit test) for gfx1151:
 # the arch/gfx1201/engines/qwen4 engine sources built with -DQSA_CTX + the host runtime (arch/gfx1151/runtime) + kernels from
 # the ISA translator (arch/gfx1151/translate) and the gfx1151 kernels in arch/gfx1151/engines/qwen4ctx (QSA, prefill,
-# and the decode kernels of build_dec.sh unless DEC=0).
+# and the decode small kernels of build_dec.sh, which replace their translated counterparts unless DEC=0).
 # Linux x86-64, CPU only (nasm, GNU ld): nothing here opens /dev/kfd.
 #
 # Layout it creates (nasm resolves "../kfd_consts.inc" and "build/k_*.bin" from the cwd, as Plasm's
@@ -45,10 +45,13 @@ for k in $KERNELS $QSA_KERNELS; do
   else echo "missing gfx1151 kernel $src" >&2; exit 1; fi
 done
 if [ "$DEC" = 1 ]; then
-  for k in router_dedup; do
-    src="$KBIN_DEC/k_dec_$k.bin"
+  # Drop-in replacements (same kernarg, launch and results bit for bit; tests/qwen4ctx/run_dec_tests.sh) take the
+  # translated blob's name and code slot; k_dec_router_dedup has its own slot and call sites (-DGFX1151_DEC).
+  for p in hc_norm:4096 hc_comb_norm:8192 hc_pre_mix:4096 scale_silu:4096 quant_q8_1:1024 swiglu:4096 router_dedup:4096; do
+    k=${p%%:*}; slot=${p##*:}; src="$KBIN_DEC/k_dec_$k.bin"
     [ -f "$src" ] || { echo "missing gfx1151 decode kernel $src (run build_dec.sh)" >&2; exit 1; }
-    cp "$src" build/
+    [ "$(stat -c %s "$src")" -le "$slot" ] || { echo "$src does not fit its $slot-byte code slot" >&2; exit 1; }
+    if [ "$k" = router_dedup ]; then cp "$src" build/; else cp "$src" "build/k_$k.bin"; fi
   done
 fi
 if [ "$PF" = 1 ]; then
