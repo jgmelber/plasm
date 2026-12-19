@@ -186,6 +186,15 @@ endstruc
 %define ACT_ARGMAX_VAL      0x22A00000  ; float[6 * 2048] (48 KiB: holds 4x1940 R=128 LM head partials!)
 %define ACT_ARGMAX_IDX      0x22A10000  ; u32[6 * 2048]   (48 KiB)
 %define ACT_ARGMAX_OUT      0x22A20000  ; u32[6]
+%ifdef LMH_SCREEN
+; -DLMH_SCREEN (gfx1151 build): the MTP draft head through a 2-bit screen (lmh_screen.inc, run_draft_lmh,
+; arch/gfx1151/engines/qwen4ctx/gen_lmh.py). Region 0x22B00000..0x22B42000.
+%define LMH_DRAFT_ROWS      65536       ; the draft head: the first 64K rows of output.weight (g_draft_output_q4)
+%define ACT_LMH_T           0x22B00000  ; float[65536] screen scores (256 KiB)
+%define ACT_LMH_CM          0x22B40000  ; float[512]   per-128-row screen maxima (2 KiB)
+%define ACT_LMH_SYNC        0x22B41000  ; u32[2]       workgroup counter (0 between launches) + threshold key
+%define LMH_K               64          ; candidates: rows >= the 64th largest per-128-row screen maximum
+%endif
 %define ST_TOTAL_SIZE       0x28000000  ; 640 MiB
 
 ; --- Executable Kernel & Kernarg GTT Arena (256 KiB = 0x40000) ---
@@ -267,8 +276,16 @@ endstruc
 %define KSLOT_DEC_ROUTER_DEDUP  0x6C000     ; router softmax/top-8 + expert dedup, one dispatch
 %define KSLOT_DEC_SLOT_SIZE     0x1000
 %endif
+%ifdef LMH_SCREEN
+; LM-head screen kernels (-DLMH_SCREEN, set by arch/gfx1151/tools/build_qwen4.sh; needs QSA_CTX; gfx1151 LLVM asm,
+; arch/gfx1151/engines/qwen4ctx/gen_lmh.py). Region 0x70000..0x73000.
+%define KSLOT_LMH_SCREEN_B1     0x70000     ; 8 KiB
+%define KSLOT_LMH_PICK          0x72000     ; 4 KiB
+%endif
 %ifdef QSA_CTX
-%ifdef GFX1151_DEC
+%ifdef LMH_SCREEN
+%define KSLOT_CODE_SIZE         0x73000     ; 460 KiB code arena
+%elifdef GFX1151_DEC
 %define KSLOT_CODE_SIZE         0x6D000     ; 436 KiB code arena
 %else
 %define KSLOT_CODE_SIZE         0x6C000     ; 432 KiB code arena

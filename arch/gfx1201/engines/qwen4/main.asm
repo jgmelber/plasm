@@ -67,6 +67,9 @@ extern g_mtp_hc_norm
 extern g_mtp_hc_down
 extern g_mtp_hc_up
 extern g_draft_output_q4
+%ifdef LMH_SCREEN
+extern g_lmh_screen
+%endif
 
 extern tok_init
 extern tok_encode_chat_prompt
@@ -182,6 +185,14 @@ INCBIN_K bk_qsa_combine, "build/k_qsa_combine.bin"
 ; native gfx1151 decode kernels (LLVM asm, arch/gfx1151/engines/qwen4ctx/build_dec.sh)
 INCBIN_K bk_dec_router_dedup, "build/k_dec_router_dedup.bin"
 %endif
+%ifdef LMH_SCREEN
+%ifndef QSA_CTX
+%error "LMH_SCREEN (LM-head screen kernels) needs -DQSA_CTX"
+%endif
+; LM-head screen kernels (gfx1151 LLVM asm, arch/gfx1151/engines/qwen4ctx/build_lmh.sh)
+INCBIN_K bk_lmh_screen_b1, "build/k_lmh_screen_b1.bin"
+INCBIN_K bk_lmh_pick,      "build/k_lmh_pick.bin"
+%endif
 
 section .bss
 align 16
@@ -260,6 +271,83 @@ print_u64:
     mov r9d,(%5)
     call kfd_enqueue
 %endmacro
+
+%ifdef LMH_SCREEN
+; run_draft_lmh: the MTP draft head's argmax (first LMH_DRAFT_ROWS rows of output.weight) for the token in
+; ACT_CUR_Q8 -> KSLOT_HOST_ARGMAX[0], through the 2-bit screen (lmh_screen.inc): k_lmh_screen_b1 (screen scores,
+; threshold = LMH_K-th largest per-128-row maximum), k_lmh_pick (exact Q4_0 scores of the candidates, 256 partials),
+; k_argmax_partials. The draft only proposes tokens; the verify head (exact Q4_0) decides every output token, so a
+; screen miss can cost acceptance but never changes the generated ids. rbx = g_state; preserves rbx, r12..r15.
+run_draft_lmh:
+    ALLOC_KA r9
+    lea rax,[rbx+ACT_LMH_T]
+    mov [r9+0x00],rax
+    lea rax,[rbx+ACT_LMH_CM]
+    mov [r9+0x08],rax
+    mov rax,[g_lmh_screen]
+    mov [r9+0x10],rax
+    lea rax,[rbx+ACT_CUR_Q8]
+    mov [r9+0x18],rax
+    mov dword [r9+0x20],LMH_DRAFT_ROWS
+    mov dword [r9+0x24],LMH_K
+    lea rax,[rbx+ACT_LMH_SYNC]
+    mov [r9+0x28],rax
+    mov dword [r9+0x30],((LMH_DRAFT_ROWS / 128) * 4608)   ; group stride of the screen
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_LMH_SCREEN_B1
+    mov rsi,r9
+    mov edx,LMH_DRAFT_ROWS      ; grid: M / 128 workgroups of 128
+    mov ecx,128
+    mov r8d,128
+    mov r9d,1
+    call kfd_enqueue
+
+    ALLOC_KA r9
+    lea rax,[rbx+ACT_ARGMAX_VAL]
+    mov [r9+0x00],rax
+    lea rax,[rbx+ACT_ARGMAX_IDX]
+    mov [r9+0x08],rax
+    mov rax,[g_draft_output_q4]
+    mov [r9+0x10],rax
+    lea rax,[rbx+ACT_CUR_Q8]
+    mov [r9+0x18],rax
+    lea rax,[rbx+ACT_LMH_T]
+    mov [r9+0x20],rax
+    lea rax,[rbx+ACT_LMH_CM]
+    mov [r9+0x28],rax
+    mov dword [r9+0x30],LMH_DRAFT_ROWS
+    mov dword [r9+0x34],(LMH_DRAFT_ROWS / 128)
+    lea rax,[rbx+ACT_LMH_SYNC]
+    mov [r9+0x38],rax
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_LMH_PICK
+    mov rsi,r9
+    mov edx,(256 * 32)          ; 256 workgroups of 32
+    mov ecx,32
+    xor r8d,r8d
+    mov r9d,1
+    call kfd_enqueue
+
+    mov rax,[g_arena]
+    ALLOC_KA r9
+    lea rdx,[rax+KSLOT_HOST_ARGMAX]
+    mov [r9+0x00],rdx
+    lea rdx,[rbx+ACT_ARGMAX_VAL]
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+ACT_ARGMAX_IDX]
+    mov [r9+0x10],rdx
+    mov dword [r9+0x18],256
+    mov dword [r9+0x1C],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_ARGMAX_PARTIALS
+    mov rsi,r9
+    mov edx,256                 ; one workgroup of 256
+    mov ecx,256
+    mov r8d,2048
+    mov r9d,1
+    call kfd_enqueue
+    ret
+%endif
 
 ; Helper: quantize FP32 vector -> Q8_1 (rdi=out_q8_1, rsi=in_f32, edx=K, r9d=barrier)
 run_quant_q8_1:
@@ -1967,6 +2055,10 @@ qwen4_mtp_step:
     mov ecx,256
     call run_hc_mix_q5k
 
+%ifdef LMH_SCREEN
+    ; 64K draft head through its 2-bit screen + exact Q4_0 scores of the candidates (drafts only: run_draft_lmh)
+    call run_draft_lmh
+%else
     ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs, 603 GB/s = 98.4% roofline!) + Stage-2 Argmax!
     ALLOC_KA r9
     lea rdx,[rbx+ACT_ARGMAX_VAL]
@@ -1993,6 +2085,7 @@ qwen4_mtp_step:
     mov dword [r9+0x18],512
     mov dword [r9+0x1C],0
     ENQ KSLOT_ARGMAX_PARTIALS, 256, 256, 2048, 1
+%endif
 
 .mtp_sync:
     call kfd_sync
@@ -3283,6 +3376,10 @@ _start:
 %ifdef GFX1151_DEC
     LOAD_K KSLOT_DEC_ROUTER_DEDUP, bk_dec_router_dedup
 %endif
+%ifdef LMH_SCREEN
+    LOAD_K KSLOT_LMH_SCREEN_B1, bk_lmh_screen_b1
+    LOAD_K KSLOT_LMH_PICK,      bk_lmh_pick
+%endif
     KSLOT_CHECK
 
     ; Allocate 512 MiB VRAM state + activation + 5-slot checkpoint ring
@@ -3307,6 +3404,13 @@ _start:
     xor eax,eax
     mov rcx,0x04000000 / 8      ; zero GDN state + GDN conv + PLE conv (first 64 MiB)
     rep stosq
+%ifdef LMH_SCREEN
+    mov rdi,[g_state]
+    add rdi,ACT_LMH_SYNC        ; screen workgroup counter starts at 0 (the last workgroup resets it)
+    xor eax,eax
+    mov ecx,8
+    rep stosd
+%endif
 
 %ifdef QSA_CTX
     ; Context store g_ctx (qwen4_ctx.inc): K/V + indexer keys of 11 layers for Q4_MAX_SEQ positions and the

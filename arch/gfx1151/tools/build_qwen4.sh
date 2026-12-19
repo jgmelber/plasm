@@ -32,6 +32,8 @@ PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
 KBIN_Q4GEMV="${KBIN_Q4GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/build-q4gemv}"  # k_gemv_q4_0_b4_fast.bin (build_q4gemv.sh)
 Q4GEMV_LEGACY="${Q4GEMV_LEGACY:-0}"              # 1: the translated gfx1201 k_gemv_q4_0_b4_fast instead of the gfx1151 one (A/B)
+LMH="${LMH:-1}"                                  # 1: MTP draft head through a 2-bit screen (-DLMH_SCREEN); 0: A/B
+KBIN_LMH="${KBIN_LMH:-$PORT/arch/gfx1151/engines/qwen4ctx/build}"  # k_lmh_*.bin from arch/gfx1151/engines/qwen4ctx/build_lmh.sh
 rm -rf "$B/qwen4"; mkdir -p "$B/qwen4/build"
 cp "$PORT/arch/gfx1151/runtime/kfd_consts.inc" "$B/kfd_consts.inc"
 cp "$PORT/arch/gfx1151/runtime/kfd.asm" "$PORT/arch/gfx1151/runtime/kfd_kprof.inc" "$B/"
@@ -40,8 +42,10 @@ cp "$PORT"/arch/gfx1201/engines/qwen4/*.asm "$PORT"/arch/gfx1201/engines/qwen4/*
 cd "$B/qwen4"
 KERNELS=$(sed -n '/^KERNELS :=/,/^KERNEL_BINS/p' "$PORT/arch/gfx1201/engines/qwen4/Makefile" | grep -o 'k_[a-z0-9_]*')
 QSA_KERNELS="k_qsa_qk_rope k_qsa_iprep k_qsa_score k_qsa_topk k_qsa_attn k_qsa_combine"
-for k in $KERNELS $QSA_KERNELS; do
-  src="$KBIN/$k.bin"; case "$k" in k_qsa_*) src="$KBIN_QSA/$k.bin" ;; esac
+LMH_KERNELS=""
+[ "$LMH" = 1 ] && LMH_KERNELS="k_lmh_screen_b1 k_lmh_pick"
+for k in $KERNELS $QSA_KERNELS $LMH_KERNELS; do
+  src="$KBIN/$k.bin"; case "$k" in k_qsa_*) src="$KBIN_QSA/$k.bin" ;; k_lmh_*) src="$KBIN_LMH/$k.bin" ;; esac
   [ "$k" = k_gemv_q4_0_b4_fast ] && [ "$Q4GEMV_LEGACY" != 1 ] && src="$KBIN_Q4GEMV/$k.bin"
   if [ -f "$src" ]; then cp "$src" build/
   elif [ "$PLACEHOLDER" = 1 ]; then head -c 512 /dev/zero > "build/$k.bin"; echo "placeholder $k.bin" >&2
@@ -76,6 +80,7 @@ if [ "$PF" = 1 ]; then
 fi
 W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DKFD_START_RC -DPLE_RESIDENT -DQ4_MAX_SEQ=$MAX_SEQ"
 [ "$DEC" = 1 ] && W="$W -DGFX1151_DEC"
+[ "$LMH" = 1 ] && W="$W -DLMH_SCREEN"
 if [ "$Q4GEMV_LEGACY" != 1 ] && [ "$PLACEHOLDER" != 1 -o -f "$KBIN_Q4GEMV/k_gemv_q4_0_b4_fast.rows" ]; then
   # the gfx1151 k_gemv_q4_0_b4_fast does 2^n rows per workgroup (K = 2048, K = 4096); the engine sizes its grid
   # from the same n

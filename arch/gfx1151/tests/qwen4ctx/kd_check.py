@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""kd_check.py <blob.bin> [lds_launch_bytes] - check a QSA kernel blob's descriptor for Plasm's dispatcher.
+"""kd_check.py <blob.bin> [slot_bytes] - check a native gfx1151 kernel blob's descriptor for Plasm's dispatcher
+(QSA: 8 KiB slots, the default; LM-head screen: 16 KiB).
 
 Plasm's kfd_enqueue sets COMPUTE_PGM_LO/RSRC1/RSRC2 from the descriptor, passes the kernarg pointer in
 USER_DATA_0/1 and launches a 1-D grid (TGID X only, wave32). So the descriptor must enable exactly the kernarg
@@ -15,6 +16,7 @@ SLOT = 0x2000  # KSLOT_QSA_SLOT_SIZE
 
 def main():
     path = sys.argv[1]
+    slot = int(sys.argv[2], 0) if len(sys.argv) > 2 else SLOT
     b = Path(path).read_bytes()
     lds_s, priv, karg = struct.unpack_from("<III", b, 0)
     (entry,) = struct.unpack_from("<q", b, 0x10)
@@ -46,8 +48,8 @@ def main():
         errs.append("IEEE_MODE on (gfx11 kernels in this port run with IEEE_MODE 0, like the translated set)")
     vgpr = ((rsrc1 & 0x3F) + 1) * 8
     code = len(b) - 256
-    if len(b) > SLOT:
-        errs.append(f"blob {len(b)} B > slot {SLOT} B")
+    if len(b) > slot:
+        errs.append(f"blob {len(b)} B > slot {slot} B")
     waves = min(16, 1536 // vgpr)
     print(
         f"{path.rsplit('/', 1)[-1]}: code {code} B, VGPRs {vgpr} (waves/SIMD <= {waves}), "
