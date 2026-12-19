@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """start_once.py <engine> <ids.json> [max_new] [n_ids] [--json] - one serve-engine start: start, one request, EOF.
-Prints one line: status rc load_s majflt n_tokens avail_gib cache_gib gtt_gib   (--json: one JSON object that also has the ids, decode tok/s and
+Prints one line: status rc load_s majflt n_tokens avail_gib cache_gib gtt_gib kind   (--json: one JSON object that also has the ids, decode tok/s and
 the major faults taken during the request and the engine's mlock-ed GiB after the load, for cold_start.py)
   status: ok | exit3 (the known queue-start fault, README "Known limits") | died (any other exit) | hang (a deadline
   passed: the engine is killed) | bad (malformed reply or exit status != 0 after EOF)
   load_s: start -> READY (- if not reached); majflt: the engine's major page faults (RUSAGE_CHILDREN after exit);
   avail/cache/gtt: host MemAvailable, page cache and GPU GTT in use just before the start (GiB; gtt - if unknown).
-When the engine fails, its last output lines go to stderr (the queue-start fault prints "KFD SYNC TIMEOUT ...").
+When the engine fails, its last output lines go to stderr. kind names an exit-3 queue-start fault by its signature:
+  vmfault-create  "KFD VM FAULT va: ..." + "QUEUE START FAILED stage=...fffe" (GPU VM fault at CREATE_QUEUE)
+  vmfault-fetch   "KFD VM FAULT va: ..." + "stage=...ffff" (fault on the queue's first fetch)
+  sync-timeout    "KFD SYNC TIMEOUT" + "stage=...ffff" with no VM fault line (runtimes before the fail-fast report)
+  other           any other exit 3;  - when the start did not exit 3.
 The caller holds /tmp/qwen4-gpu.lock. Env: LOAD_TIMEOUT (s, default 600), REQ_TIMEOUT (s, default 120)."""
 
 import json
@@ -21,7 +25,7 @@ as_json = len(args) != len(sys.argv) - 1
 eng, idsf = args[0], args[1]
 max_new = int(args[2]) if len(args) > 2 else 16
 ids = sc.load_ids(idsf, int(args[3]) if len(args) > 3 else None)
-res = {"status": "ok", "rc": 0, "load_s": None, "ids": [], "dec": 0.0, "majflt_req": None, "mem": sc.host_mem(),
+res = {"kind": "-", "status": "ok", "rc": 0, "load_s": None, "ids": [], "dec": 0.0, "majflt_req": None, "mem": sc.host_mem(),
        "locked_gib": None}
 e = None
 try:
@@ -42,6 +46,11 @@ except sc.EngineDied as x:
     res["rc"] = x.rc
     res["status"] = "exit3" if x.rc == 3 else "died"
     sys.stderr.write("\n".join(x.tail[-8:]) + "\n")
+    if x.rc == 3:
+        t = "\n".join(x.tail)
+        vm = "KFD VM FAULT" in t
+        res["kind"] = ("vmfault-create" if vm and "stage=fffffffffffffffe" in t else "vmfault-fetch" if vm
+                       else "sync-timeout" if "KFD SYNC TIMEOUT" in t else "other")
 except sc.Hang as x:
     res["status"], res["rc"] = "hang", -1
     sys.stderr.write("%s\n" % x)
@@ -53,4 +62,4 @@ if as_json:
 else:
     av, ca, gt = res["mem"]
     print(res["status"], res["rc"], "-" if res["load_s"] is None else "%.2f" % res["load_s"], res["majflt"],
-          len(res["ids"]), "%.1f" % av, "%.1f" % ca, "-" if gt is None else "%.1f" % gt, flush=True)
+          len(res["ids"]), "%.1f" % av, "%.1f" % ca, "-" if gt is None else "%.1f" % gt, res["kind"], flush=True)

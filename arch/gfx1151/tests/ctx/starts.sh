@@ -2,7 +2,8 @@
 # arch/gfx1151/tests/ctx/starts.sh N [engine] - engine start reliability: N serve-engine starts, each under
 # /tmp/qwen4-gpu.lock (taken per start), each running one short request (start_once.py: the first 128 prompt ids,
 # 16 new tokens).
-# Records per start: status (ok / exit3 = the known queue-start fault / died / hang / bad), exit status,
+# Records per start: status (ok / exit3 = the known queue-start fault / died / hang / bad), exit status, the exit-3
+# signature (start_once.py: vmfault-create / vmfault-fetch / sync-timeout / other),
 # start -> READY seconds, major page faults, host memory state (MemAvailable, page cache, GTT in use) and UTC start
 # time (OUT/starts.tsv; a failed start's last engine lines in OUT/err.<i>, to match against the kernel log), then
 # reports the failure rate, the longest run of consecutive failures (clustering) and P50/P95 start time.
@@ -12,7 +13,7 @@
 # Env: WORK (default arch/gfx1151/build), IDS (prompt ids {"prompt": [...]}, default $WORK/p3ctx/g1024.ids.json from
 #      gates.sh; the first 128 are used), OUT (default $WORK/starts), PLASM_MODEL_DIR,
 #      COLD=1 (evict both model shards from the page cache before every start: cold_start.py --evict-only),
-#      STOP_AFTER (see above), GPU_LOCK (lock file, default /tmp/qwen4-gpu.lock; only for testing this script).
+#      GAP (idle seconds between starts, default 0), STOP_AFTER (see above), GPU_LOCK (lock file, default /tmp/qwen4-gpu.lock; only for testing this script).
 # Exit: 0 when every start is ok, 1 when there were transient failures only, 2 when persistent (or a hang).
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -27,11 +28,12 @@ OUT=${OUT:-$WORK/starts}; mkdir -p "$OUT"
 T="$OUT/starts.tsv"
 : > "$T"
 for i in $(seq 1 "$N"); do
+  [ "$i" -gt 1 ] && sleep "${GAP:-0}"            # idle GPU between starts (outside the lock)
   [ "${COLD:-0}" = 1 ] && python3 -I "$HERE/cold_start.py" --evict-only
   ts=$(date -u +%FT%TZ)
   line=$(flock -w 3600 "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 900 python3 -I "$HERE/start_once.py" "$ENG" "$IDS" 16 128 \
          2> "$OUT/err.$i")
-  [ -z "$line" ] && line="hang -1 - 0 0 - - -"    # the client itself timed out
+  [ -z "$line" ] && line="hang -1 - 0 0 - - - -"  # the client itself timed out
   [ -s "$OUT/err.$i" ] || rm -f "$OUT/err.$i"     # kept only for failed starts: the engine's last lines
   echo "$i $line $ts" | tee -a "$T"
   case "$line" in hang*) echo "HANG at start $i: stopping"; break ;; esac
@@ -60,6 +62,12 @@ print("STARTS %d: failures %d (%.1f%%) %s, %s, longest failure run %d, start->RE
       "majflt median %d" % (n, sum(fail), 100.0 * sum(fail) / max(n, 1),
                             " ".join("%s=%d" % kv for kv in sorted(by.items())), cls, best, q(0.5), q(0.95),
                             sorted(mf)[len(mf) // 2] if mf else -1))
+kinds = {}
+for r in rows:
+    if r[1] == "exit3":
+        kinds[r[9]] = kinds.get(r[9], 0) + 1
+if kinds:
+    print("exit-3 signatures: " + " ".join("%s=%d" % kv for kv in sorted(kinds.items())))
 if any(fail):
     print("failed starts: " + " ".join("%s(%s@%s)" % (r[0], r[1], r[-1]) for r in rows if r[1] != "ok"))
     def avg(rs, k):
