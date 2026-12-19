@@ -262,8 +262,17 @@ endstruc
 %define KSLOT_QSA_ATTN          0x68000
 %define KSLOT_QSA_COMBINE       0x6A000
 %define KSLOT_QSA_SLOT_SIZE     0x2000
+%ifdef GFX1151_DEC
+; native gfx1151 decode kernels (-DGFX1151_DEC, set by arch/gfx1151/tools/build_qwen4.sh; needs QSA_CTX), 4 KiB slots
+%define KSLOT_DEC_ROUTER_DEDUP  0x6C000     ; router softmax/top-8 + expert dedup, one dispatch
+%define KSLOT_DEC_SLOT_SIZE     0x1000
+%endif
 %ifdef QSA_CTX
+%ifdef GFX1151_DEC
+%define KSLOT_CODE_SIZE         0x6D000     ; 436 KiB code arena
+%else
 %define KSLOT_CODE_SIZE         0x6C000     ; 432 KiB code arena
+%endif
 %else
 %define KSLOT_CODE_SIZE         0x60000     ; 384 KiB code arena
 %endif
