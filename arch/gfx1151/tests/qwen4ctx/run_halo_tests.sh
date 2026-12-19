@@ -9,7 +9,7 @@ B="$HERE/../../engines/qwen4ctx/build"
 T="$B/test"
 D="$B/dumps"; mkdir -p "$D"
 F="${1:-}"
-flock -w 600 /tmp/qwen4-gpu.lock bash -c "'$HERE/../../engines/qwen4ctx/build_qsa.sh' && '$HERE/build_gpu_tests.sh'" || { echo BUILD FAILED; exit 1; }
+flock -w 600 /tmp/qwen4-gpu.lock bash -c "'$HERE/../../engines/qwen4ctx/build_qsa.sh' && '$HERE/../../engines/qwen4ctx/build_lmh.sh' && '$HERE/build_gpu_tests.sh'" || { echo BUILD FAILED; exit 1; }
 fail=0
 # cases_*.txt, one line each: <test binary> <checker> <case name> <args...>
 while read -r bin chk name args; do

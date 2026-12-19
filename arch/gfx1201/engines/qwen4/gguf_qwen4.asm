@@ -137,6 +137,9 @@ global g_mtp_hc_norm
 global g_mtp_hc_down
 global g_mtp_hc_up
 global g_draft_output_q4
+%ifdef LMH_SCREEN
+global g_lmh_screen
+%endif
 
 g_layers:           resb (Q4_N_LAYER + 1) * Q4Layer_size
 g_vram_weights:     resq 1
@@ -144,6 +147,9 @@ g_tok_embd_host:    resq 1
 g_ple_table_host:   resq 1
 g_output_w:         resq 1
 g_draft_output_q4:  resq 1
+%ifdef LMH_SCREEN
+g_lmh_screen:       resq 1      ; 2-bit screen of the draft head (lmh_screen.inc), 512 chunks x 576 B per row
+%endif
 g_out_hc_norm:      resq 1
 g_out_hc_down:      resq 1
 g_out_hc_up:        resq 1
@@ -847,6 +853,20 @@ qwen4_load_models:
     mov rcx,(Q4_N_VOCAB * 64)
     call repack_q8_to_q4
 
+%ifdef LMH_SCREEN
+    ; 6c. 2-bit screen of the 64K-row Q4_0 draft head (36 MiB; run_draft_lmh in main.asm)
+    mov rdi,((LMH_DRAFT_ROWS / 128) * 73728)
+    mov rsi,KFD_ALLOC_VRAM_PUBLIC
+    call kfd_alloc
+    test rax,rax
+    jz .bad_vram
+    mov [g_lmh_screen],rax
+    mov rdi,rax
+    mov rsi,[g_draft_output_q4]
+    mov edx,(LMH_DRAFT_ROWS / 128)
+    call build_lmh_screen
+%endif
+
     ; 7. Convert all 41 MoE routers (blk.0..40.ffn_gate_inp.weight: 256x2048 F32 -> BF16, 41 MiB)
     mov rdi,(41 * 256 * 2048 * 2)
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
@@ -1461,3 +1481,7 @@ qwen4_ple_lookup:
     pop r12
     pop rbx
     ret
+
+%ifdef LMH_SCREEN
+%include "lmh_screen.inc"
+%endif
