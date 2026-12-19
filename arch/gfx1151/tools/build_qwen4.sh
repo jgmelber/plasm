@@ -65,14 +65,14 @@ if [ "$DEC" = 1 ]; then
   done
 fi
 if [ "$PF" = 1 ]; then
-  for k in pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn; do
+  for k in pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn pf_hc_cn pf_hc_silu; do
     [ -f "$PF_KBIN/$k.bin" ] || { echo "missing prefill kernel $k.bin in $PF_KBIN (run build_prefill.sh)" >&2; exit 1; }
     cp "$PF_KBIN/$k.bin" build/
   done
   if [ "$PF_GEMV" != 1 ]; then
     cp "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/pf_abi.inc" .
     for k in gdn_in qsa_in out hc_dn hc_up shexp_gu shexp_dn bf16_router bf16_ple bf16_indexer moe_group \
-             moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k moe_hdn_q6k mtp_eh mtp_hc_dn mtp_hc_up mtp_qsa_in; do
+             moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k moe_hdn_q6k mtp_eh mtp_hc_dn mtp_hc_up mtp_qsa_in hc_upmix; do
       f="pf_gemm_${k}_c$PF_C.bin"
       [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512|1024)" >&2; exit 1; }
       cp "$PF_GEMM_KBIN/$f" build/
