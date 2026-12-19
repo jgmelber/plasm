@@ -17,8 +17,8 @@
 %error "PF_C must be a multiple of 16 in 16..4096"
 %endif
 %ifndef PF_GEMV_FALLBACK
-%if PF_C != 128 && PF_C != 256 && PF_C != 512 && PF_C != 1024
-%error "the pf_gemm kernels exist for PF_C = 128, 256, 512, 1024 (or build with -DPF_GEMV_FALLBACK)"
+%if PF_C != 128 && PF_C != 256 && PF_C != 512 && PF_C != 1024 && PF_C != 2048
+%error "the pf_gemm kernels exist for PF_C = 128, 256, 512, 1024, 2048 (or build with -DPF_GEMV_FALLBACK)"
 %endif
 %endif
 %ifndef PF_QSA_G
