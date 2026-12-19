@@ -433,7 +433,8 @@ static int g_uniform = 0;
 static int test_moe16(const pf_kernel *gu, const pf_kernel *dn, int C) {
     char gname[64];
     snprintf(gname, sizeof gname, "pf_gemm_moe_group_c%d", gu->CMAX);
-    const pf_kernel *gk = find(gname), *ck = find("pf_gemm_moe_combine");
+    int y16 = strstr(dn->name, "_y16") != NULL;   // f16 Ypair + pf_gemm_moe_combine_h
+    const pf_kernel *gk = find(gname), *ck = find(y16 ? "pf_gemm_moe_combine_h" : "pf_gemm_moe_combine");
     uint64_t gcode = load_blob(gk->name), gucode = load_blob(gu->name), dncode = load_blob(dn->name),
              ccode = load_blob(ck->name);
     int K = 2048, ok = 1, CM = gu->CMAX;
@@ -542,7 +543,9 @@ static int test_moe16(const pf_kernel *gu, const pf_kernel *dn, int C) {
                 }
                 double wsl = rsw[off + m];
                 if (g_plant && !planted_dn++) r += 4.5e-3 * b;   // one reference value off by 3 bounds
-                cmp_val(&c2, ((float *)P(Yp))[(size_t)(off + m) * 2048 + c0 + j], r * wsl, b * wsl, 1.5e-3);
+                size_t yi = (size_t)(off + m) * 2048 + c0 + j;
+                double got = y16 ? pf_f16(((uint16_t *)P(Yp))[yi]) : ((float *)P(Yp))[yi];
+                cmp_val(&c2, got, r * wsl, b * wsl, y16 ? 2e-3 : 1.5e-3);   // f16 Ypair: + 2^-11 |y|
             }
         }
     }
@@ -551,6 +554,19 @@ static int test_moe16(const pf_kernel *gu, const pf_kernel *dn, int C) {
     ka = new_ka();
     setk64(ck, P(ka), "out", out); setk64(ck, P(ka), "Ypair", Yp); setk64(ck, P(ka), "tok_slot", ts);
     double us_c = run(ck, ccode, ka, C, g_time);
+    long cdiff = 0;   // combine: f32 sum of the 8 slots in j order, bit-exact
+    for (int t = 0; t < C; t++)
+        for (int n = 0; n < 2048; n++) {
+            float a = 0;
+            for (int j = 0; j < 8; j++) {
+                size_t yi = (size_t)rts[t * 8 + j] * 2048 + n;
+                float y = y16 ? (float)pf_f16(((uint16_t *)P(Yp))[yi]) : ((float *)P(Yp))[yi];
+                a = j ? a + y : y;
+            }
+            cdiff += ((float *)P(out))[(size_t)t * 2048 + n] != a;
+        }
+    printf("  %s C %d: %d outputs, %ld differ from the in-order f32 sum\n", ck->name, C, C * 2048, cdiff);
+    ok &= cdiff == 0;
     if (g_time) {
         long rows = (long)C * 8;
         double fl_gu = 2.0 * rows * K * 1024, fl_dn = 2.0 * rows * 512 * 2048;
@@ -576,19 +592,20 @@ static void enq_moe(const pf_kernel *k, uint64_t code, uint64_t X, uint64_t W0, 
 }
 
 static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
-    char n[5][64];
+    char n[6][64];
     snprintf(n[0], 64, "pf_gemm_moe_group_c1024"); snprintf(n[1], 64, "pf_gemm_moe_gu_%s_c1024", gt_s);
     snprintf(n[2], 64, "pf_gemm_moe_dn_%s_c1024", dt_s); snprintf(n[3], 64, "pf_gemm_moe_hgu_%s_c1024", gt_s);
-    snprintf(n[4], 64, "pf_gemm_moe_hdn_%s_c1024", dt_s);
-    const pf_kernel *K5[5]; uint64_t code[5];
-    for (int i = 0; i < 5; i++) { K5[i] = find(n[i]); if (!K5[i]) { printf("missing %s\n", n[i]); return 0; } code[i] = load_blob(n[i]); }
+    snprintf(n[4], 64, "pf_gemm_moe_hdn_%s_c1024", dt_s); snprintf(n[5], 64, "pf_gemm_moe_hdn_%s_y16_c1024", dt_s);
+    const pf_kernel *K5[6]; uint64_t code[6];
+    for (int i = 0; i < 6; i++) { K5[i] = find(n[i]); if (!K5[i]) { printf("missing %s\n", n[i]); return 0; } code[i] = load_blob(n[i]); }
     int K = 2048, gt = K5[1]->segt[0], dt = K5[2]->segt[0];
     size_t grb = pf_row_bytes(gt, K), drb = pf_row_bytes(dt, 512);
     uint64_t ids = gpu_alloc(4 * C * 8), tw = gpu_alloc(4 * C * 8), ei = gpu_alloc(2048), st = gpu_alloc(4 * (C * 8 + 64)),
              sw = gpu_alloc(4 * (C * 8 + 64)), ts = gpu_alloc(4 * C * 8), X = gpu_alloc((size_t)C * K / 32 * 40),
              Wg = gpu_alloc(grb * 512 * 256), Wu = gpu_alloc(grb * 512 * 256), Wd = gpu_alloc(drb * 2048 * 256),
              Hq = gpu_alloc((size_t)(C * 8 + 64) * 640), Hh = gpu_alloc((size_t)(C * 8 + 64) * 1024),
-             Yq = gpu_alloc((size_t)C * 8 * 2048 * 4), Yh = gpu_alloc((size_t)C * 8 * 2048 * 4);
+             Yq = gpu_alloc((size_t)C * 8 * 2048 * 4), Yh = gpu_alloc((size_t)C * 8 * 2048 * 4),
+             Y16 = gpu_alloc((size_t)C * 8 * 2048 * 2);
     routing(C, (uint32_t *)P(ids), (float *)P(tw));
     float *xf = malloc(sizeof(float) * (size_t)C * K);
     for (long i = 0; i < (long)C * K; i++) xf[i] = pf_rand_f(-2, 2) * ((pf_rand_u32() % 50) ? 1.0f : 8.0f);
@@ -615,10 +632,11 @@ static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
     enq_moe(K5[2], code[2], Hq, Wd, 0, Yq, ei, sw, C, 0);
     enq_moe(K5[3], code[3], X, Wg, Wu, Hh, ei, st, C, 1);
     enq_moe(K5[4], code[4], Hh, Wd, 0, Yh, ei, sw, C, 0);
+    enq_moe(K5[5], code[5], Hh, Wd, 0, Y16, ei, sw, C, 0);
     const uint32_t *E = (const uint32_t *)P(ei), *ST = (const uint32_t *)P(st);
     const float *SW = (const float *)P(sw);
     double *wg = malloc(sizeof(double) * 512 * K), *wu = malloc(sizeof(double) * 512 * K), *wd = malloc(sizeof(double) * 64 * 512);
-    double h[512], se[2] = {0, 0}, sr = 0, mx[2] = {0, 0};
+    double h[512], se[3] = {0, 0, 0}, sr = 0, mx[3] = {0, 0, 0};
     long cnt_v = 0;
     for (int e = 0; e < 256; e += 11) {
         uint32_t off = E[2 * e], cnt = E[2 * e + 1];
@@ -640,8 +658,9 @@ static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
                 double y = 0, b = 0;
                 for (int q = 0; q < 512; q++) { y += h[q] * wd[(size_t)j * 512 + q]; b += fabs(h[q] * wd[(size_t)j * 512 + q]); }
                 y *= SW[off + m]; b *= SW[off + m];
-                double got[2] = {((float *)P(Yq))[(size_t)(off + m) * 2048 + c0 + j], ((float *)P(Yh))[(size_t)(off + m) * 2048 + c0 + j]};
-                for (int i = 0; i < 2; i++) {
+                size_t yi = (size_t)(off + m) * 2048 + c0 + j;
+                double got[3] = {((float *)P(Yq))[yi], ((float *)P(Yh))[yi], pf_f16(((uint16_t *)P(Y16))[yi])};
+                for (int i = 0; i < 3; i++) {
                     double d = got[i] - y;
                     se[i] += d * d;
                     if (b > 0 && fabs(d) / b > mx[i]) mx[i] = fabs(d) / b;
@@ -652,7 +671,8 @@ static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
         }
     }
     printf("  prec %s/%s C %d, %ld Ypair values vs float64 from f32 X: iu8 chain rel RMS %.3e, max err/sum|terms| %.3e;"
-           " f16 chain rel RMS %.3e, max %.3e\n", gt_s, dt_s, C, cnt_v, sqrt(se[0] / sr), mx[0], sqrt(se[1] / sr), mx[1]);
+           " f16 chain rel RMS %.3e, max %.3e; f16 chain + f16 Ypair rel RMS %.3e, max %.3e\n", gt_s, dt_s, C, cnt_v,
+           sqrt(se[0] / sr), mx[0], sqrt(se[1] / sr), mx[1], sqrt(se[2] / sr), mx[2]);
     free(xf); free(wg); free(wu); free(wd);
     return sqrt(se[1] / sr) <= sqrt(se[0] / sr);
 }

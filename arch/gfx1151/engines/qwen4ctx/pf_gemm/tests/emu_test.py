@@ -366,7 +366,8 @@ def test_moe16(name, man, text, ref, rng, quick):
     else:
         hv = [pfemu.f2h(rng.uniform(-1, 1)) for _ in range(C * 8 * K)]
         ha = mem.alloc(struct.pack("<%dH" % len(hv), *hv), "H")
-        Yp = mem.alloc(NANB * (C * 8 * 2048), "Ypair")
+        # NaN canary: f32 NaN, or all-ones (f16 NaN) for the f16 Ypair kernels
+        Yp = mem.alloc(b"\xff" * (2 * C * 8 * 2048) if "_y16" in name else NANB * (C * 8 * 2048), "Ypair")
         swa = mem.alloc(struct.pack("<%df" % (C * 8 + 64), *(sw + [0.0] * 64)), "slot_w")
         vals = {"H": ha, "C": C, "Wdown": mem.alloc(tensors[0]), "Ypair": Yp, "einfo": ea, "slot_w": swa}
     emu = pfemu.Emu(text, mem)
@@ -408,7 +409,12 @@ def test_moe16(name, man, text, ref, rng, quick):
                     if Hb[2 * (s_ * 512 + p_) : 2 * (s_ * 512 + p_) + 2] != NAN16:
                         nbad += 1
         return worst, nbad, ncheck, len(wgs)
-    Yg = readf(mem, Yp, C * 8 * 2048)
+    y16 = "_y16" in name  # f16 Ypair (2^-11 output rounding: tolerance 2e-3)
+    if y16:
+        raw = bytes(mem.region(Yp))[: 2 * C * 8 * 2048]
+        Yg = [h16(v) for v in struct.unpack("<%dH" % (C * 8 * 2048), raw)]
+    else:
+        Yg = readf(mem, Yp, C * 8 * 2048)
     hb = struct.pack("<%dH" % len(hv), *hv)
     for e in exps:
         off, cnt = ei[2 * e], ei[2 * e + 1]
@@ -429,7 +435,7 @@ def test_moe16(name, man, text, ref, rng, quick):
                     got = Yg[(off + m) * 2048 + c0 + n]
                     e_ = abs(got - r * ws) if not math.isnan(got) else math.inf
                     worst = max(worst, e_ / (b * ws + 1e-30))
-                    nbad += not (e_ <= 1.5e-3 * b * ws + 1e-30)
+                    nbad += not (e_ <= (2e-3 if y16 else 1.5e-3) * b * ws + 1e-30)
                     ncheck += 1
     tested = set()
     for e in exps:
@@ -590,9 +596,15 @@ def test_combine(name, man, text, ref, rng, quick):
     _ei, _st, _sw, ts = ref.group(ids, w, C)
     mem = pfemu.Mem()
     yp = [pfemu.rf(rng.uniform(-1, 1)) for _ in range(C * 8 * 2048)]
+    if name.endswith("_h"):  # f16 Ypair
+        yb = [pfemu.f2h(x) for x in yp]
+        yp = [pfemu.h2f(x) for x in yb]
+        ybuf = struct.pack("<%dH" % len(yb), *yb)
+    else:
+        ybuf = struct.pack("<%df" % len(yp), *yp)
     vals = {
         "out": mem.alloc(NANB * (C * 2048)),
-        "Ypair": mem.alloc(struct.pack("<%df" % len(yp), *yp)),
+        "Ypair": mem.alloc(ybuf),
         "tok_slot": mem.alloc(struct.pack("<%dI" % (C * 8), *ts)),
     }
     emu = pfemu.Emu(text, mem)

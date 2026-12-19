@@ -908,6 +908,16 @@ class Emu:
 
             w.add_pend("vm", False, regs, ap)
             return
+        if mn == "global_store_b16":
+            vo, dsrc, sb = ops
+            base = w.sget(sb, 0) | w.sget(sb, 1) << 32
+            V0, Dv = w.vread(vo), w.vread(dsrc)
+            for l in lanes:
+                addr = base + V0[l] + off
+                if addr % 2:
+                    raise EmuError("misaligned global store at 0x%x" % addr)
+                self.mem.write(addr, struct.pack("<H", Dv[l] & 0xFFFF))
+            return
         if mn.startswith("global_store_b"):
             n = int(mn[14:]) // 32
             vo, dsrc, sb = ops
