@@ -44,6 +44,7 @@ if on all build pr; then
   log build start
   $L bash $PORT/arch/gfx1151/translate/build_kernels.sh -o $WORK/isa $PORT/arch/gfx1151/translate/lists/qwen4_mtp3.txt $PORT/arch/gfx1151/translate/lists/qwen4_other.txt > $O/b-isa.log 2>&1; res "build isa" $? ""
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh > $O/b-qsa.log 2>&1; res "build qsa" $? ""
+  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_lmh.sh > $O/b-lmh.log 2>&1; res "build lmh" $? ""
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh > $O/b-prefill.log 2>&1; res "build prefill" $? ""
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh > $O/b-pf.log 2>&1; res "build pf_gemm" $? ""
   $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_dec.sh > $O/b-dec.log 2>&1; res "build dec" $? ""
