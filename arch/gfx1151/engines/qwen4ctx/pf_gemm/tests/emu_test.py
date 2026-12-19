@@ -163,7 +163,8 @@ def check_close(tag, got, ref, bnd, tol, extra_nan_ok=False):
 def test_dense(name, man, text, ref, rng, quick):
     cfg = man["cfg"]
     K, segs, TM, CMAX = cfg["K"], cfg["segs"], cfg["TM"], cfg["CMAX"]
-    epi = cfg["epi"]
+    h16 = man["notes"].get("mode") == "h16"  # dense f16: 128-column tiles, f16 rounding tolerance
+    epi = cfg.get("epi", "f32")
     BM = 16 * TM
     MB = CMAX // BM
     C = BM + 9 if BM + 9 <= CMAX else CMAX - 7  # one full M-block and one partial
@@ -191,7 +192,7 @@ def test_dense(name, man, text, ref, rng, quick):
     NT = man["notes"]["NT"]
     # choose tiles: first, last, each segment start/end
     tiles = {0, NT - 1}
-    BN = 64 if epi == "swiglu" else 64 * cfg["TN"]
+    BN = 128 if h16 else 64 if epi == "swiglu" else 64 * cfg["TN"]
     t0 = 0
     if epi != "swiglu":
         for f, n in segs:
@@ -245,7 +246,7 @@ def test_dense(name, man, text, ref, rng, quick):
             B = ref.mm(X, C, K, TID[f], W[c0 * rb : c1 * rb], c1 - c0, absv=True)
             for m in range(C):
                 got = Yg[m * n + c0 : m * n + c1]
-                w_, b_ = check_close(name, got, R[m], B[m], 1e-5)
+                w_, b_ = check_close(name, got, R[m], B[m], 2e-3 if h16 else 1e-5)
                 worst = max(worst, w_)
                 nbad += b_
                 ncheck += c1 - c0
@@ -677,6 +678,7 @@ def main():
             continue  # pf_gemm_hc_upmix: GPU-tested bit for bit against its kernel chain (tests/qwen4ctx/gpu_test_pfhc.c)
         fn = {
             "dense": test_dense,
+            "h16": test_dense,
             "bf16": test_bf16,
             "gu": test_moe,
             "dn": test_moe,

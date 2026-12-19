@@ -31,6 +31,7 @@ PF="${PF:-0}"                                    # 1: chunked prefill (prefill_q
 PF_C="${PF_C:-1024}"                             # prefill rows per chunk (pf_gemm: 128, 256, 512, 1024)
 PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.bin from arch/gfx1151/engines/qwen4ctx/build_prefill.sh
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
+PF_H16="${PF_H16:-1}"                            # 1: dense prefill GEMMs as f16 WMMA (pf_gemm_h16_*), 0: iu8 (A/B)
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
 KBIN_Q4GEMV="${KBIN_Q4GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/build-q4gemv}"  # k_gemv_q4_0_b4_fast.bin (build_q4gemv.sh)
 Q4GEMV_LEGACY="${Q4GEMV_LEGACY:-0}"              # 1: the translated gfx1201 k_gemv_q4_0_b4_fast instead of the gfx1151 one (A/B)
@@ -72,7 +73,8 @@ if [ "$PF" = 1 ]; then
   if [ "$PF_GEMV" != 1 ]; then
     cp "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/pf_abi.inc" .
     for k in gdn_in qsa_in out hc_dn hc_up shexp_gu shexp_dn bf16_router bf16_ple bf16_indexer moe_group \
-             moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k moe_hdn_q6k mtp_eh mtp_hc_dn mtp_hc_up mtp_qsa_in hc_upmix; do
+             moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k moe_hdn_q6k mtp_eh mtp_hc_dn mtp_hc_up mtp_qsa_in hc_upmix \
+             ba h16_gdn_in h16_qsa_in h16_out h16_shexp_dn; do
       f="pf_gemm_${k}_c$PF_C.bin"
       [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512|1024)" >&2; exit 1; }
       cp "$PF_GEMM_KBIN/$f" build/
@@ -111,6 +113,7 @@ PF_OBJ=()
 if [ "$PF" = 1 ]; then
   PDEFS+=(-DPF_CHUNK "-DPF_C=$PF_C")
   [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK)
+  [ "$PF_H16" = 1 ] && PDEFS+=(-DPF_H16)           # dense f16 GEMMs (gdn_in/qsa_in/out/shexp_dn; 0 = iu8, A/B)
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
   "$NASM" $W -DMTP_K=$MTP_K "${PDEFS[@]}" -I.. -I. -f elf64 prefill_qwen4.asm -o build/prefill_qwen4.o
   PF_OBJ+=(build/prefill_qwen4.o)
