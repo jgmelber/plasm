@@ -18,7 +18,8 @@
 #             cold_start.py (shard 2 evicted before a start: decode speed must not drop).
 # Env: WORK (outputs, default arch/gfx1151/build), MODELS (holds qwen4-35b-a3b/, default models/), LL (install prefix of a
 #      llama.cpp v1.1.1 build, for the reference ids), UDATA (llama.cpp's src/unicode-data.cpp, optional),
-#      REF (dir with p{128,1024,4096,16384}.ids.json and the reference build's bench_qwen4.py plasm.pN.r0.json),
+#      REF (dir with p{128,1024,4096,16384}.ids.json and the reference build's bench_qwen4.py plasm.pN.r0.json;
+#      default PLASM_GATES_REF, so a lab can set its current reference once in its environment),
 #      BASE (git rev for gfx1201_ident.sh), NASM, LLVM.
 # Every build and GPU run holds /tmp/qwen4-gpu.lock. A dispatch timeout = GPU hang: stop, report.
 # Ends with one line per checked step and "GATES PASS|FAIL"; exit 1 when any step failed.
@@ -37,6 +38,7 @@ res() { # res NAME RC DETAIL: log a checked step and remember it for the summary
 }
 stage=${1:-all}
 on() { local s; for s in "$@"; do [ "$stage" = "$s" ] && return 0; done; return 1; }
+REF=${REF:-${PLASM_GATES_REF:-}}
 if [ -n "${REF:-}" ]; then P1K=$REF/p1024.ids.json; P16K=$REF/p16384.ids.json
 else P1K=$WORK/p3ctx/g1024.ids.json; P16K=$WORK/p3ctx/g16384.ids.json; fi
 on pr ids && [ -z "${REF:-}" ] && { echo "stage $stage needs REF (dir with pN.ids.json and plasm.pN.r0.json)"; exit 1; }
@@ -104,5 +106,5 @@ if on soak || { on all pr && [ "${SOAK:-0}" = 1 ]; }; then
   res "cold start" $? "$(tail -1 $O/s-cold.log)"
 fi
 printf '%s\n' "${SUMMARY[@]}" | tee -a $O/gates.log
-log "GATES $([ $FAILED = 0 ] && echo PASS || echo FAIL) ($stage)"
+log "GATES $([ $FAILED = 0 ] && echo PASS || echo FAIL) ($stage${REF:+, REF $REF})"
 exit $FAILED
