@@ -98,6 +98,7 @@ RDEFS=()
 "$NASM" $W -I.. -I. -f elf64 gguf_qwen4.asm -o build/gguf_qwen4.o
 DEFS=()
 [ "$PRINT_IDS" = 1 ] && DEFS+=(-DPRINT_IDS)
+[ "${DUMP_PF_LOGITS:-0}" = 1 ] && DEFS+=(-DDUMP_PF_LOGITS)   # first generated token's logits to stderr (A/B checks)
 SDEFS=()
 [ "$SERVE" = 1 ] && SDEFS+=(-DSERVE_STDIN)
 [ "$QSA_LEGACY" = 1 ] && SDEFS+=(-DQSA_LEGACY_DENSE)
