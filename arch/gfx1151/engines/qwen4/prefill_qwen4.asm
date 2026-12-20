@@ -956,7 +956,6 @@ pf_attn:
     add eax,r12d
     cmp eax,Q4_MAX_SEQ
     ja .too_long
-    mov rbx,[pf_bo]
     mov eax,[r15+Q4Layer.state_idx]
     call pf_kv_base
     PF_KA r9
@@ -1018,7 +1017,7 @@ pf_qsa_groups:
     imul rax,rdx
     add rax,[g_ctx]
     mov r14,rax                             ; layer context store
-    mov rbp,[pf_bo]
+    mov rbp,rbx                             ; activation block of the rows
     mov r12d,r12d
     ; c. k_qsa_iprep, QSA_B_MAX rows per launch
     xor r10d,r10d
@@ -1411,14 +1410,13 @@ pf_pg_moe_kernel:
 
 ; ----------------------------------------------------------------------------
 ; pf_hc_mix(rdi = norm_w, rsi = down_w, rdx = up_w, ecx = wtype (Q8_0 trunk, Q5_K blk.40)), rows r12d
-; PFA_RES_HC rows -> PFA_CUR and PFA_CUR_Q8 rows (main.asm run_hc_mix, n rows)
+; PFA_RES_HC rows -> PFA_CUR and PFA_CUR_Q8 rows of the activation block rbx (main.asm run_hc_mix, n rows)
 ; ----------------------------------------------------------------------------
 pf_hc_mix:
     push rbx
     push r13
     push r14
     push r15
-    mov rbx,[pf_bo]
     mov r13,rsi
     mov r14,rdx
     mov r15d,ecx
@@ -1744,93 +1742,14 @@ phc_up:
     ENQM KSLOT_HC_COMBINE, 256, 0, 1
 %endmacro
 
-; ============================================================================
-; qwen4_prefill_chunk(rdi = &tok_hist[0], esi = n, edx = pos0, ecx = n_prompt) -> eax
-; ============================================================================
-qwen4_prefill_chunk:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    mov [pf_tok],rdi
-    mov [pf_n],esi
-    mov [pf_pos0],edx
-    mov [pf_nprompt],ecx
-    test esi,esi
-    jz .bad
-    cmp esi,PF_C
-    ja .bad
-    lea eax,[rdx+rsi]
-    cmp eax,ecx
-    ja .bad
-    mov rax,[g_arena]
-    add rax,KSLOT_KERNARG_BASE
-    mov [g_ka_ptr],rax
-    mov dword [pf_ndisp],0
-    cmp dword [pf_inited],0
-    jne .inited
-    call pf_init
-.inited:
-    mov r12d,[pf_n]
-    mov r13d,[pf_pos0]
-    mov rbx,[pf_bo]
-    ; MTP rows: every row has a next token except the prompt's last position
-    lea eax,[r13d+r12d]
-    xor ecx,ecx
-    cmp eax,[pf_nprompt]
-    sete cl
-    mov [pf_final],ecx
-    mov eax,r12d
-    sub eax,ecx
-    mov [pf_m],eax
-
-    ; 1. Host rows: embeddings (n rows + the next token for the MTP), PLE n-gram lookups. The previous
-    ;    chunk wrote them into the other half while the GPU ran it (step 7) when it predicted this call.
-    cmp dword [pf_pre_ok],0
-    je .host_now
-    mov dword [pf_pre_ok],0
-    cmp [pf_pre_pos],r13d
-    jne .host_now
-    cmp [pf_pre_n],r12d
-    jne .host_now
-    mov rax,[pf_tok]
-    cmp [pf_pre_tok],rax
-    jne .host_now
-    xor dword [pf_hcur],1
-    mov eax,[pf_hcur]
-    mov rax,[pf_hbuf+rax*8]
-    mov [pf_host],rax
-    jmp .host_done
-.host_now:
-    mov eax,[pf_hcur]
-    mov rax,[pf_hbuf+rax*8]
-    mov [pf_host],rax
-    mov [pf_host_fill],rax
-    mov edi,r13d
-    mov esi,r12d
-    call pf_host_rows
-.host_done:
-
-    ; 2. res_hc[t][c] = emb[t] for c = 0..3 (k_init_hc, row-generic)
-    PF_KA r9
-    lea rdx,[rbx+PFA_RES_HC]
-    mov [r9+0x00],rdx
-    mov rdx,[pf_host]
-    add rdx,PFH_EMB
-    mov [r9+0x08],rdx
-    GRID_ROWS Q4_N_EMBD
-    ENQM KSLOT_INIT_HC, 256, 0, 2
-
-    ; 3. 40 trunk layers
-    xor r14d,r14d
-    lea r15,[g_layers]
-.layer_loop:
+; One layer's trunk (attn HC mix, mixer, out) on rows rbx/r12d/r13d of the current chunk or piece;
+; r14d = layer, r15 = &g_layers[layer] (a macro so that a loop over row pieces can expand it as well).
+%macro PF_LAYER_TRUNK 0
     call pf_maybe_sync
     cmp r14d,1
-    jne .skip_ple
+    jne %%skip_ple
     call pf_ple_block
-.skip_ple:
+%%skip_ple:
 %ifdef PF_GEMV_FALLBACK
     mov rdi,[r15+Q4Layer.hc_attn_norm]
     mov rsi,[r15+Q4Layer.hc_attn_down_inject]
@@ -1842,17 +1761,17 @@ qwen4_prefill_chunk:
     mov rsi,-1                              ; layers 0, 1 (after the PLE block): norm only
     xor edx,edx
     cmp r14d,1
-    jbe .attn_cn
+    jbe %%attn_cn
     mov rsi,PFA_MOE_OUT                     ; layers 2..39: the previous FFN's combine (+ gated shexp) first
     mov edx,1
-.attn_cn:
+%%attn_cn:
     mov rcx,[r15+Q4Layer.hc_attn_down_inject]
     mov r8,[r15+Q4Layer.hc_attn_up]
     call pf_hc_mix2
 %endif
     call pf_maybe_sync
     cmp dword [r15+Q4Layer.is_full_attn],0
-    jne .full_attn
+    jne %%full_attn
 
     ; === Gated DeltaNet ===
 %ifdef PF_GEMV_FALLBACK
@@ -1939,9 +1858,9 @@ qwen4_prefill_chunk:
 %else
     call pf_pg_out
 %endif
-    jmp .after_mixer
+    jmp %%after_mixer
 
-.full_attn:
+%%full_attn:
     ; === Full attention ===
 %ifdef PF_GEMV_FALLBACK
     DENSE PFA_QFULL, [r15+Q4Layer.attn_q], PFA_CUR_Q8, 8192, Q4_N_EMBD, PFS_QFULL, PFS_CUR_Q8, PF_WT_Q4_0, 1
@@ -1976,7 +1895,92 @@ qwen4_prefill_chunk:
     call pf_pg_out
 %endif
 
-.after_mixer:
+%%after_mixer:
+%endmacro
+
+; ============================================================================
+; qwen4_prefill_chunk(rdi = &tok_hist[0], esi = n, edx = pos0, ecx = n_prompt) -> eax
+; ============================================================================
+qwen4_prefill_chunk:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov [pf_tok],rdi
+    mov [pf_n],esi
+    mov [pf_pos0],edx
+    mov [pf_nprompt],ecx
+    test esi,esi
+    jz .bad
+    cmp esi,PF_C
+    ja .bad
+    lea eax,[rdx+rsi]
+    cmp eax,ecx
+    ja .bad
+    mov rax,[g_arena]
+    add rax,KSLOT_KERNARG_BASE
+    mov [g_ka_ptr],rax
+    mov dword [pf_ndisp],0
+    cmp dword [pf_inited],0
+    jne .inited
+    call pf_init
+.inited:
+    mov r12d,[pf_n]
+    mov r13d,[pf_pos0]
+    mov rbx,[pf_bo]
+    ; MTP rows: every row has a next token except the prompt's last position
+    lea eax,[r13d+r12d]
+    xor ecx,ecx
+    cmp eax,[pf_nprompt]
+    sete cl
+    mov [pf_final],ecx
+    mov eax,r12d
+    sub eax,ecx
+    mov [pf_m],eax
+
+    ; 1. Host rows: embeddings (n rows + the next token for the MTP), PLE n-gram lookups. The previous
+    ;    chunk wrote them into the other half while the GPU ran it (step 7) when it predicted this call.
+    cmp dword [pf_pre_ok],0
+    je .host_now
+    mov dword [pf_pre_ok],0
+    cmp [pf_pre_pos],r13d
+    jne .host_now
+    cmp [pf_pre_n],r12d
+    jne .host_now
+    mov rax,[pf_tok]
+    cmp [pf_pre_tok],rax
+    jne .host_now
+    xor dword [pf_hcur],1
+    mov eax,[pf_hcur]
+    mov rax,[pf_hbuf+rax*8]
+    mov [pf_host],rax
+    jmp .host_done
+.host_now:
+    mov eax,[pf_hcur]
+    mov rax,[pf_hbuf+rax*8]
+    mov [pf_host],rax
+    mov [pf_host_fill],rax
+    mov edi,r13d
+    mov esi,r12d
+    call pf_host_rows
+.host_done:
+
+    ; 2. res_hc[t][c] = emb[t] for c = 0..3 (k_init_hc, row-generic)
+    PF_KA r9
+    lea rdx,[rbx+PFA_RES_HC]
+    mov [r9+0x00],rdx
+    mov rdx,[pf_host]
+    add rdx,PFH_EMB
+    mov [r9+0x08],rdx
+    GRID_ROWS Q4_N_EMBD
+    ENQM KSLOT_INIT_HC, 256, 0, 2
+
+    ; 3. 40 trunk layers
+    xor r14d,r14d
+    lea r15,[g_layers]
+.layer_loop:
+    PF_LAYER_TRUNK
 %ifdef PF_GEMV_FALLBACK
     HC_COMBINE PFA_BLOCK_OUT, 0
     mov rdi,[r15+Q4Layer.hc_ffn_norm]
@@ -2495,6 +2499,7 @@ pf_ffn_block:
 .e_types:
     mov rdi,0xE048                          ; gate and up experts of different types
     jmp pf_fatal
+
 
 ; pf_pg_out: attn_out / ssm_out (Q4_0 2048 x 4096) on the MIX_Q8 rows -> BLOCK_OUT
 pf_pg_out:
