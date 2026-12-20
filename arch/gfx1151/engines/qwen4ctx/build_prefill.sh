@@ -39,6 +39,6 @@ EOF
   code=$(echo "$info" | sed -n 's/.*code \([0-9]*\) B.*/\1/p')
   printf '%-20s %8s %6s %6s %7s %s/%s\n' "$k" "$code" "$vg" "$sg" "$lds" "$rsrc1" "$rsrc2"
   # round trip: the disassembly must parse (catches encodings llvm-mc accepted but cannot print back)
-  "$LLVM/llvm-objdump" -d --mcpu=gfx1151 "$OUT/$k.o" | grep -q 's_endpgm' || { echo "$k: no s_endpgm in disassembly" >&2; exit 1; }
+  "$LLVM/llvm-objdump" -d --mcpu=gfx1151 "$OUT/$k.o" | grep 's_endpgm' > /dev/null || { echo "$k: no s_endpgm in disassembly" >&2; exit 1; }
 done
 echo "PF KERNELS OK $OUT"
