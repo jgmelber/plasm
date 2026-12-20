@@ -46,15 +46,21 @@ static inline void *gpu_kernarg(void) {
     return (void *)va;
 }
 /* load a Plasm blob (descriptor + code at 256) into executable memory */
+/* Load a Plasm kernel blob (64-byte descriptor, code at byte 256) into executable GPU memory sized from the file.
+   (It used to copy at most 64 KiB, so a bigger blob ran truncated code and faulted on the GPU.) */
 static inline uint64_t gpu_blob(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) die(path);
-    static unsigned char tmp[1 << 16];
-    size_t n = fread(tmp, 1, sizeof tmp, f);
-    fclose(f);
-    uint64_t va = c_kfd_alloc(1 << 16, KFD_ALLOC_VRAM_PUBLIC | KFD_MEM_EXECUTABLE);
+    if (fseek(f, 0, SEEK_END) != 0) die(path);
+    long size = ftell(f);
+    if (size < 256 || fseek(f, 0, SEEK_SET) != 0) { fprintf(stderr, "%s: ", path); die("not a kernel blob (< 256 bytes)"); }
+    uint64_t bytes = ((uint64_t)size + 4095) & ~4095ull;  /* whole pages; at least the old 64 KiB */
+    if (bytes < (1u << 16)) bytes = 1u << 16;
+    uint64_t va = c_kfd_alloc(bytes, KFD_ALLOC_VRAM_PUBLIC | KFD_MEM_EXECUTABLE);
     if (!va) die("kfd_alloc code");
-    memcpy((void *)va, tmp, n);
+    size_t n = fread((void *)va, 1, (size_t)size, f);
+    fclose(f);
+    if (n != (size_t)size) { fprintf(stderr, "%s: read %zu of %ld bytes: ", path, n, size); die("short read"); }
     return va;
 }
 static inline void gpu_run(uint64_t desc, void *ka, uint32_t grid_threads, uint32_t block, uint32_t lds) {
