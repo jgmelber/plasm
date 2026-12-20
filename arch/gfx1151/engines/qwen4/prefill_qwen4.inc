@@ -186,7 +186,8 @@
 %define PFK_G_HC_UPMIX  (32*8)      ; pf_gemm_hc_upmix: hc_up GEMM + k_hc_pre_mix epilogue (pf_gemm)
 %define PFK_G_BA        (33*8)      ; pf_gemm_ba: gdn_in's Q8_0 beta/alpha rows alone (PF_H16 builds)
 %define PFK_MOE_TOPK    (34*8)      ; pf_moe_topk: router softmax + top-8, one wave per row (k_moe_router's bits)
-%define PF_NKERN        35
+%define PFK_MOE_GROUP   (35*8)      ; pf_moe_group: moe_group with per-word popcount prefixes, any C <= 16384 (same outputs)
+%define PF_NKERN        36
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
 %define PF_GDN_LDS      41472       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)

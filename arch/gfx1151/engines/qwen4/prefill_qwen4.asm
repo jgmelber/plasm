@@ -122,6 +122,7 @@ PF_INCBIN pfb_qsa_fattn,  "build/pf_qsa_fattn.bin"
 PF_INCBIN pfb_hc_cn,      "build/pf_hc_cn.bin"
 PF_INCBIN pfb_hc_silu,    "build/pf_hc_silu.bin"
 PF_INCBIN pfb_moe_topk,   "build/pf_moe_topk.bin"
+PF_INCBIN pfb_moe_group,  "build/pf_moe_group.bin"
 %ifndef PF_GEMV_FALLBACK
 %defstr PF_C_STR PF_C
 %macro PF_INCBIN_PG 2               ; label, kernel name without _c<PF_C>
@@ -189,6 +190,7 @@ pf_blob_tab:
     dq 0, 0, 0, 0
 %endif
     dq pfb_moe_topk, pfb_moe_topk_end
+    dq pfb_moe_group, pfb_moe_group_end
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
@@ -2186,8 +2188,8 @@ pf_ffn_block:
     mov [r9+PGF(MOE_GROUP,SLOT_W)],rdx
     lea rdx,[rbx+PFA_TOK_SLOT]
     mov [r9+PGF(MOE_GROUP,TOK_SLOT)],rdx
-    mov edx,(PGGRID(MOE_GROUP) * PGF(MOE_GROUP,BLOCK))
-    ENQP PFK_G_MOE_GROUP, PGF(MOE_GROUP,BLOCK), 0, 1
+    mov edx,1024                            ; one workgroup of 1024 (pf_moe_group: same kernarg and outputs)
+    ENQP PFK_MOE_GROUP, 1024, 0, 1
     ; routed experts gate/up + SwiGLU -> H (f16 per slot, pf_abi.inc: k0 k2 k1 k3 order in each group of 4)
     mov eax,[r15+Q4Layer.t_gate_exps]
     cmp eax,[r15+Q4Layer.t_up_exps]
