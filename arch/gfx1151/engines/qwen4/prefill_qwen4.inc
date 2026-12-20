@@ -75,7 +75,14 @@
 
 ; --- offsets in the prefill activation BO (each region PF_C rows, 64 KiB aligned) ---
 %define PF_ALIGN(x)     (((x) + 0xFFFF) & ~0xFFFF)
-%define PFA_RES_HC      0
+; PF_C > 2048: the BO is over 2 GiB, more than a signed 32-bit displacement reaches; pf_bo then holds
+; BO + PF_BO_BIAS and the PFA_* offsets start at -PF_BO_BIAS, so every [base+PFA_*] stays within +-2 GiB
+%if PF_C > 2048
+%define PF_BO_BIAS      0x40000000
+%else
+%define PF_BO_BIAS      0
+%endif
+%define PFA_RES_HC      (0 - PF_BO_BIAS)
 %define PFA_XN          (PFA_RES_HC      + PF_ALIGN(PF_C * PFS_RES_HC))
 %define PFA_XN_Q8       (PFA_XN          + PF_ALIGN(PF_C * PFS_XN))
 %define PFA_CUR         (PFA_XN_Q8       + PF_ALIGN(PF_C * PFS_XN_Q8))
@@ -133,7 +140,7 @@
 %define PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
 %define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
 %define PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
-%define PF_BO_SIZE      (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))
+%define PF_BO_SIZE      (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD) + PF_BO_BIAS)
 
 ; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0

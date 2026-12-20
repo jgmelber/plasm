@@ -374,6 +374,9 @@ qwen4_prefill_alloc:
     call kfd_alloc
     test rax,rax
     jz .err
+%if PF_BO_BIAS
+    add rax,PF_BO_BIAS
+%endif
     mov [pf_bo],rax
     mov rdi,(2 * PF_HOST_SIZE)
     mov rsi,KFD_ALLOC_GTT_COHERENT
