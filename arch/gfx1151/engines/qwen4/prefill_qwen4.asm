@@ -110,7 +110,11 @@ align 256
     incbin %2
 %1_end:
 %endmacro
+%ifdef PF_H16                          ; f16 QKVZ rows (pf_gemm_h16o_gdn_in -> pf_gdn_scan_h, pf_conv_c mode 2)
+PF_INCBIN pfb_gdn_scan,   "build/pf_gdn_scan_h.bin"
+%else
 PF_INCBIN pfb_gdn_scan,   "build/pf_gdn_scan.bin"
+%endif
 PF_INCBIN pfb_conv_c,     "build/pf_conv_c.bin"
 PF_INCBIN pfb_ple_gate,   "build/pf_misc_ple_gate.bin"
 PF_INCBIN pfb_ple_conv,   "build/pf_misc_ple_conv.bin"
@@ -130,7 +134,7 @@ PF_INCBIN pfb_moe_group,  "build/pf_moe_group.bin"
   PF_INCBIN %1, %%f
 %endmacro
 %ifdef PF_H16                          ; dense f16 GEMMs (gdn_in's Q8_0 beta/alpha rows: pf_gemm_ba)
-PF_INCBIN_PG pfb_g_gdn_in,    "pf_gemm_h16_gdn_in"
+PF_INCBIN_PG pfb_g_gdn_in,    "pf_gemm_h16o_gdn_in"
 PF_INCBIN_PG pfb_g_qsa_in,    "pf_gemm_h16_qsa_in"
 PF_INCBIN_PG pfb_g_out,       "pf_gemm_h16_out"
 %else
@@ -201,6 +205,9 @@ pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
 %ifdef DUMP_YMAX
 pf_ymax_tag:    resd 1
 pf_ymax_v:      resd 2
+%endif
+%ifdef DUMP_QKVZMAX
+pf_qkvzmax_buf: resd 2
 %endif
 pf_host:        resq 1          ; host-written embedding / PLE rows of this chunk (GTT coherent)
 pf_hbuf:        resq 2          ; the two halves of the host rows BO (chunk k uses one, k + 1 is written to the other)
@@ -334,6 +341,64 @@ pf_fatal:
 pf_enq:
     inc dword [pf_ndisp]
     jmp kfd_enqueue
+
+%ifdef DUMP_QKVZMAX
+; ----------------------------------------------------------------------------
+; pf_qkvzmax (f16 range check for the QKVZ rows, build option DUMP_QKVZMAX=1, PF_H16 builds): wait for
+; the queue, then write "QKVZ" + u32 (max |half| bits over the chunk's r12d rows x 12288) to stderr.
+; ----------------------------------------------------------------------------
+pf_qkvzmax:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    call pf_sync
+    mov rsi,[pf_bo]
+    add rsi,PFA_QKVZ
+    mov ecx,r12d
+    imul ecx,ecx,(12288 * 2 / 16)           ; rows * 24576 B / 16 B per xmm
+    pcmpeqw xmm2,xmm2
+    psrlw xmm2,1                            ; 0x7fff
+    pxor xmm0,xmm0
+.q:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxuw xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .q
+    pshufd xmm1,xmm0,0x4e
+    pmaxuw xmm0,xmm1
+    pshufd xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    movdqa xmm1,xmm0
+    psrld xmm1,16
+    pmaxuw xmm0,xmm1
+    movd eax,xmm0
+    and eax,0xffff
+    mov dword [pf_qkvzmax_buf],0x5a564b51   ; "QKVZ"
+    mov [pf_qkvzmax_buf+4],eax
+    mov eax,1                               ; write(2, buf, 8)
+    mov edi,2
+    lea rsi,[pf_qkvzmax_buf]
+    mov edx,8
+    syscall
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+%endif
 
 ; pf_sync: wait for the queue, reset the kernarg ring
 pf_sync:
@@ -1683,6 +1748,9 @@ qwen4_prefill_chunk:
     lea r11,[rbx+PFA_BA]
     PGSET r8, [r15+Q4Layer.attn_k], r11
     PGGO PFK_G_BA, BA, 0
+%ifdef DUMP_QKVZMAX
+    call pf_qkvzmax
+%endif
 %else
     PGSET r8, [r15+Q4Layer.attn_q], r10, [r15+Q4Layer.attn_k], r11
     PGGO PFK_G_GDN_IN, GDN_IN, 1
@@ -1698,7 +1766,11 @@ qwen4_prefill_chunk:
     mov [r9+0x00],rdx
     lea rdx,[rbx+PFA_QKVZ]
     mov [r9+0x08],rdx
+%ifdef PF_H16
+    lea rdx,[rbx+PFA_QKVZ+16384]            ; z: halves 8192.. of the f16 row
+%else
     lea rdx,[rbx+PFA_QKVZ+32768]
+%endif
     mov [r9+0x10],rdx
     lea rdx,[rbx+PFA_BA]
     mov [r9+0x18],rdx
@@ -1732,7 +1804,11 @@ qwen4_prefill_chunk:
     mov rdx,[r15+Q4Layer.attn_v]
     mov [r9+0x18],rdx
     mov [r9+0x20],r12d
+%ifdef PF_H16
+    mov dword [r9+0x24],2                   ; mode 2: f16 QKVZ rows
+%else
     mov dword [r9+0x24],1
+%endif
     mov edx,2048
     ENQP PFK_CONV_C, 256, 0, 1
 %ifdef PF_GEMV_FALLBACK

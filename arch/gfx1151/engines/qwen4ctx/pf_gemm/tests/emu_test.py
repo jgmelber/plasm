@@ -160,7 +160,7 @@ def check_close(tag, got, ref, bnd, tol, extra_nan_ok=False):
 
 
 # ------------------------------------------------------------------------------------------------
-def test_dense(name, man, text, ref, rng, quick):
+def test_dense(name, man, text, ref, rng, quick, c_override=None):
     cfg = man["cfg"]
     K, segs, TM, CMAX = cfg["K"], cfg["segs"], cfg["TM"], cfg["CMAX"]
     h16 = man["notes"].get("mode") == "h16"  # dense f16: 128-column tiles, f16 rounding tolerance
@@ -168,6 +168,8 @@ def test_dense(name, man, text, ref, rng, quick):
     BM = 16 * TM
     MB = CMAX // BM
     C = BM + 9 if BM + 9 <= CMAX else CMAX - 7  # one full M-block and one partial
+    if c_override:
+        C = c_override
     mem = pfemu.Mem()
     xs = [rng.uniform(-2, 2) * (8.0 if rng.random() < 0.02 else 1.0) for _ in range(C * K)]
     X = ref.quant(xs)
@@ -230,11 +232,17 @@ def test_dense(name, man, text, ref, rng, quick):
         return worst, nbad, ncheck, len(wgs)
     for i, (f, n, W, wa) in enumerate(Ws):
         rb = pfgen.rowbytes(f, K)
-        Yg = readf(mem, Ys[i], C * n)
+        o16 = man["cfg"].get("out16", False)  # f16 output rows (pf_gemm_h16o_*)
+        if o16:
+            Yg = [pfemu.h2f(v) for v in struct.unpack("<%dH" % (C * n), bytes(mem.region(Ys[i]))[: 2 * C * n])]
+        else:
+            Yg = readf(mem, Ys[i], C * n)
         segt0 = sum((nn + BN - 1) // BN for _, nn in segs[:i])
         segt1 = segt0 + (n + BN - 1) // BN
         for t in range(segt0, segt1):
             c0, c1 = (t - segt0) * BN, min(n, (t - segt0) * BN + BN)
+            if t not in tiles and o16:
+                continue  # f16 rows: NaN-fill check does not apply (pf_gpu checks rows past C)
             if t not in tiles:
                 # untouched: still NaN
                 for m in range(C):
@@ -703,6 +711,11 @@ def main():
         rng = random.Random(zlib.crc32(name.encode()) + int(os.environ.get("PF_SEED", "0")))
         try:
             worst, nbad, ncheck, nwg = fn(name, m, text, ref, rng, quick)
+            BMh = 16 * m["cfg"].get("TM", 0)
+            if mode == "h16" and m["cfg"]["CMAX"] <= BMh + 8:
+                # one M-block per chunk: also a C = 9 chunk so the nT = 1 code path runs (the plant's target)
+                w2, b2, c2, g2 = fn(name, m, text, ref, rng, quick, c_override=9)
+                worst, nbad, ncheck, nwg = max(worst, w2), nbad + b2, ncheck + c2, nwg + g2
             ok = nbad == 0
             msg = "checked %d outputs on %d WGs, worst err/bound %.2e, %d bad" % (ncheck, nwg, worst, nbad)
         except pfemu.EmuError as e:

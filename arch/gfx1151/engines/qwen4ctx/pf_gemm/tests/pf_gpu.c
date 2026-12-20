@@ -220,13 +220,17 @@ static int test_dense(const pf_kernel *k, uint64_t code, int C, double *us_out, 
             pf_ref_mm_q8(P(X), C, K, k->segt[s], ws, nsel, R, nsel);
             pf_ref_mm_q8_abs(P(X), C, K, k->segt[s], ws, nsel, B, nsel);
             const float *y = (const float *)P(Y[s]);
+            const uint16_t *y16 = strstr(k->name, "_h16o_") ? (const uint16_t *)P(Y[s]) : NULL;  // f16 output rows
             for (int m = 0; m < C; m++)
-                for (int i = 0; i < nsel; i++) cmp_val(&c, y[(size_t)m * n + cols[i]], R[m * nsel + i], B[m * nsel + i],
-                                                       k->kind == 11 ? 2e-3 : 1e-5);
+                for (int i = 0; i < nsel; i++) {
+                    size_t ix = (size_t)m * n + cols[i];
+                    cmp_val(&c, y16 ? pf_f16(y16[ix]) : y[ix], R[m * nsel + i], B[m * nsel + i], k->kind == 11 ? 2e-3 : 1e-5);
+                }
             for (int m = C; m < k->CMAX; m++)           // rows beyond C untouched
                 for (int j = 0; j < n; j += 13) {
                     c.checked++;
-                    if (!is_sent(&y[(size_t)m * n + j])) c.bad++;
+                    size_t ix = (size_t)m * n + j;
+                    if (y16 ? y16[ix] != (ix & 1 ? 0x7FC0 : 0x0123) : !is_sent(&y[ix])) c.bad++;
                 }
             free(cols); free(ws); free(R); free(B);
         }
@@ -683,7 +687,7 @@ static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
 // Pass if the f16 kernel's max and rms errors are no larger than 1.02x the iu8 kernel's.
 static int test_dense_prec(const pf_kernel *kh, int C) {
     char in[64];
-    const char *stem = kh->name + strlen("pf_gemm_h16_");
+    const char *stem = kh->name + strlen(strstr(kh->name, "_h16o_") ? "pf_gemm_h16o_" : "pf_gemm_h16_");
     snprintf(in, sizeof in, "pf_gemm_%s", stem);
     const pf_kernel *ki = find(in);
     if (!ki) { printf("  no iu8 twin %s\n", in); return 0; }
@@ -727,7 +731,9 @@ static int test_dense_prec(const pf_kernel *kh, int C) {
                 for (int q = 0; q < K; q++) { y += (double)xf[(size_t)m * K + q] * w[q]; b += fabs(xf[(size_t)m * K + q] * w[q]); }
                 const float *g[2] = {(const float *)P(Yh[s]), (const float *)P(Yi[s])};
                 for (int v = 0; v < 2; v++) {
-                    double e = fabs(g[v][(size_t)m * kh->segn[s] + j] - y);
+                    size_t ix = (size_t)m * kh->segn[s] + j;
+                    double gv = (!v && strstr(kh->name, "_h16o_")) ? pf_f16(((const uint16_t *)P(Yh[s]))[ix]) : g[v][ix];
+                    double e = fabs(gv - y);
                     if (e / b > mx[v]) mx[v] = e / b;
                     se[v] += e * e;
                 }
