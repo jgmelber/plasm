@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 cd "$HERE"
 GGML_DIR=${GGML_DIR:?set GGML_DIR to a directory with ggml-quants.c and ggml-common.h}
 NASM=${NASM:-nasm}
-bash build_pf.sh "${CMAX:-128,256,512,1024,2048}"
+bash build_pf.sh "${CMAX:-128,256,512,1024,2048,4096}"
 python3 -I tests/ggml_xcheck_gen.py "$GGML_DIR/ggml-quants.c" build/ggml_xcheck.c
 gcc -O2 -std=gnu11 -w -I"$GGML_DIR" -I tests tests/pf_selftest.c tests/pf_ref.c build/ggml_xcheck.c -lm -o build/pf_selftest
 build/pf_selftest
