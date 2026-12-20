@@ -7,8 +7,9 @@
 #                                 b-tok per-token prefill, MAX_SEQ 32768
 #   link: link_check.sh (CPU: seven gfx1151 engine configurations assemble and link) and gfx1201_ident.sh (the gfx1201
 #        engines are byte-identical to BASE, default origin/main)
-#   2. unit:  QSA kernel tests, decode kernel tests, prefill harness, pf_gemm pf_gpu, q4gemv, prefill attention (each
-#        against float64 or bit-exact references, with planted failures); tokenizer vs llama.cpp (not in "pr")
+#   2. unit:  QSA kernel tests, decode kernel tests (small kernels, MoE down, HC Q8), prefill harness, pf_gemm pf_gpu,
+#        q4gemv, prefill attention (each against float64 or bit-exact references, with planted failures);
+#        tokenizer vs llama.cpp (not in "pr")
 #   ids: idcheck.py: b-pf greedy ids on REF's 4 prompts (pN.ids.json) identical to REF's plasm.pN.r0.json
 #   3. gates: for N in 1024 4096 16384: llama.cpp greedy ids (p3_ctx.sh, same GGUF), then Plasm b-pf on the same
 #             prompt ids, timed (timed_serve.py): identical prefix, prefill tok/s, decode tok/s; per-token b-tok
@@ -64,6 +65,8 @@ if on all unit pr; then
   TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh > $O/u-dec.log 2>&1; res "decode kernels" $? "$(tail -1 $O/u-dec.log)"
   (cd $PORT/arch/gfx1151/tests/qwen4ctx && bash run_halo.sh harness && bash run_halo.sh gemm) > $O/u-pf.log 2>&1; res "prefill kernels" $? "$(tail -1 $O/u-pf.log)"
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh > $O/u-q4gemv.log 2>&1; res "q4gemv kernel" $? "$(tail -1 $O/u-q4gemv.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_moedn_tests.sh > $O/u-moedn.log 2>&1; res "decode moe down kernels" $? "$(tail -1 $O/u-moedn.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q8hc_tests.sh > $O/u-q8hc.log 2>&1; res "decode hc q8 kernels" $? "$(tail -1 $O/u-q8hc.log)"
   $L $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build/gemv_gpu $WORK/isa/bin $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build --plant > $O/u-gemv.log 2>&1; res "decode gemv kernels" $? "$(tail -1 $O/u-gemv.log)"
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_pfattn_tests.sh > $O/u-pfattn.log 2>&1; res "pf attention" $? "$(tail -1 $O/u-pfattn.log)"
 fi
