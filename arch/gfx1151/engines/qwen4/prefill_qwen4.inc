@@ -140,7 +140,8 @@
 %define PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
 %define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
 %define PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
-%define PF_BO_SIZE      (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD) + PF_BO_BIAS)
+%define PFA_GDN_SCR     (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))  ; pf_gdn_scan q/k rows: [32 v-heads][16][256] f32
+%define PF_BO_SIZE      (PFA_GDN_SCR     + PF_ALIGN(32 * 16384) + PF_BO_BIAS)
 
 ; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
@@ -187,6 +188,6 @@
 %define PF_NKERN        34
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
-%define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)
+%define PF_GDN_LDS      41472       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)
 
 %endif

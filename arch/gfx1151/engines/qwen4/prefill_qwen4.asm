@@ -1693,6 +1693,8 @@ qwen4_prefill_chunk:
     mov [r9+0x48],rax                       ; conv state
     mov rdx,[r15+Q4Layer.attn_v]
     mov [r9+0x50],rdx                       ; conv weights
+    lea rdx,[rbx+PFA_GDN_SCR]
+    mov [r9+0x58],rdx                       ; q/k rows for the scalar loads (16 KiB per v-head)
     mov edx,(32*128)
     ENQP PFK_GDN_SCAN, 128, PF_GDN_LDS, 1
     ; then the conv-state carry (pf_conv_c mode 1: the last 3 QKVZ rows), after the scan read the old state
