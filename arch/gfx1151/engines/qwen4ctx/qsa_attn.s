@@ -2,7 +2,9 @@
 // Contract: arch/gfx1201/engines/qwen4/qwen4_ctx.inc (KA_AT_*, the cell rule, ACT_QSA_PART_*).
 //
 // Workgroup = 256 threads = 8 waves = the 8 q heads h = g*8 + w that share kv head g.
-// wg = (row*2 + g)*33 + chunk; a chunk is 64 consecutive entries of the row's kept-cell list:
+// wg = (chunk*2 + g)*nrows + row (the rows of one chunk are adjacent workgroups: they read mostly the same
+// blocks, so the K/V lines are reused in L2 instead of refetched); a chunk is 64 consecutive entries of the row's
+// kept-cell list:
 //   r = pos0 + row, nv = (r+1) >> 2
 //   dense  (nv <= 512): n_cells = r+1, cell(i) = i
 //   sparse (nv  > 512): n_cells = 2048 + ((r+1)&3); cell(i) = 4*sel[4 + (i>>2)] + (i&3) for i < 2048,
@@ -31,16 +33,20 @@ k_qsa_attn:
     v_and_b32       v0, 31, v0                  // lane
     v_readfirstlane_b32 s20, v1                 // w (wave in workgroup)
     v_lshlrev_b32   v2, 4, v0                   // lane*16
-    // row = wg / 66 (wg < 8*66: (wg*993) >> 16 is exact), rem = wg % 66, g = rem >= 33, chunk = rem - 33g
-    s_mul_i32       s21, s2, 993
-    s_lshr_b32      s21, s21, 16
-    s_mul_i32       s22, s21, 66
-    s_sub_u32       s22, s2, s22
-    s_cmp_ge_u32    s22, 33
-    s_cselect_b32   s23, 1, 0                   // g
-    s_cselect_b32   s24, 33, 0
-    s_sub_u32       s22, s22, s24               // chunk
+    // chunk-major order: wg = (chunk*2 + g)*nrows + row (the nrows rows of one chunk are adjacent workgroups)
     s_waitcnt       lgkmcnt(0)
+    v_cvt_f32_u32   v4, s2
+    v_add_f32       v4, 0.5, v4
+    v_cvt_f32_u32   v5, s17
+    v_rcp_f32       v5, v5
+    s_waitcnt_depctr depctr_va_vdst(0)
+    v_mul_f32       v4, v4, v5
+    v_cvt_u32_f32   v4, v4                      // q = wg / nrows (exact: wg < 528, nrows <= 8)
+    v_readfirstlane_b32 s24, v4
+    s_mul_i32       s21, s24, s17
+    s_sub_u32       s21, s2, s21                // row
+    s_and_b32       s23, s24, 1                 // g
+    s_lshr_b32      s22, s24, 1                 // chunk
     s_cmp_ge_u32    s21, s17
     s_cbranch_scc1  .Lexit
     s_add_u32       s25, s16, s21               // r
