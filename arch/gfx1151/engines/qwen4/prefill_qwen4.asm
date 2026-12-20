@@ -950,7 +950,8 @@ pf_attn:
 ;   d. per group of <= PF_QSA_G rows with a sparse row: k_qsa_score per QSA_B_MAX rows (sub-groups with a
 ;      sparse row only; top-k reads no scores for dense rows), then k_qsa_topk -> the group's PFA_QSA_SEL rows.
 ;      Each row's selection uses only keys of rows <= itself, all written by c., so grouping changes nothing.
-;   e+f. pf_qsa_fattn on every row: attention + normalize + gate -> PFA_ATTN_OUT rows (no partials).
+;   e. pf_qsa_fattn mode 1: K/V of blocks 0 .. (pos0 + rows - 1)/4 -> f16 hi/lo (PFA_QSA_KVS).
+;   f. pf_qsa_fattn mode 0 on every row (WMMA, groups of 2 rows): attention + normalize + gate -> PFA_ATTN_OUT.
 ; Top-k ncols = llama's value for a ubatch ending at pos0 + rows (llama's prefill ubatch is 512 = PF_C);
 ; with PF_C > 512, for the 512-row ubatch holding the group (PF_QSA_G divides 512).
 ; ----------------------------------------------------------------------------
@@ -1166,16 +1167,36 @@ pf_qsa_groups:
     add [rsp+8],eax
     jmp .grp
 .attn:
-    ; e+f. fused gathered attention over every row -> PFA_ATTN_OUT rows
+    ; e. K/V of every block up to the chunk's last position -> f16 hi/lo pairs (PFA_QSA_KVS: KS, then VS)
     PF_KA r9
-    lea rdx,[rbp+PFA_ATTN_Q]
-    mov [r9+KA_AT_Q],rdx
+    mov rdx,PFA_QSA_KVS
+    add rdx,rbp
+    mov [r9+KA_AT_Q],rdx                    ; KS
+    mov rax,Q4_MAX_SEQ * 2048
+    add rax,rdx
+    mov [r9+KA_AT_SEL],rax                  ; VS
     mov rdx,CTX_K_OFF
     add rdx,r14
     mov [r9+KA_AT_K_CACHE],rdx
     mov rdx,CTX_V_OFF
     add rdx,r14
     mov [r9+KA_AT_V_CACHE],rdx
+    lea edx,[r13+r12+3]
+    shr edx,2                               ; blocks
+    mov [r9+KA_AT_NROWS],edx
+    mov dword [r9+KA_AT_SCALE+4],1          ; mode 1
+    shl edx,7
+    ENQP PFK_QSA_FATTN, 128, 0, 1
+    ; f. gathered attention over every row (WMMA, groups of 2 rows) -> PFA_ATTN_OUT rows
+    PF_KA r9
+    lea rdx,[rbp+PFA_ATTN_Q]
+    mov [r9+KA_AT_Q],rdx
+    mov rdx,PFA_QSA_KVS
+    add rdx,rbp
+    mov [r9+KA_AT_K_CACHE],rdx              ; KS
+    mov rax,Q4_MAX_SEQ * 2048
+    add rdx,rax
+    mov [r9+KA_AT_V_CACHE],rdx              ; VS
     lea rdx,[rbp+PFA_QSA_SEL]
     mov [r9+KA_AT_SEL],rdx
     lea rdx,[rbp+PFA_ATTN_OUT]
@@ -1185,10 +1206,11 @@ pf_qsa_groups:
     mov [r9+KA_AT_POS0],r13d
     mov [r9+KA_AT_NROWS],r12d
     mov dword [r9+KA_AT_SCALE],Q4_ATTN_SCALE_F32
-    mov dword [r9+KA_AT_SCALE+4],0
-    mov edx,r12d
-    shl edx,6                               ; rows * 2 kv heads * 32
-    ENQP PFK_QSA_FATTN, 32, 0, 1
+    mov dword [r9+KA_AT_SCALE+4],0          ; mode 0
+    lea edx,[r12+1]
+    shr edx,1
+    shl edx,8                               ; ceil(rows/2) row pairs * 2 kv heads * 128
+    ENQP PFK_QSA_FATTN, 128, 0, 1
 .done:
     add rsp,32
     pop r15

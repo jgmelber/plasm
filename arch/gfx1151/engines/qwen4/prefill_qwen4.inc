@@ -141,7 +141,11 @@
 %define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
 %define PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
 %define PFA_GDN_SCR     (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))  ; pf_gdn_scan q/k rows: [32 v-heads][16][256] f32
-%define PF_BO_SIZE      (PFA_GDN_SCR     + PF_ALIGN(32 * 16384) + PF_BO_BIAS)
+; pf_qsa_fattn's K/V split of the current layer (written by its mode-1 launch every chunk): KS f16 [pos][2][hi|lo 256],
+; then VS f16 [pos/4][2][hi|lo][256 dims][4 cells]; 4 KiB per position, sized by Q4_MAX_SEQ (not PF_C)
+%define PFS_QSA_KVS     (Q4_MAX_SEQ * 4096)
+%define PFA_QSA_KVS     (PFA_GDN_SCR     + PF_ALIGN(32 * 16384))
+%define PF_BO_SIZE      (PFA_QSA_KVS     + PF_ALIGN(PFS_QSA_KVS) + PF_BO_BIAS)
 
 ; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
