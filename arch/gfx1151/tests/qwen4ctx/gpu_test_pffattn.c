@@ -192,7 +192,13 @@ int main(int argc, char **argv) {
         memcpy(kx + 0x34, &nblk, 4); memcpy(kx + 0x3c, &one, 4);
         for (int rep = 0; rep < (ntime ? ntime : 1); rep++) {
             double t0 = now_us();
-            c_kfd_enqueue(k_new, (uint64_t)kx, nblk * 128, 128, 0, 1);
+            /* in two launches, as the engine appends blocks chunk by chunk (first block at +0x30) */
+            uint32_t h = nblk / 2, rest = nblk - h;
+            uint8_t *ky = ka + 256 * 198;
+            memcpy(ky, kx, 64);
+            memcpy(kx + 0x34, &h, 4); memcpy(ky + 0x30, &h, 4); memcpy(ky + 0x34, &rest, 4);
+            if (h) c_kfd_enqueue(k_new, (uint64_t)kx, h * 128, 128, 0, 1);
+            c_kfd_enqueue(k_new, (uint64_t)ky, rest * 128, 128, 0, 1);
             c_kfd_enqueue(k_new, (uint64_t)kf, (nrows + 1) / 2 * 256, 128, 0, 1);
             if (c_kfd_sync() < 0) die("timeout");
             t_new += now_us() - t0;

@@ -206,6 +206,10 @@ pf_blob_tab:
 section .bss
 align 16
 pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
+%ifdef PF_QSA
+pf_kvs:         resq 1          ; K/V f16 hi/lo split, PF_KVS_LAYERS x PF_KVS_STRIDE (prefill_qwen4.inc)
+pf_kvs_hw:      resd QSA_CTX_LAYERS ; complete blocks of the layer converted (PF_KVS_LAYERS > 1 only)
+%endif
 %ifdef DUMP_YMAX
 pf_ymax_tag:    resd 1
 pf_ymax_v:      resd 2
@@ -458,6 +462,36 @@ qwen4_prefill_alloc:
     test rax,rax
     jz .err
     mov [pf_host],rax
+%ifdef PF_QSA
+    ; pf_kvs: one contiguous VA from 1 GiB BOs (as g_ctx; fatal 0xE041 if not contiguous)
+    push r14
+    push r15
+    mov r14,PF_KVS_LAYERS * PF_KVS_STRIDE
+    xor r15d,r15d
+.kvs_alloc:
+    mov rdi,CTX_CHUNK
+    cmp r14,rdi
+    cmovb rdi,r14
+    push rdi
+    mov rsi,KFD_ALLOC_VRAM_PUBLIC
+    call kfd_alloc
+    pop rdi
+    test rax,rax
+    jz .kvs_err
+    test r15,r15
+    jnz .kvs_chk
+    mov [pf_kvs],rax
+    mov r15,rax
+.kvs_chk:
+    cmp rax,r15
+    jne .kvs_err
+    add r15,rdi
+    sub r14,rdi
+    jnz .kvs_alloc
+    pop r15
+    pop r14
+    mov rax,[pf_host]
+%endif
     mov [pf_hbuf],rax
     add rax,PF_HOST_SIZE
     mov [pf_hbuf+8],rax
@@ -501,6 +535,11 @@ qwen4_prefill_alloc:
 .err_code:
     mov rdi,0xE046
     jmp pf_fatal
+%ifdef PF_QSA
+.kvs_err:
+    mov rdi,0xE049                          ; pf_kvs: allocation failed or not one contiguous VA
+    jmp pf_fatal
+%endif
 
 pf_init_gpu:
     ; blk.40 enorm repeated 4x, so k_hc_norm (weight row = group & 3) can norm one 2048 group per token
@@ -950,7 +989,7 @@ pf_attn:
 ;   d. per group of <= PF_QSA_G rows with a sparse row: k_qsa_score per QSA_B_MAX rows (sub-groups with a
 ;      sparse row only; top-k reads no scores for dense rows), then k_qsa_topk -> the group's PFA_QSA_SEL rows.
 ;      Each row's selection uses only keys of rows <= itself, all written by c., so grouping changes nothing.
-;   e. pf_qsa_fattn mode 1: K/V of blocks 0 .. (pos0 + rows - 1)/4 -> f16 hi/lo (PFA_QSA_KVS).
+;   e. pf_qsa_fattn mode 1: K/V of the blocks the chunk appends -> f16 hi/lo (pf_kvs, persistent per layer).
 ;   f. pf_qsa_fattn mode 0 on every row (WMMA, groups of 2 rows): attention + normalize + gate -> PFA_ATTN_OUT.
 ; Top-k ncols = llama's value for a ubatch ending at pos0 + rows (llama's prefill ubatch is 512 = PF_C);
 ; with PF_C > 512, for the 512-row ubatch holding the group (PF_QSA_G divides 512).
@@ -1167,32 +1206,60 @@ pf_qsa_groups:
     add [rsp+8],eax
     jmp .grp
 .attn:
-    ; e. K/V of every block up to the chunk's last position -> f16 hi/lo pairs (PFA_QSA_KVS: KS, then VS)
+    ; e. K/V blocks this chunk appends -> f16 hi/lo pairs (pf_kvs, layer slot): from min(high-water, pos0/4) to the
+    ;    block of the last position; the partial last block is reconverted by the next chunk
+%if PF_KVS_LAYERS > 1
+    mov eax,[r15+Q4Layer.state_idx]
+%else
+    xor eax,eax
+%endif
+    mov [rsp+16],eax                        ; layer slot
+    mov rdx,PF_KVS_STRIDE
+    imul rdx,rax
+    add rdx,[pf_kvs]
+    mov [rsp+24],rdx                        ; KS (VS = KS + Q4_MAX_SEQ * 2048)
+%if PF_KVS_LAYERS > 1
+    mov ecx,[pf_kvs_hw+rax*4]
+%else
+    xor ecx,ecx
+%endif
+    mov edx,r13d
+    shr edx,2
+    cmp ecx,edx
+    cmova ecx,edx                           ; first block
+    lea edx,[r13+r12]
+%if PF_KVS_LAYERS > 1
+    mov esi,edx
+    shr esi,2
+    mov [pf_kvs_hw+rax*4],esi               ; complete blocks after this chunk
+%endif
+    add edx,3
+    shr edx,2
+    sub edx,ecx                             ; blocks to convert
+    jbe .attn_f
     PF_KA r9
-    mov rdx,PFA_QSA_KVS
-    add rdx,rbp
-    mov [r9+KA_AT_Q],rdx                    ; KS
-    mov rax,Q4_MAX_SEQ * 2048
-    add rax,rdx
+    mov rax,[rsp+24]
+    mov [r9+KA_AT_Q],rax                    ; KS
+    mov rsi,Q4_MAX_SEQ * 2048
+    add rax,rsi
     mov [r9+KA_AT_SEL],rax                  ; VS
-    mov rdx,CTX_K_OFF
-    add rdx,r14
-    mov [r9+KA_AT_K_CACHE],rdx
-    mov rdx,CTX_V_OFF
-    add rdx,r14
-    mov [r9+KA_AT_V_CACHE],rdx
-    lea edx,[r13+r12+3]
-    shr edx,2                               ; blocks
+    mov rax,CTX_K_OFF
+    add rax,r14
+    mov [r9+KA_AT_K_CACHE],rax
+    mov rax,CTX_V_OFF
+    add rax,r14
+    mov [r9+KA_AT_V_CACHE],rax
+    mov [r9+KA_AT_POS0],ecx                 ; first block
     mov [r9+KA_AT_NROWS],edx
     mov dword [r9+KA_AT_SCALE+4],1          ; mode 1
     shl edx,7
     ENQP PFK_QSA_FATTN, 128, 0, 1
+.attn_f:
     ; f. gathered attention over every row (WMMA, groups of 2 rows) -> PFA_ATTN_OUT rows
     PF_KA r9
     lea rdx,[rbp+PFA_ATTN_Q]
     mov [r9+KA_AT_Q],rdx
-    mov rdx,PFA_QSA_KVS
-    add rdx,rbp
+    mov rdx,[rsp+24]
     mov [r9+KA_AT_K_CACHE],rdx              ; KS
     mov rax,Q4_MAX_SEQ * 2048
     add rdx,rax

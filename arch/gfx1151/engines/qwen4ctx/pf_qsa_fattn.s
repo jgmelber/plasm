@@ -2222,9 +2222,10 @@ pf_qsa_fattn:
 .Lsplit:
     s_cmp_ge_u32    s2, s17
     s_cbranch_scc1  .Lexit
+    s_add_u32       s30, s2, s16                // block = first block + workgroup
     v_and_b32       v0, 127, v0
-    s_lshl_b32      s20, s2, 13                 // block * 8192 (4 cells x 2 KiB; VS block stride)
-    s_lshr_b32      s21, s2, 19
+    s_lshl_b32      s20, s30, 13                // block * 8192 (4 cells x 2 KiB; VS block stride)
+    s_lshr_b32      s21, s30, 19
     v_lshrrev_b32   v1, 4, v0                   // cell*2 + head
     v_and_b32       v2, 15, v0
     v_lshlrev_b32   v3, 10, v1                  // (cell*2 + head) * 1024
