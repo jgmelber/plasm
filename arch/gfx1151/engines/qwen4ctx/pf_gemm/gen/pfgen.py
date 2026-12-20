@@ -3060,6 +3060,7 @@ def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm,
 # the sigma column order of the f16 path. Weight rows decoded cooperatively (thread t = weight row t of the
 # 128-column tile) into LDS; A rows (Q8_1 -> f16) by threads t < BM.
 # ----------------------------------------------------------------------------------------------
+SHX_TM = int(os.environ.get("PF_SHX_TM", "8"))  # pf_gemm_h16_shexp_gu M-tile (16 TM rows per WG)
 H16_M1032 = 0xE408E408  # f16 pair (-1032, -1032): 1024 + q (q = 0..15) -> q - 8, exact
 H16_SIXTEENTH = 0x2C002C00  # f16 pair (1/16, 1/16)
 
@@ -3099,22 +3100,27 @@ def d16_q4_0_decode(k, c, raw, T, store):
 
 
 def build_dense16(cfg):
-    """cfg: name, K, segs [("Q4_0", N)] (N % 128 == 0), TM, CMAX. Grid: tiles x M-groups (mg fastest)."""
+    """cfg: name, K, segs [("Q4_0", N)] (N % 128 == 0), TM, CMAX. Grid: tiles x M-groups (mg fastest).
+    Options: a16 (A = f16 rows [C][K] in sigma column order, e.g. an H written by the swiglu epilogue, instead of
+    Q8_1 rows); epi "swiglu" (segs = gate N, up N with N = 512: a tile is 64 gate + the same 64 up rows, as
+    moe_hgu, and the output Y0 is H = f16(silu(g) u) [C][512] in sigma order (the MoE kernels' m16_epi_gu))."""
     name, K, segs, TM, CMAX = cfg["name"], cfg["K"], cfg["segs"], cfg["TM"], cfg["CMAX"]
+    a16, swiglu = cfg.get("a16", False), cfg.get("epi") == "swiglu"
     assert all(f == "Q4_0" and n % 128 == 0 for f, n in segs) and K % 64 == 0
+    assert not swiglu or (len(segs) == 2 and segs[0][1] == segs[1][1] == 512)
     BK, BN, BM = M16_BK, 128, 16 * TM
     nK = K // BK
     nMG = (CMAX + BM - 1) // BM
     assert nMG & (nMG - 1) == 0
-    tiles = [n // BN for _, n in segs]
+    tiles = [segs[0][1] // 64] if swiglu else [n // BN for _, n in segs]
     NT = sum(tiles)
     PB = 2 * BK + 16
     LB, LA = 0, 128 * PB
     LDS = (LA + BM * PB + 511) // 512 * 512
     assert LDS <= 65536 and BM <= WG
     RB = rowbytes("Q4_0", K)
-    XROW = K // 32 * Q8B
-    XCH = BK // 32 * Q8B  # 80
+    XROW = 2 * K if a16 else K // 32 * Q8B
+    XCH = 2 * BK if a16 else BK // 32 * Q8B  # 128 / 80
     k = Kern(name)
     k.lds = LDS
     o_X = k.karg("X", 8)
@@ -3151,7 +3157,17 @@ def build_dense16(cfg):
     sN, sN0, sT = k.sa(1, "N"), k.sa(1, "n0"), k.sa(4, align=2)
     lseg = k.new("seg")
     t0 = 0
-    for i, ((f, n), nt_) in enumerate(zip(segs, tiles)):
+    if swiglu:  # sW = gate rows tile*64.., sWu = up rows tile*64..; H -> Y0
+        sWu = k.sa(2, "Wu", align=2)
+        k("s_lshl_b32 s%d, s%d, 6" % (sN0, sTile))
+        k("s_mul_i32 s%d, s%d, %d" % (sT, sN0, RB))
+        s_add64(k, sW, sWk[0], "s%d" % sT)
+        s_add64(k, sWu, sWk[1], "s%d" % sT)
+        k("s_mov_b64 s[%d:%d], s[%d:%d]" % (sY, sY + 1, sYk[0], sYk[0] + 1))
+        segs_sel = []
+    else:
+        segs_sel = list(enumerate(zip(segs, tiles)))
+    for i, ((f, n), nt_) in segs_sel:
         lnext = k.new("segn")
         if i < len(segs) - 1:
             k("s_cmp_ge_u32 s%d, %d" % (sTile, t0 + nt_))
@@ -3183,14 +3199,24 @@ def build_dense16(cfg):
     sAm = k.sa(1, "amask")
     sXc = k.sa(2, align=2)
 
-    k("v_mul_u32_u24 v%d, %d, v0" % (vWo, RB))  # weight row t of the tile
+    if swiglu:  # weight row t & 63 of the gate (t < 64) or up (t >= 64) tile
+        k("v_and_b32 v%d, 63, v0" % vtmp)
+        k("v_mul_u32_u24 v%d, %d, v%d" % (vWo, RB, vtmp))
+    else:
+        k("v_mul_u32_u24 v%d, %d, v0" % (vWo, RB))  # weight row t of the tile
     k("v_mul_u32_u24 v%d, %d, v0" % (vBst, PB))
     k("v_mul_u32_u24 v%d, %d, v0" % (vAst, PB))
     k("v_add_nc_u32 v%d, %d, v%d" % (vAst, LA, vAst))
-    k("s_lshl_b32 s%d, s%d, 5" % (sT, sw))  # B rows 32w + lane16 (+16)
-    k("v_add_nc_u32 v%d, s%d, v%d" % (vtmp, sT, v16))
-    k("v_mul_u32_u24 v%d, %d, v%d" % (vBa, PB, vtmp))
-    k("v_add_nc_u32 v%d, %d, v%d" % (vBa + 1, 16 * PB, vBa))
+    if swiglu:  # B rows 16w + lane16 (gate) and + 64 (up), as moe_hgu
+        k("s_lshl_b32 s%d, s%d, 4" % (sT, sw))
+        k("v_add_nc_u32 v%d, s%d, v%d" % (vtmp, sT, v16))
+        k("v_mul_u32_u24 v%d, %d, v%d" % (vBa, PB, vtmp))
+        k("v_add_nc_u32 v%d, %d, v%d" % (vBa + 1, 64 * PB, vBa))
+    else:
+        k("s_lshl_b32 s%d, s%d, 5" % (sT, sw))  # B rows 32w + lane16 (+16)
+        k("v_add_nc_u32 v%d, s%d, v%d" % (vtmp, sT, v16))
+        k("v_mul_u32_u24 v%d, %d, v%d" % (vBa, PB, vtmp))
+        k("v_add_nc_u32 v%d, %d, v%d" % (vBa + 1, 16 * PB, vBa))
     k("v_mul_u32_u24 v%d, %d, v%d" % (vAa, PB, v16))
     k("v_add_nc_u32 v%d, %d, v%d" % (vAa, LA, vAa))
     # A row min(t, R-1) of the M-group; threads t < 16 nT fill A
@@ -3213,9 +3239,14 @@ def build_dense16(cfg):
             k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d" % (vXr + 4 * q, vXr + 4 * q + 3, vXo, sXc, sXc + 1, 16 * q))
         k("s_mov_b32 exec_lo, -1")
 
-    def a_fill():  # the MoE kernels' Q8_1 -> f16 sigma conversion (build_moe16 gu)
+    def a_fill():  # the MoE kernels' Q8_1 -> f16 sigma conversion (build_moe16 gu); a16: copy (as moe_hdn)
         T = vF
         k("s_and_saveexec_b32 s%d, s%d" % (sT + 1, sAm))
+        if a16:
+            for q in range(8):
+                k("ds_store_b128 v%d, v[%d:%d] offset:%d" % (vAst, vXr + 4 * q, vXr + 4 * q + 3, 16 * q))
+            k("s_mov_b32 exec_lo, -1")
+            return
         O = T + 4
         for blk in range(2):
             base = vXr + 10 * blk
@@ -3240,8 +3271,17 @@ def build_dense16(cfg):
     def w_store(j, reg):
         k("ds_store_b128 v%d, v[%d:%d] offset:%d" % (vBst, reg, reg + 3, LB + 16 * j))
 
-    k("v_add_co_u32 v%d, vcc_lo, s%d, v%d" % (vWa, sW, vWo))
-    k("v_add_co_ci_u32_e64 v%d, null, s%d, 0, vcc_lo" % (vWa + 1, sW + 1))
+    if swiglu:
+        k("v_mov_b32 v%d, s%d" % (vWa, sWu))
+        k("v_mov_b32 v%d, s%d" % (vWa + 1, sWu + 1))
+        k("v_cmp_gt_u32_e32 vcc_lo, 64, v0")
+        k("v_cndmask_b32_e64 v%d, v%d, s%d, vcc_lo" % (vWa, vWa, sW))
+        k("v_cndmask_b32_e64 v%d, v%d, s%d, vcc_lo" % (vWa + 1, vWa + 1, sW + 1))
+        k("v_add_co_u32 v%d, vcc_lo, v%d, v%d" % (vWa, vWa, vWo))
+        k("v_add_co_ci_u32_e32 v%d, vcc_lo, 0, v%d, vcc_lo" % (vWa + 1, vWa + 1))
+    else:
+        k("v_add_co_u32 v%d, vcc_lo, s%d, v%d" % (vWa, sW, vWo))
+        k("v_add_co_ci_u32_e64 v%d, null, s%d, 0, vcc_lo" % (vWa + 1, sW + 1))
     k("s_mov_b64 s[%d:%d], s[%d:%d]" % (sXc, sXc + 1, sX, sX + 1))
     w_loads()
     x_loads()
@@ -3282,6 +3322,17 @@ def build_dense16(cfg):
     k("s_cmp_lt_u32 s%d, %d" % (sKc, nK))
     k("s_cbranch_scc1 %s" % lk)
 
+    if swiglu:  # H[mg + row][tile*64 + sigma(..)] = f16(silu(g) u) (the moe_hgu epilogue, slot = row)
+        sZ = k.sa(1, "zero")
+        k("s_mov_b32 s%d, 0" % sZ)
+        m16_epi_gu(k, TM, vacc, v16, vh, sw, sR, sZ, sMg, sTile, sY, sT, vF, vtmp, LA, PB)
+        k.lab(lend)
+        k("s_endpgm")
+        k.notes.update(
+            {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
+             "mode": "h16", "epi": "swiglu_f16", "a16": a16, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+        )
+        return k
     # ---------------- epilogue: Y[mg*BM + 16tm + 2v + h][n0 + 32w + 16cc + lane16] (f32, or f16 with out16), rows < C
     o16 = cfg.get("out16", False)
     eb = 2 if o16 else 4
@@ -3325,7 +3376,7 @@ def build_dense16(cfg):
     k("s_endpgm")
     k.notes.update(
         {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
-         "mode": "h16", "epi": "f16" if o16 else "f32", "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+         "mode": "h16", "epi": "f16" if o16 else "f32", "a16": a16, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
     )
     return k
 
@@ -3440,6 +3491,11 @@ def variants(CMAX):
     # gdn_in with an f16 QKVZ output ([C][12288] halves; pf_gdn_scan_h reads it): half the bytes of the f32 rows
     V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": 8, "segs": [("Q4_0", 12288)], "out16": True,
               "name": "pf_gemm_h16o_gdn_in_c%d" % c})
+    # shared expert on f16: gate/up + SwiGLU -> H f16 (sigma order), down from H
+    V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": SHX_TM, "segs": [("Q4_0", 512), ("Q4_0", 512)], "epi": "swiglu",
+              "name": "pf_gemm_h16_shexp_gu_c%d" % c})
+    V.append({"mode": "h16", "CMAX": c, "K": 512, "TM": 8, "segs": [("Q4_0", 2048)], "a16": True,
+              "name": "pf_gemm_h16a_shexp_dn_c%d" % c})
     V.append(dict(d, name="pf_gemm_ba_c%d" % c, K=2048, segs=[("Q8_0", 64)], TM=4, TN=1, epi="f32"))
     B = []
     B.append({"name": "pf_gemm_bf16_router_c%d" % c, "K": 2048, "segs": [("BF16", 256)], "CMAX": c})
@@ -3515,6 +3571,7 @@ def write_abi(outdir, man):
         ";   moe_hgu output / moe_hdn input H: f16 rows of 512 values (1024 B) by slot; inside every group of 4",
         ";     columns the row holds c0 c2 c1 c3 (the order the f16 kernels' byte split produces; self-inverse).",
         ";     moe_hgu/moe_hdn round weights and activations to f16 once each and accumulate in f32.",
+        ";   h16_shexp_gu output / h16a_shexp_dn input H: the same f16 layout by token (shared expert, f16 path).",
         ";   moe_group in: topk_ids u32[C][8], topk_w f32[C][8] (k_moe_router launched with grid C*256);",
         ";     out: einfo {u32 off, u32 cnt}[256], slot_tok u32[C*8], slot_w f32[C*8], tok_slot u32[C][8];",
         ";     slots of expert e = off..off+cnt-1 in ascending token order (deterministic).",

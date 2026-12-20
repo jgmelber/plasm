@@ -62,6 +62,9 @@ default rel
 %if PGF(GDN_IN,Y1) != 0x28 || PGF(BF16_PLE,Y1) != 0x28 || PGF(BF16_INDEXER,Y1) != 0x28 || PGF(SHEXP_GU,W1) != 0x20
 %error "pf_abi.inc dense kernarg layout changed"
 %endif
+%if PGF(H16_SHEXP_GU,W1) != 0x20 || PGF(H16A_SHEXP_DN,Y0) != 0x18
+%error "pf_abi.inc dense kernarg layout changed"
+%endif
 %endif
 
 extern kfd_alloc
@@ -144,10 +147,11 @@ PF_INCBIN_PG pfb_g_out,       "pf_gemm_out"
 %endif
 PF_INCBIN_PG pfb_g_hc_dn,     "pf_gemm_hc_dn"
 PF_INCBIN_PG pfb_g_hc_up,     "pf_gemm_hc_up"
-PF_INCBIN_PG pfb_g_shexp_gu,  "pf_gemm_shexp_gu"
-%ifdef PF_H16
-PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_h16_shexp_dn"
+%ifdef PF_H16                          ; shared expert on f16: gate/up + SwiGLU -> H f16, down from H
+PF_INCBIN_PG pfb_g_shexp_gu,  "pf_gemm_h16_shexp_gu"
+PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_h16a_shexp_dn"
 %else
+PF_INCBIN_PG pfb_g_shexp_gu,  "pf_gemm_shexp_gu"
 PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_shexp_dn"
 %endif
 PF_INCBIN_PG pfb_g_router,    "pf_gemm_bf16_router"
@@ -205,6 +209,8 @@ pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
 %ifdef DUMP_YMAX
 pf_ymax_tag:    resd 1
 pf_ymax_v:      resd 2
+pf_smax_tag:    resd 1
+pf_smax_v:      resd 1
 %endif
 %ifdef DUMP_QKVZMAX
 pf_qkvzmax_buf: resd 2
@@ -641,7 +647,8 @@ pf_moe_slot:
 %ifdef DUMP_YMAX
 ; ----------------------------------------------------------------------------
 ; pf_ymax (f16 range check, build option DUMP_YMAX=1): after a layer's MoE, wait for the queue and
-; write "YMAX" + u32 max|Ypair| + u32 max|H| (f16 bits, both f16) of the chunk's r12d rows to stderr.
+; write "YMAX" + u32 max|Ypair| + u32 max|H| (f16 bits, both f16) of the chunk's r12d rows to stderr;
+; PF_H16 builds then write "SMAX" + u32 max|shared expert H| (f16 bits, PFA_SHEXP_G).
 ; ----------------------------------------------------------------------------
 pf_ymax:
     push rax
@@ -701,6 +708,33 @@ pf_ymax:
     lea rsi,[pf_ymax_tag]
     mov edx,12
     syscall
+%ifdef PF_H16
+    lea rsi,[rbx+PFA_SHEXP_G]               ; f16 [rows][512]
+    mov ecx,r12d
+    shl ecx,6                               ; / 8 halves per xmm
+    pxor xmm0,xmm0
+.ls:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxuw xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .ls
+    pshufd xmm1,xmm0,0x4e
+    pmaxuw xmm0,xmm1
+    pshufd xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    pshuflw xmm1,xmm0,0xb1
+    pmaxuw xmm0,xmm1
+    pextrw eax,xmm0,0
+    mov [pf_smax_v],eax
+    mov dword [pf_smax_tag],'SMAX'
+    mov eax,1                               ; write(2, "SMAX" s, 8)
+    mov edi,2
+    lea rsi,[pf_smax_tag]
+    mov edx,8
+    syscall
+%endif
     pop r11
     pop r10
     pop r9
@@ -2252,9 +2286,15 @@ pf_ffn_block:
     GRID_ROWS 32
     ENQP PFK_ROWDOT, 32, 0, 0               ; (kept: k_hc_combine reads the gate at 16 B per row)
     lea r8,[rbx+PFA_CUR_Q8]
+%ifdef PF_H16
+    lea r10,[rbx+PFA_SHEXP_G]               ; H f16 [rows][512], sigma order, 1 KiB rows (the fallback path's f32 G buffer)
+    PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
+    PGGO PFK_G_SHEXP_GU, H16_SHEXP_GU, 0
+%else
     lea r10,[rbx+PFA_SHEXP_G_Q8]
     PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
     PGGO PFK_G_SHEXP_GU, SHEXP_GU, 0
+%endif
     ; top-8 softmax per row: pf_moe_topk, one wave per row (k_moe_router's output bits)
     PF_KA r9
     lea rdx,[rbx+PFA_TOPK_IDS]
@@ -2336,12 +2376,14 @@ pf_ffn_block:
     mov r9d,1
     call pf_enq
     ; shared expert down (parallel with the routed down)
-    lea r8,[rbx+PFA_SHEXP_G_Q8]
     lea r10,[rbx+PFA_SHEXP_OUT]
-    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
 %ifdef PF_H16
-    PGGO PFK_G_SHEXP_DN, H16_SHEXP_DN, 0
+    lea r8,[rbx+PFA_SHEXP_G]
+    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
+    PGGO PFK_G_SHEXP_DN, H16A_SHEXP_DN, 0
 %else
+    lea r8,[rbx+PFA_SHEXP_G_Q8]
+    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
     PGGO PFK_G_SHEXP_DN, SHEXP_DN, 0
 %endif
     ; sum of the 8 slots per token (in j order) -> MOE_OUT rows
