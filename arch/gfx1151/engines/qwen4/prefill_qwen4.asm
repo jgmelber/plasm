@@ -121,6 +121,7 @@ PF_INCBIN pfb_rowcopy,    "build/pf_misc_rowcopy.bin"
 PF_INCBIN pfb_qsa_fattn,  "build/pf_qsa_fattn.bin"
 PF_INCBIN pfb_hc_cn,      "build/pf_hc_cn.bin"
 PF_INCBIN pfb_hc_silu,    "build/pf_hc_silu.bin"
+PF_INCBIN pfb_moe_topk,   "build/pf_moe_topk.bin"
 %ifndef PF_GEMV_FALLBACK
 %defstr PF_C_STR PF_C
 %macro PF_INCBIN_PG 2               ; label, kernel name without _c<PF_C>
@@ -187,6 +188,7 @@ pf_blob_tab:
 %else
     dq 0, 0, 0, 0
 %endif
+    dq pfb_moe_topk, pfb_moe_topk_end
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
@@ -2156,7 +2158,7 @@ pf_ffn_block:
     lea r10,[rbx+PFA_SHEXP_G_Q8]
     PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
     PGGO PFK_G_SHEXP_GU, SHEXP_GU, 0
-    ; top-8 softmax per row (Plasm's k_moe_router, grid rows x 256)
+    ; top-8 softmax per row: pf_moe_topk, one wave per row (k_moe_router's output bits)
     PF_KA r9
     lea rdx,[rbx+PFA_TOPK_IDS]
     mov [r9+0x00],rdx
@@ -2164,8 +2166,11 @@ pf_ffn_block:
     mov [r9+0x08],rdx
     lea rdx,[rbx+PFA_ROUTER]
     mov [r9+0x10],rdx
-    GRID_ROWS 256
-    ENQM KSLOT_MOE_ROUTER, 256, 3072, 1
+    mov [r9+0x18],r12d
+    lea edx,[r12d+7]
+    shr edx,3
+    shl edx,8                               ; ceil(rows / 8) x 256
+    ENQP PFK_MOE_TOPK, 256, 0, 1
     ; group the (token, expert) slots by expert
     PF_KA r9
     lea rdx,[rbx+PFA_TOPK_IDS]
