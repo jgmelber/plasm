@@ -2793,9 +2793,15 @@ pf_ffn_piece:
     GRID_ROWS 32
     ENQP PFK_ROWDOT, 32, 0, 0
     lea r8,[rbx+PFA_CUR_Q8]
+%ifdef PF_H16
+    lea r10,[rbx+PFA_SHEXP_G]               ; H f16 [rows][512] (as pf_ffn_block)
+    PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
+    PGGO PFK_G_SHEXP_GU, H16_SHEXP_GU, 0
+%else
     lea r10,[rbx+PFA_SHEXP_G_Q8]
     PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
     PGGO PFK_G_SHEXP_GU, SHEXP_GU, 0
+%endif
     mov eax,[pf_pidx]
     shl eax,PF_C_LOG2
     imul eax,eax,PFS_TOPK
@@ -2813,12 +2819,14 @@ pf_ffn_piece:
     shr edx,3
     shl edx,8                               ; ceil(rows / 8) x 256
     ENQP PFK_MOE_TOPK, 256, 0, 1
-    lea r8,[rbx+PFA_SHEXP_G_Q8]
     lea r10,[rbx+PFA_SHEXP_OUT]
-    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
 %ifdef PF_H16
-    PGGO PFK_G_SHEXP_DN, H16_SHEXP_DN, 0
+    lea r8,[rbx+PFA_SHEXP_G]
+    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
+    PGGO PFK_G_SHEXP_DN, H16A_SHEXP_DN, 0
 %else
+    lea r8,[rbx+PFA_SHEXP_G_Q8]
+    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
     PGGO PFK_G_SHEXP_DN, SHEXP_DN, 0
 %endif
     cmp dword [pf_np],1
