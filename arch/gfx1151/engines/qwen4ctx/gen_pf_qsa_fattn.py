@@ -42,9 +42,13 @@ NR, NWV = 2, 4  # rows per workgroup, waves per workgroup
 UL = 0  # union entries u32 (<= 2 x 513 + 3 pads)
 SX = 4352  # score partials, 2 buffers x [4 waves][32 lanes][8] f32
 WC = SX + 8192  # 4 per-wave counts
-LB = 16384  # union build: L_0, L_1 (1024 entries each, sentinel padded); M follows (M[-1] = L_1[1023])
-MM = LB + 8192
-LDS = MM + 8192
+# union build scratch, over SX (unused until the tiles): L_0, L_1 (1024 entries each, sentinel padded); M after WC,
+# sentinel prefilled from MF (M[-1] and the dedup look-ahead read sentinels). 18.5 KiB in all (the epilogue's
+# transpose takes 17 KiB), so 6 workgroups fit a WGP: 6 waves per SIMD, the VGPR limit
+LB = SX
+MF = WC + 16
+MM = MF + 16
+LDS = MF + 3 * 2048 + 256
 SENT = 0xFFFFFFFF
 
 # ---- VGPRs
@@ -171,8 +175,8 @@ def gen():
     e("    v_mov_b32       v20, v18")
     e("    v_mov_b32       v21, v18")
     e("    v_lshlrev_b32   v22, 4, v0                  // 16 tid")
-    for it in range(4):
-        e(f"    ds_store_b128   v22, v[18:21] offset:{MM + 2048 * it}")
+    for it in range(3):
+        e(f"    ds_store_b128   v22, v[18:21] offset:{MF + 2048 * it}")
     e("    s_waitcnt       vmcnt(16)                   // block ids (the 16 Q loads may still be in flight)")
     for j in range(NR):
         for s in range(8):
@@ -346,18 +350,21 @@ def gen():
         for q in range(4):
             e(f"    v_readfirstlane_b32 s{dst + q}, v{TMP + q}")
 
-    def kload(es):
+    KA = 19  # K operand address of the lane (kept between the two halves of a tile's K loads)
+
+    def kload(es, kks=(0, 1, 2, 3)):
         # K operands of the tile: lane's cell n -> entry n/4 (lane masks), cell 4 blk + n%4 of KS (+ g*1024)
-        e(f"    v_mov_b32       v{TMP + 4}, s{es}")
-        for q in range(3):
-            e(f"    v_cndmask_b32_e64 v{TMP + 4}, v{TMP + 4}, s{es + 1 + q}, s{LM + q}")
-        e(f"    v_lshrrev_b32   v{TMP + 4}, 4, v{TMP + 4}")
-        e(f"    v_lshl_or_b32   v{TMP + 4}, v{TMP + 4}, 2, v{CLO}")
-        e(f"    v_lshl_add_u32  v{TMP + 4}, v{TMP + 4}, 11, v{VKO}")
-        for kk in range(4):
+        if kks[0] == 0:
+            e(f"    v_mov_b32       v{KA}, s{es}")
+            for q in range(3):
+                e(f"    v_cndmask_b32_e64 v{KA}, v{KA}, s{es + 1 + q}, s{LM + q}")
+            e(f"    v_lshrrev_b32   v{KA}, 4, v{KA}")
+            e(f"    v_lshl_or_b32   v{KA}, v{KA}, 2, v{CLO}")
+            e(f"    v_lshl_add_u32  v{KA}, v{KA}, 11, v{VKO}")
+        for kk in kks:
             for p in range(4):
                 off = 32 * kk + (0, 16, 512, 528)[p]
-                e(f"    global_load_b128 v[{OPS + 16 * kk + 4 * p}:{OPS + 16 * kk + 4 * p + 3}], v{TMP + 4}, s[{SKG}:{SKG + 1}] offset:{off}")
+                e(f"    global_load_b128 v[{OPS + 16 * kk + 4 * p}:{OPS + 16 * kk + 4 * p + 3}], v{KA}, s[{SKG}:{SKG + 1}] offset:{off}")
 
     def vbase(es):
         # V^T operands: block e's 4 cells of the lane's dim are 8 B (hi) at VS + blk*8192 (+ g*4096) + dim*8, lo +2048
@@ -390,11 +397,13 @@ def gen():
     e("    s_cbranch_scc0  .Lnonext")
     fetch(ENXT)
     e(".Lnonext:")
-    e("    s_waitcnt       vmcnt(0)")
+    e("    s_waitcnt       vmcnt(8)                    // K operands of k-steps 0, 1 (2, 3 may still load)")
     ts(0)
     # scores: per k-step KL.QH + KH.QL + KH.QH from a zero accumulator, the 4 k-steps added by VALU
     for kk in range(4):
         hi, lo = OPS + 16 * kk, OPS + 16 * kk + 8
+        if kk == 2:
+            e("    s_waitcnt       vmcnt(0)                    // k-steps 2, 3")
         d = S if kk == 0 else TT
         wm(d, lo, QH + 8 * kk, None)
         wm(d, hi, QL + 8 * kk, d)
@@ -524,6 +533,12 @@ def gen():
             e("    s_waitcnt       vmcnt(16)                   // V^T operands of dim tiles 0, 1")
         if dt == 2:
             e("    s_waitcnt       vmcnt(0)                    // dim tiles 2, 3")
+            # the next tile's K operands of k-steps 0, 1 go to the registers dim tiles 0, 1 just used
+            e(f"    s_add_u32       s{T0}, s{SI}, 1")
+            e(f"    s_cmp_lt_u32    s{T0}, s{STT}")
+            e("    s_cbranch_scc0  .Lnok01")
+            kload(ENXT, (0, 1))
+            e(".Lnok01:")
         bh, bl = OPS + 16 * dt, OPS + 16 * dt + 8
         tt = (TT, S)[dt & 1]
         wm(tt, bl, PH, None)
@@ -536,11 +551,11 @@ def gen():
     e("    v_nop")
     for i in range(8):
         e(f"    v_fma_f32       v{O + 24 + i}, v{O + 24 + i}, v{t + 4}, v{S + i}")
-    # the next tile's K operands (the operand registers are free once the P.V WMMAs have read them)
+    # the next tile's K operands of k-steps 2, 3 (dim tiles 2, 3 have been read)
     e(f"    s_add_u32       s{T0}, s{SI}, 1")
     e(f"    s_cmp_lt_u32    s{T0}, s{STT}")
     e("    s_cbranch_scc0  .Lnokload")
-    kload(ENXT)
+    kload(ENXT, (2, 3))
     e(".Lnokload:")
     # every 4 tiles (64 cells) and after the last: fold the chunk's (m, l, O) into the row totals, as
     # k_qsa_combine merges chunk partials (a single running sum over all tiles measured ~2x the float64 error):
