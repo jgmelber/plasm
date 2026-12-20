@@ -294,7 +294,7 @@ def test_bf16(name, man, text, ref, rng, quick):
     tiles = sorted(set([0, NT - 1] + ([] if quick else [len(range(0, segs[0][1], 64))])))
     tiles = [t for t in tiles if t < NT]
     mbs = [0, (C - 1) // BM]
-    emu.dispatch(ka, 128, [t * MB + mb for t in tiles for mb in mbs], order=OPTS["order"])
+    emu.dispatch(ka, 128, [wg_id(man, t, mb, MB) for t in tiles for mb in mbs], order=OPTS["order"])
     worst, nbad, ncheck = 0.0, 0, 0
     t0 = 0
     for i, (n, W) in enumerate(Ws):
