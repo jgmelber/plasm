@@ -274,7 +274,8 @@ pf_gdn_scan - Qwen4 gated delta rule over one prefill chunk (n tokens), state re
 One workgroup per v-head hv (32 WGs x 128 threads = 4 waves). Thread tid owns state column j = tid:
 S[hv][i][j] for i = 0..127 sits in v[128..255] for the whole chunk, so the 64 KiB head state is read
 and written once per chunk. Per token t (Plasm's k_delta128 math, same instruction sequence):
-  q, k = qkv_conv[t] head hk = hv & 15 (GGUF tiled order); q <- q * rsq(sum q^2 + 1e-6) / sqrt(128),
+  q, k, v = silu(conv4(QKVZ rows t-3..t)) (pf_conv_c's per-channel sequence; rows before the chunk from
+  the conv state), head hk = hv & 15 (GGUF tiled order); q <- q * rsq(sum q^2 + 1e-6) / sqrt(128),
   k <- k * rsq(sum k^2 + 1e-6); b = sigmoid(beta[hv]); g = exp(ssm_a * softplus(alpha + dt_bias)),
   softplus threshold 20; kv = sum_i S[i][j] k[i]; delta = (v[j] - g * kv) * b;
   S[i][j] = S[i][j] * g + k[i] * delta; o[j] = sum_i S[i][j] q[i];
@@ -287,10 +288,13 @@ gate, Q8_1). End: S written back in place (the slot decode reads next). Phase A 
 of the block at once (q/k, beta/alpha, v, and z for C2, kept in v112..v127) behind one wait, and C1/C2 run
 4 tokens per step with one LDS wait per reduction step, so the block pays one memory latency instead of
 one per token (1024 tokens: 1.70 -> 1.06 ms on gfx1151; same instructions per token, same bits).
+Phase A also runs the depthwise conv + SiLU (the former pf_conv_c mode 0) from the raw QKVZ rows, so the
+f32 QKV_CONV intermediate (32 KiB per token) is gone; the conv-state update (pf_conv_c mode 1) runs after
+this kernel, which reads the old state.
 
-Kernarg (72 B):
+Kernarg (88 B):
   +0x00 u64 out_q8    Q8_1 rows, 5120 B per token (4096 values)
-  +0x08 u64 qkv_conv  f32 rows, 32768 B per token: Q[2048] | K[2048] | V[4096]
+  +0x08 u64 qkvz      f32 rows, 49152 B per token: conv input Q[2048] | K[2048] | V[4096], then z
   +0x10 u64 z         f32, 49152 B per token (pass QKVZ + 32768)
   +0x18 u64 ba        f32 rows, 256 B per token: beta[32] | alpha[32]
   +0x20 u64 state     f32 [32][128][128] (in place)
@@ -298,6 +302,8 @@ Kernarg (72 B):
   +0x30 u64 ssm_a     f32[32]
   +0x38 u64 ssm_norm  f32[128]
   +0x40 u32 n_tok     1 .. PF_C; rows up to ceil16(n) must be addressable (read, values unused)
+  +0x48 u64 conv_st   f32 [3][8192] conv state, row stride 0x8000 (oldest first; read only)
+  +0x50 u64 conv_w    f32 [8192][4] conv weights
 Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %d
 """
         % GDN_LDS
@@ -305,6 +311,7 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %d
     k("s_load_b256 s[4:11], s[0:1], 0x0")
     k("s_load_b256 s[12:19], s[0:1], 0x20")
     k("s_load_b32 s20, s[0:1], 0x40")
+    k("s_load_b128 s[64:67], s[0:1], 0x48")  # conv state, conv weights
     k("v_and_b32_e32 v1, 31, v0")  # lane
     k("v_lshlrev_b32_e32 v2, 2, v0")  # j * 4
     k("v_and_b32_e32 v3, 15, v0")
@@ -342,18 +349,77 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %d
     k.label(".Lgdn_blk")
     k("s_sub_u32 s27, s20, s26")
     k("s_min_u32 s27, s27, %d" % GDN_TB)  # nb
-    # ---- phase A: every global load of the block is issued at once (rows up to ceil16(n) are addressable):
-    # q/k of tokens u = w + 4kk -> v[64 + 8kk ..], [wave 0: beta/alpha], v -> v[96 + u], z -> v[112 + u] (kept
-    # for phase C2); one wait for all but z
-    for kk in range(4):
-        k("s_add_u32 s50, s26, s29")
-        k("s_add_u32 s50, s50, %d" % (4 * kk))  # t
-        k("s_lshl_b32 s30, s50, 15")
-        k("s_add_u32 s30, s30, s21")
-        add64(k, 32, 6, "s30")  # q row (head hk)
-        add64(k, 34, 32, "0x2000")  # k row
-        k("global_load_b128 v[%d:%d], v4, s[32:33]" % (64 + 8 * kk, 67 + 8 * kk))
-        k("global_load_b128 v[%d:%d], v4, s[34:35]" % (68 + 8 * kk, 71 + 8 * kk))
+    # ---- phase A: the depthwise conv (k = 4) + SiLU of q/k/v (pf_conv_c's per-channel instruction sequence),
+    # then q/k L2 norms, into LDS. Wave w makes the q/k of tokens 4w..4w+3 from QKVZ rows 4w-3..4w+3 (rows before
+    # the chunk come from the conv state); thread j makes v of channel 4096 + 128 hv + j for the 16 tokens from
+    # rows -3..15. Loads: [wave 0: beta/alpha], v rows + weights, q rows + weights, z (kept for C2), one wait;
+    # then the k rows + weights while v and q compute. Rows up to ceil16(n) must be addressable.
+    QR, QW, VR, VW, CY, CS = 64, 92, 16, 35, 39, 45
+
+    def row_src(sdst, s_t, chan):
+        """s[sdst:sdst+1] = address of conv input row s_t (signed, chunk-relative) + scalar channel offset chan
+        (an SGPR name): QKVZ row s_t, or conv-state row 3 + s_t when s_t < 0."""
+        lab_st, lab_dn = k.lab("cst"), k.lab("cdn")
+        k("s_cmp_lt_i32 %s, 0" % s_t)
+        k("s_cbranch_scc1 %s" % lab_st)
+        k("s_mul_i32 s30, %s, 0xc000" % s_t)
+        k("s_add_u32 s30, s30, %s" % chan)
+        add64(k, sdst, 6, "s30")
+        k("s_branch %s" % lab_dn)
+        k.label(lab_st)
+        k("s_add_u32 s30, %s, 3" % s_t)
+        k("s_lshl_b32 s30, s30, 15")
+        k("s_add_u32 s30, s30, %s" % chan)
+        add64(k, sdst, 64, "s30")
+        k.label(lab_dn)
+
+    def qk_loads(koff):
+        # q (koff 0) or k (koff 0x2000) rows of tokens 4w-3 .. 4w+3, lane's 4 channels; weights of the 4 channels
+        k("s_add_u32 s51, s21, %d" % koff)  # channel byte offset of head hk
+        k("s_lshl_b32 s52, s29, 2")
+        k("s_add_u32 s52, s52, s26")  # t0 + 4w
+        for r in range(7):
+            k("s_add_i32 s53, s52, %d" % (r - 3))
+            row_src(32, "s53", "s51")
+            k("global_load_b128 v[%d:%d], v4, s[32:33]" % (QR + 4 * r, QR + 4 * r + 3))
+        # weights: conv_w + (koff/4 + hk*128 + 4 lane) * 16 = conv_w + 4 koff + 4 * (hk*512) + 64 lane
+        k("s_lshl_b32 s30, s51, 2")
+        add64(k, 32, 66, "s30")
+        k("v_lshlrev_b32_e32 v44, 2, v4")  # lane * 64
+        for i in range(4):
+            k("global_load_b128 v[%d:%d], v44, s[32:33] offset:%d" % (QW + 4 * i, QW + 4 * i + 3, 16 * i))
+
+    def conv_silu(dst, w, xs):
+        """dst = silu(w0 x0 + w1 x1 + w2 x2 + w3 x3) (pf_conv_c order); dst may alias xs[0]."""
+        k("v_mul_f32_e32 v%d, v%d, v%d" % (CY, w, xs[0]))
+        for d in range(1, 4):
+            k("v_fmac_f32_e32 v%d, v%d, v%d" % (CY, w + d, xs[d]))
+        sigmoid(k, CS, CY)
+        k("v_mul_f32_e32 v%d, v%d, v%d" % (dst, CY, CS))
+
+    def qk_compute(off):
+        # tokens kk = 0..3 of this wave; token kk reads rows kk..kk+3; its output overwrites row kk
+        for kk in range(4):
+            for i in range(4):
+                conv_silu(QR + 4 * kk + i, QW + 4 * i, [QR + 4 * (kk + d) + i for d in range(4)])
+        for kk in range(4):
+            q0, sq, tq = QR + 4 * kk, 40, 42
+            k("v_mul_f32_e32 v%d, v%d, v%d" % (sq, q0, q0))
+            for c in range(1, 4):
+                k("v_fmac_f32_e32 v%d, v%d, v%d" % (sq, q0 + c, q0 + c))
+            wave_sum(k, sq, tq, 38, 39)
+            k("v_add_f32_e32 v%d, %s, v%d" % (sq, EPS, sq))
+            k("v_rsq_f32_e32 v%d, v%d" % (sq, sq))
+            if off == GDN_QN:
+                k("v_mul_f32_e32 v%d, %s, v%d" % (sq, QSCALE, sq))
+            for c in range(4):
+                k("v_mul_f32_e32 v%d, v%d, v%d" % (q0 + c, q0 + c, sq))
+            k("s_lshl_b32 s31, s29, 2")
+            k("s_add_u32 s31, s31, %d" % kk)
+            k("s_lshl_b32 s31, s31, 9")
+            k("v_add_nc_u32_e32 v44, s31, v4")
+            k("ds_store_b128 v44, v[%d:%d] offset:%d" % (q0, q0 + 3, off))
+
     # g, b inputs: wave 0, lane u < nb
     k("s_cmp_lg_u32 s29, 0")
     k("s_cbranch_scc1 .Lgdn_gbl_done")
@@ -367,14 +433,17 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %d
     k("global_load_b32 v62, v60, s[32:33] offset:128")  # alpha
     k("s_mov_b32 exec_lo, s31")
     k.label(".Lgdn_gbl_done")
-    # v[t][hv][j] for the 16 tokens of the block (rows past n are read, never used)
-    k("s_lshl_b32 s30, s26, 15")
-    k("s_add_u32 s30, s30, s22")
-    add64(k, 32, 6, "s30")
-    add64(k, 32, 32, "0x4000")  # V part of the row
-    for u in range(GDN_TB):
-        k("global_load_b32 v%d, v2, s[32:33]" % (96 + u))
-        add64(k, 32, 32, "0x8000")
+    # v rows -3 .. 15 of channel 4096 + 128 hv + j, and its weights
+    k("s_add_u32 s51, s22, 0x4000")
+    for r in range(GDN_TB + 3):
+        k("s_add_i32 s53, s26, %d" % (r - 3))
+        row_src(32, "s53", "s51")
+        k("global_load_b32 v%d, v2, s[32:33]" % (VR + r))
+    k("s_lshl_b32 s30, s51, 2")
+    add64(k, 32, 66, "s30")
+    k("v_lshlrev_b32_e32 v44, 2, v2")  # j * 16
+    k("global_load_b128 v[%d:%d], v44, s[32:33]" % (VW, VW + 3))
+    qk_loads(0)
     # z[t][hv][j] for the 16 tokens (phase C2)
     k("s_mul_i32 s30, s26, 0xc000")
     k("s_add_u32 s30, s30, s22")
@@ -383,32 +452,14 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %d
         k("global_load_b32 v%d, v2, s[32:33]" % (112 + u))
         add64(k, 32, 32, "0xc000")
     k("s_waitcnt vmcnt(%d)" % GDN_TB)
-    # q/k L2 norms (rows past nb too: their LDS slots are never read)
-    for kk in range(4):
-        q0, k0, sq, sk, tq, tk = 64 + 8 * kk, 68 + 8 * kk, 40, 41, 42, 43
-        k("v_mul_f32_e32 v%d, v%d, v%d" % (sq, q0, q0))
-        for c in range(1, 4):
-            k("v_fmac_f32_e32 v%d, v%d, v%d" % (sq, q0 + c, q0 + c))
-        k("v_mul_f32_e32 v%d, v%d, v%d" % (sk, k0, k0))
-        for c in range(1, 4):
-            k("v_fmac_f32_e32 v%d, v%d, v%d" % (sk, k0 + c, k0 + c))
-        wave_sum(k, sq, tq, 38, 39)
-        wave_sum(k, sk, tk, 38, 39)
-        k("v_add_f32_e32 v%d, %s, v%d" % (sq, EPS, sq))
-        k("v_rsq_f32_e32 v%d, v%d" % (sq, sq))
-        k("v_mul_f32_e32 v%d, %s, v%d" % (sq, QSCALE, sq))
-        k("v_add_f32_e32 v%d, %s, v%d" % (sk, EPS, sk))
-        k("v_rsq_f32_e32 v%d, v%d" % (sk, sk))
-        for c in range(4):
-            k("v_mul_f32_e32 v%d, v%d, v%d" % (q0 + c, q0 + c, sq))
-            k("v_mul_f32_e32 v%d, v%d, v%d" % (k0 + c, k0 + c, sk))
-        k("s_add_u32 s28, s29, %d" % (4 * kk))
-        k("s_lshl_b32 s31, s28, 9")
-        k("v_add_nc_u32_e32 v44, s31, v4")
-        k("ds_store_b128 v44, v[%d:%d] offset:%d" % (q0, q0 + 3, GDN_QN))
-        k("ds_store_b128 v44, v[%d:%d] offset:%d" % (k0, k0 + 3, GDN_KN))
-    for u in range(GDN_TB):
-        k("ds_store_b32 v2, v%d offset:%d" % (96 + u, GDN_VL + u * 512))
+    qk_compute(GDN_QN)
+    k("s_waitcnt lgkmcnt(0)")  # the q stores have read their registers
+    qk_loads(0x2000)
+    for u in range(GDN_TB):  # v: token u reads rows u..u+3, output overwrites row u
+        conv_silu(VR + u, VW, [VR + u + d for d in range(4)])
+        k("ds_store_b32 v2, v%d offset:%d" % (VR + u, GDN_VL + u * 512))
+    k("s_waitcnt vmcnt(0)")
+    qk_compute(GDN_KN)
     # g, b per token: wave 0, lane u < nb
     k("s_cmp_lg_u32 s29, 0")
     k("s_cbranch_scc1 .Lgdn_gb_done")
@@ -565,7 +616,7 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %d
         k("global_store_b32 v2, v%d, s[32:33] offset:%d" % (S0 + i, (i % 8) * 512))
         if i % 8 == 7 and i != 127:
             add64(k, 32, 32, "0x1000")
-    return k.text(72, GDN_LDS, 256, 64, doc)
+    return k.text(88, GDN_LDS, 256, 72, doc)
 
 
 # ------------------------------------------------------------------------------------------------
