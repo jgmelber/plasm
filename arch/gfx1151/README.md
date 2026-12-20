@@ -45,7 +45,7 @@ bash arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh
 # one-shot CLI engine, 16K context, per-token prefill:
 bash arch/gfx1151/tools/build_qwen4.sh
 # serve engine, full context, chunked prefill:
-SERVE=1 PF=1 PF_C=1024 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
+SERVE=1 PF=1 PF_C=2048 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
 ```
 
 `DEC=0` builds the engine with the translated decode kernels only (no `-DGFX1151_DEC`; the A/B reference):
@@ -101,7 +101,7 @@ prompt ids (a chat turn around CPython's `argparse.py`, cut to exactly N tokens,
 greedy, 256 new tokens, and writes `results.jsonl` and `results.md`:
 
 ```bash
-SERVE=1 PF=1 PF_C=1024 MAX_SEQ=32768 B=arch/gfx1151/build/serve bash arch/gfx1151/tools/build_qwen4.sh
+SERVE=1 PF=1 PF_C=2048 MAX_SEQ=32768 B=arch/gfx1151/build/serve bash arch/gfx1151/tools/build_qwen4.sh
 python3 -I arch/gfx1151/tools/bench/bench_qwen4.py --engine arch/gfx1151/build/serve/qwen4/build/qwen4_kfd \
     --ll /path/to/llama.cpp/build/bin --models $PLASM_MODEL_DIR --reps 3
 ```
