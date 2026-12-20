@@ -1559,6 +1559,8 @@ pf_hc_mix:
 ; The four kernels run on row pieces of PF_HC_PIECE rows in turn, so a piece's res_hc rows (16 MB at
 ; 512 rows) are read back by its up + pre-mix while still in the 32 MB MALL, at any PF_C.
 ; (Overlapping the pieces' kernels without the barrier bit measured slower.)
+; The FFN combine (pf_hc_mix2 edx bit 1) forms the MoE output itself from the 8 Ypair slot rows of each
+; token (pf_gemm_moe_combine's j-order f32 sum), so MOE_OUT is neither written nor read.
 ; ----------------------------------------------------------------------------
 %ifndef PF_HC_PIECE
 %define PF_HC_PIECE 512
@@ -1575,7 +1577,8 @@ pf_hc_mix:
 %endmacro
 
 ; pf_hc_mix2(rdi = norm_w (0: combine only), rsi = block_out BO offset (-1: norm only),
-;            edx = 1: + gated shexp, rcx = down_w, r8 = up_w), rows r12d
+;            edx = bit 0: + gated shexp, bit 1: block_out = sum of the MoE Ypair slots (rsi ignored),
+;            rcx = down_w, r8 = up_w), rows r12d
 pf_hc_mix2:
     mov [phc_nw],rdi
     mov [phc_blk],rsi
@@ -1623,6 +1626,11 @@ phc_cn:
     lea rax,[rbx+PFA_RES_HC+rax]
     mov [r9+0x00],rax
     xor eax,eax
+    test dword [phc_sh],2
+    jz .noy
+    lea rax,[rbx+PFA_YPAIR]                 ; MoE: combine flag (the kernel reads the slots via +0x50)
+    jmp .nocomb
+.noy:
     mov rsi,[phc_blk]
     cmp rsi,-1
     je .nocomb
@@ -1635,8 +1643,8 @@ phc_cn:
     lea rax,[rbx+PFA_LO_PACK+1024+rax]      ; inject[0..3] of the last hc_dn rows
     mov [r9+0x10],rax
     xor eax,eax
-    cmp dword [phc_sh],0
-    je .nosh
+    test dword [phc_sh],1
+    jz .nosh
     imul rax,r11,PFS_SHEXP_OUT
     lea rax,[rbx+PFA_SHEXP_OUT+rax]
 .nosh:
@@ -1654,6 +1662,27 @@ phc_cn:
     lea rax,[rbx+PFA_HC_RSTD+rax]
     mov [r9+0x40],rax
     mov dword [r9+0x48],PFS_LO_PACK
+    xor eax,eax
+    xor edx,edx
+    test dword [phc_sh],2
+    jz .noy2
+%if PF_MOE_C != PF_C
+    mov rax,[pf_obo]                        ; outer-chunk Ypair (slots are outer-chunk global) and
+    mov edx,[pf_pidx]                       ; tok_slot rows of this piece
+    imul edx,edx,PF_C
+    add edx,r11d
+    imul rdx,rdx,PFS_SLOT
+    add rdx,rax
+    add rdx,PFO_TOK_SLOT
+    add rax,PFO_YPAIR
+%else
+    lea rax,[rbx+PFA_YPAIR]                 ; slots are chunk-global: no row offset
+    imul rdx,r11,PFS_SLOT
+    lea rdx,[rbx+PFA_TOK_SLOT+rdx]
+%endif
+.noy2:
+    mov [r9+0x50],rax
+    mov [r9+0x58],rdx
     GRID_ROWS (4*256)
     ENQPB PFK_HC_CN, 256, 1024
     ret
@@ -1788,8 +1817,8 @@ phc_up:
     xor edx,edx
     cmp r14d,1
     jbe %%attn_cn
-    mov rsi,PFA_MOE_OUT                     ; layers 2..39: the previous FFN's combine (+ gated shexp) first
-    mov edx,1
+    mov edx,3                               ; layers 2..39: the previous FFN's combine first (MoE Ypair
+                                            ; slots + gated shexp)
 %%attn_cn:
     mov rcx,[r15+Q4Layer.hc_attn_down_inject]
     mov r8,[r15+Q4Layer.hc_attn_up]
@@ -2027,11 +2056,7 @@ qwen4_prefill_chunk:
     mov dword [pf_pidx],0
 .w_piece:
     call pf_set_piece
-    cmp r14d,2                              ; layers 2..39: the previous layer's routed sum for the attn mix
-    jb .w_nocomb
-    call pf_comb_piece
-.w_nocomb:
-    PF_LAYER_TRUNK
+    PF_LAYER_TRUNK                          ; (layers 2..39: its attn mix sums the previous layer's Ypair slots)
     mov rdi,[r15+Q4Layer.hc_ffn_norm]
     mov rsi,PFA_BLOCK_OUT
     xor edx,edx
@@ -2044,8 +2069,8 @@ qwen4_prefill_chunk:
     cmp eax,[pf_np]
     jb .w_piece
     call pf_moe_all                         ; grouping and the routed expert GEMMs on all rows
-    ; after layer 0 (before the layer-1 PLE block) and after the last layer: the routed sum and
-    ; the combine-only HC mix now, per piece
+    ; after layer 0 (before the layer-1 PLE block) and after the last layer: the combine-only HC mix
+    ; (routed sum from the Ypair slots + gated shexp) now, per piece
     test r14d,r14d
     jz .w_comb
     cmp r14d,Q4_N_LAYER - 1
@@ -2054,10 +2079,8 @@ qwen4_prefill_chunk:
     mov dword [pf_pidx],0
 .w_comb_lp:
     call pf_set_piece
-    call pf_comb_piece
     xor edi,edi
-    mov rsi,PFA_MOE_OUT
-    mov edx,1
+    mov edx,3                               ; combine only, MoE Ypair slots + gated shexp
     call pf_hc_mix2
     inc dword [pf_pidx]
     mov eax,[pf_pidx]
@@ -2168,8 +2191,7 @@ qwen4_prefill_chunk:
     jne .ffn_comb_done
 .ffn_comb:
     xor edi,edi
-    mov rsi,PFA_MOE_OUT
-    mov edx,1
+    mov edx,3
     call pf_hc_mix2
 .ffn_comb_done:
 %endif
@@ -2643,17 +2665,8 @@ pf_ffn_block:
     PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
     PGGO PFK_G_SHEXP_DN, SHEXP_DN, 0
 %endif
-    ; sum of the 8 slots per token (in j order) -> MOE_OUT rows
-    PF_KA r9
-    lea rdx,[rbx+PFA_MOE_OUT]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_OUT],rdx
-    lea rdx,[rbx+PFA_YPAIR]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_YPAIR],rdx
-    lea rdx,[rbx+PFA_TOK_SLOT]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_TOK_SLOT],rdx
-    GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_H_BLOCK
-    ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_H_BLOCK, 0, 1
-    ; (the HC combine with the shared expert is pf_hc_cn in the layer loop)
+    ; the sum of the 8 slots per token (j order) and the HC combine with the shared expert are
+    ; pf_hc_cn in the layer loop (pf_hc_mix2 edx bit 1); pf_gemm_moe_combine_h is not launched
 %ifdef DUMP_YMAX
     call pf_ymax
 %endif
@@ -2687,24 +2700,6 @@ pf_set_piece:
     imul rcx,rax,8192                       ; host rows: embeddings and PLE are both 8 KiB per row
     add rcx,[pf_hbase]
     mov [pf_host],rcx
-    ret
-
-; pf_comb_piece: routed sum of the 8 slots of the piece's rows (j order) -> MOE_OUT rows of its block
-pf_comb_piece:
-    PF_KA r9
-    lea rdx,[rbx+PFA_MOE_OUT]
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_OUT],rdx
-    mov rdx,[pf_obo]
-    add rdx,PFO_YPAIR
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_YPAIR],rdx
-    mov eax,[pf_pidx]
-    imul eax,eax,(PF_C * PFS_SLOT)
-    mov rdx,[pf_obo]
-    add rdx,PFO_TOK_SLOT
-    add rdx,rax
-    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_TOK_SLOT],rdx
-    GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_H_BLOCK
-    ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_H_BLOCK, 0, 1
     ret
 
 ; pf_ffn_piece: router logits, top-8 (-> pf_obo rows of the piece), shexp gate dot, shared expert
