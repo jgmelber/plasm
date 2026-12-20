@@ -6,6 +6,8 @@
 // the cache. Grid n * 2048 threads (8 WGs per token).
 // mode 1 (state): thread cg loads the 3 old state rows, then writes state[k] = x[n-3+k] (or the old
 // row n+k when n-3+k < 0). Grid 2048 threads. Run after mode 0 (barrier): the state decode reads next.
+// mode 2 (state, f16 rows): mode 1 for f16 QKVZ rows (24576 B per token, the pf_gemm_h16o_gdn_in output); the
+// f16 values convert to f32 exactly.
 //
 // Kernarg (40 B):
 //   +0x00 u64 out     f32 rows, 32768 B per token (qkv_conv)
@@ -134,6 +136,9 @@ pf_conv_c:
 .Lconv_state:
     s_cmp_ge_u32 s2, 8
     s_cbranch_scc1 .Lconv_end
+    v_lshlrev_b32_e32 v44, 3, v1
+    s_cmp_eq_u32 s13, 2
+    s_cbranch_scc1 .Lconv_state_h
     global_load_b128 v[20:23], v2, s[8:9]
     s_add_u32 s18, s8, 0x8000
     s_addc_u32 s19, s9, 0
@@ -246,6 +251,142 @@ pf_conv_c:
     s_add_u32 s18, s8, 0x10000
     s_addc_u32 s19, s9, 0
     global_store_b128 v2, v[40:43], s[18:19]
+    s_branch .Lconv_end
+.Lconv_state_h:
+    global_load_b128 v[20:23], v2, s[8:9]
+    s_add_u32 s18, s8, 0x8000
+    s_addc_u32 s19, s9, 0
+    global_load_b128 v[24:27], v2, s[18:19]
+    s_add_u32 s18, s8, 0x10000
+    s_addc_u32 s19, s9, 0
+    global_load_b128 v[28:31], v2, s[18:19]
+    s_waitcnt vmcnt(0)
+    s_add_u32 s16, s12, 0
+    s_cmp_lt_u32 s16, 3
+    s_cbranch_scc1 .Lpf_conv_c_old24
+    s_sub_u32 s16, s16, 3
+    s_mul_i32 s16, s16, 0x6000
+    s_add_u32 s18, s6, s16
+    s_addc_u32 s19, s7, 0
+    global_load_b64 v[34:35], v44, s[18:19]
+    s_waitcnt vmcnt(0)
+    v_cvt_f32_f16_e64 v32, v34
+    v_lshrrev_b32_e32 v33, 16, v34
+    v_cvt_f32_f16_e64 v33, v33
+    v_cvt_f32_f16_e64 v34, v35
+    v_lshrrev_b32_e32 v35, 16, v35
+    v_cvt_f32_f16_e64 v35, v35
+    s_branch .Lpf_conv_c_dn25
+.Lpf_conv_c_old24:
+    s_cmp_lg_u32 s16, 0
+    s_cbranch_scc1 .Lpf_conv_c_no26
+    v_mov_b32_e32 v32, v20
+    v_mov_b32_e32 v33, v21
+    v_mov_b32_e32 v34, v22
+    v_mov_b32_e32 v35, v23
+.Lpf_conv_c_no26:
+    s_cmp_lg_u32 s16, 1
+    s_cbranch_scc1 .Lpf_conv_c_no27
+    v_mov_b32_e32 v32, v24
+    v_mov_b32_e32 v33, v25
+    v_mov_b32_e32 v34, v26
+    v_mov_b32_e32 v35, v27
+.Lpf_conv_c_no27:
+    s_cmp_lg_u32 s16, 2
+    s_cbranch_scc1 .Lpf_conv_c_no28
+    v_mov_b32_e32 v32, v28
+    v_mov_b32_e32 v33, v29
+    v_mov_b32_e32 v34, v30
+    v_mov_b32_e32 v35, v31
+.Lpf_conv_c_no28:
+.Lpf_conv_c_dn25:
+    s_add_u32 s16, s12, 1
+    s_cmp_lt_u32 s16, 3
+    s_cbranch_scc1 .Lpf_conv_c_old29
+    s_sub_u32 s16, s16, 3
+    s_mul_i32 s16, s16, 0x6000
+    s_add_u32 s18, s6, s16
+    s_addc_u32 s19, s7, 0
+    global_load_b64 v[38:39], v44, s[18:19]
+    s_waitcnt vmcnt(0)
+    v_cvt_f32_f16_e64 v36, v38
+    v_lshrrev_b32_e32 v37, 16, v38
+    v_cvt_f32_f16_e64 v37, v37
+    v_cvt_f32_f16_e64 v38, v39
+    v_lshrrev_b32_e32 v39, 16, v39
+    v_cvt_f32_f16_e64 v39, v39
+    s_branch .Lpf_conv_c_dn30
+.Lpf_conv_c_old29:
+    s_cmp_lg_u32 s16, 0
+    s_cbranch_scc1 .Lpf_conv_c_no31
+    v_mov_b32_e32 v36, v20
+    v_mov_b32_e32 v37, v21
+    v_mov_b32_e32 v38, v22
+    v_mov_b32_e32 v39, v23
+.Lpf_conv_c_no31:
+    s_cmp_lg_u32 s16, 1
+    s_cbranch_scc1 .Lpf_conv_c_no32
+    v_mov_b32_e32 v36, v24
+    v_mov_b32_e32 v37, v25
+    v_mov_b32_e32 v38, v26
+    v_mov_b32_e32 v39, v27
+.Lpf_conv_c_no32:
+    s_cmp_lg_u32 s16, 2
+    s_cbranch_scc1 .Lpf_conv_c_no33
+    v_mov_b32_e32 v36, v28
+    v_mov_b32_e32 v37, v29
+    v_mov_b32_e32 v38, v30
+    v_mov_b32_e32 v39, v31
+.Lpf_conv_c_no33:
+.Lpf_conv_c_dn30:
+    s_add_u32 s16, s12, 2
+    s_cmp_lt_u32 s16, 3
+    s_cbranch_scc1 .Lpf_conv_c_old34
+    s_sub_u32 s16, s16, 3
+    s_mul_i32 s16, s16, 0x6000
+    s_add_u32 s18, s6, s16
+    s_addc_u32 s19, s7, 0
+    global_load_b64 v[42:43], v44, s[18:19]
+    s_waitcnt vmcnt(0)
+    v_cvt_f32_f16_e64 v40, v42
+    v_lshrrev_b32_e32 v41, 16, v42
+    v_cvt_f32_f16_e64 v41, v41
+    v_cvt_f32_f16_e64 v42, v43
+    v_lshrrev_b32_e32 v43, 16, v43
+    v_cvt_f32_f16_e64 v43, v43
+    s_branch .Lpf_conv_c_dn35
+.Lpf_conv_c_old34:
+    s_cmp_lg_u32 s16, 0
+    s_cbranch_scc1 .Lpf_conv_c_no36
+    v_mov_b32_e32 v40, v20
+    v_mov_b32_e32 v41, v21
+    v_mov_b32_e32 v42, v22
+    v_mov_b32_e32 v43, v23
+.Lpf_conv_c_no36:
+    s_cmp_lg_u32 s16, 1
+    s_cbranch_scc1 .Lpf_conv_c_no37
+    v_mov_b32_e32 v40, v24
+    v_mov_b32_e32 v41, v25
+    v_mov_b32_e32 v42, v26
+    v_mov_b32_e32 v43, v27
+.Lpf_conv_c_no37:
+    s_cmp_lg_u32 s16, 2
+    s_cbranch_scc1 .Lpf_conv_c_no38
+    v_mov_b32_e32 v40, v28
+    v_mov_b32_e32 v41, v29
+    v_mov_b32_e32 v42, v30
+    v_mov_b32_e32 v43, v31
+.Lpf_conv_c_no38:
+.Lpf_conv_c_dn35:
+    s_waitcnt vmcnt(0)
+    global_store_b128 v2, v[32:35], s[8:9]
+    s_add_u32 s18, s8, 0x8000
+    s_addc_u32 s19, s9, 0
+    global_store_b128 v2, v[36:39], s[18:19]
+    s_add_u32 s18, s8, 0x10000
+    s_addc_u32 s19, s9, 0
+    global_store_b128 v2, v[40:43], s[18:19]
+    s_branch .Lconv_end
 .Lconv_end:
     s_endpgm
 .Lpf_conv_c_end:
