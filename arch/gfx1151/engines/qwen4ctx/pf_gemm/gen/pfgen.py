@@ -3282,17 +3282,19 @@ def build_dense16(cfg):
     k("s_cmp_lt_u32 s%d, %d" % (sKc, nK))
     k("s_cbranch_scc1 %s" % lk)
 
-    # ---------------- epilogue: Y[mg*BM + 16tm + 2v + h][n0 + 32w + 16cc + lane16] (f32), rows < C
-    vo = vF
+    # ---------------- epilogue: Y[mg*BM + 16tm + 2v + h][n0 + 32w + 16cc + lane16] (f32, or f16 with out16), rows < C
+    o16 = cfg.get("out16", False)
+    eb = 2 if o16 else 4
+    vo, vh16 = vF, vF + 1
     sYr = k.sa(2, align=2)
     sLd = k.sa(1, "ld")
-    k("s_lshl_b32 s%d, s%d, 2" % (sLd, sN))
+    k("s_lshl_b32 s%d, s%d, %d" % (sLd, sN, eb.bit_length() - 1))
     k("s_mul_i32 s%d, s%d, s%d" % (sT, sMg, sLd))
     s_add64(k, sYr, sY, "s%d" % sT)
     k("s_lshl_b32 s%d, s%d, 5" % (sT, sw))
     k("s_add_u32 s%d, s%d, s%d" % (sT, sT, sN0))
     k("v_add_nc_u32 v%d, s%d, v%d" % (vo, sT, v16))
-    k("v_lshlrev_b32 v%d, 2, v%d" % (vo, vo))
+    k("v_lshlrev_b32 v%d, %d, v%d" % (vo, eb.bit_length() - 1, vo))
     k("v_mad_u32_u24 v%d, s%d, v%d, v%d" % (vo, sLd, vh, vo))
     for tm in range(TM):
         ltm = k.new("st_tm")
@@ -3311,7 +3313,11 @@ def build_dense16(cfg):
             k("s_addc_u32 s%d, s%d, 0" % (sT + 3, sYr + 1))
             for cc in range(2):
                 acc = vacc + (tm * 2 + cc) * 8
-                k("global_store_b32 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 64 * cc))
+                if o16:  # round to nearest even, once
+                    k("v_cvt_f16_f32_e64 v%d, v%d" % (vh16, acc + v))
+                    k("global_store_b16 v%d, v%d, s[%d:%d] offset:%d" % (vo, vh16, sT + 2, sT + 3, 32 * cc))
+                else:
+                    k("global_store_b32 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 64 * cc))
             k("s_mov_b32 exec_lo, -1")
             k.lab(lskip)
         k.lab(ltm)
@@ -3319,7 +3325,7 @@ def build_dense16(cfg):
     k("s_endpgm")
     k.notes.update(
         {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
-         "mode": "h16", "epi": "f32", "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+         "mode": "h16", "epi": "f16" if o16 else "f32", "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
     )
     return k
 
@@ -3431,6 +3437,9 @@ def variants(CMAX):
     for nm, K, segs in (("gdn_in", 2048, [("Q4_0", 12288)]), ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)]),
                         ("out", 4096, [("Q4_0", 2048)]), ("shexp_dn", 512, [("Q4_0", 2048)])):
         V.append({"mode": "h16", "CMAX": c, "K": K, "TM": 8, "segs": segs, "name": "pf_gemm_h16_%s_c%d" % (nm, c)})
+    # gdn_in with an f16 QKVZ output ([C][12288] halves; pf_gdn_scan_h reads it): half the bytes of the f32 rows
+    V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": 8, "segs": [("Q4_0", 12288)], "out16": True,
+              "name": "pf_gemm_h16o_gdn_in_c%d" % c})
     V.append(dict(d, name="pf_gemm_ba_c%d" % c, K=2048, segs=[("Q8_0", 64)], TM=4, TN=1, epi="f32"))
     B = []
     B.append({"name": "pf_gemm_bf16_router_c%d" % c, "K": 2048, "segs": [("BF16", 256)], "CMAX": c})
