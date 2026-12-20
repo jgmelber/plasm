@@ -2,7 +2,7 @@
 """gen_pf_qsa_fattn.py - generate pf_qsa_fattn.s: the QSA gathered attention of chunked prefill on WMMA (gfx1151,
 wave32, LLVM AMDGPU asm). One blob, two launches per layer and chunk (kernarg word +0x3c selects the mode):
 
-mode 1 (K/V split): every cell of the context store up to the chunk's last position is converted once to f16
+mode 1 (K/V split): cells of the context store (the blocks first .. first+blocks-1) are converted once to f16
 hi/lo pairs (x = hi + lo, |x - hi - lo| <= 2^-22 |x|) in a scratch region laid out as the WMMA operands want them:
   KS [cell][kv head][hi 256 | lo 256] f16 (2 KiB per cell)
   VS [block][kv head][hi: 256 dims x 4 cells | lo: same] f16 (8 KiB per block of 4 cells; V^T rows of one block)
@@ -26,9 +26,11 @@ Kernarg (64 B):
   mode 0: +0x00 q f32 [rows][16][256]  +0x08 KS  +0x10 VS  +0x18 sel u32 [rows][1024] (QSA_SEL_STRIDE; rows with
           nv > 512)  +0x20 out f32 [rows][16][256]  +0x28 gate f32 [rows][16][256]  +0x30 u32 pos0  +0x34 u32 nrows
           +0x38 f32 scale  +0x3c u32 0
-  mode 1: +0x00 KS  +0x08 K cache f32 [pos][2][256]  +0x10 V cache  +0x18 VS  +0x34 u32 blocks  +0x3c u32 1
-Launch: mode 0: block_x = 128, grid_x = ceil(nrows/2)*2*128; mode 1: block_x = 128, grid_x = blocks*128, where
-blocks = ceil((pos0 + nrows) / 4); lds from the descriptor.
+  mode 1: +0x00 KS  +0x08 K cache f32 [pos][2][256]  +0x10 V cache  +0x18 VS  +0x30 u32 first block
+          +0x34 u32 blocks  +0x3c u32 1
+Launch: mode 0: block_x = 128, grid_x = ceil(nrows/2)*2*128; mode 1: block_x = 128, grid_x = blocks*128 (the
+engine converts only the blocks a chunk appends: from the layer's converted high-water mark to its last position);
+lds from the descriptor.
 Usage: [PFATTN_PROF=1] gen_pf_qsa_fattn.py <out.s>   (PFATTN_PROF: per-phase cycle counters, experiments only)
 """
 import os
@@ -659,9 +661,10 @@ def gen():
     e(".Lsplit:")
     e("    s_cmp_ge_u32    s2, s17")
     e("    s_cbranch_scc1  .Lexit")
+    e("    s_add_u32       s30, s2, s16                // block = first block + workgroup")
     e("    v_and_b32       v0, 127, v0")
-    e("    s_lshl_b32      s20, s2, 13                 // block * 8192 (4 cells x 2 KiB; VS block stride)")
-    e("    s_lshr_b32      s21, s2, 19")
+    e("    s_lshl_b32      s20, s30, 13                // block * 8192 (4 cells x 2 KiB; VS block stride)")
+    e("    s_lshr_b32      s21, s30, 19")
     e("    v_lshrrev_b32   v1, 4, v0                   // cell*2 + head")
     e("    v_and_b32       v2, 15, v0")
     e("    v_lshlrev_b32   v3, 10, v1                  // (cell*2 + head) * 1024")
