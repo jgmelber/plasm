@@ -160,6 +160,13 @@ def check_close(tag, got, ref, bnd, tol, extra_nan_ok=False):
 
 
 # ------------------------------------------------------------------------------------------------
+def wg_id(man, t, mb, MB):
+    """workgroup id of (tile t, M-block mb): build_dense16's banded order (notes "gm"), else M-block fastest."""
+    GM = man["notes"].get("gm") or MB
+    NT = man["notes"].get("NT", 0)
+    return ((mb // GM) * NT + t) * GM + mb % GM
+
+
 def test_dense(name, man, text, ref, rng, quick, c_override=None):
     cfg = man["cfg"]
     K, segs, TM, CMAX = cfg["K"], cfg["segs"], cfg["TM"], cfg["CMAX"]
@@ -204,11 +211,11 @@ def test_dense(name, man, text, ref, rng, quick, c_override=None):
     if quick:
         tiles = set(sorted(tiles)[:2])
     mbs = sorted({0, (C - 1) // BM})
-    wgs = [t * MB + mb for t in sorted(tiles) for mb in mbs]
+    wgs = [wg_id(man, t, mb, MB) for t in sorted(tiles) for mb in mbs]
     emu.dispatch(ka, 128, wgs, order=OPTS["order"])
     # also one WG beyond C (must exit without writing)
     if MB > (C - 1) // BM + 1:
-        emu.dispatch(ka, 128, [min(tiles) * MB + MB - 1], order=OPTS["order"])
+        emu.dispatch(ka, 128, [wg_id(man, min(tiles), MB - 1, MB)], order=OPTS["order"])
     worst, nbad, ncheck = 0.0, 0, 0
     if epi == "swiglu":
         f, n, Wg, _ = Ws[0]
@@ -492,10 +499,10 @@ def test_dense16x(name, man, text, ref, rng, quick):
     if quick:
         tiles = tiles[:1]
     mbs = sorted({0, (C - 1) // BM})
-    wgs = [t * MB + mb for t in tiles for mb in mbs]
+    wgs = [wg_id(man, t, mb, MB) for t in tiles for mb in mbs]
     emu.dispatch(pack_kargs(man, vals), 128, wgs, order=OPTS["order"])
     if MB > (C - 1) // BM + 1:
-        emu.dispatch(pack_kargs(man, vals), 128, [tiles[0] * MB + MB - 1], order=OPTS["order"])
+        emu.dispatch(pack_kargs(man, vals), 128, [wg_id(man, tiles[0], MB - 1, MB)], order=OPTS["order"])
     worst, nbad, ncheck = 0.0, 0, 0
     if sw_:
         Hb = bytes(mem.region(H))
