@@ -3060,6 +3060,9 @@ def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm,
 # the sigma column order of the f16 path. Weight rows decoded cooperatively (thread t = weight row t of the
 # 128-column tile) into LDS; A rows (Q8_1 -> f16) by threads t < BM.
 # ----------------------------------------------------------------------------------------------
+# build_dense16 tile order: bands of H16_GM M-groups (Strix Halo, C = 2048, us per call, M-group-fastest -> 2:
+# gdn_in 3435 -> 2957, qsa_in 3564 -> 2184, out 1708..2467 -> 968). PF_GM_SWEEP="1,2,64" adds pf_gemm_h16g<gm>_* (gm clamped to nMG).
+H16_GM = 2
 SHX_TM = int(os.environ.get("PF_SHX_TM", "8"))  # pf_gemm_h16_shexp_gu M-tile (16 TM rows per WG)
 H16_M1032 = 0xE408E408  # f16 pair (-1032, -1032): 1024 + q (q = 0..15) -> q - 8, exact
 H16_SIXTEENTH = 0x2C002C00  # f16 pair (1/16, 1/16)
@@ -3140,10 +3143,31 @@ def build_dense16(cfg):
     c.m1032 = s_const(k, H16_M1032)
     c.s16th = s_const(k, H16_SIXTEENTH)
     lend = k.new("end")
-    # WG -> (tile, M-group)
+    # WG -> (tile, M-group) in bands of GM M-groups (cfg "gm", default H16_GM): inside a band the tile is the
+    # slower index, so the band's A rows (GM * BM rows) are read by every tile while they are cache-resident and
+    # the weights stream through once per band. WG = (band * NT + tile) * GM + mg_in_band. GM = nMG is the former
+    # order (M-group fastest: the nMG WGs of one weight tile adjacent, A re-read per tile).
     sMg, sTile = k.sa(1, "mg"), k.sa(1, "tile")
-    k("s_and_b32 s%d, s2, %d" % (sMg, nMG - 1))
-    k("s_lshr_b32 s%d, s2, %d" % (sTile, nMG.bit_length() - 1))
+    GM = min(cfg.get("gm") or H16_GM, nMG)
+    assert GM & (GM - 1) == 0 and 1 <= GM <= nMG
+    if GM == nMG:
+        k("s_and_b32 s%d, s2, %d" % (sMg, nMG - 1))
+        k("s_lshr_b32 s%d, s2, %d" % (sTile, nMG.bit_length() - 1))
+    else:
+        sQ = k.sa(1, "q")
+        k("s_lshr_b32 s%d, s2, %d" % (sQ, GM.bit_length() - 1))  # band * NT + tile
+        if NT & (NT - 1) == 0:
+            k("s_lshr_b32 s%d, s%d, %d" % (sMg, sQ, NT.bit_length() - 1))
+        else:
+            m, sh = magic_div(NT, NT * (nMG // GM))  # exact for every q of the grid (checked exhaustively)
+            k("s_mul_hi_u32 s%d, s%d, %s" % (sMg, sQ, h(m)))
+            if sh:
+                k("s_lshr_b32 s%d, s%d, %d" % (sMg, sMg, sh))
+        k("s_mul_i32 s%d, s%d, %d" % (sTile, sMg, NT))
+        k("s_sub_u32 s%d, s%d, s%d" % (sTile, sQ, sTile))  # tile
+        k("s_lshl_b32 s%d, s%d, %d" % (sMg, sMg, GM.bit_length() - 1))
+        k("s_and_b32 s%d, s2, %d" % (sQ, GM - 1))
+        k("s_or_b32 s%d, s%d, s%d" % (sMg, sMg, sQ))  # band * GM + mg_in_band
     k("s_mul_i32 s%d, s%d, %d" % (sMg, sMg, BM))  # first row
     k("s_cmp_ge_u32 s%d, s%d" % (sMg, sC))
     k("s_cbranch_scc1 %s" % lend)
@@ -3330,7 +3354,7 @@ def build_dense16(cfg):
         k("s_endpgm")
         k.notes.update(
             {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
-             "mode": "h16", "epi": "swiglu_f16", "a16": a16, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+             "mode": "h16", "epi": "swiglu_f16", "a16": a16, "gm": GM, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
         )
         return k
     # ---------------- epilogue: Y[mg*BM + 16tm + 2v + h][n0 + 32w + 16cc + lane16] (f32, or f16 with out16), rows < C
@@ -3376,7 +3400,7 @@ def build_dense16(cfg):
     k("s_endpgm")
     k.notes.update(
         {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
-         "mode": "h16", "epi": "f16" if o16 else "f32", "a16": a16, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+         "mode": "h16", "epi": "f16" if o16 else "f32", "a16": a16, "gm": GM, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
     )
     return k
 
@@ -3491,6 +3515,12 @@ def variants(CMAX):
     # gdn_in with an f16 QKVZ output ([C][12288] halves; pf_gdn_scan_h reads it): half the bytes of the f32 rows
     V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": 8, "segs": [("Q4_0", 12288)], "out16": True,
               "name": "pf_gemm_h16o_gdn_in_c%d" % c})
+    for gm in [int(x) for x in os.environ.get("PF_GM_SWEEP", "").split(",") if x]:  # tile-order experiments
+        for nm, K, segs, o16 in (("gdn_in", 2048, [("Q4_0", 12288)], False), ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)], False),
+                                 ("out", 4096, [("Q4_0", 2048)], False)):
+            if True:  # gm >= nMG: the M-group-fastest order
+                V.append({"mode": "h16", "CMAX": c, "K": K, "TM": 8, "segs": segs, "out16": o16, "gm": gm,
+                          "name": "pf_gemm_h16g%d_%s_c%d" % (gm, nm, c)})
     # shared expert on f16: gate/up + SwiGLU -> H f16 (sigma order), down from H
     V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": SHX_TM, "segs": [("Q4_0", 512), ("Q4_0", 512)], "epi": "swiglu",
               "name": "pf_gemm_h16_shexp_gu_c%d" % c})

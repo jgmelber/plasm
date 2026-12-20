@@ -528,6 +528,8 @@ class Emu:
             w.scc = int(r < -(2**31) or r >= 2**31)
         elif mn == "s_mul_i32":
             r = sx(a, 32) * sx(b, 32)
+        elif mn == "s_mul_hi_u32":
+            r = ((a & MASK) * (b & MASK)) >> 32
         elif mn == "s_lshl_b32":
             r = (a << (b & 31)) & MASK
             w.scc = int(r != 0)
