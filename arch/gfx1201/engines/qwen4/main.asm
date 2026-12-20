@@ -3591,7 +3591,7 @@ _start:
     ; Prefill prompt tokens (pos = 0 .. n_prompt - 1)
     xor r14d,r14d               ; pos
 %ifdef PF_CHUNK
-    ; gfx1151 port, chunked prefill (prefill_qwen4.asm): PF_C prompt tokens per call; the call also
+    ; gfx1151 port, chunked prefill (prefill_qwen4.asm): PF_MOE_C (default PF_C) prompt tokens per call; the call also
     ; writes the blk.40 KV of its positions and, on the last chunk, ACT_H_MTP and the next token.
 %include "prefill_qwen4.inc"
     extern qwen4_prefill_chunk
@@ -3602,9 +3602,9 @@ _start:
 .pf_chunk_lp:
     mov esi,r13d
     sub esi,r14d                ; tokens left
-    cmp esi,PF_C
+    cmp esi,PF_MOE_C
     jbe .pf_chunk_n
-    mov esi,PF_C
+    mov esi,PF_MOE_C
 .pf_chunk_n:
     lea rdi,[tok_hist]
     mov edx,r14d                ; pos0
