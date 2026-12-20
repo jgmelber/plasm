@@ -19,7 +19,9 @@
 // Kernarg (KA_SC_*, 40 B):
 //   +0x00 u64 iq        +0x08 u64 ip        +0x10 u64 scores (f32 [rows][stride])
 //   +0x18 u32 pos0      +0x1C u32 nrows     +0x20 u32 stride (floats)   +0x24 u32 nv_max
-// Launch: block 128, grid ceil(nv_max/128)*128 threads, lds 0 (the host may pass more; it is not used).
+// Launch: block 128, lds 0 (the host may pass more; it is not used). nrows 1..8: grid ceil(nv_max/128)*128 threads.
+// nrows > 8 (batched, chunked prefill, up to 512 rows): grid ceil(nv_max of all rows/128)*64*128; workgroup g is
+// column workgroup g >> 6 of the 8-row sub-group g & 63 (see the prologue); the kernarg nv_max is not used.
 .amdgcn_target "amdgcn-amd-amdhsa--gfx1151"
 .text
 .globl k_qsa_score
@@ -49,7 +51,33 @@ k_qsa_score:
     s_load_b256     s[4:11], s[0:1], 0x0        // s[4:5] iq, s[6:7] ip, s[8:9] scores, s10 pos0, s11 nrows
     s_load_b64      s[12:13], s[0:1], 0x20      // s12 stride, s13 nv_max
     s_waitcnt       lgkmcnt(0)
-    s_lshl_b32      s14, s2, 7
+    // batched launch (nrows > 8, chunked prefill): workgroup g = column workgroup (g >> 6) of sub-group (g & 63),
+    // rows 8 (g & 63) .. +7, each exactly as a launch of its own (its pos0, q / score rows, nv_max); sub-groups
+    // whose rows are all dense (nv_max <= 512) write nothing, as the host never launched them
+    s_mov_b32       s88, s2
+    s_cmp_gt_u32    s11, 8
+    s_cbranch_scc0  .Lone
+    s_lshr_b32      s88, s2, 6
+    s_and_b32       s89, s2, 63
+    s_lshl_b32      s89, s89, 3                 // first row of the sub-group
+    s_cmp_ge_u32    s89, s11
+    s_cbranch_scc1  .Lend
+    s_sub_u32       s11, s11, s89
+    s_min_u32       s11, s11, 8
+    s_add_u32       s10, s10, s89
+    s_lshl_b32      s90, s89, 11
+    s_add_u32       s4, s4, s90
+    s_addc_u32      s5, s5, 0
+    s_mul_i32       s90, s89, s12
+    s_lshl_b32      s90, s90, 2
+    s_add_u32       s8, s8, s90
+    s_addc_u32      s9, s9, 0
+    s_add_u32       s13, s10, s11
+    s_lshr_b32      s13, s13, 2                 // nv_max of the sub-group
+    s_cmp_le_u32    s13, 512
+    s_cbranch_scc1  .Lend
+.Lone:
+    s_lshl_b32      s14, s88, 7
     v_add_nc_u32    v1, s14, v0                 // v1 = c (block)
     v_cmp_gt_u32    vcc_lo, s13, v1             // c < nv_max
     s_and_saveexec_b32 s15, vcc_lo
@@ -135,5 +163,5 @@ k_qsa_score:
     .amdhsa_float_denorm_mode_32 3
     .amdhsa_float_denorm_mode_16_64 3
     .amdhsa_next_free_vgpr 73
-    .amdhsa_next_free_sgpr 88
+    .amdhsa_next_free_sgpr 92
 .end_amdhsa_kernel
