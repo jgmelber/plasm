@@ -1799,7 +1799,10 @@ phc_up:
 
 ; One layer's trunk (attn HC mix, mixer, out) on rows rbx/r12d/r13d of the current chunk or piece;
 ; r14d = layer, r15 = &g_layers[layer] (expanded inline: default path, and per piece with PF_MOE_C > PF_C).
-%macro PF_LAYER_TRUNK 0
+; PF_LAYER_TRUNK in pieces (the GDN piece pipeline, PF_GDN_PIPE, issues them per piece): PFT_HEAD = PLE block
+; (layer 1) + attn HC mix; GDN: PFT_GDN_IN b = gdn_in (+ beta/alpha), the first launch with barrier b;
+; PFT_GDN_SCAN; PFT_GDN_TAIL = conv-state carry + out.
+%macro PFT_HEAD 0
     call pf_maybe_sync
     cmp r14d,1
     jne %%skip_ple
@@ -1825,9 +1828,8 @@ phc_up:
     call pf_hc_mix2
 %endif
     call pf_maybe_sync
-    cmp dword [r15+Q4Layer.is_full_attn],0
-    jne %%full_attn
-
+%endmacro
+%macro PFT_GDN_IN 1
     ; === Gated DeltaNet ===
 %ifdef PF_GEMV_FALLBACK
     DENSE PFA_QKVZ, [r15+Q4Layer.attn_q], PFA_CUR_Q8, 12288, Q4_N_EMBD, PFS_QKVZ, PFS_CUR_Q8, PF_WT_Q4_0, 1
@@ -1840,7 +1842,7 @@ phc_up:
 %ifdef PF_H16
     ; QKVZ (Q4_0 12288, f16 GEMM), beta/alpha (Q8_0 64, iu8) in parallel on the same Q8_1 rows
     PGSET r8, [r15+Q4Layer.attn_q], r10
-    PGGO PFK_G_GDN_IN, H16_GDN_IN, 1
+    PGGO PFK_G_GDN_IN, H16_GDN_IN, %1
     lea r8,[rbx+PFA_CUR_Q8]
     lea r11,[rbx+PFA_BA]
     PGSET r8, [r15+Q4Layer.attn_k], r11
@@ -1850,9 +1852,11 @@ phc_up:
 %endif
 %else
     PGSET r8, [r15+Q4Layer.attn_q], r10, [r15+Q4Layer.attn_k], r11
-    PGGO PFK_G_GDN_IN, GDN_IN, 1
+    PGGO PFK_G_GDN_IN, GDN_IN, %1
 %endif
 %endif
+%endmacro
+%macro PFT_GDN_SCAN 0
     ; conv1d (k=4) + SiLU on the QKVZ rows, delta rule over the rows (state in place in the active slot),
     ; RMSNorm * sigmoid(z) -> Q8_1, all in pf_gdn_scan; it reads the old conv state
     mov eax,[r15+Q4Layer.state_idx]
@@ -1889,6 +1893,8 @@ phc_up:
     mov [r9+0x58],rdx                       ; q/k rows for the scalar loads (16 KiB per v-head)
     mov edx,(32*128)
     ENQP PFK_GDN_SCAN, 128, PF_GDN_LDS, 1
+%endmacro
+%macro PFT_GDN_TAIL 0
     ; then the conv-state carry (pf_conv_c mode 1: the last 3 QKVZ rows), after the scan read the old state
     mov eax,[r15+Q4Layer.state_idx]
     imul rax,rax,0x18000
@@ -1913,6 +1919,15 @@ phc_up:
 %else
     call pf_pg_out
 %endif
+%endmacro
+%macro PF_LAYER_TRUNK 0
+    PFT_HEAD
+    cmp dword [r15+Q4Layer.is_full_attn],0
+    jne %%full_attn
+
+    PFT_GDN_IN 1
+    PFT_GDN_SCAN
+    PFT_GDN_TAIL
     jmp %%after_mixer
 
 %%full_attn:
@@ -2053,6 +2068,13 @@ qwen4_prefill_chunk:
     xor r14d,r14d
     lea r15,[g_layers]
 .w_layer:
+%ifdef PF_GDN_PIPE
+    cmp dword [pf_np],1
+    je .w_one                               ; one piece: nothing to overlap
+    cmp dword [r15+Q4Layer.is_full_attn],0
+    je .p_layer                             ; GDN layer: the piece pipeline below
+.w_one:
+%endif
     mov dword [pf_pidx],0
 .w_piece:
     call pf_set_piece
@@ -2068,6 +2090,7 @@ qwen4_prefill_chunk:
     mov eax,[pf_pidx]
     cmp eax,[pf_np]
     jb .w_piece
+.w_moe:
     call pf_moe_all                         ; grouping and the routed expert GEMMs on all rows
     ; after layer 0 (before the layer-1 PLE block) and after the last layer: the combine-only HC mix
     ; (routed sum from the Ypair slots + gated shexp) now, per piece
@@ -2092,6 +2115,58 @@ qwen4_prefill_chunk:
     call kfd_kick
     cmp r14d,Q4_N_LAYER
     jb .w_layer
+%ifdef PF_GDN_PIPE
+    jmp .p_end
+    ; GDN layer, pieces in a software pipeline: piece p+1's head (attn HC mix) is issued before
+    ; scan(p), and its gdn_in right after scan(p) without a barrier, so the GEMM runs beside the latency-bound
+    ; scan (32 WGs). Piece p+1 only depends on scan(p) through the GDN and conv state, which scan(p+1) reads
+    ; after conv_c(p) (barrier). Every kernel and its rows are the same as in the plain loop.
+.p_layer:
+    mov dword [pf_pidx],0
+    call pf_set_piece
+    call .p_head
+    PFT_GDN_IN 1
+.p_piece:
+    call pf_set_piece                       ; piece p (rbx, r12d, r13d, pf_host)
+    mov eax,[pf_pidx]
+    inc eax
+    cmp eax,[pf_np]
+    jae .p_last1
+    mov [pf_pidx],eax
+    call pf_set_piece
+    call .p_head                            ; head of piece p+1 (barriers: after gdn_in(p))
+    dec dword [pf_pidx]
+    call pf_set_piece
+.p_last1:
+    PFT_GDN_SCAN                            ; scan(p), barrier
+    mov eax,[pf_pidx]
+    inc eax
+    cmp eax,[pf_np]
+    jae .p_last2
+    mov [pf_pidx],eax
+    call pf_set_piece
+    PFT_GDN_IN 0                            ; gdn_in(p+1) beside scan(p): no barrier
+    dec dword [pf_pidx]
+    call pf_set_piece
+.p_last2:
+    PFT_GDN_TAIL                            ; conv_c(p) (barrier), out(p)
+    mov rdi,[r15+Q4Layer.hc_ffn_norm]
+    mov rsi,PFA_BLOCK_OUT
+    xor edx,edx
+    mov rcx,[r15+Q4Layer.hc_ffn_down_inject]
+    mov r8,[r15+Q4Layer.hc_ffn_up]
+    call pf_hc_mix2
+    call pf_ffn_piece
+    inc dword [pf_pidx]
+    mov eax,[pf_pidx]
+    cmp eax,[pf_np]
+    jb .p_piece
+    jmp .w_moe
+.p_head:                                    ; PLE block (layer 1) + attn HC mix (its cn sums the routed Ypair)
+    PFT_HEAD
+    ret
+.p_end:
+%endif
     ; 4. last chunk: the last row of the last piece -> ACT_RES_HC and ACT_H_MTP
     mov eax,[pf_np]
     dec eax
