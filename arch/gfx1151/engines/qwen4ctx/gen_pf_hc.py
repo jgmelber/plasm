@@ -45,17 +45,22 @@ def gen_hc_cn():
 Row t, stream c = workgroup t*4 + c:
   combine (block_out != 0): res[t][c] += (block_out[t] [+ sigmoid(shexp_gate[t]) * shexp_out[t]])
                                          * 2*sigmoid(0.25*inject[t][c])          (k_hc_combine, bit for bit)
+  MoE (ypair != 0, block_out != 0 as the combine flag): block_out[t] is formed here as
+      f32(Ypair[tok_slot[t][0]]) + f32(Ypair[tok_slot[t][1]]) + ... (f16 Ypair, f32 adds in j order,
+      pf_gemm_moe_combine_h bit for bit) instead of being read
   norm (norm_w != 0): rstd = rsqrt(sum(res^2) * rcp(2048.0) + 1e-6), xn = (res * rstd) * norm_w[c]
                       -> Q8_1 rows, rstd[t][c], xn f32 if out_xn != 0          (k_hc_norm, bit for bit)
 Kernarg (80 B): +0x00 res_hc f32 [n][4][2048] (in place), +0x08 block_out f32 [n][2048] (0 = no combine),
   +0x10 inject (f32[4] at row t * inj_stride), +0x18 shexp_out f32 [n][2048] (0 = none), +0x20 shexp_gate
   (f32 at t*16 B), +0x28 norm_w f32 [4][2048] (0 = no norm), +0x30 out_xn f32 [n][4][2048] (0 = none),
-  +0x38 out_q8 Q8_1 [n][4][64 blocks], +0x40 out_rstd f32 [n][4], +0x48 u32 inj_stride (bytes)
+  +0x38 out_q8 Q8_1 [n][4][64 blocks], +0x40 out_rstd f32 [n][4], +0x48 u32 inj_stride (bytes),
+  +0x50 ypair f16 [slot][2048] (0 = read block_out; routing weight already applied), +0x58 tok_slot u32 [n][8]
 Launch: block_x = 256, grid_x = n*4*256, lds 1024."""
     k("s_load_b256 s[4:11], s[0:1], 0x0")  # res, blk, inj, sh
     k("s_load_b256 s[12:19], s[0:1], 0x20")  # sgate, nw, xn, q8
     k("s_load_b64 s[26:27], s[0:1], 0x40")  # rstd
     k("s_load_b32 s28, s[0:1], 0x48")  # inj_stride
+    k("s_load_b128 s[48:51], s[0:1], 0x50")  # ypair, tok_slot
     prologue_ids(k)
     k("s_waitcnt lgkmcnt(0)")
     k("s_lshr_b32 s20, s2, 2")  # t
@@ -87,8 +92,35 @@ Launch: block_x = 256, grid_x = n*4*256, lds 1024."""
     k("s_add_u32 s22, s22, s23")
     add64(k, 8, "s22")
     k("s_load_b32 s23, s[8:9], 0x0")  # inject[t][c]
+    blkrd, blkdone = k.lab("blkrd"), k.lab("blkdone")
+    k("s_or_b32 s24, s48, s49")  # MoE Ypair mode?
+    k("s_cmp_eq_u32 s24, 0")
+    k("s_cbranch_scc1 %s" % blkrd)
+    k.comment("block_out = sum of the token's 8 f16 Ypair slot rows in j order (pf_gemm_moe_combine_h)")
+    k("s_lshl_b32 s22, s20, 5")
+    add64(k, 50, "s22")  # tok_slot + t*32
+    k("s_load_b256 s[40:47], s[50:51], 0x0")
+    k("v_lshlrev_b32_e32 v9, 1, v0")  # tid*2: element e*256 + tid at byte 2*tid + 512*e
+    k("s_waitcnt lgkmcnt(0)")
+    for j in range(8):
+        k("s_lshl_b32 s22, s%d, 12" % (40 + j))  # slot * 4096
+        k("v_add_nc_u32_e32 v10, s22, v9")
+        for e in range(8):
+            dst = 32 + e if j == 0 else 64 + 8 * (j - 1) + e
+            k("global_load_u16 v%d, v10, s[48:49] offset:%d" % (dst, 512 * e))
+    k("s_waitcnt vmcnt(0)")
+    for e in range(8):
+        k("v_cvt_f32_f16_e32 v%d, v%d" % (32 + e, 32 + e))
+    for j in range(1, 8):
+        for e in range(8):
+            x = 64 + 8 * (j - 1) + e
+            k("v_cvt_f32_f16_e32 v%d, v%d" % (x, x))
+            k("v_add_f32_e32 v%d, v%d, v%d" % (32 + e, 32 + e, x))
+    k("s_branch %s" % blkdone)
+    k.label(blkrd)
     for j in range(8):
         k("global_load_b32 v%d, %s, s[6:7] offset:%d" % ((32 + j,) + va(j)))
+    k.label(blkdone)
     nosh = k.lab("nosh")
     k("s_cmp_eq_u32 s30, 0")
     k("s_cbranch_scc1 %s" % nosh)
@@ -175,7 +207,7 @@ Launch: block_x = 256, grid_x = n*4*256, lds 1024."""
     k("s_mov_b32 exec_lo, s22")
     quant_q8_1(k, list(range(56, 64)), 64, 18, [320 * j for j in range(8)], 5, 6)
     k.label(done)
-    return k.text(80, 1024, 128, 40, doc)
+    return k.text(96, 1024, 128, 52, doc)
 
 
 def gen_hc_silu():

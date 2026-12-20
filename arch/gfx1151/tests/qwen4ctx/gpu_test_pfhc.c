@@ -1,8 +1,10 @@
 /* gpu_test_pfhc.c - GPU test of the fused prefill HC chain (engines/qwen4ctx/gen_pf_hc.py pf_hc_cn / pf_hc_silu and
  * pf_gemm's pf_gemm_hc_upmix) against the kernel chain it replaces (Halo only).
  * Usage: gpu_test_pfhc <dec blob dir> <translated blob dir> <prefill blob dir> <pf_gemm blob dir> <n> <mode> [plant]
- *   n rows (1..1024, the _c1024 pf_gemm variants), mode 0 = norm only, 1 = combine + norm, 2 = combine with the
- *   gated shared expert + norm, 3 = combine with the shared expert only (no norm: the layer-39 / pre-PLE combine).
+ *   n rows (1..CMAX; PFHC_CM = 1024 (default), 2048 or 4096 picks the _c<CMAX> pf_gemm variants), mode 0 = norm only, 1 = combine + norm, 2 = combine with the
+ *   gated shared expert + norm, 3 = combine with the shared expert only (no norm: the layer-39 / pre-PLE combine),
+ *   4 / 5 = as 2 / 3 with the MoE output formed from 8 Ypair slot rows per token (old chain: pf_gemm_moe_combine_h
+ *   first; new chain: pf_hc_cn's Ypair mode).
  * Old chain (prefill_qwen4.asm before): k_hc_combine, k_dec_hc_norm (xn + Q8_1), pf_gemm_hc_dn, pf_misc_rowcopy,
  *   k_dec_scale_silu, pf_gemm_hc_up (gate), k_dec_hc_pre_mix.
  * New chain: pf_hc_cn (combine + norm -> Q8_1 + rstd), pf_gemm_hc_dn, pf_hc_silu, pf_gemm_hc_upmix.
@@ -24,7 +26,9 @@ void c_kfd_enqueue(uint64_t desc, uint64_t ka, uint32_t grid_x, uint32_t block_x
 int64_t c_kfd_sync(void);
 
 #define SENT 0xA5
-#define CM 1024
+static uint32_t CM = 1024;  /* pf_gemm variant (PFHC_CM) and buffer rows */
+static char g_nb[64];
+static const char *cv(const char *k) { snprintf(g_nb, sizeof g_nb, "%s_c%u", k, CM); return g_nb; }
 
 typedef struct { const char *name; uint64_t k; void *ka; uint32_t grid, block, lds; } Disp;
 static Disp g_d[16];
@@ -98,15 +102,19 @@ int main(int argc, char **argv) {
     if (argc < 7) die("usage: gpu_test_pfhc <dec dir> <translated dir> <prefill dir> <pf_gemm dir> <n> <mode> [plant [time]]");
     uint32_t n = (uint32_t)strtoul(argv[5], 0, 0), mode = (uint32_t)strtoul(argv[6], 0, 0);
     int plant = argc > 7 && atoi(argv[7]), ntime = argc > 8 ? atoi(argv[8]) : 0;
-    if (n < 1 || n > CM || mode > 3) die("n 1..1024, mode 0..3");
-    int comb = mode >= 1, shexp = mode >= 2, norm = mode != 3;
+    if (getenv("PFHC_CM")) CM = (uint32_t)atoi(getenv("PFHC_CM"));
+    if (CM != 1024 && CM != 2048 && CM != 4096) die("PFHC_CM 1024, 2048 or 4096");
+    if (n < 1 || n > CM || mode > 5) die("n 1..CMAX, mode 0..5");
+    uint32_t gs = CM / 1024;  /* GEMM grids scale with CMAX (row groups); extra WGs exit */
+    int comb = mode >= 1, shexp = mode >= 2, norm = mode != 3 && mode != 5, moe = mode >= 4;
     rng_s ^= (uint64_t)n * 0x100000001B3ull + mode * 7919u;
     gpu_init();
     uint64_t k_comb = blob(argv[2], "k_hc_combine"), k_norm = blob(argv[1], "k_dec_hc_norm");
+    uint64_t k_moec = blob(argv[4], "pf_gemm_moe_combine_h");
     uint64_t k_silu_o = blob(argv[1], "k_dec_scale_silu"), k_pre = blob(argv[1], "k_dec_hc_pre_mix");
     uint64_t k_rc = blob(argv[3], "pf_misc_rowcopy"), k_cn = blob(argv[3], "pf_hc_cn"), k_silu = blob(argv[3], "pf_hc_silu");
-    uint64_t k_dn = blob(argv[4], "pf_gemm_hc_dn_c1024"), k_up = blob(argv[4], "pf_gemm_hc_up_c1024");
-    uint64_t k_upmix = blob(argv[4], "pf_gemm_hc_upmix_c1024");
+    uint64_t k_dn = blob(argv[4], cv("pf_gemm_hc_dn")), k_up = blob(argv[4], cv("pf_gemm_hc_up"));
+    uint64_t k_upmix = blob(argv[4], cv("pf_gemm_hc_upmix"));
     uint64_t k_dn2 = k_dn;   /* PFHC_DN: another hc_dn variant in the new chain (checked against the old chain's) */
     if (getenv("PFHC_DN") && *getenv("PFHC_DN")) k_dn2 = blob(argv[4], getenv("PFHC_DN"));
 
@@ -129,6 +137,19 @@ int main(int argc, char **argv) {
     fill_act(res0, (uint64_t)CM * 8192, 3.f);
     fill_act(blk, (uint64_t)CM * 2048, 0.5f);
     fill_act(sh, (uint64_t)CM * 2048, 0.5f);
+    /* MoE: Ypair rows of n*8 slots (a random slot order, as the expert grouping makes) and tok_slot[t][8] */
+    float *ypair = gpu_buf((uint64_t)CM * 8 * 8192);
+    uint32_t *tslot = gpu_buf((uint64_t)CM * 32);
+    /* f16 Ypair (pf_gemm_moe_hdn_*_y16): uniform, 1 in 64 values x8 and 1 in 64 f16 denormals */
+    for (uint64_t i = 0; i < (uint64_t)CM * 8 * 2048; i++) {
+        float v = rng_f(-0.2f, 0.2f);
+        uint64_t r = rng_u64() & 63;
+        if (r == 0) v *= 8.f;
+        else if (r == 1) v *= 1e-4f;
+        ((uint16_t *)ypair)[i] = f32_to_f16(v);
+    }
+    for (uint32_t i = 0; i < n * 8; i++) tslot[i] = i;
+    for (uint32_t i = n * 8 - 1; i > 0; i--) { uint32_t j = rng_u64() % (i + 1), x = tslot[i]; tslot[i] = tslot[j]; tslot[j] = x; }
     for (uint32_t t = 0; t < CM; t++) sg[t * 4] = rng_f(-3.f, 3.f);
     for (uint32_t i = 0; i < 8192; i++) nw[i] = rng_f(0.2f, 2.f);
     for (uint32_t t = 0; t < CM; t++)
@@ -148,6 +169,10 @@ int main(int argc, char **argv) {
     /* ---- old chain ---- */
     uint32_t *k;
     if (comb) {
+        if (moe) {
+            k = KA(11); a[0] = (uint64_t)blk; a[1] = (uint64_t)ypair; a[2] = (uint64_t)tslot;
+            run("old pf_gemm_moe_combine_h", k_moec, k, n * 256, 256, 0);
+        }
         k = KA(0); a[0] = (uint64_t)resA; a[1] = (uint64_t)blk; a[2] = (uint64_t)(injA + 256);
         a[3] = shexp ? (uint64_t)sh : 0; a[4] = (uint64_t)sg;
         run("old k_hc_combine", k_comb, k, n * 8192, 256, 0);
@@ -157,13 +182,13 @@ int main(int argc, char **argv) {
         a[4] = (uint64_t)xq[0];
         run("old k_dec_hc_norm", k_norm, k, n * 4 * 256, 256, 1024);
         k = KA(2); a[0] = (uint64_t)xq[0]; k[2] = n; a[2] = (uint64_t)wdn; a[3] = (uint64_t)lop[0];
-        run("old pf_gemm_hc_dn", k_dn, k, 320 * 128, 128, 0);
+        run("old pf_gemm_hc_dn", k_dn, k, gs * 320 * 128, 128, 0);
         k = KA(3); a[0] = (uint64_t)loiA; a[1] = (uint64_t)lop[0]; k[4] = 2048; k[5] = 1040; k[6] = 1040 / 16;
         run("old rowcopy", k_rc, k, n * 256, 256, 0);
         k = KA(4); a[0] = (uint64_t)loq[0]; a[1] = (uint64_t)loiA; k[4] = 256;
         run("old k_dec_scale_silu", k_silu_o, k, n * 256, 256, 0);
         k = KA(5); a[0] = (uint64_t)loq[0]; k[2] = n; a[2] = (uint64_t)wup; a[3] = (uint64_t)gate;
-        run("old pf_gemm_hc_up", k_up, k, 2048 * 128, 128, 0);
+        run("old pf_gemm_hc_up", k_up, k, gs * 2048 * 128, 128, 0);
         k = KA(6); a[0] = (uint64_t)cur[0]; a[1] = (uint64_t)xnA; a[2] = (uint64_t)gate; a[3] = (uint64_t)cq[0];
         run("old k_dec_hc_pre_mix", k_pre, k, n * 2048, 256, 0);
     }
@@ -171,15 +196,16 @@ int main(int argc, char **argv) {
     k = KA(7); a[0] = (uint64_t)resB; a[1] = comb ? (uint64_t)blk : 0; a[2] = (uint64_t)(injB + 256);
     a[3] = shexp ? (uint64_t)sh : 0; a[4] = (uint64_t)sg; a[5] = norm ? (uint64_t)nw : 0; a[6] = 0;
     a[7] = (uint64_t)xq[1]; a[8] = (uint64_t)rstd; k[18] = 1040;
+    if (moe) { a[10] = (uint64_t)ypair; a[11] = (uint64_t)tslot; }
     run("new pf_hc_cn", k_cn, k, n * 4 * 256, 256, 1024);
     if (norm) {
         k = KA(8); a[0] = (uint64_t)xq[1]; k[2] = n; a[2] = (uint64_t)wdn; a[3] = (uint64_t)lop[1];
-        run("new pf_gemm_hc_dn", k_dn2, k, 320 * 128, 128, 0);   /* >= every variant's grid; extra WGs exit */
+        run("new pf_gemm_hc_dn", k_dn2, k, gs * 320 * 128, 128, 0);   /* >= every variant's grid; extra WGs exit */
         k = KA(9); a[0] = (uint64_t)loq[1]; a[1] = (uint64_t)lop[1]; k[4] = 1040;
         run("new pf_hc_silu", k_silu, k, n * 256, 256, 0);
         k = KA(10); a[0] = (uint64_t)loq[1]; k[2] = n; a[2] = (uint64_t)wup; a[3] = (uint64_t)cur[1];
         a[4] = (uint64_t)resB; a[5] = (uint64_t)rstd; a[6] = (uint64_t)nw; a[7] = (uint64_t)cq[1];
-        run("new pf_gemm_hc_upmix", k_upmix, k, 2048 * 128, 128, 0);
+        run("new pf_gemm_hc_upmix", k_upmix, k, gs * 2048 * 128, 128, 0);
     }
     printf("gpu_test_pfhc n %u mode %u%s\n", n, mode, plant ? " (planted)" : "");
     if (plant) cq[1][(uint64_t)(n - 1) * 2560 + 2560 - 1] ^= 0x01;
@@ -233,16 +259,17 @@ int main(int argc, char **argv) {
             a[2] = (uint64_t)(injB + 256) + r0 * 1040; a[3] = shexp ? (uint64_t)sh + r0 * 8192 : 0;
             a[4] = (uint64_t)sg + r0 * 16; a[5] = (uint64_t)nw; a[6] = 0; a[7] = (uint64_t)xq[1] + r0 * 10240;
             a[8] = (uint64_t)rstd + r0 * 16; q[18] = 1040;
+            if (moe) { a[10] = (uint64_t)ypair; a[11] = (uint64_t)tslot + r0 * 32; }
             gpu_run(k_cn, q, ns * 1024, 256, 1024);
             q = KA(41 + 4 * pc); a[0] = (uint64_t)xq[1] + r0 * 10240; q[2] = ns; a[2] = (uint64_t)wdn;
             a[3] = (uint64_t)lop[1] + r0 * 1040;
-            gpu_run(k_dn2, q, 320 * 128, 128, 0);
+            gpu_run(k_dn2, q, gs * 320 * 128, 128, 0);
             q = KA(42 + 4 * pc); a[0] = (uint64_t)loq[1] + r0 * 320; a[1] = (uint64_t)lop[1] + r0 * 1040; q[4] = 1040;
             gpu_run(k_silu, q, ns * 256, 256, 0);
             q = KA(43 + 4 * pc); a[0] = (uint64_t)loq[1] + r0 * 320; q[2] = ns; a[2] = (uint64_t)wup;
             a[3] = (uint64_t)cur[1] + r0 * 8192; a[4] = (uint64_t)resB + r0 * 32768; a[5] = (uint64_t)rstd + r0 * 16;
             a[6] = (uint64_t)nw; a[7] = (uint64_t)cq[1] + r0 * 2560;
-            gpu_run(k_upmix, q, 2048 * 128, 128, 0);
+            gpu_run(k_upmix, q, gs * 2048 * 128, 128, 0);
         }
         printf("  two row pieces (h = %u):\n", h);
         if (plant) cq[1][(uint64_t)(n - 1) * 2560 + 2560 - 1] ^= 0x01;
@@ -279,6 +306,7 @@ int main(int argc, char **argv) {
                 a[2] = (uint64_t)(injB + 256) + r0 * 1040; a[3] = shexp ? (uint64_t)sh + r0 * 8192 : 0;
                 a[4] = (uint64_t)sg + r0 * 16; a[5] = (uint64_t)nw; a[6] = 0; a[7] = (uint64_t)xq[1] + r0 * 10240;
                 a[8] = (uint64_t)rstd + r0 * 16; q[18] = 1040;
+                if (moe) { a[10] = (uint64_t)ypair; a[11] = (uint64_t)tslot + r0 * 32; }
                 uint32_t *qcn = q;
                 q = KA(21 + 4 * sc); a[0] = (uint64_t)xq[1] + r0 * 10240; q[2] = ns; a[2] = (uint64_t)wdn;
                 a[3] = (uint64_t)lop[1] + r0 * 1040;
@@ -290,9 +318,9 @@ int main(int argc, char **argv) {
                 a[6] = (uint64_t)nw; a[7] = (uint64_t)cq[1] + r0 * 2560;
                 g_qup[sc] = q;
                 c_kfd_enqueue(k_cn, (uint64_t)qcn, ns * 1024, 256, 1024, 1);
-                c_kfd_enqueue(k_dn2, (uint64_t)qdn, 320 * 128, 128, 0, 1);
+                c_kfd_enqueue(k_dn2, (uint64_t)qdn, gs * 320 * 128, 128, 0, 1);
                 c_kfd_enqueue(k_silu, (uint64_t)g_qsilu[sc], ns * 256, 256, 0, 1);
-                c_kfd_enqueue(k_upmix, (uint64_t)g_qup[sc], 2048 * 128, 128, 0, 1);
+                c_kfd_enqueue(k_upmix, (uint64_t)g_qup[sc], gs * 2048 * 128, 128, 0, 1);
             }
         if (c_kfd_sync() < 0) die("timeout");
         printf("  time new chain split %d %8.1f us\n", split, (now_us() - t0) / ntime);
