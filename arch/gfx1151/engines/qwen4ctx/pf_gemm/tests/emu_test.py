@@ -457,6 +457,94 @@ def test_moe16(name, man, text, ref, rng, quick):
     return worst, nbad, ncheck, len(wgs)
 
 
+def test_dense16x(name, man, text, ref, rng, quick):
+    """h16 shared-expert kernels: epi swiglu (Q8_1 X -> H f16 [C][512] in sigma order, the moe_hgu
+    bound) and a16 (H f16 sigma order -> Y f32, 1.5e-3 of sum|h w| as moe_hdn). Rows past C untouched."""
+    cfg = man["cfg"]
+    K, segs, TM, CMAX = cfg["K"], cfg["segs"], cfg["TM"], cfg["CMAX"]
+    sw_ = cfg.get("epi") == "swiglu"
+    BM = 16 * TM
+    MB = CMAX // BM
+    C = BM + 9 if BM + 9 <= CMAX else CMAX - 7
+    mem = pfemu.Mem()
+    f = segs[0][0]
+    rb = pfgen.rowbytes(f, K)
+    NAN16 = b"\xff\xff"
+    Ws = [rand_matrix(f, n, K, rng) for _, n in segs]
+    vals = {"C": C}
+    for i, W in enumerate(Ws):
+        vals["W%d" % i] = mem.alloc(W, "W%d" % i)
+    if sw_:
+        xs = [rng.uniform(-2, 2) * (8.0 if rng.random() < 0.02 else 1.0) for _ in range(C * K)]
+        X = ref.quant(xs)
+        vals["X"] = mem.alloc(X, "X")
+        H = mem.alloc(NAN16 * (CMAX * 512), "H")
+        vals.update(Y0=H, Y1=0)
+    else:
+        hv = [pfemu.f2h(rng.uniform(-1, 1)) for _ in range(C * K)]
+        vals["X"] = mem.alloc(struct.pack("<%dH" % len(hv), *hv), "X")
+        n = segs[0][1]
+        Y = mem.alloc(NANB * (CMAX * n), "Y0")
+        vals["Y0"] = Y
+    emu = pfemu.Emu(text, mem)
+    NT = man["notes"]["NT"]
+    tiles = sorted({0, NT - 1})
+    if quick:
+        tiles = tiles[:1]
+    mbs = sorted({0, (C - 1) // BM})
+    wgs = [t * MB + mb for t in tiles for mb in mbs]
+    emu.dispatch(pack_kargs(man, vals), 128, wgs, order=OPTS["order"])
+    if MB > (C - 1) // BM + 1:
+        emu.dispatch(pack_kargs(man, vals), 128, [tiles[0] * MB + MB - 1], order=OPTS["order"])
+    worst, nbad, ncheck = 0.0, 0, 0
+    if sw_:
+        Hb = bytes(mem.region(H))
+        hval = lambda r_, p_: h16(struct.unpack_from("<H", Hb, 2 * (r_ * 512 + p_))[0])
+        for t in tiles:
+            c0 = t * 64
+            Wg, Wu = Ws[0][c0 * rb : (c0 + 64) * rb], Ws[1][c0 * rb : (c0 + 64) * rb]
+            G, U = ref.mm(X, C, K, TID[f], Wg, 64), ref.mm(X, C, K, TID[f], Wu, 64)
+            GB, UB = ref.mm(X, C, K, TID[f], Wg, 64, absv=True), ref.mm(X, C, K, TID[f], Wu, 64, absv=True)
+            for m in range(C):
+                for j in range(64):
+                    g, u = G[m][j], U[m][j]
+                    hr = silu(g) * u
+                    got = hval(m, c0 + sigma4(j))
+                    sg = 1 / (1 + math.exp(-g)) if g > -700 else 0.0
+                    bnd = 2e-3 * (1.1 * abs(u) * GB[m][j] + abs(g * sg) * UB[m][j]) + 1e-3 * abs(hr)
+                    e_ = abs(got - hr) if not math.isnan(got) else math.inf
+                    worst = max(worst, e_ / (bnd + 1e-30))
+                    nbad += not (e_ <= bnd + 1e-30)
+                    ncheck += 1
+        for r_ in range(CMAX):
+            for p_ in range(512):
+                written = r_ < C and (p_ // 64) in tiles
+                if (Hb[2 * (r_ * 512 + p_) : 2 * (r_ * 512 + p_) + 2] != NAN16) != written:
+                    nbad += 1
+        return worst, nbad, ncheck, len(wgs)
+    n = segs[0][1]
+    Yg = readf(mem, Y, CMAX * n)
+    for t in tiles:
+        c0 = t * 128
+        Wd = deq_rows(ref, f, Ws[0][c0 * rb : (c0 + 128) * rb], 128, K)
+        for m in range(C):
+            hrow = [h16(hv[m * K + sigma4(q)]) for q in range(K)]
+            for j in range(128):
+                r = sum(a * b for a, b in zip(hrow, Wd[j]))
+                b = sum(abs(a * b) for a, b in zip(hrow, Wd[j]))
+                got = Yg[m * n + c0 + j]
+                e_ = abs(got - r) if not math.isnan(got) else math.inf
+                worst = max(worst, e_ / (b + 1e-30))
+                nbad += not (e_ <= 1.5e-3 * b + 1e-30)
+                ncheck += 1
+    for m in range(CMAX):
+        for j in range(0, n, 7):
+            written = m < C and (j // 128) in tiles
+            if written != (not math.isnan(Yg[m * n + j])):
+                nbad += 1
+    return worst, nbad, ncheck, len(wgs)
+
+
 def deq_rows(ref, f, W, N, K):
     out = []
     buf = (ctypes.c_double * K)()
@@ -696,7 +784,10 @@ def main():
         mode = m["notes"].get("mode")
         if mode == "hcmix":
             continue  # pf_gemm_hc_upmix: GPU-tested bit for bit against its kernel chain (tests/qwen4ctx/gpu_test_pfhc.c)
+        if mode == "h16" and (m["notes"].get("a16") or m["notes"].get("epi") == "swiglu_f16"):
+            mode = "h16x"
         fn = {
+            "h16x": test_dense16x,
             "dense": test_dense,
             "h16": test_dense,
             "bf16": test_bf16,
