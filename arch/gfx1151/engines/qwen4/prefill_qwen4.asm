@@ -885,6 +885,38 @@ pf_qsa_groups:
     xor r10d,r10d
     mov [rsp+8],r10d                        ; first row of the launch
     mov dword [rsp+20],1                    ; barrier
+    test r13d,3
+    jnz .ip                                 ; a pooled block may span two 8-row launches: one launch each
+    ; every 8-row group of the chunk in one launch (k_qsa_iprep's batched mode: workgroup g = rows 8g .. 8g+7)
+    call pf_maybe_sync
+    PF_KA r9
+    lea rdx,[rbp+PFA_IQK]
+    mov [r9+KA_IP_IQK],rdx
+    lea rdx,[rbp+PFA_QSA_IQ]
+    mov [r9+KA_IP_IQ_OUT],rdx
+    mov rdx,CTX_IK_OFF
+    add rdx,r14
+    mov [r9+KA_IP_IK],rdx
+    mov rdx,CTX_IP_OFF
+    add rdx,r14
+    mov [r9+KA_IP_IP],rdx
+    mov rdx,[r15+Q4Layer.idx_q_norm]
+    mov [r9+KA_IP_Q_NORM],rdx
+    mov rdx,[r15+Q4Layer.idx_k_norm]
+    mov [r9+KA_IP_K_NORM],rdx
+    mov [r9+KA_IP_POS0],r13d
+    mov [r9+KA_IP_NROWS],r12d
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_IPREP
+    mov rsi,r9
+    lea edx,[r12+7]
+    shr edx,3
+    shl edx,8                               ; ceil(rows/8) workgroups of 256
+    mov ecx,256
+    mov r8d,4096
+    mov r9d,1
+    call pf_enq
+    jmp .ip_done
 .ip:
     mov r10d,[rsp+8]
     mov eax,r12d
@@ -959,24 +991,14 @@ pf_qsa_groups:
     shr eax,2                               ; nv_max of the group
     cmp eax,QSA_DENSE_NV
     jbe .grp_next                           ; every row of the group dense
-    ; d. scores per sub-group of QSA_B_MAX rows that has a sparse row (the first waits for c. and the
-    ;    previous group's top-k, which read the score rows), then top-k on the group -> its SEL rows
-    mov [rsp+16],r10d                       ; first row of the sub-group
-    mov dword [rsp+20],1
-.sc:
-    mov r10d,[rsp+16]
-    mov eax,[rsp+8]
-    add eax,[rsp+12]
-    sub eax,r10d
-    jbe .sc_done
-    mov ecx,QSA_B_MAX
-    cmp eax,ecx
-    cmova eax,ecx                           ; rows of the sub-group
+    ; d. scores of the group in one launch (k_qsa_score's batched mode: 64 sub-groups of 8 rows x column
+    ;    workgroups; dense sub-groups write nothing; it waits for c. and the previous group's top-k, which read
+    ;    the score rows), then top-k on the group -> its SEL rows
+    mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]                    ; p
+    mov eax,[rsp+12]                        ; rows of the group
     lea edx,[r11d+eax]
-    shr edx,2                               ; nv_max of the sub-group
-    cmp edx,QSA_DENSE_NV
-    jbe .sc_next
+    shr edx,2                               ; nv_max of the group
     PF_KA r9
     mov ecx,r10d
     shl ecx,11
@@ -985,10 +1007,7 @@ pf_qsa_groups:
     mov rcx,CTX_IP_OFF
     add rcx,r14
     mov [r9+KA_SC_IP],rcx
-    mov ecx,r10d
-    sub ecx,[rsp+8]                         ; row in the group
-    imul rcx,rcx,(QSA_NPOOL_CAP * 4)
-    lea rcx,[rbp+PFA_QSA_SC+rcx]
+    lea rcx,[rbp+PFA_QSA_SC]
     mov [r9+KA_SC_SCORES],rcx
     mov [r9+KA_SC_POS0],r11d
     mov [r9+KA_SC_NROWS],eax
@@ -996,17 +1015,17 @@ pf_qsa_groups:
     mov [r9+KA_SC_NV_MAX],edx
     add edx,127
     and edx,~127
+    cmp eax,QSA_B_MAX
+    jbe .sc_one
+    shl edx,6                               ; x 64 sub-groups
+.sc_one:
     mov rdi,[g_code_vram]
     add rdi,KSLOT_QSA_SCORE
     mov rsi,r9
     mov ecx,128
     xor r8d,r8d
-    mov r9d,[rsp+20]
+    mov r9d,1
     call pf_enq
-    mov dword [rsp+20],0
-.sc_next:
-    add dword [rsp+16],QSA_B_MAX
-    jmp .sc
 .sc_done:
     mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]

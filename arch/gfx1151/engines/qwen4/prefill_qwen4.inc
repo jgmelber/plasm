@@ -22,7 +22,7 @@
 %endif
 %endif
 %ifndef PF_QSA_G
-%define PF_QSA_G                64          ; rows per QSA top-k launch (multiple of 8 dividing 512)
+%define PF_QSA_G                512         ; rows per QSA score / top-k launch (multiple of 8 dividing 512)
 %endif
 %if (PF_QSA_G % 8) != 0 || (512 % PF_QSA_G) != 0
 %error "PF_QSA_G must be a multiple of 8 that divides 512"

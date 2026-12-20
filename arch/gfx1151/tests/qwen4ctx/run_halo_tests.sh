@@ -50,5 +50,14 @@ if [ -z "$F" ] || [[ ropebig == *"$F"* ]]; then
   rc=$?
   [ $rc -ne 0 ] && { echo "RUN FAIL ropebig rc=$rc"; fail=1; }
 fi
+# k_qsa_iprep / k_qsa_score batched launches (chunked prefill) == 8-row launches, bit for bit; plants caught
+if [ -z "$F" ] || [[ qsabatch == *"$F"* ]]; then
+  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B"
+  rc=$?
+  [ $rc -ne 0 ] && { echo "RUN FAIL qsabatch rc=$rc"; fail=1; }
+  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B" --plant 2048:1024 16000:9
+  rc=$?
+  [ $rc -ne 0 ] && { echo "PLANT NOT CAUGHT qsabatch"; fail=1; }
+fi
 [ $fail -eq 0 ] && echo "ALL QSA GPU TESTS PASS" || echo "QSA GPU TESTS FAILED"
 exit $fail
