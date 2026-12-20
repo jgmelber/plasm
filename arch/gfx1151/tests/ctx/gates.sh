@@ -118,6 +118,8 @@ if on all unit pr; then
   TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh > $O/u-dec.log 2>&1; res "decode kernels" $? "$(tail -1 $O/u-dec.log)"
   (cd $PORT/arch/gfx1151/tests/qwen4ctx && bash run_halo.sh harness && bash run_halo.sh gemm) > $O/u-pf.log 2>&1; res "prefill kernels" $? "$(tail -1 $O/u-pf.log)"
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh > $O/u-q4gemv.log 2>&1; res "q4gemv kernel" $? "$(tail -1 $O/u-q4gemv.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_moedn_tests.sh > $O/u-moedn.log 2>&1; res "decode moe down kernels" $? "$(tail -1 $O/u-moedn.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q8hc_tests.sh > $O/u-q8hc.log 2>&1; res "decode hc q8 kernels" $? "$(tail -1 $O/u-q8hc.log)"
   ( . $PORT/arch/gfx1151/tests/qwen4ctx/gpu_run.sh; gpu_run 600 $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build/gemv_gpu $WORK/isa/bin $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build --plant ) > $O/u-gemv.log 2>&1; res "decode gemv kernels" $? "$(tail -1 $O/u-gemv.log)"
 fi
 if on all unit; then
