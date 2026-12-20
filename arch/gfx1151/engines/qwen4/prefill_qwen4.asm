@@ -20,7 +20,7 @@
 ; Per-op order per layer = qwen4_forward_token (main.asm:701-1247), on n rows:
 ;   [il == 1: PLE key/val GEMMs, norms, gate, norm, dilated conv + residual]
 ;   HC mix (norm, down 260, scale-silu, up, pre-mix; pf_gemm build: pf_hc_cn, hc_dn, pf_hc_silu, hc_upmix) ->
-;   GDN: QKVZ + BA GEMMs, conv4+SiLU (pf_conv_c), delta rule + norm + gate + Q8_1 (pf_gdn_scan),
+;   GDN: QKVZ + BA GEMMs, conv4+SiLU + delta rule + norm + gate + Q8_1 (pf_gdn_scan), conv state (pf_conv_c),
 ;        ssm_out GEMM                                                  | QSA: Q/K/V GEMMs,
 ;        q/k norm + RoPE + KV store (k_qk_norm_rope), attention (seam), Q8_1, out GEMM
 ;   HC combine -> HC mix -> router GEMM, shexp gate/up GEMMs, shexp gate dot (pf_misc_rowdot),
@@ -1614,45 +1614,15 @@ qwen4_prefill_chunk:
     PGGO PFK_G_GDN_IN, GDN_IN, 1
 %endif
 %endif
-    ; conv1d (k=4) + SiLU over the rows, then the conv-state carry
-    mov eax,[r15+Q4Layer.state_idx]
-    imul rax,rax,0x18000
-    add rax,[g_conv_cur]
-    PF_KA r9
-    lea rdx,[rbx+PFA_QKV_CONV]
-    mov [r9+0x00],rdx
-    lea rdx,[rbx+PFA_QKVZ]
-    mov [r9+0x08],rdx
-    mov [r9+0x10],rax
-    mov rdx,[r15+Q4Layer.attn_v]
-    mov [r9+0x18],rdx
-    mov [r9+0x20],r12d
-    mov dword [r9+0x24],0
-    GRID_ROWS 2048
-    ENQP PFK_CONV_C, 256, 0, 1
-    mov eax,[r15+Q4Layer.state_idx]
-    imul rax,rax,0x18000
-    add rax,[g_conv_cur]
-    PF_KA r9
-    lea rdx,[rbx+PFA_QKV_CONV]
-    mov [r9+0x00],rdx
-    lea rdx,[rbx+PFA_QKVZ]
-    mov [r9+0x08],rdx
-    mov [r9+0x10],rax
-    mov rdx,[r15+Q4Layer.attn_v]
-    mov [r9+0x18],rdx
-    mov [r9+0x20],r12d
-    mov dword [r9+0x24],1
-    mov edx,2048
-    ENQP PFK_CONV_C, 256, 0, 1
-    ; delta rule over the rows (state in place in the active slot) + RMSNorm * sigmoid(z) -> Q8_1
+    ; conv1d (k=4) + SiLU on the QKVZ rows, delta rule over the rows (state in place in the active slot),
+    ; RMSNorm * sigmoid(z) -> Q8_1, all in pf_gdn_scan; it reads the old conv state
     mov eax,[r15+Q4Layer.state_idx]
     shl rax,21
     add rax,[g_gdn_cur]
     PF_KA r9
     lea rdx,[rbx+PFA_MIX_Q8]
     mov [r9+0x00],rdx
-    lea rdx,[rbx+PFA_QKV_CONV]
+    lea rdx,[rbx+PFA_QKVZ]
     mov [r9+0x08],rdx
     lea rdx,[rbx+PFA_QKVZ+32768]
     mov [r9+0x10],rdx
@@ -1666,8 +1636,29 @@ qwen4_prefill_chunk:
     mov rdx,[r15+Q4Layer.ssm_norm]
     mov [r9+0x38],rdx
     mov [r9+0x40],r12d
+    mov eax,[r15+Q4Layer.state_idx]
+    imul rax,rax,0x18000
+    add rax,[g_conv_cur]
+    mov [r9+0x48],rax                       ; conv state
+    mov rdx,[r15+Q4Layer.attn_v]
+    mov [r9+0x50],rdx                       ; conv weights
     mov edx,(32*128)
-    ENQP PFK_GDN_SCAN, 128, PF_GDN_LDS, 0  ; parallel with the conv-state copy (mode 0 done)
+    ENQP PFK_GDN_SCAN, 128, PF_GDN_LDS, 1
+    ; then the conv-state carry (pf_conv_c mode 1: the last 3 QKVZ rows), after the scan read the old state
+    mov eax,[r15+Q4Layer.state_idx]
+    imul rax,rax,0x18000
+    add rax,[g_conv_cur]
+    PF_KA r9
+    mov qword [r9+0x00],0                   ; mode 1 writes no output rows
+    lea rdx,[rbx+PFA_QKVZ]
+    mov [r9+0x08],rdx
+    mov [r9+0x10],rax
+    mov rdx,[r15+Q4Layer.attn_v]
+    mov [r9+0x18],rdx
+    mov [r9+0x20],r12d
+    mov dword [r9+0x24],1
+    mov edx,2048
+    ENQP PFK_CONV_C, 256, 0, 1
 %ifdef PF_GEMV_FALLBACK
     DENSE PFA_BLOCK_OUT, [r15+Q4Layer.attn_out], PFA_MIX_Q8, Q4_N_EMBD, Q4_SSM_VAL_DIM, PFS_BLOCK_OUT, PFS_MIX_Q8, PF_WT_Q4_0, 1
 %else

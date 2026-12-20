@@ -39,7 +39,6 @@
 %define PFS_LO_Q8       320
 %define PFS_HC_GATE     32768
 %define PFS_QKVZ        49152       ; f32 [12288]: qkv 8192 | z 4096
-%define PFS_QKV_CONV    32768
 %define PFS_BA          256         ; f32 [64]
 %define PFS_MIX_Q8      5120        ; Q8_1 [4096]
 %define PFS_BLOCK_OUT   8192
@@ -85,8 +84,7 @@
 %define PFA_LO_Q8       (PFA_LO_INJ      + PF_ALIGN(PF_C * PFS_LO_INJ))
 %define PFA_HC_GATE     (PFA_LO_Q8       + PF_ALIGN(PF_C * PFS_LO_Q8))
 %define PFA_QKVZ        (PFA_HC_GATE     + PF_ALIGN(PF_C * PFS_HC_GATE))
-%define PFA_QKV_CONV    (PFA_QKVZ        + PF_ALIGN(PF_C * PFS_QKVZ))
-%define PFA_BA          (PFA_QKV_CONV    + PF_ALIGN(PF_C * PFS_QKV_CONV))
+%define PFA_BA          (PFA_QKVZ        + PF_ALIGN(PF_C * PFS_QKVZ))
 %define PFA_MIX_Q8      (PFA_BA          + PF_ALIGN(PF_C * PFS_BA))
 %define PFA_BLOCK_OUT   (PFA_MIX_Q8      + PF_ALIGN(PF_C * PFS_MIX_Q8))
 %define PFA_QFULL       (PFA_BLOCK_OUT   + PF_ALIGN(PF_C * PFS_BLOCK_OUT))
