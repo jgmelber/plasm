@@ -44,5 +44,11 @@ while read -r bin chk name args; do
     echo "PLANT NOT CAUGHT $name"; cat "$D/$name.plants.txt"; fail=1
   fi
 done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt "$HERE"/cases_lmh.txt)
+# k_qsa_qk_rope at prefill sizes (one launch of up to 16384 rows == 8-row launches, bit for bit)
+if [ -z "$F" ] || [[ ropebig == *"$F"* ]]; then
+  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_ropebig" "$B"
+  rc=$?
+  [ $rc -ne 0 ] && { echo "RUN FAIL ropebig rc=$rc"; fail=1; }
+fi
 [ $fail -eq 0 ] && echo "ALL QSA GPU TESTS PASS" || echo "QSA GPU TESTS FAILED"
 exit $fail

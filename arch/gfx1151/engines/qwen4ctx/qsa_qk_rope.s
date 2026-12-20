@@ -31,9 +31,9 @@ k_qsa_qk_rope:
     v_lshlrev_b32   v1, 2, v0                     // l*4
     v_lshlrev_b32   v2, 4, v0                     // l*16
     global_load_b32 v3, v1, s[36:37]              // freq[l]
-    // row = wg / 18 = (wg*3641) >> 16 (exact for wg < 2000, checked; here wg < 8*18), h = wg - row*18
-    s_mul_i32       s24, s2, 3641
-    s_lshr_b32      s24, s24, 16
+    // row = wg / 18 = mul_hi(wg, ceil(2^32 / 18)), exact for every wg < 4.7M (checked; prefill passes up to
+    // PF_C*18 WGs; the former (wg*3641) >> 16 was exact only below wg 32777, i.e. 1820 rows), h = wg - row*18
+    s_mul_hi_u32    s24, s2, 238609295
     s_mul_i32       s25, s24, 18
     s_sub_u32       s25, s2, s25
     s_waitcnt       lgkmcnt(0)
