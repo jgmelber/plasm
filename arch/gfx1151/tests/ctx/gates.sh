@@ -122,6 +122,8 @@ if on all unit pr; then
   TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_q8hc_tests.sh > $O/u-q8hc.log 2>&1; res "decode hc q8 kernels" $? "$(tail -1 $O/u-q8hc.log)"
   ( . $PORT/arch/gfx1151/tests/qwen4ctx/gpu_run.sh; gpu_run 600 $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build/gemv_gpu $WORK/isa/bin $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build --plant ) > $O/u-gemv.log 2>&1; res "decode gemv kernels" $? "$(tail -1 $O/u-gemv.log)"
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_pfattn_tests.sh > $O/u-pfattn.log 2>&1; res "pf attention" $? "$(tail -1 $O/u-pfattn.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_pfhc_tests.sh > $O/u-pfhc.log 2>&1; res "prefill hc chain" $? "$(tail -1 $O/u-pfhc.log)"
+  TBIN=$WORK/isa/bin bash $PORT/arch/gfx1151/tests/qwen4ctx/run_route_scan_tests.sh > $O/u-route.log 2>&1; res "prefill route/scan kernels" $? "$(tail -1 $O/u-route.log)"
 fi
 if on all unit; then
   T=$PORT/arch/gfx1201/tests/tok
