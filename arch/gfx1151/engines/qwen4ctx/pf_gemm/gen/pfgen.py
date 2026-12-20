@@ -1643,6 +1643,31 @@ def emit_swiglu_q8(k, mode, TM, vacc, v16, vh, sw, sR, sRow0, sH, sN0, sAct, sTm
 # ----------------------------------------------------------------------------------------------
 # bf16 family: Y[C][N] = X_f32[C][K] . W_bf16[N][K]^T  (router, PLE, indexer)
 # ----------------------------------------------------------------------------------------------
+def wg_banded(k, sMg, sTile, nMG, NT, GM):
+    """s2 -> (M-group sMg, tile sTile) in bands of GM M-groups: WG = (band * NT + tile) * GM + mg_in_band
+    (GM = nMG: M-group fastest). band = q / NT by s_mul_hi_u32 with magic_div's constant, exact for every q of
+    the grid (checked exhaustively at generation)."""
+    assert GM & (GM - 1) == 0 and 1 <= GM <= nMG and nMG & (nMG - 1) == 0
+    if GM == nMG:
+        k("s_and_b32 s%d, s2, %d" % (sMg, nMG - 1))
+        k("s_lshr_b32 s%d, s2, %d" % (sTile, nMG.bit_length() - 1))
+        return
+    sQ = k.sa(1, "q")
+    k("s_lshr_b32 s%d, s2, %d" % (sQ, GM.bit_length() - 1))  # band * NT + tile
+    if NT & (NT - 1) == 0:
+        k("s_lshr_b32 s%d, s%d, %d" % (sMg, sQ, NT.bit_length() - 1))
+    else:
+        m, sh = magic_div(NT, NT * (nMG // GM))
+        k("s_mul_hi_u32 s%d, s%d, %s" % (sMg, sQ, h(m)))
+        if sh:
+            k("s_lshr_b32 s%d, s%d, %d" % (sMg, sMg, sh))
+    k("s_mul_i32 s%d, s%d, %d" % (sTile, sMg, NT))
+    k("s_sub_u32 s%d, s%d, s%d" % (sTile, sQ, sTile))  # tile
+    k("s_lshl_b32 s%d, s%d, %d" % (sMg, sMg, GM.bit_length() - 1))
+    k("s_and_b32 s%d, s2, %d" % (sQ, GM - 1))
+    k("s_or_b32 s%d, s%d, s%d" % (sMg, sMg, sQ))  # band * GM + mg_in_band
+
+
 def build_bf16(cfg):
     name, K, segs, CMAX = cfg["name"], cfg["K"], cfg["segs"], cfg["CMAX"]
     TM, TN = 2, 1
@@ -1675,8 +1700,9 @@ def build_bf16(cfg):
     lg = MB.bit_length() - 1
     sMb, sNt, sRow0, sR, sN0, sNseg = [k.sa(1) for _ in range(6)]
     sW, sY = k.sa(2, align=2), k.sa(2, align=2)
-    k("s_and_b32 s%d, s2, %d" % (sMb, MB - 1))
-    k("s_lshr_b32 s%d, s2, %d" % (sNt, lg))
+    NTb = sum(n // 64 for _, n in segs)
+    GMb = min(cfg.get("gm") or MB, MB)
+    wg_banded(k, sMb, sNt, MB, NTb, GMb)
     k("s_mul_i32 s%d, s%d, %d" % (sRow0, sMb, BM))
     k("s_cmp_ge_u32 s%d, s%d" % (sRow0, sC))
     k("s_cbranch_scc1 %s" % lend)
@@ -1699,7 +1725,7 @@ def build_bf16(cfg):
         k.lab(nxt)
         t0 += nt
     k("s_branch %s" % lend)
-    k.notes.update(NT=t0, MB=MB, grid_wg=t0 * MB)
+    k.notes.update(NT=t0, MB=MB, gm=GMb, grid_wg=t0 * MB)
     k.lab(lbody)
     sTmp = k.sa(4, align=2)
     sCm = k.sa(1)
@@ -3149,25 +3175,7 @@ def build_dense16(cfg):
     # order (M-group fastest: the nMG WGs of one weight tile adjacent, A re-read per tile).
     sMg, sTile = k.sa(1, "mg"), k.sa(1, "tile")
     GM = min(cfg.get("gm") or H16_GM, nMG)
-    assert GM & (GM - 1) == 0 and 1 <= GM <= nMG
-    if GM == nMG:
-        k("s_and_b32 s%d, s2, %d" % (sMg, nMG - 1))
-        k("s_lshr_b32 s%d, s2, %d" % (sTile, nMG.bit_length() - 1))
-    else:
-        sQ = k.sa(1, "q")
-        k("s_lshr_b32 s%d, s2, %d" % (sQ, GM.bit_length() - 1))  # band * NT + tile
-        if NT & (NT - 1) == 0:
-            k("s_lshr_b32 s%d, s%d, %d" % (sMg, sQ, NT.bit_length() - 1))
-        else:
-            m, sh = magic_div(NT, NT * (nMG // GM))  # exact for every q of the grid (checked exhaustively)
-            k("s_mul_hi_u32 s%d, s%d, %s" % (sMg, sQ, h(m)))
-            if sh:
-                k("s_lshr_b32 s%d, s%d, %d" % (sMg, sMg, sh))
-        k("s_mul_i32 s%d, s%d, %d" % (sTile, sMg, NT))
-        k("s_sub_u32 s%d, s%d, s%d" % (sTile, sQ, sTile))  # tile
-        k("s_lshl_b32 s%d, s%d, %d" % (sMg, sMg, GM.bit_length() - 1))
-        k("s_and_b32 s%d, s2, %d" % (sQ, GM - 1))
-        k("s_or_b32 s%d, s%d, s%d" % (sMg, sMg, sQ))  # band * GM + mg_in_band
+    wg_banded(k, sMg, sTile, nMG, NT, GM)
     k("s_mul_i32 s%d, s%d, %d" % (sMg, sMg, BM))  # first row
     k("s_cmp_ge_u32 s%d, s%d" % (sMg, sC))
     k("s_cbranch_scc1 %s" % lend)
@@ -3527,10 +3535,17 @@ def variants(CMAX):
     V.append({"mode": "h16", "CMAX": c, "K": 512, "TM": 8, "segs": [("Q4_0", 2048)], "a16": True,
               "name": "pf_gemm_h16a_shexp_dn_c%d" % c})
     V.append(dict(d, name="pf_gemm_ba_c%d" % c, K=2048, segs=[("Q8_0", 64)], TM=4, TN=1, epi="f32"))
+    # bf16 tile order (wg_banded): bands of gm 32-row M-blocks. router / indexer (N 256 / 640, X f32 8 KiB per
+    # row) re-read X per tile in the M-block-fastest order; PLE (N 10240, 42 MB of weights) needs bands wide
+    # enough that the weights stream only C / 256 times. Strix Halo, us per call, C 2048: router 785 -> 419, indexer
+    # 3230 -> 971, PLE 7776 -> 6939 (M-block fastest -> these gm).
     B = []
-    B.append({"name": "pf_gemm_bf16_router_c%d" % c, "K": 2048, "segs": [("BF16", 256)], "CMAX": c})
-    B.append({"name": "pf_gemm_bf16_ple_c%d" % c, "K": 2048, "segs": [("BF16", 8192), ("BF16", 2048)], "CMAX": c})
-    B.append({"name": "pf_gemm_bf16_indexer_c%d" % c, "K": 2048, "segs": [("BF16", 512), ("BF16", 128)], "CMAX": c})
+    B.append({"gm": 2, "name": "pf_gemm_bf16_router_c%d" % c, "K": 2048, "segs": [("BF16", 256)], "CMAX": c})
+    B.append({"gm": 8, "name": "pf_gemm_bf16_ple_c%d" % c, "K": 2048, "segs": [("BF16", 8192), ("BF16", 2048)], "CMAX": c})
+    B.append({"gm": 2, "name": "pf_gemm_bf16_indexer_c%d" % c, "K": 2048, "segs": [("BF16", 512), ("BF16", 128)], "CMAX": c})
+    for gm in [int(x) for x in os.environ.get("PF_GM_SWEEP", "").split(",") if x]:  # tile-order experiments
+        for b_ in list(B[:3]):
+            B.append(dict(b_, gm=gm, name=b_["name"].replace("pf_gemm_bf16_", "pf_gemm_bf16g%d_" % gm)))
     return V, B
 
 
