@@ -113,131 +113,130 @@ pf_qsa_fattn:
     v_mov_b32       v20, v18
     v_mov_b32       v21, v18
     v_lshlrev_b32   v22, 4, v0                  // 16 tid
-    ds_store_b128   v22, v[18:21] offset:24576
-    ds_store_b128   v22, v[18:21] offset:26624
-    ds_store_b128   v22, v[18:21] offset:28672
-    ds_store_b128   v22, v[18:21] offset:30720
+    ds_store_b128   v22, v[18:21] offset:12560
+    ds_store_b128   v22, v[18:21] offset:14608
+    ds_store_b128   v22, v[18:21] offset:16656
     s_waitcnt       vmcnt(16)                   // block ids (the 16 Q loads may still be in flight)
     v_add_nc_u32    v23, 0, v0
     v_cndmask_b32_e64 v24, v23, v100, s62
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:16384
+    ds_store_b32    v17, v24 offset:4352
     v_add_nc_u32    v23, 128, v0
     v_cndmask_b32_e64 v24, v23, v101, s62
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:16896
+    ds_store_b32    v17, v24 offset:4864
     v_add_nc_u32    v23, 256, v0
     v_cndmask_b32_e64 v24, v23, v102, s62
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:17408
+    ds_store_b32    v17, v24 offset:5376
     v_add_nc_u32    v23, 384, v0
     v_cndmask_b32_e64 v24, v23, v103, s62
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:17920
+    ds_store_b32    v17, v24 offset:5888
     v_add_nc_u32    v23, 512, v0
     v_mov_b32       v25, s64
     v_cndmask_b32_e64 v24, v23, v25, s62
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:18432
+    ds_store_b32    v17, v24 offset:6400
     v_add_nc_u32    v23, 640, v0
     v_mov_b32       v24, v23
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:18944
+    ds_store_b32    v17, v24 offset:6912
     v_add_nc_u32    v23, 768, v0
     v_mov_b32       v24, v23
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:19456
+    ds_store_b32    v17, v24 offset:7424
     v_add_nc_u32    v23, 896, v0
     v_mov_b32       v24, v23
     v_lshl_or_b32   v24, v24, 4, 1
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:19968
+    ds_store_b32    v17, v24 offset:7936
     v_add_nc_u32    v23, 0, v0
     v_cndmask_b32_e64 v24, v23, v104, s63
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:20480
+    ds_store_b32    v17, v24 offset:8448
     v_add_nc_u32    v23, 128, v0
     v_cndmask_b32_e64 v24, v23, v105, s63
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:20992
+    ds_store_b32    v17, v24 offset:8960
     v_add_nc_u32    v23, 256, v0
     v_cndmask_b32_e64 v24, v23, v106, s63
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:21504
+    ds_store_b32    v17, v24 offset:9472
     v_add_nc_u32    v23, 384, v0
     v_cndmask_b32_e64 v24, v23, v107, s63
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:22016
+    ds_store_b32    v17, v24 offset:9984
     v_add_nc_u32    v23, 512, v0
     v_mov_b32       v25, s65
     v_cndmask_b32_e64 v24, v23, v25, s63
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:22528
+    ds_store_b32    v17, v24 offset:10496
     v_add_nc_u32    v23, 640, v0
     v_mov_b32       v24, v23
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:23040
+    ds_store_b32    v17, v24 offset:11008
     v_add_nc_u32    v23, 768, v0
     v_mov_b32       v24, v23
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:23552
+    ds_store_b32    v17, v24 offset:11520
     v_add_nc_u32    v23, 896, v0
     v_mov_b32       v24, v23
     v_lshl_or_b32   v24, v24, 4, 2
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     v_cndmask_b32_e32 v24, 0xffffffff, v24, vcc_lo
-    ds_store_b32    v17, v24 offset:24064
+    ds_store_b32    v17, v24 offset:12032
     s_waitcnt       lgkmcnt(0)
     s_barrier
-    ds_load_b32     v30, v17 offset:16384
-    v_mov_b32       v40, 20480
-    ds_load_b32     v31, v17 offset:16896
-    v_mov_b32       v41, 20480
-    ds_load_b32     v32, v17 offset:17408
-    v_mov_b32       v42, 20480
-    ds_load_b32     v33, v17 offset:17920
-    v_mov_b32       v43, 20480
-    ds_load_b32     v34, v17 offset:18432
-    v_mov_b32       v44, 20480
-    ds_load_b32     v35, v17 offset:20480
-    v_mov_b32       v45, 16384
-    ds_load_b32     v36, v17 offset:20992
-    v_mov_b32       v46, 16384
-    ds_load_b32     v37, v17 offset:21504
-    v_mov_b32       v47, 16384
-    ds_load_b32     v38, v17 offset:22016
-    v_mov_b32       v48, 16384
-    ds_load_b32     v39, v17 offset:22528
-    v_mov_b32       v49, 16384
+    ds_load_b32     v30, v17 offset:4352
+    v_mov_b32       v40, 8448
+    ds_load_b32     v31, v17 offset:4864
+    v_mov_b32       v41, 8448
+    ds_load_b32     v32, v17 offset:5376
+    v_mov_b32       v42, 8448
+    ds_load_b32     v33, v17 offset:5888
+    v_mov_b32       v43, 8448
+    ds_load_b32     v34, v17 offset:6400
+    v_mov_b32       v44, 8448
+    ds_load_b32     v35, v17 offset:8448
+    v_mov_b32       v45, 4352
+    ds_load_b32     v36, v17 offset:8960
+    v_mov_b32       v46, 4352
+    ds_load_b32     v37, v17 offset:9472
+    v_mov_b32       v47, 4352
+    ds_load_b32     v38, v17 offset:9984
+    v_mov_b32       v48, 4352
+    ds_load_b32     v39, v17 offset:10496
+    v_mov_b32       v49, 4352
     s_waitcnt       lgkmcnt(0)
     ds_load_b32     v50, v40 offset:2044
     ds_load_b32     v51, v41 offset:2044
@@ -649,61 +648,61 @@ pf_qsa_fattn:
     v_cmp_lt_u32_e32 vcc_lo, v59, v39
     v_cndmask_b32_e64 v59, 0, 4, vcc_lo
     v_add_nc_u32    v49, v49, v59
-    v_add3_u32      v50, v40, v17, 0x1000
+    v_add3_u32      v50, v40, v17, 0x1020
     v_add_nc_u32    v23, 0, v0
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v50, v30
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v51, v41, v17, 0x1200
+    v_add3_u32      v51, v41, v17, 0x1220
     v_add_nc_u32    v23, 128, v0
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v51, v31
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v52, v42, v17, 0x1400
+    v_add3_u32      v52, v42, v17, 0x1420
     v_add_nc_u32    v23, 256, v0
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v52, v32
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v53, v43, v17, 0x1600
+    v_add3_u32      v53, v43, v17, 0x1620
     v_add_nc_u32    v23, 384, v0
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v53, v33
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v54, v44, v17, 0x1800
+    v_add3_u32      v54, v44, v17, 0x1820
     v_add_nc_u32    v23, 512, v0
     v_cmp_gt_u32_e32 vcc_lo, s60, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v54, v34
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v55, v45, v17, 0x2000
+    v_add3_u32      v55, v45, v17, 0x2020
     v_add_nc_u32    v23, 0, v0
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v55, v35
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v56, v46, v17, 0x2200
+    v_add3_u32      v56, v46, v17, 0x2220
     v_add_nc_u32    v23, 128, v0
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v56, v36
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v57, v47, v17, 0x2400
+    v_add3_u32      v57, v47, v17, 0x2420
     v_add_nc_u32    v23, 256, v0
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v57, v37
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v58, v48, v17, 0x2600
+    v_add3_u32      v58, v48, v17, 0x2620
     v_add_nc_u32    v23, 384, v0
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     s_and_saveexec_b32 s51, vcc_lo
     ds_store_b32    v58, v38
     s_mov_b32       exec_lo, s51
-    v_add3_u32      v59, v49, v17, 0x2800
+    v_add3_u32      v59, v49, v17, 0x2820
     v_add_nc_u32    v23, 512, v0
     v_cmp_gt_u32_e32 vcc_lo, s61, v23
     s_and_saveexec_b32 s51, vcc_lo
@@ -714,7 +713,7 @@ pf_qsa_fattn:
     s_barrier
     s_mul_i32       s51, s20, 288
     v_add_nc_u32    v23, s51, v1
-    v_lshl_add_u32  v24, v23, 2, 24572           // &M[k-1]
+    v_lshl_add_u32  v24, v23, 2, 12572           // &M[k-1]
     s_mov_b32       s52, 0
     ds_load_b32     v30, v24 offset:0
     ds_load_b32     v31, v24 offset:4
@@ -1479,29 +1478,29 @@ pf_qsa_fattn:
     v_readfirstlane_b32 s29, v249
     v_readfirstlane_b32 s30, v250
     v_readfirstlane_b32 s31, v251
-    v_mov_b32       v252, s28
-    v_cndmask_b32_e64 v252, v252, s29, s57
-    v_cndmask_b32_e64 v252, v252, s30, s58
-    v_cndmask_b32_e64 v252, v252, s31, s59
-    v_lshrrev_b32   v252, 4, v252
-    v_lshl_or_b32   v252, v252, 2, v14
-    v_lshl_add_u32  v252, v252, 11, v2
-    global_load_b128 v[160:163], v252, s[36:37] offset:0
-    global_load_b128 v[164:167], v252, s[36:37] offset:16
-    global_load_b128 v[168:171], v252, s[36:37] offset:512
-    global_load_b128 v[172:175], v252, s[36:37] offset:528
-    global_load_b128 v[176:179], v252, s[36:37] offset:32
-    global_load_b128 v[180:183], v252, s[36:37] offset:48
-    global_load_b128 v[184:187], v252, s[36:37] offset:544
-    global_load_b128 v[188:191], v252, s[36:37] offset:560
-    global_load_b128 v[192:195], v252, s[36:37] offset:64
-    global_load_b128 v[196:199], v252, s[36:37] offset:80
-    global_load_b128 v[200:203], v252, s[36:37] offset:576
-    global_load_b128 v[204:207], v252, s[36:37] offset:592
-    global_load_b128 v[208:211], v252, s[36:37] offset:96
-    global_load_b128 v[212:215], v252, s[36:37] offset:112
-    global_load_b128 v[216:219], v252, s[36:37] offset:608
-    global_load_b128 v[220:223], v252, s[36:37] offset:624
+    v_mov_b32       v19, s28
+    v_cndmask_b32_e64 v19, v19, s29, s57
+    v_cndmask_b32_e64 v19, v19, s30, s58
+    v_cndmask_b32_e64 v19, v19, s31, s59
+    v_lshrrev_b32   v19, 4, v19
+    v_lshl_or_b32   v19, v19, 2, v14
+    v_lshl_add_u32  v19, v19, 11, v2
+    global_load_b128 v[160:163], v19, s[36:37] offset:0
+    global_load_b128 v[164:167], v19, s[36:37] offset:16
+    global_load_b128 v[168:171], v19, s[36:37] offset:512
+    global_load_b128 v[172:175], v19, s[36:37] offset:528
+    global_load_b128 v[176:179], v19, s[36:37] offset:32
+    global_load_b128 v[180:183], v19, s[36:37] offset:48
+    global_load_b128 v[184:187], v19, s[36:37] offset:544
+    global_load_b128 v[188:191], v19, s[36:37] offset:560
+    global_load_b128 v[192:195], v19, s[36:37] offset:64
+    global_load_b128 v[196:199], v19, s[36:37] offset:80
+    global_load_b128 v[200:203], v19, s[36:37] offset:576
+    global_load_b128 v[204:207], v19, s[36:37] offset:592
+    global_load_b128 v[208:211], v19, s[36:37] offset:96
+    global_load_b128 v[212:215], v19, s[36:37] offset:112
+    global_load_b128 v[216:219], v19, s[36:37] offset:608
+    global_load_b128 v[220:223], v19, s[36:37] offset:624
 .Ltile:
     s_add_u32       s51, s26, 1
     s_cmp_lt_u32    s51, s27
@@ -1516,7 +1515,7 @@ pf_qsa_fattn:
     v_readfirstlane_b32 s34, v250
     v_readfirstlane_b32 s35, v251
 .Lnonext:
-    s_waitcnt       vmcnt(0)
+    s_waitcnt       vmcnt(8)                    // K operands of k-steps 0, 1 (2, 3 may still load)
     v_wmma_f32_16x16x16_f16 v[152:159], v[168:175], v[24:31], 0
     v_wmma_f32_16x16x16_f16 v[152:159], v[160:167], v[56:63], v[152:159]
     v_wmma_f32_16x16x16_f16 v[152:159], v[160:167], v[24:31], v[152:159]
@@ -1528,6 +1527,7 @@ pf_qsa_fattn:
     v_dual_add_f32  v154, v154, v242 :: v_dual_add_f32 v155, v155, v243
     v_dual_add_f32  v156, v156, v244 :: v_dual_add_f32 v157, v157, v245
     v_dual_add_f32  v158, v158, v246 :: v_dual_add_f32 v159, v159, v247
+    s_waitcnt       vmcnt(0)                    // k-steps 2, 3
     v_wmma_f32_16x16x16_f16 v[240:247], v[200:207], v[40:47], 0
     v_wmma_f32_16x16x16_f16 v[240:247], v[192:199], v[72:79], v[240:247]
     v_wmma_f32_16x16x16_f16 v[240:247], v[192:199], v[40:47], v[240:247]
@@ -1819,6 +1819,25 @@ pf_qsa_fattn:
     v_fma_f32       v94, v94, v252, v246
     v_fma_f32       v95, v95, v252, v247
     s_waitcnt       vmcnt(0)                    // dim tiles 2, 3
+    s_add_u32       s51, s26, 1
+    s_cmp_lt_u32    s51, s27
+    s_cbranch_scc0  .Lnok01
+    v_mov_b32       v19, s32
+    v_cndmask_b32_e64 v19, v19, s33, s57
+    v_cndmask_b32_e64 v19, v19, s34, s58
+    v_cndmask_b32_e64 v19, v19, s35, s59
+    v_lshrrev_b32   v19, 4, v19
+    v_lshl_or_b32   v19, v19, 2, v14
+    v_lshl_add_u32  v19, v19, 11, v2
+    global_load_b128 v[160:163], v19, s[36:37] offset:0
+    global_load_b128 v[164:167], v19, s[36:37] offset:16
+    global_load_b128 v[168:171], v19, s[36:37] offset:512
+    global_load_b128 v[172:175], v19, s[36:37] offset:528
+    global_load_b128 v[176:179], v19, s[36:37] offset:32
+    global_load_b128 v[180:183], v19, s[36:37] offset:48
+    global_load_b128 v[184:187], v19, s[36:37] offset:544
+    global_load_b128 v[188:191], v19, s[36:37] offset:560
+.Lnok01:
     v_wmma_f32_16x16x16_f16 v[240:247], v[200:207], v[224:231], 0
     v_wmma_f32_16x16x16_f16 v[240:247], v[192:199], v[232:239], v[240:247]
     v_wmma_f32_16x16x16_f16 v[240:247], v[192:199], v[224:231], v[240:247]
@@ -1853,29 +1872,14 @@ pf_qsa_fattn:
     s_add_u32       s51, s26, 1
     s_cmp_lt_u32    s51, s27
     s_cbranch_scc0  .Lnokload
-    v_mov_b32       v252, s32
-    v_cndmask_b32_e64 v252, v252, s33, s57
-    v_cndmask_b32_e64 v252, v252, s34, s58
-    v_cndmask_b32_e64 v252, v252, s35, s59
-    v_lshrrev_b32   v252, 4, v252
-    v_lshl_or_b32   v252, v252, 2, v14
-    v_lshl_add_u32  v252, v252, 11, v2
-    global_load_b128 v[160:163], v252, s[36:37] offset:0
-    global_load_b128 v[164:167], v252, s[36:37] offset:16
-    global_load_b128 v[168:171], v252, s[36:37] offset:512
-    global_load_b128 v[172:175], v252, s[36:37] offset:528
-    global_load_b128 v[176:179], v252, s[36:37] offset:32
-    global_load_b128 v[180:183], v252, s[36:37] offset:48
-    global_load_b128 v[184:187], v252, s[36:37] offset:544
-    global_load_b128 v[188:191], v252, s[36:37] offset:560
-    global_load_b128 v[192:195], v252, s[36:37] offset:64
-    global_load_b128 v[196:199], v252, s[36:37] offset:80
-    global_load_b128 v[200:203], v252, s[36:37] offset:576
-    global_load_b128 v[204:207], v252, s[36:37] offset:592
-    global_load_b128 v[208:211], v252, s[36:37] offset:96
-    global_load_b128 v[212:215], v252, s[36:37] offset:112
-    global_load_b128 v[216:219], v252, s[36:37] offset:608
-    global_load_b128 v[220:223], v252, s[36:37] offset:624
+    global_load_b128 v[192:195], v19, s[36:37] offset:64
+    global_load_b128 v[196:199], v19, s[36:37] offset:80
+    global_load_b128 v[200:203], v19, s[36:37] offset:576
+    global_load_b128 v[204:207], v19, s[36:37] offset:592
+    global_load_b128 v[208:211], v19, s[36:37] offset:96
+    global_load_b128 v[212:215], v19, s[36:37] offset:112
+    global_load_b128 v[216:219], v19, s[36:37] offset:608
+    global_load_b128 v[220:223], v19, s[36:37] offset:624
 .Lnokload:
     s_add_u32       s52, s26, 1
     s_cmp_eq_u32    s52, s27
@@ -2419,7 +2423,7 @@ pf_qsa_fattn:
     .amdhsa_user_sgpr_kernarg_segment_ptr 1
     .amdhsa_system_sgpr_workgroup_id_x 1
     .amdhsa_kernarg_size 64
-    .amdhsa_group_segment_fixed_size 32768
+    .amdhsa_group_segment_fixed_size 18960
     .amdhsa_wavefront_size32 1
     .amdhsa_workgroup_processor_mode 1
     .amdhsa_ieee_mode 0
