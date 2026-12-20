@@ -15,17 +15,21 @@ T="$E/build/test"
     && bash "$HERE/build_gpu_tests.sh"; } > /dev/null || { echo BUILD FAILED; exit 1; }
 [ -f "$TBIN/k_hc_combine.bin" ] || { echo "no translated blobs in $TBIN (run translate/build_kernels.sh)"; exit 1; }
 # rc 3 = the shim's queue start failed (KFD QUEUE START FAILED, a host flake seen on one Strix Halo system with every GPU test): retry
-run1() { flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 120 "$T/gpu_test_pfhc" "$E/build/dec" "$TBIN" "$E/build-prefill" \
+# a GPU lock wait that runs out (LOCK_WAIT s, default 3600) exits 75 and is reported as LOCK TIMEOUT, not as a failure
+run1() { flock -E 75 -w ${LOCK_WAIT:-3600} /tmp/qwen4-gpu.lock timeout -k 5 120 "$T/gpu_test_pfhc" "$E/build/dec" "$TBIN" "$E/build-prefill" \
            "$E/pf_gemm/build/bin" "$@"; }
 run() { local i rc; for i in 1 2 3 4 5 6 7 8; do run1 "$@"; rc=$?; [ $rc -ne 3 ] && return $rc; sleep 5; done; return $rc; }
 fail=0
 for n in 1 37 1000 1024; do
   for mode in 0 1 2 3; do
     out=$(run $n $mode); rc=$?
+    [ $rc -eq 75 ] && { echo "LOCK TIMEOUT n=$n mode=$mode (GPU lock busy; not run)"; fail=1; continue; }
     echo "$out" | grep -q '^PASS' && [ $rc -eq 0 ] || { echo "$out"; echo "FAIL n=$n mode=$mode rc=$rc"; fail=1; }
   done
 done
 run 1000 2 | tail -3
-if run 300 1 1 > /dev/null; then echo "PLANT NOT CAUGHT"; fail=1; else echo "plant caught"; fi
+run 300 1 1 > /dev/null; rc=$?
+if [ $rc -eq 75 ]; then echo "LOCK TIMEOUT plant (not run)"; fail=1
+elif [ $rc -eq 0 ]; then echo "PLANT NOT CAUGHT"; fail=1; else echo "plant caught"; fi
 [ $fail -eq 0 ] && echo "ALL PFHC GPU TESTS PASS" || echo "PFHC GPU TESTS FAILED"
 exit $fail
