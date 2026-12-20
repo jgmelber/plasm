@@ -67,7 +67,7 @@ if [ "$DEC" = 1 ]; then
   done
 fi
 if [ "$PF" = 1 ]; then
-  for k in pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn pf_hc_cn pf_hc_silu pf_moe_topk pf_moe_group; do
+  for k in pf_gdn_scan pf_gdn_scan_h pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn pf_hc_cn pf_hc_silu pf_moe_topk pf_moe_group; do
     [ -f "$PF_KBIN/$k.bin" ] || { echo "missing prefill kernel $k.bin in $PF_KBIN (run build_prefill.sh)" >&2; exit 1; }
     cp "$PF_KBIN/$k.bin" build/
   done
@@ -75,7 +75,7 @@ if [ "$PF" = 1 ]; then
     cp "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/pf_abi.inc" .
     for k in gdn_in qsa_in out hc_dn hc_up shexp_gu shexp_dn bf16_router bf16_ple bf16_indexer moe_group \
              moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k_y16 moe_hdn_q6k_y16 mtp_eh mtp_hc_dn mtp_hc_up mtp_kv hc_upmix \
-             ba h16_gdn_in h16_qsa_in h16_out h16_shexp_dn; do
+             ba h16_gdn_in h16o_gdn_in h16_qsa_in h16_out h16_shexp_dn; do
       f="pf_gemm_${k}_c$PF_C.bin"
       [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512|1024|2048|4096)" >&2; exit 1; }
       cp "$PF_GEMM_KBIN/$f" build/
@@ -114,6 +114,7 @@ PF_OBJ=()
 if [ "$PF" = 1 ]; then
   PDEFS+=(-DPF_CHUNK "-DPF_C=$PF_C")
   [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK)
+  [ "${DUMP_QKVZMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_QKVZMAX)   # rule-10 range check of the f16 QKVZ rows (stderr; off by default)
   [ "$PF_H16" = 1 ] && PDEFS+=(-DPF_H16)           # dense f16 GEMMs (gdn_in/qsa_in/out/shexp_dn; 0 = iu8, A/B)
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
   [ "${DUMP_YMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_YMAX)  # per-layer max |Ypair|, max |H| to stderr (rule-10 range check)
