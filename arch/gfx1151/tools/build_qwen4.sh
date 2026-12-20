@@ -57,7 +57,8 @@ done
 if [ "$DEC" = 1 ]; then
   # Drop-in replacements (same kernarg, launch and results bit for bit; tests/qwen4ctx/run_dec_tests.sh) take the
   # translated blob's name and code slot; k_dec_router_dedup has its own slot and call sites (-DGFX1151_DEC).
-  for p in hc_norm:4096 hc_comb_norm:8192 hc_pre_mix:4096 scale_silu:4096 quant_q8_1:1024 swiglu:4096 router_dedup:4096; do
+  for p in hc_norm:4096 hc_comb_norm:8192 hc_pre_mix:4096 scale_silu:4096 quant_q8_1:1024 swiglu:4096 router_dedup:4096 \
+           moe_dn_q5k_b128:4096 moe_dn_q6k_b128:4096; do
     k=${p%%:*}; slot=${p##*:}; src="$KBIN_DEC/k_dec_$k.bin"
     [ -f "$src" ] || { echo "missing gfx1151 decode kernel $src (run build_dec.sh)" >&2; exit 1; }
     [ "$(stat -c %s "$src")" -le "$slot" ] || { echo "$src does not fit its $slot-byte code slot" >&2; exit 1; }
