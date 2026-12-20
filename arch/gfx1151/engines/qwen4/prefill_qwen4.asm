@@ -210,6 +210,13 @@ pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
 pf_kvs:         resq 1          ; K/V f16 hi/lo split, PF_KVS_LAYERS x PF_KVS_STRIDE (prefill_qwen4.inc)
 pf_kvs_hw:      resd QSA_CTX_LAYERS ; complete blocks of the layer converted (PF_KVS_LAYERS > 1 only)
 %endif
+%if PF_MOE_C != PF_C
+pf_obo:         resq 1          ; outer-chunk MoE buffers (PF_OBO_SIZE, PFO_*)
+pf_hbase:       resq 1          ; host rows of the outer chunk (pf_host is shifted to the current piece)
+pf_pidx:        resd 1          ; current trunk piece
+pf_np:          resd 1          ; trunk pieces in this call
+pf_mall:        resd 1          ; pf_m of the whole call
+%endif
 %ifdef DUMP_YMAX
 pf_ymax_tag:    resd 1
 pf_ymax_v:      resd 2
@@ -447,7 +454,17 @@ qwen4_prefill_alloc:
     cmp qword [pf_bo],0
     jne .done
     push rbx
+%if PF_MOE_C != PF_C
+    mov rdi,PF_OBO_SIZE
+    mov rsi,KFD_ALLOC_VRAM_PUBLIC
+    call kfd_alloc
+    test rax,rax
+    jz .err
+    mov [pf_obo],rax
+    mov rdi,(PF_NPIECE * PF_BLOCK)          ; one activation block per trunk piece
+%else
     mov rdi,PF_BO_SIZE
+%endif
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
     call kfd_alloc
     test rax,rax
@@ -543,7 +560,14 @@ qwen4_prefill_alloc:
 
 pf_init_gpu:
     ; blk.40 enorm repeated 4x, so k_hc_norm (weight row = group & 3) can norm one 2048 group per token
+    ; (in every activation block: one per trunk piece when PF_MOE_C > PF_C)
     mov rbx,[pf_bo]
+%assign _p 0
+%rep PF_NPIECE
+  %if _p > 0
+    mov rax,PF_BLOCK
+    add rbx,rax
+  %endif
 %assign _c 0
 %rep 4
     PF_KA r9
@@ -555,6 +579,8 @@ pf_init_gpu:
     mov edx,(Q4_N_EMBD / 4)
     ENQM KSLOT_COPY_F32, 256, 0, 1
 %assign _c (_c + 1)
+%endrep
+%assign _p (_p + 1)
 %endrep
     call pf_sync
     mov dword [pf_inited],1
@@ -1743,7 +1769,7 @@ phc_up:
 %endmacro
 
 ; One layer's trunk (attn HC mix, mixer, out) on rows rbx/r12d/r13d of the current chunk or piece;
-; r14d = layer, r15 = &g_layers[layer] (a macro so that a loop over row pieces can expand it as well).
+; r14d = layer, r15 = &g_layers[layer] (expanded inline: default path, and per piece with PF_MOE_C > PF_C).
 %macro PF_LAYER_TRUNK 0
     call pf_maybe_sync
     cmp r14d,1
@@ -1913,7 +1939,7 @@ qwen4_prefill_chunk:
     mov [pf_nprompt],ecx
     test esi,esi
     jz .bad
-    cmp esi,PF_C
+    cmp esi,PF_MOE_C
     ja .bad
     lea eax,[rdx+rsi]
     cmp eax,ecx
@@ -1966,6 +1992,143 @@ qwen4_prefill_chunk:
     call pf_host_rows
 .host_done:
 
+%if PF_MOE_C != PF_C
+    ; PF_MOE_C > PF_C: steps 2-5 in trunk pieces of PF_C rows, in token order. Piece p
+    ; uses activation block p (rbx), rows r12d, positions r13d and its host rows; the MoE block of each
+    ; layer runs once over all rows (pf_moe_all) between the pieces of that layer and of the next.
+    mov rax,[pf_host]
+    mov [pf_hbase],rax
+    mov eax,[pf_m]
+    mov [pf_mall],eax
+    mov eax,[pf_n]
+    add eax,PF_C - 1
+    shr eax,PF_C_LOG2
+    mov [pf_np],eax
+    ; 2. res_hc rows per piece
+    mov dword [pf_pidx],0
+.w_init:
+    call pf_set_piece
+    PF_KA r9
+    lea rdx,[rbx+PFA_RES_HC]
+    mov [r9+0x00],rdx
+    mov rdx,[pf_host]
+    add rdx,PFH_EMB
+    mov [r9+0x08],rdx
+    GRID_ROWS Q4_N_EMBD
+    ENQM KSLOT_INIT_HC, 256, 0, 2
+    inc dword [pf_pidx]
+    mov eax,[pf_pidx]
+    cmp eax,[pf_np]
+    jb .w_init
+    ; 3. 40 trunk layers
+    xor r14d,r14d
+    lea r15,[g_layers]
+.w_layer:
+    mov dword [pf_pidx],0
+.w_piece:
+    call pf_set_piece
+    cmp r14d,2                              ; layers 2..39: the previous layer's routed sum for the attn mix
+    jb .w_nocomb
+    call pf_comb_piece
+.w_nocomb:
+    PF_LAYER_TRUNK
+    mov rdi,[r15+Q4Layer.hc_ffn_norm]
+    mov rsi,PFA_BLOCK_OUT
+    xor edx,edx
+    mov rcx,[r15+Q4Layer.hc_ffn_down_inject]
+    mov r8,[r15+Q4Layer.hc_ffn_up]
+    call pf_hc_mix2
+    call pf_ffn_piece                       ; router, top-k, shared expert; CUR_Q8 rows -> pf_obo
+    inc dword [pf_pidx]
+    mov eax,[pf_pidx]
+    cmp eax,[pf_np]
+    jb .w_piece
+    call pf_moe_all                         ; grouping and the routed expert GEMMs on all rows
+    ; after layer 0 (before the layer-1 PLE block) and after the last layer: the routed sum and
+    ; the combine-only HC mix now, per piece
+    test r14d,r14d
+    jz .w_comb
+    cmp r14d,Q4_N_LAYER - 1
+    jne .w_next
+.w_comb:
+    mov dword [pf_pidx],0
+.w_comb_lp:
+    call pf_set_piece
+    call pf_comb_piece
+    xor edi,edi
+    mov rsi,PFA_MOE_OUT
+    mov edx,1
+    call pf_hc_mix2
+    inc dword [pf_pidx]
+    mov eax,[pf_pidx]
+    cmp eax,[pf_np]
+    jb .w_comb_lp
+.w_next:
+    add r15,Q4Layer_size
+    inc r14d
+    call kfd_kick
+    cmp r14d,Q4_N_LAYER
+    jb .w_layer
+    ; 4. last chunk: the last row of the last piece -> ACT_RES_HC and ACT_H_MTP
+    mov eax,[pf_np]
+    dec eax
+    mov [pf_pidx],eax
+    call pf_set_piece
+    cmp dword [pf_final],0
+    je .w_no_copy
+    mov rax,r12
+    dec rax
+    shl rax,15
+    lea rsi,[rbx+PFA_RES_HC+rax]
+    mov rdi,[g_state]
+%assign _d 0
+%rep 2
+    PF_KA r9
+  %if _d == 0
+    lea rdx,[rdi+ACT_RES_HC]
+  %else
+    lea rdx,[rdi+ACT_H_MTP]
+  %endif
+    mov [r9+0x00],rdx
+    mov [r9+0x08],rsi
+    mov dword [r9+0x10],Q4_HC_DIM
+    push rdi
+    push rsi
+    mov edx,(Q4_HC_DIM / 4)
+    ENQM KSLOT_COPY_F32, 256, 0, (1 - _d)
+    pop rsi
+    pop rdi
+%assign _d (_d + 1)
+%endrep
+.w_no_copy:
+    ; 5. blk.40 MTP KV per piece, for its rows that have a next token
+    mov dword [pf_pidx],0
+.w_mtp:
+    call pf_set_piece
+    mov eax,r12d
+    mov ecx,[pf_pidx]
+    inc ecx
+    cmp ecx,[pf_np]
+    jne .w_mtp_m
+    sub eax,[pf_final]                      ; last piece of the last chunk: no next token for its last row
+.w_mtp_m:
+    mov [pf_m],eax
+    test eax,eax
+    jz .w_mtp_next
+    call pf_mtp_block
+.w_mtp_next:
+    inc dword [pf_pidx]
+    mov eax,[pf_pidx]
+    cmp eax,[pf_np]
+    jb .w_mtp
+    mov eax,[pf_mall]
+    mov [pf_m],eax
+    ; the LM tail runs on the last piece (rbx, r12d, r13d, pf_host of it)
+    mov eax,[pf_np]
+    dec eax
+    mov [pf_pidx],eax
+    call pf_set_piece
+%else
     ; 2. res_hc[t][c] = emb[t] for c = 0..3 (k_init_hc, row-generic)
     PF_KA r9
     lea rdx,[rbx+PFA_RES_HC]
@@ -2050,6 +2213,7 @@ qwen4_prefill_chunk:
     je .no_mtp
     call pf_mtp_block
 .no_mtp:
+%endif
     ; 6. Last chunk: output HC mix + LM head + argmax for the last token (main.asm B=1 tail)
     xor eax,eax
     cmp dword [pf_final],0
@@ -2057,14 +2221,14 @@ qwen4_prefill_chunk:
     call pf_lm_tail
     jmp .sync
 .next_rows:
-    ; 7. The next chunk's host rows (as main.asm will call it: min(PF_C, rest) rows) into the other half
+    ; 7. The next chunk's host rows (as main.asm will call it: min(PF_MOE_C, rest) rows) into the other half
     ;    while the GPU runs this chunk
     call kfd_kick
     mov edi,[pf_pos0]
     add edi,[pf_n]
     mov esi,[pf_nprompt]
     sub esi,edi
-    mov eax,PF_C
+    mov eax,PF_MOE_C
     cmp esi,eax
     cmova esi,eax
     mov [pf_pre_pos],edi
@@ -2500,6 +2664,195 @@ pf_ffn_block:
     mov rdi,0xE048                          ; gate and up experts of different types
     jmp pf_fatal
 
+%if PF_MOE_C != PF_C
+; ----------------------------------------------------------------------------
+; PF_MOE_C > PF_C helpers. Trunk piece p = [pf_pidx]: activation block p, rows
+; [p*PF_C, min((p+1)*PF_C, n)), positions from pos0 + p*PF_C; the outer MoE buffers are in pf_obo.
+; ----------------------------------------------------------------------------
+; pf_set_piece: rbx, r12d, r13d and pf_host for piece [pf_pidx] (clobbers rax, rcx, rdx)
+pf_set_piece:
+    mov eax,[pf_pidx]
+    mov rbx,PF_BLOCK                        ; (> 2 GiB at PF_C 4096)
+    imul rbx,rax
+    add rbx,[pf_bo]
+    shl eax,PF_C_LOG2                       ; first row of the piece
+    mov r12d,[pf_n]
+    sub r12d,eax
+    cmp r12d,PF_C
+    jbe .rows
+    mov r12d,PF_C
+.rows:
+    mov r13d,[pf_pos0]
+    add r13d,eax
+    imul rcx,rax,8192                       ; host rows: embeddings and PLE are both 8 KiB per row
+    add rcx,[pf_hbase]
+    mov [pf_host],rcx
+    ret
+
+; pf_comb_piece: routed sum of the 8 slots of the piece's rows (j order) -> MOE_OUT rows of its block
+pf_comb_piece:
+    PF_KA r9
+    lea rdx,[rbx+PFA_MOE_OUT]
+    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_OUT],rdx
+    mov rdx,[pf_obo]
+    add rdx,PFO_YPAIR
+    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_YPAIR],rdx
+    mov eax,[pf_pidx]
+    imul eax,eax,(PF_C * PFS_SLOT)
+    mov rdx,[pf_obo]
+    add rdx,PFO_TOK_SLOT
+    add rdx,rax
+    mov [r9+PFK_PF_GEMM_MOE_COMBINE_H_TOK_SLOT],rdx
+    GRID_ROWS PFK_PF_GEMM_MOE_COMBINE_H_BLOCK
+    ENQP PFK_G_COMBINE, PFK_PF_GEMM_MOE_COMBINE_H_BLOCK, 0, 1
+    ret
+
+; pf_ffn_piece: router logits, top-8 (-> pf_obo rows of the piece), shexp gate dot, shared expert
+; gate/up and down (-> SHEXP_OUT of the block), and the CUR_Q8 rows -> pf_obo for the expert GEMMs
+pf_ffn_piece:
+    call pf_maybe_sync
+    lea r8,[rbx+PFA_CUR]
+    lea r10,[rbx+PFA_ROUTER]
+    PGSET r8, [r15+Q4Layer.ffn_gate_inp], r10
+    PGGO PFK_G_ROUTER, BF16_ROUTER, 1
+    PF_KA r9
+    lea rdx,[rbx+PFA_SHEXP_GATE]
+    mov [r9+0x00],rdx
+    mov rdx,[r15+Q4Layer.ffn_gate_inp_shexp]
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+PFA_CUR]
+    mov [r9+0x10],rdx
+    GRID_ROWS 32
+    ENQP PFK_ROWDOT, 32, 0, 0
+    lea r8,[rbx+PFA_CUR_Q8]
+%ifdef PF_H16
+    lea r10,[rbx+PFA_SHEXP_G]               ; H f16 [rows][512] (as pf_ffn_block)
+    PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
+    PGGO PFK_G_SHEXP_GU, H16_SHEXP_GU, 0
+%else
+    lea r10,[rbx+PFA_SHEXP_G_Q8]
+    PGSET r8, [r15+Q4Layer.ffn_gate_shexp], r10, [r15+Q4Layer.ffn_up_shexp], r10
+    PGGO PFK_G_SHEXP_GU, SHEXP_GU, 0
+%endif
+    mov eax,[pf_pidx]
+    shl eax,PF_C_LOG2
+    imul eax,eax,PFS_TOPK
+    PF_KA r9
+    mov rdx,[pf_obo]
+    lea rdx,[rdx+PFO_TOPK_IDS+rax]
+    mov [r9+0x00],rdx
+    mov rdx,[pf_obo]
+    lea rdx,[rdx+PFO_TOPK_W+rax]
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+PFA_ROUTER]
+    mov [r9+0x10],rdx
+    mov [r9+0x18],r12d
+    lea edx,[r12d+7]
+    shr edx,3
+    shl edx,8                               ; ceil(rows / 8) x 256
+    ENQP PFK_MOE_TOPK, 256, 0, 1
+    lea r10,[rbx+PFA_SHEXP_OUT]
+%ifdef PF_H16
+    lea r8,[rbx+PFA_SHEXP_G]
+    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
+    PGGO PFK_G_SHEXP_DN, H16A_SHEXP_DN, 0
+%else
+    lea r8,[rbx+PFA_SHEXP_G_Q8]
+    PGSET r8, [r15+Q4Layer.ffn_down_shexp], r10
+    PGGO PFK_G_SHEXP_DN, SHEXP_DN, 0
+%endif
+    cmp dword [pf_np],1
+    je .one                                 ; one piece: the expert GEMMs read the block's CUR_Q8
+    mov eax,[pf_pidx]
+    shl eax,PF_C_LOG2
+    imul eax,eax,PFS_CUR_Q8
+    mov rdi,[pf_obo]
+    lea rdi,[rdi+PFO_CUR_Q8+rax]
+    lea rsi,[rbx+PFA_CUR_Q8]
+    mov edx,PFS_CUR_Q8
+    mov ecx,PFS_CUR_Q8
+    mov r8d,(PFS_CUR_Q8 / 16)
+    xor r10d,r10d
+    jmp pf_rowcopy
+.one:
+    ret
+
+; pf_moe_all: group the (token, expert) slots of all rows, routed gate/up + SwiGLU -> H, down x weight
+; -> Ypair, all in pf_obo
+pf_moe_all:
+    mov r12d,[pf_n]
+    mov rcx,[pf_obo]
+    PF_KA r9
+    lea rdx,[rcx+PFO_TOPK_IDS]
+    mov [r9+PFK_PF_GEMM_MOE_GROUP_C512_TOPK_IDS],rdx
+    lea rdx,[rcx+PFO_TOPK_W]
+    mov [r9+PFK_PF_GEMM_MOE_GROUP_C512_TOPK_W],rdx
+    mov [r9+PGF(MOE_GROUP,C)],r12d
+    lea rdx,[rcx+PFO_EINFO]
+    mov [r9+PGF(MOE_GROUP,EINFO)],rdx
+    lea rdx,[rcx+PFO_SLOT_TOK]
+    mov [r9+PGF(MOE_GROUP,SLOT_TOK)],rdx
+    lea rdx,[rcx+PFO_SLOT_W]
+    mov [r9+PGF(MOE_GROUP,SLOT_W)],rdx
+    lea rdx,[rcx+PFO_TOK_SLOT]
+    mov [r9+PGF(MOE_GROUP,TOK_SLOT)],rdx
+    mov edx,1024
+    ENQP PFK_MOE_GROUP, 1024, 0, 1
+    mov eax,[r15+Q4Layer.t_gate_exps]
+    cmp eax,[r15+Q4Layer.t_up_exps]
+    jne pf_ffn_block.e_types
+    xor ecx,ecx
+    call pf_pg_moe_kernel
+    mov rcx,[pf_obo]
+    PF_KA r9
+    lea rdx,[rcx+PFO_CUR_Q8]
+    cmp dword [pf_np],1
+    jne .x
+    lea rdx,[rbx+PFA_CUR_Q8]                ; one piece (rbx = block 0): no row copy
+.x:
+    mov [r9+PGF(MOE_HGU_Q4K,X)],rdx
+    mov [r9+PGF(MOE_HGU_Q4K,C)],r12d
+    mov rdx,[r15+Q4Layer.ffn_gate_exps]
+    mov [r9+PGF(MOE_HGU_Q4K,WGATE)],rdx
+    mov rdx,[r15+Q4Layer.ffn_up_exps]
+    mov [r9+PGF(MOE_HGU_Q4K,WUP)],rdx
+    lea rdx,[rcx+PFO_H_MOE]
+    mov [r9+PGF(MOE_HGU_Q4K,H)],rdx
+    lea rdx,[rcx+PFO_EINFO]
+    mov [r9+PGF(MOE_HGU_Q4K,EINFO)],rdx
+    lea rdx,[rcx+PFO_SLOT_TOK]
+    mov [r9+PGF(MOE_HGU_Q4K,SLOT_TOK)],rdx
+    mov edx,(PGGRID(MOE_HGU_Q4K) * 128)
+    mov rdi,[pf_kva + rdi]
+    mov rsi,r9
+    mov ecx,128
+    xor r8d,r8d
+    mov r9d,1
+    call pf_enq
+    mov eax,[r15+Q4Layer.t_down_exps]
+    mov ecx,1
+    call pf_pg_moe_kernel
+    mov rcx,[pf_obo]
+    PF_KA r9
+    lea rdx,[rcx+PFO_H_MOE]
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,H)],rdx
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,C)],r12d
+    mov rdx,[r15+Q4Layer.ffn_down_exps]
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,WDOWN)],rdx
+    lea rdx,[rcx+PFO_YPAIR]
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,YPAIR)],rdx
+    lea rdx,[rcx+PFO_EINFO]
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,EINFO)],rdx
+    lea rdx,[rcx+PFO_SLOT_W]
+    mov [r9+PGF(MOE_HDN_Q5K_Y16,SLOT_W)],rdx
+    mov edx,(PGGRID(MOE_HDN_Q5K_Y16) * 128)
+    mov rdi,[pf_kva + rdi]
+    mov rsi,r9
+    mov ecx,128
+    xor r8d,r8d
+    mov r9d,1
+    jmp pf_enq
+%endif
 
 ; pf_pg_out: attn_out / ssm_out (Q4_0 2048 x 4096) on the MIX_Q8 rows -> BLOCK_OUT
 pf_pg_out:

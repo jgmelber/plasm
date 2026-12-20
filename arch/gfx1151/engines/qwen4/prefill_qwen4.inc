@@ -27,6 +27,29 @@
 %if (PF_QSA_G % 8) != 0 || (512 % PF_QSA_G) != 0
 %error "PF_QSA_G must be a multiple of 8 that divides 512"
 %endif
+; PF_MOE_C: rows per qwen4_prefill_chunk call ("outer chunk"). The routed MoE block
+; (router, shared expert, grouping, expert GEMMs) runs once per layer over all of them; every other
+; prefill stage runs in trunk pieces of PF_C rows, in token order. Default PF_MOE_C = PF_C (one piece).
+%ifndef PF_MOE_C
+%define PF_MOE_C                PF_C
+%endif
+%if (PF_MOE_C % PF_C) != 0 || PF_MOE_C > 16384
+%error "PF_MOE_C must be a multiple of PF_C, at most 16384"
+%endif
+%if PF_MOE_C != PF_C
+%if (PF_C % 512) != 0
+%error "PF_MOE_C > PF_C needs PF_C a multiple of 512 (QSA top-k ubatch rule, pieces at p*PF_C)"
+%endif
+%ifdef PF_GEMV_FALLBACK
+%error "PF_MOE_C > PF_C needs the pf_gemm build (no PF_GEMV_FALLBACK)"
+%endif
+%ifdef DUMP_YMAX
+%error "DUMP_YMAX reads the default layout (PF_MOE_C = PF_C only)"
+%endif
+%ifdef DUMP_QKVZMAX
+%error "DUMP_QKVZMAX reads the default layout (PF_MOE_C = PF_C only)"
+%endif
+%endif
 %define PF_SYNC_DISPS           2000        ; sync before the PM4 ring (~4365) or kernarg ring (5632) fills
 
 ; --- per-token strides (bytes) ---
@@ -153,10 +176,38 @@
 %define PF_KVS_LAYERS   1
 %endif
 
-; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
+; --- PF_MOE_C > PF_C: the activation BO holds one block of the layout above per trunk piece (block p
+; at pf_bo + p * PF_BLOCK; trunk code addresses its piece's block through rbx unchanged). The MoE block's
+; outer-chunk buffers live in a second BO (pf_obo, PF_MOE_C rows): top-k (written per piece at row p*PF_C),
+; the expert GEMMs' input rows (CUR_Q8, copied per piece when there are several), the slot arrays, H, Ypair.
+%define PF_BLOCK        PF_ALIGN(PF_BO_SIZE)
+%define PF_NPIECE       (PF_MOE_C / PF_C)
+%if PF_C == 512
+%define PF_C_LOG2       9
+%elif PF_C == 1024
+%define PF_C_LOG2       10
+%elif PF_C == 2048
+%define PF_C_LOG2       11
+%elif PF_C == 4096
+%define PF_C_LOG2       12
+%elif PF_MOE_C != PF_C
+%error "PF_MOE_C > PF_C needs PF_C = 512, 1024, 2048 or 4096"
+%endif
+%define PFO_TOPK_IDS    0
+%define PFO_TOPK_W      (PFO_TOPK_IDS    + PF_ALIGN(PF_MOE_C * PFS_TOPK))
+%define PFO_CUR_Q8      (PFO_TOPK_W      + PF_ALIGN(PF_MOE_C * PFS_TOPK))
+%define PFO_SLOT_TOK    (PFO_CUR_Q8      + PF_ALIGN(PF_MOE_C * PFS_CUR_Q8))
+%define PFO_SLOT_W      (PFO_SLOT_TOK    + PF_ALIGN(PF_MOE_C * PFS_SLOT))
+%define PFO_TOK_SLOT    (PFO_SLOT_W      + PF_ALIGN(PF_MOE_C * PFS_SLOT))
+%define PFO_EINFO       (PFO_TOK_SLOT    + PF_ALIGN(PF_MOE_C * PFS_SLOT))
+%define PFO_H_MOE       (PFO_EINFO       + 0x10000)
+%define PFO_YPAIR       (PFO_H_MOE       + PF_ALIGN(PF_MOE_C * PFS_H_MOE))
+%define PF_OBO_SIZE     (PFO_YPAIR       + PF_ALIGN(PF_MOE_C * PFS_YPAIR))
+
+; --- host-written rows (GTT coherent): embeddings (PF_MOE_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
-%define PFH_PLE         PF_ALIGN((PF_C + 1) * 8192)
-%define PF_HOST_SIZE    (PFH_PLE + PF_ALIGN(PF_C * 8192))
+%define PFH_PLE         PF_ALIGN((PF_MOE_C + 1) * 8192)
+%define PF_HOST_SIZE    (PFH_PLE + PF_ALIGN(PF_MOE_C * 8192))
 
 ; --- prefill kernel code BO: blobs packed at 256-byte alignment at load, descriptor VAs in pf_kva[] ---
 ; PFK_* = byte offset of the kernel's entry in pf_kva (index * 8)

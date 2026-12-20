@@ -3631,7 +3631,11 @@ _start:
 %ifdef PF_CHUNK
     ; gfx1151 port, chunked prefill (prefill_qwen4.asm): PF_C prompt tokens per call; the call also
     ; writes the blk.40 KV of its positions and, on the last chunk, ACT_H_MTP and the next token.
+    ; (gfx1151 prefill overlay: PF_MOE_C prompt tokens per call.)
 %include "prefill_qwen4.inc"
+%ifndef PF_MOE_C
+%define PF_MOE_C        PF_C
+%endif
     extern qwen4_prefill_chunk
     global g_state, g_code_vram, g_arena, g_ka_ptr, g_gdn_cur, g_conv_cur, g_ple_cur
 %ifdef PF_QSA
@@ -3640,9 +3644,9 @@ _start:
 .pf_chunk_lp:
     mov esi,r13d
     sub esi,r14d                ; tokens left
-    cmp esi,PF_C
+    cmp esi,PF_MOE_C
     jbe .pf_chunk_n
-    mov esi,PF_C
+    mov esi,PF_MOE_C
 .pf_chunk_n:
     lea rdi,[tok_hist]
     mov edx,r14d                ; pos0
