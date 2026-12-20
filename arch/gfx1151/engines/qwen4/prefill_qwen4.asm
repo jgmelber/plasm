@@ -238,7 +238,6 @@ phc_wdn:        resq 1
 phc_wup:        resq 1
 phc_sh:         resd 1
 phc_all:        resd 1
-phc_h:          resd 1
 phc_r0:         resd 1
 phc_n:          resd 1
 
@@ -1322,12 +1321,12 @@ pf_hc_mix:
 ;   hc_upmix GEMM (up + k_hc_pre_mix, xn recomputed from PFA_RES_HC and rstd) -> PFA_CUR, PFA_CUR_Q8
 ; Same arithmetic as k_hc_combine / k_hc_norm / k_scale_silu / k_hc_pre_mix, bit for bit
 ; (tests/qwen4ctx/run_pfhc_tests.sh); PFA_XN, PFA_HC_GATE and the 2048-byte LO_INJ rows are not written.
-; Chunks of >= PF_HC_SPLIT_MIN rows run the four kernels on two row pieces in turn, so each piece's
-; res_hc rows (16 MB at 512 rows) are read back by its up + pre-mix while still in the 32 MB MALL.
+; The four kernels run on row pieces of PF_HC_PIECE rows in turn, so a piece's res_hc rows (16 MB at
+; 512 rows) are read back by its up + pre-mix while still in the 32 MB MALL, at any PF_C.
 ; (Overlapping the pieces' kernels without the barrier bit measured slower.)
 ; ----------------------------------------------------------------------------
-%ifndef PF_HC_SPLIT_MIN
-%define PF_HC_SPLIT_MIN 128
+%ifndef PF_HC_PIECE
+%define PF_HC_PIECE 512
 %endif
 
 ; enqueue prefill kernel %1 (PFK_*) with block %2, LDS %3, barrier r10d; edx = grid, kernarg r9
@@ -1353,14 +1352,17 @@ pf_hc_mix2:
     mov dword [phc_r0],0
     mov [phc_n],r12d
     cmp qword [phc_nw],0
-    je .one_cn                              ; combine only: one launch
-    cmp r12d,PF_HC_SPLIT_MIN
-    jb .one
-    mov eax,r12d                            ; piece 0 = [0, h), h = n/2 rounded up to 16 rows
-    shr eax,1
-    add eax,15
-    and eax,~15
-    mov [phc_h],eax
+    jne .piece
+    mov r10d,1                              ; combine only: one launch
+    call phc_cn
+    jmp .done
+.piece:
+    mov eax,[phc_all]
+    sub eax,[phc_r0]
+    jbe .done
+    mov ecx,PF_HC_PIECE
+    cmp eax,ecx
+    cmova eax,ecx
     mov [phc_n],eax
     mov r10d,1
     call phc_cn
@@ -1370,44 +1372,11 @@ pf_hc_mix2:
     call phc_silu
     mov r10d,1
     call phc_up
-    call phc_piece1
-    mov r10d,1
-    call phc_cn
-    mov r10d,1
-    call phc_dn
-    mov r10d,1
-    call phc_silu
-    mov r10d,1
-    call phc_up
-    jmp .done
-.one_cn:
-    mov r10d,1
-    call phc_cn
-    jmp .done
-.one:
-    mov r10d,1
-    call phc_cn
-    mov r10d,1
-    call phc_dn
-    mov r10d,1
-    call phc_silu
-    mov r10d,1
-    call phc_up
+    mov eax,[phc_n]
+    add [phc_r0],eax
+    jmp .piece
 .done:
     pop r12
-    ret
-
-phc_piece0:
-    mov dword [phc_r0],0
-    mov eax,[phc_h]
-    mov [phc_n],eax
-    ret
-phc_piece1:
-    mov eax,[phc_h]
-    mov [phc_r0],eax
-    mov ecx,[phc_all]
-    sub ecx,eax
-    mov [phc_n],ecx
     ret
 
 ; phc_cn: pf_hc_cn on rows [phc_r0, phc_r0 + phc_n), barrier r10d (helpers clobber r10, r11, r12)
