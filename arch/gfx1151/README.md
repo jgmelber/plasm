@@ -136,6 +136,16 @@ Prefill tok/s (Plasm: prompt length / time to first token; llama.cpp: `prompt_pe
 A llama-server holding about 30 GB of GTT was resident (idle) during the run. The model was on NFS; with
 `PLE_RESIDENT` that only affects load time.
 
+## Prefill notes (measured, not adopted)
+
+- f16 activations for the dense f16 GEMMs (gdn_in, qsa_in, out), i.e. f16 rows instead of the Q8_1 rows the A
+  fill converts: measured 2026-12-19 on a Strix Halo system at C = 1024 with `build_dense16`'s `a16` option (us per call, Q8_1 ->
+  f16): gdn_in 1552 -> 1506, out 539 -> 712..1243, qsa_in 1406 -> 1891..3258. The Q8_1 -> f16 conversion is a
+  small part of these kernels, and f16 rows carry 2 B per value instead of 1.25. Rows of K f16 values have a
+  power-of-two stride (4 / 8 KiB), which slows the A loads; 128 B of row padding brings out back to parity but
+  qsa_in stays slower. The producers (the HC chain) would also have to write f16. Not adopted; `a16` is used
+  only where the A rows are already f16 (the shared expert's H).
+
 ## Known limits
 
 - The queue-start fault is not root-caused (kernel/MES side). On an idle GPU, creating the compute queue can
