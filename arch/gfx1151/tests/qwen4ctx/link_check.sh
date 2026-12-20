@@ -1,7 +1,7 @@
 #!/bin/bash
 # arch/gfx1151/tests/qwen4ctx/link_check.sh - CPU-only build check (no GPU, any x86-64 Linux): assemble
 # the prefill kernels, then assemble and link the gfx1151 qwen4 engine in ten configurations (per-token and
-# chunked prefill, serve build, PF_C 128/256/512/2048/4096, GEMV fallback, translated decode kernels only, without the LM-head
+# chunked prefill, serve build (PF_C 2048), PF_C 128/256/1024/4096, GEMV fallback, translated decode kernels only, without the LM-head
 # screen). Plasm's translated k_*.bin blobs are
 # zero-filled placeholders here (arch/gfx1151/translate/build_kernels.sh makes the real ones), so the binaries link but
 # must not be run.
@@ -23,7 +23,7 @@ OUT="$W/pf-build" LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_prefil
 LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh" | tail -1   # pf_gemm kernels -> pf_gemm/build/bin
 LLVM="$LLVM" bash "$PORT/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh" | tail -1   # decode Q4_0 GEMV -> qwen4ctx/build-q4gemv
 LLVM="$LLVM" bash "$PORT/arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh" | tail -1   # decode BF16 / Q8 GEMVs -> qwen4ctx/gemv/build
-for cfg in "PF=0 SERVE=0" "PF=1 SERVE=0" "PF=1 SERVE=1" "PF=1 PF_C=2048" "PF=1 PF_C=4096" "PF=1 PF_C=256" "PF=1 PF_C=128" "PF=1 PF_GEMV=1 PF_C=1024" \
+for cfg in "PF=0 SERVE=0" "PF=1 SERVE=0" "PF=1 SERVE=1" "PF=1 PF_C=1024" "PF=1 PF_C=4096" "PF=1 PF_C=256" "PF=1 PF_C=128" "PF=1 PF_GEMV=1 PF_C=1024" \
            "PF=1 SERVE=1 DEC=0" "PF=1 SERVE=1 LMH=0"; do
   echo "== $cfg"
   env $cfg B="$W/b" NASM="$NASM" KBIN="$W/placeholder-kbin" PF_KBIN="$W/pf-build" \
