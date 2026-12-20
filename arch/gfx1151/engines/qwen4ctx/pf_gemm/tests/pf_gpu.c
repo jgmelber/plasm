@@ -681,6 +681,153 @@ static int test_moe_prec(const char *gt_s, const char *dt_s, int C) {
     return sqrt(se[1] / sr) <= sqrt(se[0] / sr);
 }
 
+// Shared expert on f16 (pfrest): pf_gemm_h16_shexp_gu (Q8_1 X -> H f16 [C][512], sigma order) then
+// pf_gemm_h16a_shexp_dn (H -> Y f32 [C][2048]). H checked on sampled columns against float64 (moe_hgu's bound),
+// Y against float64 from the GPU's H (moe_hdn's bound); rows past C untouched. Gate/up block scales / 16 as
+// test_moe16 (|h| ~ 40). With PF_SPREC: end-to-end error of this chain and of the iu8 one it replaces
+// (pf_gemm_shexp_gu -> Q8_1 -> pf_gemm_h16_shexp_dn) vs float64 from the f32 activations; pass if no worse.
+static void scale_q4_0_d(uint8_t *w, size_t nblk, double f) {
+    for (size_t b = 0; b < nblk; b++) {
+        uint16_t v; memcpy(&v, w + 18 * b, 2);
+        v = pf_f32_to_f16((float)(pf_f16(v) * f));
+        memcpy(w + 18 * b, &v, 2);
+    }
+}
+static int test_shexp16(const pf_kernel *gu, int C) {
+    char dn_n[64], gi_n[64], di_n[64];
+    snprintf(dn_n, sizeof dn_n, "pf_gemm_h16a_shexp_dn_c%d", gu->CMAX);
+    snprintf(gi_n, sizeof gi_n, "pf_gemm_shexp_gu_c%d", gu->CMAX);
+    snprintf(di_n, sizeof di_n, "pf_gemm_h16_shexp_dn_c%d", gu->CMAX);
+    const pf_kernel *dn = find(dn_n), *gi = find(gi_n), *di = find(di_n);
+    if (!dn || !gi || !di) { printf("  missing %s / %s / %s\n", dn_n, gi_n, di_n); return 0; }
+    uint64_t gucode = load_blob(gu->name), dncode = load_blob(dn->name);
+    int K = 2048, CM = gu->CMAX, ok = 1, prec = getenv("PF_SPREC") != NULL;
+    size_t xrow = (size_t)K / 32 * 40, grb = pf_row_bytes(PF_Q4_0, K), drb = pf_row_bytes(PF_Q4_0, 512);
+    uint64_t X = gpu_alloc(xrow * CM), Wg = gpu_alloc(grb * 512), Wu = gpu_alloc(grb * 512), Wd = gpu_alloc(drb * 2048),
+             H = gpu_alloc((size_t)CM * 1024), Y = gpu_alloc((size_t)CM * 2048 * 4);
+    float *xf = NULL;
+    if (prec) {   // f32 activations (2% outliers x8) quantized to Q8_1, as test_dense_prec
+        xf = malloc(sizeof(float) * (size_t)C * K);
+        for (long i = 0; i < (long)C * K; i++) xf[i] = pf_rand_f(-2, 2) * ((pf_rand_u32() % 50) ? 1.0f : 8.0f);
+        for (int r = 0; r < C; r++) pf_quant_q8_1(xf + (size_t)r * K, P(X) + (size_t)r * xrow, K);
+    } else fill_q8_rows(P(X), C, K);
+    pf_rand_blocks(PF_Q4_0, P(Wg), grb * 512 / 18);
+    pf_rand_blocks(PF_Q4_0, P(Wu), grb * 512 / 18);
+    pf_rand_blocks(PF_Q4_0, P(Wd), drb * 2048 / 18);
+    scale_q4_0_d(P(Wg), grb * 512 / 18, 1.0 / 16);
+    scale_q4_0_d(P(Wu), grb * 512 / 18, 1.0 / 16);
+    memset(P(H), 0xFF, (size_t)CM * 1024);
+    fill_sent(P(Y), (size_t)CM * 2048);
+    uint64_t ka = new_ka();
+    setk64(gu, P(ka), "X", X); setk32(gu, P(ka), "C", C);
+    setk64(gu, P(ka), "W0", Wg); setk64(gu, P(ka), "Y0", H); setk64(gu, P(ka), "W1", Wu); setk64(gu, P(ka), "Y1", 0);
+    double us_gu = run(gu, gucode, ka, gu->grid_wg, g_time);
+    ka = new_ka();
+    setk64(dn, P(ka), "X", H); setk32(dn, P(ka), "C", C); setk64(dn, P(ka), "W0", Wd); setk64(dn, P(ka), "Y0", Y);
+    double us_dn = run(dn, dncode, ka, dn->grid_wg, g_time);
+    const uint16_t *h = (const uint16_t *)P(H);
+    const float *y = (const float *)P(Y);
+    if (!prec) {
+        chk c = {0, 0, 0}, c2 = {0, 0, 0};
+        long nonfin = 0, canary = 0;
+        for (long i = 0; i < (long)CM * 512; i++) {
+            if (i < (long)C * 512) nonfin += (h[i] & 0x7C00) == 0x7C00;
+            else canary += h[i] != 0xFFFF;
+        }
+        int ncol = 0, cols[512];
+        for (int j = 0; j < 512; j++) if (sel_col(j, 512)) cols[ncol++] = j;
+        uint8_t *wg = malloc(grb * ncol), *wu = malloc(grb * ncol);
+        for (int i = 0; i < ncol; i++) {
+            memcpy(wg + i * grb, P(Wg) + cols[i] * grb, grb);
+            memcpy(wu + i * grb, P(Wu) + cols[i] * grb, grb);
+        }
+        if (g_plant) wg[5 * grb + 3] ^= 0x40;
+        double *G = malloc(sizeof(double) * C * ncol), *U = malloc(sizeof(double) * C * ncol),
+               *GB = malloc(sizeof(double) * C * ncol), *UB = malloc(sizeof(double) * C * ncol);
+        pf_ref_mm_q8(P(X), C, K, PF_Q4_0, wg, ncol, G, ncol);
+        pf_ref_mm_q8(P(X), C, K, PF_Q4_0, wu, ncol, U, ncol);
+        pf_ref_mm_q8_abs(P(X), C, K, PF_Q4_0, wg, ncol, GB, ncol);
+        pf_ref_mm_q8_abs(P(X), C, K, PF_Q4_0, wu, ncol, UB, ncol);
+        for (int m = 0; m < C; m++)
+            for (int i = 0; i < ncol; i++) {
+                int j = cols[i];
+                double g = G[m * ncol + i], u = U[m * ncol + i], sg = 1 / (1 + exp(-g)), hr = g * sg * u;
+                double got = pf_f16(h[(size_t)m * 512 + (j & ~63) + sigma4(j & 63)]);
+                double bound = 2e-3 * (1.1 * fabs(u) * GB[m * ncol + i] + fabs(g * sg) * UB[m * ncol + i]) + 1e-3 * fabs(hr);
+                cmp_val(&c, got, hr, bound, 1.0);
+            }
+        double *wd = malloc(sizeof(double) * 512);
+        for (int n = 0; n < 2048; n++) {
+            if (!sel_col(n, 2048)) continue;
+            pf_dequant_row(PF_Q4_0, P(Wd) + (size_t)n * drb, wd, 512);
+            if (g_plant && n == 970) wd[7] = -wd[7] + 0.5;
+            for (int m = 0; m < C; m++) {
+                double r = 0, b = 0;
+                for (int q = 0; q < 512; q++) {
+                    double x = pf_f16(h[(size_t)m * 512 + (q & ~63) + sigma4(q & 63)]);
+                    r += x * wd[q];
+                    b += fabs(x * wd[q]);
+                }
+                cmp_val(&c2, y[(size_t)m * 2048 + n], r, b, 1.5e-3);
+            }
+        }
+        for (int m = C; m < CM; m++)
+            for (int n = 0; n < 2048; n += 13) { c2.checked++; if (!is_sent(&y[(size_t)m * 2048 + n])) c2.bad++; }
+        printf("  C %4d: H %ld checked, worst err/bound %.2e, %ld bad, %ld non-finite, %ld canary overwritten;"
+               " Y %ld checked, worst %.2e, %ld bad%s\n", C, c.checked, c.worst, c.bad, nonfin, canary, c2.checked, c2.worst,
+               c2.bad, g_plant ? " (planted)" : "");
+        ok = c.bad == 0 && nonfin == 0 && canary == 0 && c2.bad == 0;
+        free(wg); free(wu); free(G); free(U); free(GB); free(UB); free(wd);
+    } else {
+        // the iu8 chain on the same X and weights: shexp_gu -> Q8_1 G (640 B rows) -> h16_shexp_dn
+        uint64_t Gq = gpu_alloc((size_t)CM * 640), Yi = gpu_alloc((size_t)CM * 2048 * 4);
+        ka = new_ka();
+        setk64(gi, P(ka), "X", X); setk32(gi, P(ka), "C", C);
+        setk64(gi, P(ka), "W0", Wg); setk64(gi, P(ka), "Y0", Gq); setk64(gi, P(ka), "W1", Wu); setk64(gi, P(ka), "Y1", 0);
+        run(gi, load_blob(gi->name), ka, gi->grid_wg, 0);
+        ka = new_ka();
+        setk64(di, P(ka), "X", Gq); setk32(di, P(ka), "C", C); setk64(di, P(ka), "W0", Wd); setk64(di, P(ka), "Y0", Yi);
+        run(di, load_blob(di->name), ka, di->grid_wg, 0);
+        // float64 shared expert from the f32 activations: h = silu(x Wg) (x Wu), y = h Wd
+        double *wgd = malloc(sizeof(double) * 512 * K), *wud = malloc(sizeof(double) * 512 * K), *wd = malloc(sizeof(double) * 512);
+        for (int j = 0; j < 512; j++) {
+            pf_dequant_row(PF_Q4_0, P(Wg) + (size_t)j * grb, wgd + (size_t)j * K, K);
+            pf_dequant_row(PF_Q4_0, P(Wu) + (size_t)j * grb, wud + (size_t)j * K, K);
+        }
+        double mx[2] = {0, 0}, se[2] = {0, 0}, sr = 0, hmax = 0;
+        double *hd = malloc(sizeof(double) * 512);
+        const float *yy[2] = {y, (const float *)P(Yi)};
+        for (int m = 0; m < C; m += 3) {
+            for (int j = 0; j < 512; j++) {
+                double g = 0, u = 0;
+                for (int q = 0; q < K; q++) { g += xf[(size_t)m * K + q] * wgd[(size_t)j * K + q]; u += xf[(size_t)m * K + q] * wud[(size_t)j * K + q]; }
+                hd[j] = g / (1 + exp(-g)) * u;
+                hmax = fmax(hmax, fabs(hd[j]));
+            }
+            for (int n = 0; n < 2048; n += 7) {
+                pf_dequant_row(PF_Q4_0, P(Wd) + (size_t)n * drb, wd, 512);
+                double r = 0, b = 0;
+                for (int q = 0; q < 512; q++) { r += hd[q] * wd[q]; b += fabs(hd[q] * wd[q]); }
+                for (int v = 0; v < 2; v++) {
+                    double e = fabs(yy[v][(size_t)m * 2048 + n] - r);
+                    if (e / b > mx[v]) mx[v] = e / b;
+                    se[v] += e * e;
+                }
+                sr += r * r;
+            }
+        }
+        double rh = sqrt(se[0] / sr), ri = sqrt(se[1] / sr);
+        ok = mx[0] <= 1.02 * mx[1] && rh <= 1.02 * ri;
+        printf("  C %4d (max |h| %.1f): max err/sum|hw| f16 %.3e iu8 %.3e; rms rel f16 %.4e iu8 %.4e -> %s\n", C, hmax,
+               mx[0], mx[1], rh, ri, ok ? "f16 no worse" : "F16 WORSE");
+        free(wgd); free(wud); free(wd); free(hd); free(xf);
+    }
+    if (g_time)
+        printf("  time C %d: gate/up %.1f us (%.2f TFLOP/s), down %.1f us (%.2f TFLOP/s)\n", C, us_gu,
+               2.0 * C * K * 1024 / us_gu / 1e6, us_dn, 2.0 * C * 512 * 2048 / us_dn / 1e6);
+    return ok;
+}
+
 // --prec for the dense f16 kernels (pfrest): pf_gemm_h16_<x> and the iu8 pf_gemm_<x> on the same Q8_1 rows of
 // random f32 activations (2% outliers x8) and the same weights, against float64 from the f32 activations and
 // exactly dequantized weights. Per segment, sampled columns: max |err| / sum|x w| and rms err / rms ref.
@@ -806,7 +953,11 @@ int main(int argc, char **argv) {
         if (k->kind == 10) continue;   // hcmix: tests/qwen4ctx/gpu_test_pfhc.c (bit-exact against the kernel chain it replaces)
         printf("%s\n", k->name);
         int ok = 1;
-        if (k->kind == 11 && getenv("PF_DPREC")) {
+        if (k->kind == 11 && strstr(k->name, "h16a_")) { printf("  (run with pf_gemm_h16_shexp_gu)\n"); continue; }
+        if (k->kind == 11 && strstr(k->name, "h16_shexp_gu")) {
+            int C = getenv("PF_SPREC") ? atoi(getenv("PF_SPREC")) : 0;
+            ok = C ? test_shexp16(k, C) : test_shexp16(k, k->CMAX) && test_shexp16(k, k->CMAX - 37);
+        } else if (k->kind == 11 && getenv("PF_DPREC")) {
             ok = test_dense_prec(k, atoi(getenv("PF_DPREC")));
         } else if (k->kind == 1 || k->kind == 2 || k->kind == 11) {
             uint64_t code = load_blob(k->name);
