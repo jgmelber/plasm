@@ -58,7 +58,7 @@ static void kf(disp_t *d, int off, float v) { memcpy(d->ka + off, &v, 4); }
 #define MN 6
 typedef struct {
     size_t qkvz, qkv, ba, dt, a, nrm, S0, SA, SB, YA, YB;
-    size_t cw, c0, cA, cB, coA, coB;
+    size_t cw, c0, cA, cB, coA, coB, cG, cQ;
     size_t pgat, pnorm, ph0, phA, phB, phidA, phidB, phid0, pw;
     size_t gkey, gqry, gval, goA, goB;
     size_t aq, ag, akc, avc, aoA, aoB;
@@ -76,6 +76,7 @@ static void layout_and_fill(int fill) {
     L.S0 = dalloc(4ul * NHV * DH * DH); L.SA = dalloc(4ul * NHV * DH * DH); L.SB = dalloc(4ul * NHV * DH * DH);
     L.YA = dalloc(5120ul * GN); L.YB = dalloc(5120ul * GN);
     L.cw = dalloc(4ul * 8192 * 4); L.c0 = dalloc(4ul * 3 * 8192); L.cA = dalloc(4ul * 3 * 8192); L.cB = dalloc(4ul * 3 * 8192);
+    L.cG = dalloc(4ul * 3 * 8192); L.cQ = dalloc(4ul * 3 * 8192);
     L.coA = dalloc(32768ul * CN); L.coB = dalloc(32768ul * CN);
     L.pgat = dalloc(32768ul * PN); L.pnorm = dalloc(32768ul * PN);
     L.ph0 = dalloc(4ul * 9 * 8192); L.phA = dalloc(4ul * 9 * 8192); L.phB = dalloc(4ul * 9 * 8192);
@@ -100,6 +101,7 @@ static void layout_and_fill(int fill) {
     for (int i = 0; i < 8192 * 4; i++) F(L.cw)[i] = nrand(0.5f);
     for (int i = 0; i < 3 * 8192; i++) F(L.c0)[i] = nrand(1.0f);
     memcpy(D + L.cA, D + L.c0, 4 * 3 * 8192); memcpy(D + L.cB, D + L.c0, 4 * 3 * 8192);
+    memcpy(D + L.cG, D + L.c0, 4 * 3 * 8192); memcpy(D + L.cQ, D + L.c0, 4 * 3 * 8192);
     for (size_t i = 0; i < 8192ul * PN; i++) { F(L.pgat)[i] = nrand(1); F(L.pnorm)[i] = nrand(1); F(L.phid0)[i] = nrand(1); }
     memcpy(D + L.phidA, D + L.phid0, 32768ul * PN); memcpy(D + L.phidB, D + L.phid0, 32768ul * PN);
     for (int i = 0; i < 9 * 8192; i++) F(L.ph0)[i] = nrand(1);
@@ -118,19 +120,30 @@ static void layout_and_fill(int fill) {
 static void gdn_disp(int kid, size_t out, size_t S, int t0, int n) {
     disp_t *d = kid == K_GDN ? dnew(K_GDN, 32 * 128, 128, 33280) : dnew(K_DELTA128, 32 * 128, 128, 2048);
     kp(d, 0x00, out + 5120ul * t0);
-    kp(d, 0x08, L.qkv + 4ul * QKV_W * t0);
+    /* pf_gdn_scan convolves the raw QKVZ rows itself (conv state cG, carried by pf_conv_c mode 1 between
+     * chunks); k_delta128 reads the qkv rows pf_conv_c mode 0 made (state cQ) */
+    kp(d, 0x08, kid == K_GDN ? L.qkvz + 4ul * QKVZ_W * t0 : L.qkv + 4ul * QKV_W * t0);
     kp(d, 0x10, L.qkvz + 4ul * QKVZ_W * t0 + 32768);
     kp(d, 0x18, L.ba + 256ul * t0);
     kp(d, 0x20, S);
     kp(d, 0x28, L.dt); kp(d, 0x30, L.a); kp(d, 0x38, L.nrm);
-    if (kid == K_GDN) k32(d, 0x40, n);
+    if (kid == K_GDN) { k32(d, 0x40, n); kp(d, 0x48, L.cG); kp(d, 0x50, L.cw); }
+}
+static void conv_disp(size_t out, size_t st, int t0, int n, int mode) {
+    disp_t *d = dnew(K_CONV, mode ? 2048 : n * 2048, 256, 0);
+    kp(d, 0x00, out + 32768ul * t0); kp(d, 0x08, L.qkvz + 4ul * QKVZ_W * t0);
+    kp(d, 0x10, st); kp(d, 0x18, L.cw); k32(d, 0x20, n); k32(d, 0x24, mode);
 }
 
 static void gen(const char *dir) {
     layout_and_fill(1);
-    /* GDN: chunk 37 + 13 tokens (state SA); decode k_delta128 x 50 (state SB) */
+    /* GDN: qkv = conv(qkvz) for the 50 tokens (pf_conv_c mode 0, state cQ: the decode / float64 input);
+     * chunk 37 + 13 tokens (state SA, conv state cG + mode 1 after each chunk); decode k_delta128 x 50 (SB) */
+    conv_disp(L.qkv, L.cQ, 0, GN, 0);
     gdn_disp(K_GDN, L.YA, L.SA, 0, GA);
+    conv_disp(0, L.cG, 0, GA, 1);
     gdn_disp(K_GDN, L.YA, L.SA, GA, GN - GA);
+    conv_disp(0, L.cG, GA, GN - GA, 1);
     for (int t = 0; t < GN; t++) gdn_disp(K_DELTA128, L.YB, L.SB, t, 1);
     /* GDN conv: chunk 9 + 14 (mode 0 then 1 each); decode k_conv4_silu x 23 */
     for (int part = 0; part < 2; part++) {
@@ -253,7 +266,8 @@ static void verify(const char *dir) {
 
     /* ---- GDN */
     {
-        gdn_in_t in = {GN, INF(L.qkv), INF(L.qkvz) + 8192, QKVZ_W, INF(L.ba), INF(L.dt), INF(L.a), INF(L.nrm)};
+        /* q/k/v = the conv the GPU script ran first (pf_conv_c mode 0, checked against float64 below) */
+        gdn_in_t in = {GN, F(L.qkv), INF(L.qkvz) + 8192, QKVZ_W, INF(L.ba), INF(L.dt), INF(L.a), INF(L.nrm)};
         size_t ns = NHV * DH * DH;
         double *S = malloc(8 * ns), *y = malloc(8 * 4096ul * GN);
         for (size_t i = 0; i < ns; i++) S[i] = INF(L.S0)[i];
@@ -385,7 +399,17 @@ static void verify(const char *dir) {
  * nothing about the GPU code. */
 static void emul(const char *dir) {
     layout_and_fill(1);
-    /* GDN */
+    /* GDN: qkv = conv(qkvz) from state c0 (pf_conv_c's float32 order), as the GPU script does */
+    for (int ch = 0; ch < 8192; ch++) {
+        float w0 = F(L.cw)[4 * ch], w1 = F(L.cw)[4 * ch + 1], w2 = F(L.cw)[4 * ch + 2], w3 = F(L.cw)[4 * ch + 3];
+        float s0 = F(L.c0)[ch], s1 = F(L.c0)[8192 + ch], s2 = F(L.c0)[16384 + ch];
+        for (int t = 0; t < GN; t++) {
+            float x = F(L.qkvz)[(size_t)t * QKVZ_W + ch];
+            float yy = fmaf(w3, x, fmaf(w2, s2, fmaf(w1, s1, w0 * s0)));
+            F(L.qkv)[(size_t)t * QKV_W + ch] = yy * (1.0f / (1.0f + exp2f(yy * -1.442695041f)));
+            s0 = s1; s1 = s2; s2 = x;
+        }
+    }
     gdn_in_t a = {GA, F(L.qkv), F(L.qkvz) + 8192, QKVZ_W, F(L.ba), F(L.dt), F(L.a), F(L.nrm)};
     gdn_in_t b = a;
     b.n = GN - GA; b.qkv += (size_t)GA * QKV_W; b.z += (size_t)GA * QKVZ_W; b.ba += GA * 64;
