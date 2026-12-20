@@ -33,6 +33,7 @@ PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
 PF_H16="${PF_H16:-1}"                            # 1: dense prefill GEMMs as f16 WMMA (pf_gemm_h16_*), 0: iu8 (A/B)
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
+PF_GDN_WY="${PF_GDN_WY:-1}"                      # 1: chunked WY/UT GDN (pf_gdn_prep + pf_gdn_chunk), 0: pf_gdn_scan (A/B)
 KBIN_Q4GEMV="${KBIN_Q4GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/build-q4gemv}"  # k_gemv_q4_0_b4_fast.bin (build_q4gemv.sh)
 Q4GEMV_LEGACY="${Q4GEMV_LEGACY:-0}"              # 1: the translated gfx1201 k_gemv_q4_0_b4_fast instead of the gfx1151 one (A/B)
 LMH="${LMH:-1}"                                  # 1: MTP draft head through a 2-bit screen (-DLMH_SCREEN); 0: A/B
@@ -66,7 +67,7 @@ if [ "$DEC" = 1 ]; then
   done
 fi
 if [ "$PF" = 1 ]; then
-  for k in pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn pf_hc_cn pf_hc_silu; do
+  for k in pf_gdn_scan pf_conv_c pf_misc_ple_gate pf_misc_ple_conv pf_misc_attn_dense pf_misc_rowdot pf_misc_mtp_pack pf_misc_rowcopy pf_qsa_fattn pf_hc_cn pf_hc_silu pf_gdn_prep pf_gdn_chunk; do
     [ -f "$PF_KBIN/$k.bin" ] || { echo "missing prefill kernel $k.bin in $PF_KBIN (run build_prefill.sh)" >&2; exit 1; }
     cp "$PF_KBIN/$k.bin" build/
   done
@@ -114,6 +115,7 @@ if [ "$PF" = 1 ]; then
   PDEFS+=(-DPF_CHUNK "-DPF_C=$PF_C")
   [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK)
   [ "$PF_H16" = 1 ] && PDEFS+=(-DPF_H16)           # dense f16 GEMMs (gdn_in/qsa_in/out/shexp_dn; 0 = iu8, A/B)
+  [ "$PF_GDN_WY" = 1 ] && PDEFS+=(-DPF_GDN_WY)     # chunked WY/UT gated delta rule (0 = token-serial pf_gdn_scan, A/B)
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
   [ "${DUMP_YMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_YMAX)  # per-layer max |Ypair|, max |H| to stderr (rule-10 range check)
   "$NASM" $W -DMTP_K=$MTP_K "${PDEFS[@]}" -I.. -I. -f elf64 prefill_qwen4.asm -o build/prefill_qwen4.o

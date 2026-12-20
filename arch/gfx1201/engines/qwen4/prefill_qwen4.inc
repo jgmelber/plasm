@@ -132,7 +132,17 @@
 %define PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
 %define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
 %define PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
+%ifdef PF_GDN_WY
+; pf_gdn_prep -> pf_gdn_chunk records: one per (32-row chunk, v-head), gen_pf_gdn.py REC = 8704 B -> PF_C * 8704 B
+%if (PF_C % 32) != 0
+%error "PF_GDN_WY needs PF_C to be a multiple of 32"
+%endif
+%define PFS_GDN_REC     8704
+%define PFA_GDN_REC     (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))
+%define PF_BO_SIZE      (PFA_GDN_REC     + PF_ALIGN(PF_C * PFS_GDN_REC))
+%else
 %define PF_BO_SIZE      (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))
+%endif
 
 ; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
@@ -176,9 +186,17 @@
 %define PFK_HC_SILU     (31*8)      ; pf_hc_silu: k_scale_silu on the hc_dn [C][260] rows
 %define PFK_G_HC_UPMIX  (32*8)      ; pf_gemm_hc_upmix: hc_up GEMM + k_hc_pre_mix epilogue (pf_gemm)
 %define PFK_G_BA        (33*8)      ; pf_gemm_ba: gdn_in's Q8_0 beta/alpha rows alone (PF_H16 builds)
+%ifdef PF_GDN_WY                    ; chunked WY/UT gated delta rule instead of pf_gdn_scan (gen_pf_gdn.py)
+%define PFK_GDN_PREP    (34*8)      ; pf_gdn_prep: per (k-head, 32-row chunk) records, all chunks in parallel
+%define PFK_GDN_CHUNK   (35*8)      ; pf_gdn_chunk: per v-head, chunks in order, state in VGPRs, -> Q8_1
+%define PF_NKERN        36
+%else
 %define PF_NKERN        34
+%endif
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
 %define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)
+%define PF_GDN_PREP_LDS  47104      ; pf_gdn_prep group segment (gen_pf_gdn.py P_LDS)
+%define PF_GDN_CHUNK_LDS 64000      ; pf_gdn_chunk group segment (gen_pf_gdn.py C_LDS)
 
 %endif

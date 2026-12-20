@@ -119,6 +119,10 @@ PF_INCBIN pfb_rowcopy,    "build/pf_misc_rowcopy.bin"
 PF_INCBIN pfb_qsa_fattn,  "build/pf_qsa_fattn.bin"
 PF_INCBIN pfb_hc_cn,      "build/pf_hc_cn.bin"
 PF_INCBIN pfb_hc_silu,    "build/pf_hc_silu.bin"
+%ifdef PF_GDN_WY
+PF_INCBIN pfb_gdn_prep,   "build/pf_gdn_prep.bin"
+PF_INCBIN pfb_gdn_chunk,  "build/pf_gdn_chunk.bin"
+%endif
 %ifndef PF_GEMV_FALLBACK
 %defstr PF_C_STR PF_C
 %macro PF_INCBIN_PG 2               ; label, kernel name without _c<PF_C>
@@ -184,6 +188,9 @@ pf_blob_tab:
     dq pfb_g_ba, pfb_g_ba_end
 %else
     dq 0, 0, 0, 0
+%endif
+%ifdef PF_GDN_WY
+    dq pfb_gdn_prep, pfb_gdn_prep_end, pfb_gdn_chunk, pfb_gdn_chunk_end
 %endif
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
@@ -1691,6 +1698,56 @@ qwen4_prefill_chunk:
     PGGO PFK_G_GDN_IN, GDN_IN, 1
 %endif
 %endif
+%ifdef PF_GDN_WY
+    ; chunked WY/UT delta rule (gen_pf_gdn.py): pf_gdn_prep makes one record per (32-row chunk, v-head) from the
+    ; conv'd q/k and beta/alpha (all chunks in parallel); pf_gdn_chunk walks the chunks of one v-head in order with the
+    ; state in VGPRs (in place in the active slot) and writes RMSNorm * sigmoid(z) as Q8_1. Both read the old conv
+    ; state and convolve the raw QKVZ rows themselves.
+    PF_KA r9
+    lea rdx,[rbx+PFA_GDN_REC]
+    mov [r9+0x00],rdx
+    lea rdx,[rbx+PFA_QKVZ]
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+PFA_BA]
+    mov [r9+0x10],rdx
+    mov eax,[r15+Q4Layer.state_idx]
+    imul rax,rax,0x18000
+    add rax,[g_conv_cur]
+    mov [r9+0x18],rax                       ; conv state
+    mov rdx,[r15+Q4Layer.attn_v]
+    mov [r9+0x20],rdx                       ; conv weights
+    mov rdx,[r15+Q4Layer.attn_q_norm]       ; dt_bias
+    mov [r9+0x28],rdx
+    mov rdx,[r15+Q4Layer.attn_k_norm]       ; ssm_a
+    mov [r9+0x30],rdx
+    mov [r9+0x38],r12d
+    lea edx,[r12d+31]
+    shr edx,5
+    shl edx,11                              ; 16 k-heads x 128 threads per chunk
+    ENQP PFK_GDN_PREP, 128, PF_GDN_PREP_LDS, 1
+    mov eax,[r15+Q4Layer.state_idx]
+    shl rax,21
+    add rax,[g_gdn_cur]
+    PF_KA r9
+    lea rdx,[rbx+PFA_MIX_Q8]
+    mov [r9+0x00],rdx
+    lea rdx,[rbx+PFA_QKVZ]
+    mov [r9+0x08],rdx
+    lea rdx,[rbx+PFA_GDN_REC]
+    mov [r9+0x10],rdx
+    mov [r9+0x18],rax                       ; GDN state
+    mov eax,[r15+Q4Layer.state_idx]
+    imul rax,rax,0x18000
+    add rax,[g_conv_cur]
+    mov [r9+0x20],rax                       ; conv state
+    mov rdx,[r15+Q4Layer.attn_v]
+    mov [r9+0x28],rdx                       ; conv weights
+    mov rdx,[r15+Q4Layer.ssm_norm]
+    mov [r9+0x30],rdx
+    mov [r9+0x38],r12d
+    mov edx,(32*256)
+    ENQP PFK_GDN_CHUNK, 256, PF_GDN_CHUNK_LDS, 1
+%else
     ; conv1d (k=4) + SiLU on the QKVZ rows, delta rule over the rows (state in place in the active slot),
     ; RMSNorm * sigmoid(z) -> Q8_1, all in pf_gdn_scan; it reads the old conv state
     mov eax,[r15+Q4Layer.state_idx]
@@ -1721,6 +1778,7 @@ qwen4_prefill_chunk:
     mov [r9+0x50],rdx                       ; conv weights
     mov edx,(32*128)
     ENQP PFK_GDN_SCAN, 128, PF_GDN_LDS, 1
+%endif
     ; then the conv-state carry (pf_conv_c mode 1: the last 3 QKVZ rows), after the scan read the old state
     mov eax,[r15+Q4Layer.state_idx]
     imul rax,rax,0x18000
