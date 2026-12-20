@@ -9,7 +9,10 @@ B="$HERE/../../engines/qwen4ctx/build"
 T="$B/test"
 D="$B/dumps"; mkdir -p "$D"
 F="${1:-}"
-flock -w 600 /tmp/qwen4-gpu.lock bash -c "'$HERE/../../engines/qwen4ctx/build_qsa.sh' && '$HERE/../../engines/qwen4ctx/build_lmh.sh' && '$HERE/build_gpu_tests.sh'" || { echo BUILD FAILED; exit 1; }
+# Each GPU run waits up to LOCK_WAIT s (default 3600) for the shared lock; a wait that runs out is reported as
+# LOCK TIMEOUT (exit 75 from flock), not as a test failure, though the run still fails (the case did not run).
+LOCK="flock -E 75 -w ${LOCK_WAIT:-3600} /tmp/qwen4-gpu.lock"
+$LOCK bash -c "'$HERE/../../engines/qwen4ctx/build_qsa.sh' && '$HERE/../../engines/qwen4ctx/build_lmh.sh' && '$HERE/build_gpu_tests.sh'" || { echo BUILD FAILED; exit 1; }
 fail=0
 # cases_{attn,rope,select,lmh}.txt, one line each: <test binary> <checker> <case name> <args...>
 # (cases_dec.txt has another format and is run by run_dec_tests.sh)
@@ -18,17 +21,20 @@ while read -r bin chk name args; do
   case "$bin" in \#*) continue ;; esac
   [ -n "$F" ] && [[ "$name" != *"$F"* ]] && continue
   dump="$D/$name.bin"
-  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 120 "$T/$bin" "$B" "$dump" $args
+  $LOCK timeout -k 5 120 "$T/$bin" "$B" "$dump" $args
   rc=$?
+  [ $rc -eq 75 ] && { echo "LOCK TIMEOUT $name (GPU lock busy > ${LOCK_WAIT:-3600} s; not run)"; fail=1; continue; }
   if [ $rc -ne 0 ]; then echo "RUN FAIL $name rc=$rc"; fail=1; [ $rc -eq 2 ] && { echo "dispatch timeout: stop"; exit 2; }; continue; fi
   python3 -I "$HERE/$chk" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
   if python3 -I "$HERE/$chk" --plant "$dump" > /dev/null 2>&1; then echo "PLANT NOT CAUGHT $name"; fail=1; fi
 done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt "$HERE"/cases_lmh.txt)
 # k_qsa_qk_rope at prefill sizes (one launch of up to 16384 rows == 8-row launches, bit for bit)
 if [ -z "$F" ] || [[ ropebig == *"$F"* ]]; then
-  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_ropebig" "$B"
+  $LOCK timeout -k 5 300 "$T/gpu_test_ropebig" "$B"
   rc=$?
-  [ $rc -ne 0 ] && { echo "RUN FAIL ropebig rc=$rc"; fail=1; }
+  [ $rc -eq 75 ] && echo "LOCK TIMEOUT ropebig (GPU lock busy > ${LOCK_WAIT:-3600} s; not run)"
+  [ $rc -ne 0 ] && [ $rc -ne 75 ] && echo "RUN FAIL ropebig rc=$rc"
+  [ $rc -ne 0 ] && fail=1
 fi
 # k_qsa_iprep / k_qsa_score batched launches (chunked prefill) == 8-row launches, bit for bit; plants caught
 if [ -z "$F" ] || [[ qsabatch == *"$F"* ]]; then
