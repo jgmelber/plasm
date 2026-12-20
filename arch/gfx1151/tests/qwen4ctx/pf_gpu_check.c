@@ -58,7 +58,7 @@ static void kf(disp_t *d, int off, float v) { memcpy(d->ka + off, &v, 4); }
 #define MN 6
 typedef struct {
     size_t qkvz, qkv, ba, dt, a, nrm, S0, SA, SB, YA, YB;
-    size_t cw, c0, cA, cB, coA, coB, cG, cQ;
+    size_t cw, c0, cA, cB, coA, coB, cG, cQ, gscr;
     size_t pgat, pnorm, ph0, phA, phB, phidA, phidB, phid0, pw;
     size_t gkey, gqry, gval, goA, goB;
     size_t aq, ag, akc, avc, aoA, aoB;
@@ -76,7 +76,7 @@ static void layout_and_fill(int fill) {
     L.S0 = dalloc(4ul * NHV * DH * DH); L.SA = dalloc(4ul * NHV * DH * DH); L.SB = dalloc(4ul * NHV * DH * DH);
     L.YA = dalloc(5120ul * GN); L.YB = dalloc(5120ul * GN);
     L.cw = dalloc(4ul * 8192 * 4); L.c0 = dalloc(4ul * 3 * 8192); L.cA = dalloc(4ul * 3 * 8192); L.cB = dalloc(4ul * 3 * 8192);
-    L.cG = dalloc(4ul * 3 * 8192); L.cQ = dalloc(4ul * 3 * 8192);
+    L.cG = dalloc(4ul * 3 * 8192); L.cQ = dalloc(4ul * 3 * 8192); L.gscr = dalloc(32ul * 16384);
     L.coA = dalloc(32768ul * CN); L.coB = dalloc(32768ul * CN);
     L.pgat = dalloc(32768ul * PN); L.pnorm = dalloc(32768ul * PN);
     L.ph0 = dalloc(4ul * 9 * 8192); L.phA = dalloc(4ul * 9 * 8192); L.phB = dalloc(4ul * 9 * 8192);
@@ -118,7 +118,7 @@ static void layout_and_fill(int fill) {
 }
 
 static void gdn_disp(int kid, size_t out, size_t S, int t0, int n) {
-    disp_t *d = kid == K_GDN ? dnew(K_GDN, 32 * 128, 128, 33280) : dnew(K_DELTA128, 32 * 128, 128, 2048);
+    disp_t *d = kid == K_GDN ? dnew(K_GDN, 32 * 128, 128, 41472) : dnew(K_DELTA128, 32 * 128, 128, 2048);
     kp(d, 0x00, out + 5120ul * t0);
     /* pf_gdn_scan convolves the raw QKVZ rows itself (conv state cG, carried by pf_conv_c mode 1 between
      * chunks); k_delta128 reads the qkv rows pf_conv_c mode 0 made (state cQ) */
@@ -127,7 +127,7 @@ static void gdn_disp(int kid, size_t out, size_t S, int t0, int n) {
     kp(d, 0x18, L.ba + 256ul * t0);
     kp(d, 0x20, S);
     kp(d, 0x28, L.dt); kp(d, 0x30, L.a); kp(d, 0x38, L.nrm);
-    if (kid == K_GDN) { k32(d, 0x40, n); kp(d, 0x48, L.cG); kp(d, 0x50, L.cw); }
+    if (kid == K_GDN) { k32(d, 0x40, n); kp(d, 0x48, L.cG); kp(d, 0x50, L.cw); kp(d, 0x58, L.gscr); }
 }
 static void conv_disp(size_t out, size_t st, int t0, int n, int mode) {
     disp_t *d = dnew(K_CONV, mode ? 2048 : n * 2048, 256, 0);
