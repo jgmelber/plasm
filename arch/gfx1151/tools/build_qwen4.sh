@@ -118,6 +118,7 @@ if [ "$PF" = 1 ]; then
   [ "$PF_GDN_WY" = 1 ] && PDEFS+=(-DPF_GDN_WY)     # chunked WY/UT gated delta rule (0 = token-serial pf_gdn_scan, A/B)
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
   [ "${DUMP_YMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_YMAX)  # per-layer max |Ypair|, max |H| to stderr (rule-10 range check)
+  [ "${DUMP_GDNMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_GDNMAX)  # per GDN layer max |S|, max |x_v|, max |w_v| (f16 range check)
   "$NASM" $W -DMTP_K=$MTP_K "${PDEFS[@]}" -I.. -I. -f elf64 prefill_qwen4.asm -o build/prefill_qwen4.o
   PF_OBJ+=(build/prefill_qwen4.o)
 fi

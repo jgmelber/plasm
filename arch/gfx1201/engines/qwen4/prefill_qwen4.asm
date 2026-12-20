@@ -203,6 +203,10 @@ pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
 pf_ymax_tag:    resd 1
 pf_ymax_v:      resd 2
 %endif
+%ifdef DUMP_GDNMAX
+pf_gmax_tag:    resd 1
+pf_gmax_v:      resd 3
+%endif
 pf_host:        resq 1          ; host-written embedding / PLE rows of this chunk (GTT coherent)
 pf_hbuf:        resq 2          ; the two halves of the host rows BO (chunk k uses one, k + 1 is written to the other)
 pf_host_fill:   resq 1          ; half pf_host_rows writes
@@ -572,6 +576,96 @@ pf_moe_slot:
 ;   8 experts; the shared expert is added by k_hc_combine). The pf_gemm build uses grouped GEMMs.
 ; Default: Plasm's B=1 MoE kernels per row (same kernargs as qwen4_forward_token).
 ; ----------------------------------------------------------------------------
+%ifdef DUMP_GDNMAX
+; ----------------------------------------------------------------------------
+; pf_gdnmax (f16 range check for pf_gdn_chunk, build option DUMP_GDNMAX=1): after a GDN layer's chunk kernel, wait
+; for the queue and write "GMAX" + u32 max|S| (the layer's GDN state after the chunk) + u32 max|x_v| (the chunk's raw
+; V inputs) + u32 max|w_v| (V conv weights), all f32 bits, to stderr. |U| <= 4 max|w_v| max|x_v| + sqrt(128) max|S|.
+; ----------------------------------------------------------------------------
+pf_gdnmax:
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    call pf_sync
+    mov rbx,[pf_bo]
+    pcmpeqd xmm2,xmm2
+    psrld xmm2,1                            ; 0x7fffffff (|f32|)
+    mov eax,[r15+Q4Layer.state_idx]
+    shl rax,21
+    mov rsi,[g_gdn_cur]
+    add rsi,rax                             ; f32 [32][128][128]
+    mov ecx,(32*128*128/4)
+    pxor xmm0,xmm0
+.ls:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxud xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .ls
+    call .hmax
+    mov [pf_gmax_v + 0],eax
+    lea rsi,[rbx+PFA_QKVZ+16384]            ; V channels of each f32 QKVZ row
+    mov r8d,r12d
+    pxor xmm0,xmm0
+.lr:
+    mov ecx,1024
+    mov rdi,rsi
+.lv:
+    movdqu xmm1,[rdi]
+    pand xmm1,xmm2
+    pmaxud xmm0,xmm1
+    add rdi,16
+    dec ecx
+    jnz .lv
+    add rsi,PFS_QKVZ
+    dec r8d
+    jnz .lr
+    call .hmax
+    mov [pf_gmax_v + 4],eax
+    mov rsi,[r15+Q4Layer.attn_v]
+    add rsi,4096*16                         ; conv weights of the V channels, f32 [4096][4]
+    mov ecx,4096
+    pxor xmm0,xmm0
+.lw:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxud xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .lw
+    call .hmax
+    mov [pf_gmax_v + 8],eax
+    mov dword [pf_gmax_tag],'GMAX'
+    mov eax,1                               ; write(2, "GMAX" s v w, 16)
+    mov edi,2
+    lea rsi,[pf_gmax_tag]
+    mov edx,16
+    syscall
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    ret
+.hmax:
+    pshufd xmm1,xmm0,0x4e
+    pmaxud xmm0,xmm1
+    pshufd xmm1,xmm0,0xb1
+    pmaxud xmm0,xmm1
+    movd eax,xmm0
+    ret
+%endif
 %ifdef DUMP_YMAX
 ; ----------------------------------------------------------------------------
 ; pf_ymax (range check for rule 10, build option DUMP_YMAX=1): after a layer's MoE, wait for the queue and
@@ -1747,6 +1841,9 @@ qwen4_prefill_chunk:
     mov [r9+0x38],r12d
     mov edx,(32*256)
     ENQP PFK_GDN_CHUNK, 256, PF_GDN_CHUNK_LDS, 1
+%ifdef DUMP_GDNMAX
+    call pf_gdnmax
+%endif
 %else
     ; conv1d (k=4) + SiLU on the QKVZ rows, delta rule over the rows (state in place in the active slot),
     ; RMSNorm * sigmoid(z) -> Q8_1, all in pf_gdn_scan; it reads the old conv state
