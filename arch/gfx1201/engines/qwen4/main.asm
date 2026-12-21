@@ -2170,7 +2170,7 @@ hc_b4_body:
 
 %ifdef HC_UP_MIX
 %if B_VERIFY != 4 || Q4_HC_DIM != 8192 || Q4_HC_LR != 256
-%error HC_UP_MIX: the gfx1151 k_gemv_q8_b4_k256 is built for 4 tokens, hc_up 8192 x 256
+%error "HC_UP_MIX: the gfx1151 k_gemv_q8_b4_k256 is built for 4 tokens (MTP_K = 3), hc_up 8192 x 256"
 %endif
     ; 3+4+5. ACT_CUR / ACT_CUR_Q8 = pre_mix(ACT_XN, up_w @ Q8_1(silu(0.25 * ACT_HC_LO_INJ))) for all
     ; B_VERIFY tokens in one dispatch: the gfx1151 k_gemv_q8_b4_k256 does k_scale_silu and k_hc_pre_mix

@@ -23,7 +23,8 @@ KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"  # dec blo
 MAX_SEQ="${MAX_SEQ:-16384}"                      # Q4_MAX_SEQ (context positions; multiple of 1024)
 QSA_LEGACY="${QSA_LEGACY:-0}"                    # 1: Plasm's dense attention kernels (contexts <= 2048 only; A/B)
 PLACEHOLDER="${PLACEHOLDER:-0}"                  # 1: zero-filled blobs for missing kernels (link check only, never run)
-MTP_K="${MTP_K:-3}"
+MTP_K="${MTP_K:-3}"                              # draft tokens per verify step; only 3 is supported here (HC_UP_MIX
+                                                 # and the B=4 verify kernels are built for 4 tokens; other values stop at %error)
 PRINT_IDS="${PRINT_IDS:-0}"                      # 1: print [token id] before each piece (parity build)
 SERVE="${SERVE:-0}"                              # 1: serve build (one request on stdin, ids on stdout)
 KPROF="${KPROF:-0}"                              # 1: per-kernel GPU time to stderr at exit (runtime/kfd_kprof.inc)

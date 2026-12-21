@@ -167,6 +167,9 @@
 %xdefine PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
 %xdefine PFA_GDN_SCR     (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))  ; pf_gdn_scan q/k rows: [32 v-heads][16][256] f32
 %xdefine PF_BO_SIZE      (PFA_GDN_SCR     + PF_ALIGN(32 * 16384) + PF_BO_BIAS)
+%if (PF_BO_SIZE - PF_BO_BIAS) >= 0x80000000
+%error "prefill activation layout: the last PFA_* region ends past +2 GiB of pf_bo (signed 32-bit displacements)"
+%endif
 %if PF_MOE_C != PF_C
 %undef PFA_TOPK_IDS
 %undef PFA_TOPK_W
