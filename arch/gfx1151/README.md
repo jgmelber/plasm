@@ -33,7 +33,8 @@ builds the same engine as before. Everything below is opt-in.
   The copy costs load time: start to READY grows by the time to read 11.5 GiB, and because the shard's page cache is
   dropped after the copy, every restart reads it again (tens of seconds from a local disk, minutes from network
   storage).
-- NASM 2.16 or 3.01, GNU ld, gcc, python3.
+- NASM 2.15 or later (the code-slot check in `main.asm` uses `[warning push]` / `[warning pop]` and label
+  redefinition; tested with 3.01), GNU ld, gcc, python3.
 - ROCm's LLVM in `/opt/rocm/llvm/bin` (`llvm-mc`, `llvm-objdump`, `ld.lld`; tested with AMD LLVM 23.0.0git).
   Set `LLVM=<dir>` for another LLVM 20 or later.
 - The model as for the gfx1201 engine: `<models>/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-0000{1,2}-of-00002.gguf`.
@@ -58,11 +59,15 @@ bash arch/gfx1151/tools/build_qwen4.sh
 SERVE=1 PF=1 PF_C=512 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
 ```
 
-`DEC=0` builds the engine with the translated decode kernels only (no `-DGFX1151_DEC`; the A/B reference):
+`DEC=0` builds the engine without the native small decode kernels (no `-DGFX1151_DEC`; the A/B reference; the
+native BF16 / Q8 GEMVs with `PLE_B4` / `HC_UP_MIX` stay):
 `k_dec_router_dedup` routes the verify step's tokens and deduplicates their experts in one dispatch, where Plasm
 queues `k_moe_router` and `k_moe_dedup_b6`, and the `dec_*.s` kernels from `gen_dec.py` take the place of the
 translated `k_hc_norm`, `k_hc_comb_norm`, `k_hc_pre_mix`, `k_scale_silu`, `k_swiglu` and `k_quant_q8_1` (same
 kernarg, launch and results; they issue their loads at once and reduce with DPP instead of LDS round trips).
+
+`LMH=0` builds without the MTP draft-head screen and `Q4GEMV_LEGACY=1` with the translated gfx1201
+`k_gemv_q4_0_b4_fast` instead of the gfx1151 one (A/B references; the generated ids are the same).
 
 `KPROF=1` builds the runtime with per-kernel GPU timing (`arch/gfx1151/runtime/kfd_kprof.inc`): a GPU timestamp
 after every dispatch, one `KPROF` line per kernel on stderr at exit. Turn it into a table with
@@ -91,6 +96,8 @@ bash arch/gfx1151/tests/qwen4ctx/run_halo_tests.sh       # QSA kernels vs float6
 bash arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh        # decode kernels: bit-identical to the translated ones, vs float64 (GPU)
 bash arch/gfx1151/tests/qwen4ctx/run_halo.sh all         # prefill kernels, pf_gemm, engine A/B (GPU)
 bash arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh     # decode Q4_0 GEMV: bit-exact vs gfx1201 arithmetic, float64, plants (GPU)
+bash arch/gfx1151/tests/qwen4ctx/run_moedn_tests.sh      # decode MoE down-reduce of the verify batch: bit-exact, plants (GPU)
+bash arch/gfx1151/tests/qwen4ctx/run_q8hc_tests.sh       # decode HC low-rank Q8_0 GEMV: bit-exact, plants (GPU)
 bash arch/gfx1151/engines/qwen4ctx/pf_gemm/tests/run_cpu_checks.sh   # pf_gemm CPU emulator vs float64 (CPU)
 TEST=1 bash arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh && flock /tmp/qwen4-gpu.lock \
   arch/gfx1151/engines/qwen4ctx/gemv/build/gemv_gpu arch/gfx1151/build/isa/bin arch/gfx1151/engines/qwen4ctx/gemv/build --plant
