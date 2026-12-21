@@ -147,6 +147,11 @@ A llama-server holding about 30 GB of GTT was resident (idle) during the run. Th
 
 ## Known limits
 
+- f16 intermediate storage in prefill (QKVZ rows from gdn_in, the routed and shared experts' H, the routed
+  experts' weighted outputs Ypair) saturates to +-65504 before the f16 conversion (`pfgen.py` `f16_sat`), so an
+  outlier cannot become inf/NaN; in range it changes nothing. Measured margins (max |x| over long prompts vs
+  65504): Ypair 945x, routed H 172x, QKVZ 375x, shared-expert H ~616x.
+
 - The queue-start fault is not root-caused (kernel/MES side). On an idle GPU, creating the compute queue can
   raise a GPU VM fault (not present) on the queue's write-pointer or ring page while MES maps the queue; KFD
   then evicts the process's queues, and HIP/ROCr is not affected. On some hosts it hit almost every start. The

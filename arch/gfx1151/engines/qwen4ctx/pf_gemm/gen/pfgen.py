@@ -191,6 +191,18 @@ def s_add64(k, d, a, imm_or_s):
     k("s_addc_u32 s%d, s%d, 0" % (d + 1, a + 1))
 
 
+F16_MAX = 0x477FE000  # 65504.0f, the largest finite f16
+
+
+def f16_sat(k, dst, src):
+    """dst = min(max(src, -65504), 65504) before a v_cvt_f16_f32 of an f16 activation store: |x| > 65504
+    saturates instead of becoming inf (and then NaN downstream). Bit-identical for |x| <= 65504; the VOP3 clamp bit
+    is no substitute (on float ops it clamps to [0, 1]). Measured range margins of the f16 activations
+    (max |x| over long prompts vs 65504): Ypair 945x, H (routed) 172x, QKVZ 375x, shared-expert H ~616x."""
+    k("v_max_f32_e32 v%d, 0x%08x, v%d" % (dst, F16_MAX | 0x80000000, src))
+    k("v_min_f32_e32 v%d, 0x%08x, v%d" % (dst, F16_MAX, dst))
+
+
 def s_const(k, val):
     s = k.sa(1)
     k("s_mov_b32 s%d, %s" % (s, h(val)))
@@ -2986,6 +2998,7 @@ def m16_epi_gu(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sH, sT, vF, vtmp,
         for v in range(8):
             k("v_mul_f32_e32 v%d, v%d, v%d" % (e + v, g + v, e + v))
             k("v_mul_f32_e32 v%d, v%d, v%d" % (e + v, e + v, u + v))
+            f16_sat(k, e + v, e + v)
             k("v_cvt_f16_f32_e64 v%d, v%d" % (e + v, e + v))
             k("ds_store_b16 v%d, v%d offset:%d" % (va, e + v, (16 * tm + 2 * v) * PB))
         k.lab(ltm)
@@ -3071,6 +3084,7 @@ def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm,
             for cc in range(2):
                 acc = vacc + (tm * 2 + cc) * 8
                 if yf16:
+                    f16_sat(k, acc + v, acc + v)
                     k("v_cvt_f16_f32_e64 v%d, v%d" % (acc + v, acc + v))
                     k("global_store_b16 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 32 * cc))
                 else:
@@ -3396,8 +3410,9 @@ def build_dense16(cfg):
             k("s_addc_u32 s%d, s%d, 0" % (sT + 3, sYr + 1))
             for cc in range(2):
                 acc = vacc + (tm * 2 + cc) * 8
-                if o16:  # round to nearest even, once
-                    k("v_cvt_f16_f32_e64 v%d, v%d" % (vh16, acc + v))
+                if o16:  # saturate, then round to nearest even, once
+                    f16_sat(k, vh16, acc + v)
+                    k("v_cvt_f16_f32_e64 v%d, v%d" % (vh16, vh16))
                     k("global_store_b16 v%d, v%d, s[%d:%d] offset:%d" % (vo, vh16, sT + 2, sT + 3, 32 * cc))
                 else:
                     k("global_store_b32 v%d, v%d, s[%d:%d] offset:%d" % (vo, acc + v, sT + 2, sT + 3, 64 * cc))
