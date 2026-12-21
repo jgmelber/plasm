@@ -364,7 +364,7 @@ pf_enq:
 %ifdef DUMP_QKVZMAX
 ; ----------------------------------------------------------------------------
 ; pf_qkvzmax (rule-10 range check for the f16 QKVZ rows, build option DUMP_QKVZMAX=1, PF_H16 builds): wait for
-; the queue, then write "QKVZ" + u32 (max |half| bits over the chunk's r12d rows x 12288) to stderr.
+; the queue, then write "QKVZ" + u32 (max |half| bits over the chunk's (or trunk piece's) r12d rows x 12288) to stderr.
 ; ----------------------------------------------------------------------------
 pf_qkvzmax:
     push rax
@@ -377,7 +377,7 @@ pf_qkvzmax:
     push r10
     push r11
     call pf_sync
-    mov rsi,[pf_bo]
+    mov rsi,rbx                             ; the activation block of the rows (the trunk piece's)
     add rsi,PFA_QKVZ
     mov ecx,r12d
     imul ecx,ecx,(12288 * 2 / 16)           ; rows * 24576 B / 16 B per xmm
@@ -716,6 +716,8 @@ pf_moe_slot:
 ; pf_ymax (range check for rule 10, build option DUMP_YMAX=1): after a layer's MoE, wait for the queue and
 ; write "YMAX" + u32 max|Ypair| + u32 max|H| (f16 bits, both f16) of the chunk's r12d rows to stderr;
 ; PF_H16 builds then write "SMAX" + u32 max|shared expert H| (f16 bits, PFA_SHEXP_G).
+; PF_MOE_C > PF_C: called from pf_moe_all (r12d = all rows of the call); Ypair and H from pf_obo, the
+; shared expert H from each trunk piece's block.
 ; ----------------------------------------------------------------------------
 pf_ymax:
     push rax
@@ -728,10 +730,18 @@ pf_ymax:
     push r10
     push r11
     call pf_sync
+%if PF_MOE_C != PF_C
+    push rbx
+    mov rbx,[pf_obo]
+    pcmpeqw xmm2,xmm2
+    psrlw xmm2,1                            ; 0x7fff (|f16|)
+    lea rsi,[rbx+PFO_YPAIR]                 ; f16 [rows][8][2048]
+%else
     mov rbx,[pf_bo]
     pcmpeqw xmm2,xmm2
     psrlw xmm2,1                            ; 0x7fff (|f16|)
     lea rsi,[rbx+PFA_YPAIR]                 ; f16 [rows][8][2048]
+%endif
     mov ecx,r12d
     shl ecx,11                              ; / 8 halves per xmm
     pxor xmm0,xmm0
@@ -750,7 +760,11 @@ pf_ymax:
     pmaxuw xmm0,xmm1
     pextrw eax,xmm0,0
     mov [pf_ymax_v + 0],eax
+%if PF_MOE_C != PF_C
+    lea rsi,[rbx+PFO_H_MOE]                 ; f16 [rows][8][512]
+%else
     lea rsi,[rbx+PFA_H_MOE]                 ; f16 [rows][8][512]
+%endif
     mov ecx,r12d
     shl ecx,9                              ; / 8 halves per xmm
     pxor xmm0,xmm0
@@ -776,6 +790,31 @@ pf_ymax:
     mov edx,12
     syscall
 %ifdef PF_H16
+%if PF_MOE_C != PF_C
+    mov rbx,[pf_bo]                         ; trunk piece blocks in order, min(PF_C, rows left) rows each
+    mov r8d,r12d
+    pxor xmm0,xmm0
+.lsp:
+    mov ecx,r8d
+    cmp ecx,PF_C
+    jbe .lsr
+    mov ecx,PF_C
+.lsr:
+    sub r8d,ecx
+    lea rsi,[rbx+PFA_SHEXP_G]               ; f16 [rows][512]
+    shl ecx,6                               ; / 8 halves per xmm
+.ls:
+    movdqu xmm1,[rsi]
+    pand xmm1,xmm2
+    pmaxuw xmm0,xmm1
+    add rsi,16
+    dec ecx
+    jnz .ls
+    mov rax,PF_BLOCK
+    add rbx,rax
+    test r8d,r8d
+    jnz .lsp
+%else
     lea rsi,[rbx+PFA_SHEXP_G]               ; f16 [rows][512]
     mov ecx,r12d
     shl ecx,6                               ; / 8 halves per xmm
@@ -787,6 +826,7 @@ pf_ymax:
     add rsi,16
     dec ecx
     jnz .ls
+%endif
     pshufd xmm1,xmm0,0x4e
     pmaxuw xmm0,xmm1
     pshufd xmm1,xmm0,0xb1
@@ -801,6 +841,9 @@ pf_ymax:
     lea rsi,[pf_smax_tag]
     mov edx,8
     syscall
+%endif
+%if PF_MOE_C != PF_C
+    pop rbx
 %endif
     pop r11
     pop r10
@@ -2941,6 +2984,9 @@ pf_moe_all:
     syscall
     pop rbx
     ret
+%elifdef DUMP_YMAX
+    call pf_enq
+    jmp pf_ymax                             ; Ypair / H of all rows, shared expert H of every piece
 %else
     jmp pf_enq
 %endif
