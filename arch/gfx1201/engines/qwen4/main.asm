@@ -3409,12 +3409,26 @@ _start:
     LOAD_K KSLOT_GEMV_Q8_B4_K8192, bk_gemv_q8_b4_k8192
 
 %ifdef QSA_CTX
-    LOAD_K KSLOT_QSA_QK_ROPE, bk_qsa_qk_rope
-    LOAD_K KSLOT_QSA_IPREP,   bk_qsa_iprep
-    LOAD_K KSLOT_QSA_SCORE,   bk_qsa_score
-    LOAD_K KSLOT_QSA_TOPK,    bk_qsa_topk
-    LOAD_K KSLOT_QSA_ATTN,    bk_qsa_attn
-    LOAD_K KSLOT_QSA_COMBINE, bk_qsa_combine
+; QSA blobs: each must fit its 8 KiB slot (checked at load: fatal 0xE043; KSLOT_CHECK also checks the map
+; at assembly time). Same instructions as before KSLOT_CHECK, so the QSA_CTX builds of other targets
+; (gfx1100) keep their bytes.
+%macro LOAD_QSA 2
+%assign KS_AT%[KS_N] (%1)
+%xdefine KS_BLOB%[KS_N] %2
+%assign KS_N KS_N + 1
+    mov ecx,%2_SZ
+    cmp ecx,KSLOT_QSA_SLOT_SIZE
+    ja .e_slot
+    lea rdi,[rbx+%1]
+    lea rsi,[%2]
+    rep movsb
+%endmacro
+    LOAD_QSA KSLOT_QSA_QK_ROPE, bk_qsa_qk_rope
+    LOAD_QSA KSLOT_QSA_IPREP,   bk_qsa_iprep
+    LOAD_QSA KSLOT_QSA_SCORE,   bk_qsa_score
+    LOAD_QSA KSLOT_QSA_TOPK,    bk_qsa_topk
+    LOAD_QSA KSLOT_QSA_ATTN,    bk_qsa_attn
+    LOAD_QSA KSLOT_QSA_COMBINE, bk_qsa_combine
 %endif
 %ifdef GFX1151_DEC
     LOAD_K KSLOT_DEC_ROUTER_DEDUP, bk_dec_router_dedup
