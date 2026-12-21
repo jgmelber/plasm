@@ -274,7 +274,6 @@ endstruc
 %ifdef GFX1151_DEC
 ; native gfx1151 decode kernels (-DGFX1151_DEC, set by arch/gfx1151/tools/build_qwen4.sh; needs QSA_CTX), 4 KiB slots
 %define KSLOT_DEC_ROUTER_DEDUP  0x6C000     ; router softmax/top-8 + expert dedup, one dispatch
-%define KSLOT_DEC_SLOT_SIZE     0x1000
 %endif
 %ifdef LMH_SCREEN
 ; LM-head screen kernels (-DLMH_SCREEN, set by arch/gfx1151/tools/build_qwen4.sh; needs QSA_CTX; gfx1151 LLVM asm,

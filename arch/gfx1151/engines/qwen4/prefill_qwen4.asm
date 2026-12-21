@@ -149,7 +149,6 @@ PF_INCBIN_PG pfb_g_qsa_in,    "pf_gemm_qsa_in"
 PF_INCBIN_PG pfb_g_out,       "pf_gemm_out"
 %endif
 PF_INCBIN_PG pfb_g_hc_dn,     "pf_gemm_hc_dn"
-PF_INCBIN_PG pfb_g_hc_up,     "pf_gemm_hc_up"
 %ifdef PF_H16                          ; shared expert on f16: gate/up + SwiGLU -> H f16, down from H
 PF_INCBIN_PG pfb_g_shexp_gu,  "pf_gemm_h16_shexp_gu"
 PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_h16a_shexp_dn"
@@ -160,13 +159,11 @@ PF_INCBIN_PG pfb_g_shexp_dn,  "pf_gemm_shexp_dn"
 PF_INCBIN_PG pfb_g_router,    "pf_gemm_bf16_router"
 PF_INCBIN_PG pfb_g_ple,       "pf_gemm_bf16_ple"
 PF_INCBIN_PG pfb_g_indexer,   "pf_gemm_bf16_indexer"
-PF_INCBIN_PG pfb_g_moe_group, "pf_gemm_moe_group"
 PF_INCBIN_PG pfb_g_gu_q4k,    "pf_gemm_moe_hgu_q4k"
 PF_INCBIN_PG pfb_g_gu_q5k,    "pf_gemm_moe_hgu_q5k"
 PF_INCBIN_PG pfb_g_gu_iq4xs,  "pf_gemm_moe_hgu_iq4xs"
 PF_INCBIN_PG pfb_g_dn_q5k,    "pf_gemm_moe_hdn_q5k_y16"
 PF_INCBIN_PG pfb_g_dn_q6k,    "pf_gemm_moe_hdn_q6k_y16"
-PF_INCBIN pfb_g_combine, "build/pf_gemm_moe_combine_h.bin"
 PF_INCBIN_PG pfb_g_mtp_eh,    "pf_gemm_mtp_eh"
 PF_INCBIN_PG pfb_g_mtp_hc_dn, "pf_gemm_mtp_hc_dn"
 PF_INCBIN_PG pfb_g_mtp_hc_up, "pf_gemm_mtp_hc_up"
@@ -182,11 +179,11 @@ pf_blob_tab:
     dq pfb_mtp_pack, pfb_mtp_pack_end, pfb_rowcopy, pfb_rowcopy_end
 %ifndef PF_GEMV_FALLBACK
     dq pfb_g_gdn_in, pfb_g_gdn_in_end, pfb_g_qsa_in, pfb_g_qsa_in_end, pfb_g_out, pfb_g_out_end
-    dq pfb_g_hc_dn, pfb_g_hc_dn_end, pfb_g_hc_up, pfb_g_hc_up_end, pfb_g_shexp_gu, pfb_g_shexp_gu_end
+    dq pfb_g_hc_dn, pfb_g_hc_dn_end, pfb_g_shexp_gu, pfb_g_shexp_gu_end
     dq pfb_g_shexp_dn, pfb_g_shexp_dn_end, pfb_g_router, pfb_g_router_end, pfb_g_ple, pfb_g_ple_end
-    dq pfb_g_indexer, pfb_g_indexer_end, pfb_g_moe_group, pfb_g_moe_group_end
+    dq pfb_g_indexer, pfb_g_indexer_end
     dq pfb_g_gu_q4k, pfb_g_gu_q4k_end, pfb_g_gu_q5k, pfb_g_gu_q5k_end, pfb_g_gu_iq4xs, pfb_g_gu_iq4xs_end
-    dq pfb_g_dn_q5k, pfb_g_dn_q5k_end, pfb_g_dn_q6k, pfb_g_dn_q6k_end, pfb_g_combine, pfb_g_combine_end
+    dq pfb_g_dn_q5k, pfb_g_dn_q5k_end, pfb_g_dn_q6k, pfb_g_dn_q6k_end
     dq pfb_g_mtp_eh, pfb_g_mtp_eh_end, pfb_g_mtp_hc_dn, pfb_g_mtp_hc_dn_end, pfb_g_mtp_hc_up, pfb_g_mtp_hc_up_end
     dq pfb_g_mtp_kv, pfb_g_mtp_kv_end
 %else
@@ -1025,7 +1022,6 @@ pf_qsa_groups:
     xor r8d,r8d
     mov r9d,1
     call pf_enq
-.sc_done:
     mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]
     PF_KA r9
@@ -1271,6 +1267,7 @@ pf_pg_moe_kernel:
 
 ; ----------------------------------------------------------------------------
 ; pf_hc_mix(rdi = norm_w, rsi = down_w, rdx = up_w, ecx = wtype (Q8_0 trunk, Q5_K blk.40)), rows r12d
+; pf_gemm builds call it only for blk.40 (Q5_K; the trunk uses pf_hc_mix2); the GEMV fallback for every mix
 ; PFA_RES_HC rows -> PFA_CUR and PFA_CUR_Q8 rows of the activation block rbx (main.asm run_hc_mix, n rows)
 ; ----------------------------------------------------------------------------
 pf_hc_mix:
@@ -1316,13 +1313,7 @@ pf_hc_mix:
     lea rcx,[rbx+PFA_LO_PACK]
     lea rdx,[rbx+PFA_XN_Q8]
     PGSET rdx, r13, rcx
-    cmp r15d,PF_WT_Q8_0
-    jne .dn_mtp
-    PGGO PFK_G_HC_DN, HC_DN, 1
-    jmp .dn_done
-.dn_mtp:
     PGGO PFK_G_MTP_HC_DN, MTP_HC_DN, 1
-.dn_done:
     lea rdi,[rbx+PFA_LO_INJ]
     lea rsi,[rbx+PFA_LO_PACK]
     mov edx,PFS_LO_INJ
@@ -1358,13 +1349,7 @@ pf_hc_mix:
     lea rcx,[rbx+PFA_HC_GATE]
     lea rdx,[rbx+PFA_LO_Q8]
     PGSET rdx, r14, rcx
-    cmp r15d,PF_WT_Q8_0
-    jne .up_mtp
-    PGGO PFK_G_HC_UP, HC_UP, 1
-    jmp .up_done
-.up_mtp:
     PGGO PFK_G_MTP_HC_UP, MTP_HC_UP, 1
-.up_done:
 %endif
     PF_KA r9
     lea rdx,[rbx+PFA_CUR]
