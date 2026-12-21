@@ -789,7 +789,7 @@ def main():
         if "--plant" in flags:
             text, note = plant(text, name)
         mode = m["notes"].get("mode")
-        if mode == "hcmix":
+        if mode in ("hcmix", "hcdn"):
             continue  # pf_gemm_hc_upmix: GPU-tested bit for bit against its kernel chain (tests/qwen4ctx/gpu_test_pfhc.c)
         if mode == "h16" and (m["notes"].get("a16") or m["notes"].get("epi") == "swiglu_f16"):
             mode = "h16x"

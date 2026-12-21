@@ -3577,6 +3577,15 @@ def generate(outdir, cmaxes=(128, 256, 512)):
         for cfg in B:
             put(build_bf16(cfg), cfg)
         put(build_group(c), {"CMAX": c})
+    for c in cmaxes:  # register-pipelined HC down GEMM (gen_hcdn.py)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from gen_hcdn import build_hcdn
+
+        put(build_hcdn(Kern, "pf_gemm_hc_dn2_c%d" % c, c), {"CMAX": c, "K": 8192, "segs": [("Q8_0", 260)]})
+        if os.environ.get("PF_HCDNX"):  # timing-only experiments (wrong results)
+            put(build_hcdn(Kern, "pf_gemm_hcdnx_al_c%d" % c, c, wstep=32, woff=0), {"CMAX": c})
+            put(build_hcdn(Kern, "pf_gemm_hcdnx_d4_c%d" % c, c, D=4), {"CMAX": c})
+            put(build_hcdn(Kern, "pf_gemm_hcdnx_d12_c%d" % c, c, D=10), {"CMAX": c})
     put(build_combine(), {})
     put(build_combine_h(), {})
     put(build_dot(), {})
@@ -3586,7 +3595,7 @@ def generate(outdir, cmaxes=(128, 256, 512)):
 
 
 TYPEID = {"Q4_0": 2, "Q8_0": 8, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "BF16": 30}
-KIND = {"dense": 1, "bf16": 2, "gu": 3, "dn": 4, "group": 5, "combine": 6, "dot": 7, "hgu": 8, "hdn": 9, "hcmix": 10, "h16": 11}
+KIND = {"dense": 1, "bf16": 2, "gu": 3, "dn": 4, "group": 5, "combine": 6, "dot": 7, "hgu": 8, "hdn": 9, "hcmix": 10, "h16": 11, "hcdn": 12}
 
 
 def write_abi(outdir, man):
