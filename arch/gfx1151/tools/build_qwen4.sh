@@ -18,7 +18,8 @@ KBIN="${KBIN:-$WORK/isa/bin}"                    # gfx1151 kernel blobs from arc
 KBIN_QSA="${KBIN_QSA:-$PORT/arch/gfx1151/engines/qwen4ctx/build}"  # QSA blobs from arch/gfx1151/engines/qwen4ctx/build_qsa.sh
 KBIN_GEMV="${KBIN_GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/gemv/build}"  # gfx1151 GEMVs from .../gemv/build_gemv.sh
 GEMV_KERNELS="k_gemv_bf16 k_gemv_q8_b4_k256"     # replace the translated blobs of the same name (k256: -DHC_UP_MIX)
-DEC="${DEC:-1}"                                  # 1: native gfx1151 decode kernels (-DGFX1151_DEC; 0 = translated only, A/B)
+DEC="${DEC:-1}"                                  # 1: native gfx1151 small decode kernels (-DGFX1151_DEC; 0 = their translated
+                                                 # counterparts, A/B; the native BF16 / Q8 GEMVs stay)
 KBIN_DEC="${KBIN_DEC:-$PORT/arch/gfx1151/engines/qwen4ctx/build/dec}"  # dec blobs from arch/gfx1151/engines/qwen4ctx/build_dec.sh
 MAX_SEQ="${MAX_SEQ:-16384}"                      # Q4_MAX_SEQ (context positions; multiple of 1024)
 QSA_LEGACY="${QSA_LEGACY:-0}"                    # 1: Plasm's dense attention kernels (contexts <= 2048 only; A/B)
