@@ -1018,7 +1018,11 @@ pf_qsa_fattn:
     s_addc_u32      s39, s9, 0
     s_waitcnt       vmcnt(0)
     v_mul_f32_e32   v160, s50, v160
+    v_max_f32_e32   v160, 0xc77fe000, v160
+    v_min_f32_e32   v160, 0x477fe000, v160
     v_mul_f32_e32   v161, s50, v161
+    v_max_f32_e32   v161, 0xc77fe000, v161
+    v_min_f32_e32   v161, 0x477fe000, v161
     v_cvt_f16_f32_e64 v24, v160
     v_cvt_f16_f32_e64 v56, v161
     v_cvt_f32_f16_e64 v252, v24
@@ -1030,7 +1034,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v56, v252, v253
     v_mul_f32_e32   v162, s50, v162
+    v_max_f32_e32   v162, 0xc77fe000, v162
+    v_min_f32_e32   v162, 0x477fe000, v162
     v_mul_f32_e32   v163, s50, v163
+    v_max_f32_e32   v163, 0xc77fe000, v163
+    v_min_f32_e32   v163, 0x477fe000, v163
     v_cvt_f16_f32_e64 v25, v162
     v_cvt_f16_f32_e64 v57, v163
     v_cvt_f32_f16_e64 v252, v25
@@ -1042,7 +1050,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v57, v252, v253
     v_mul_f32_e32   v164, s50, v164
+    v_max_f32_e32   v164, 0xc77fe000, v164
+    v_min_f32_e32   v164, 0x477fe000, v164
     v_mul_f32_e32   v165, s50, v165
+    v_max_f32_e32   v165, 0xc77fe000, v165
+    v_min_f32_e32   v165, 0x477fe000, v165
     v_cvt_f16_f32_e64 v26, v164
     v_cvt_f16_f32_e64 v58, v165
     v_cvt_f32_f16_e64 v252, v26
@@ -1054,7 +1066,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v58, v252, v253
     v_mul_f32_e32   v166, s50, v166
+    v_max_f32_e32   v166, 0xc77fe000, v166
+    v_min_f32_e32   v166, 0x477fe000, v166
     v_mul_f32_e32   v167, s50, v167
+    v_max_f32_e32   v167, 0xc77fe000, v167
+    v_min_f32_e32   v167, 0x477fe000, v167
     v_cvt_f16_f32_e64 v27, v166
     v_cvt_f16_f32_e64 v59, v167
     v_cvt_f32_f16_e64 v252, v27
@@ -1066,7 +1082,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v59, v252, v253
     v_mul_f32_e32   v168, s50, v168
+    v_max_f32_e32   v168, 0xc77fe000, v168
+    v_min_f32_e32   v168, 0x477fe000, v168
     v_mul_f32_e32   v169, s50, v169
+    v_max_f32_e32   v169, 0xc77fe000, v169
+    v_min_f32_e32   v169, 0x477fe000, v169
     v_cvt_f16_f32_e64 v28, v168
     v_cvt_f16_f32_e64 v60, v169
     v_cvt_f32_f16_e64 v252, v28
@@ -1078,7 +1098,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v60, v252, v253
     v_mul_f32_e32   v170, s50, v170
+    v_max_f32_e32   v170, 0xc77fe000, v170
+    v_min_f32_e32   v170, 0x477fe000, v170
     v_mul_f32_e32   v171, s50, v171
+    v_max_f32_e32   v171, 0xc77fe000, v171
+    v_min_f32_e32   v171, 0x477fe000, v171
     v_cvt_f16_f32_e64 v29, v170
     v_cvt_f16_f32_e64 v61, v171
     v_cvt_f32_f16_e64 v252, v29
@@ -1090,7 +1114,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v61, v252, v253
     v_mul_f32_e32   v172, s50, v172
+    v_max_f32_e32   v172, 0xc77fe000, v172
+    v_min_f32_e32   v172, 0x477fe000, v172
     v_mul_f32_e32   v173, s50, v173
+    v_max_f32_e32   v173, 0xc77fe000, v173
+    v_min_f32_e32   v173, 0x477fe000, v173
     v_cvt_f16_f32_e64 v30, v172
     v_cvt_f16_f32_e64 v62, v173
     v_cvt_f32_f16_e64 v252, v30
@@ -1102,7 +1130,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v62, v252, v253
     v_mul_f32_e32   v174, s50, v174
+    v_max_f32_e32   v174, 0xc77fe000, v174
+    v_min_f32_e32   v174, 0x477fe000, v174
     v_mul_f32_e32   v175, s50, v175
+    v_max_f32_e32   v175, 0xc77fe000, v175
+    v_min_f32_e32   v175, 0x477fe000, v175
     v_cvt_f16_f32_e64 v31, v174
     v_cvt_f16_f32_e64 v63, v175
     v_cvt_f32_f16_e64 v252, v31
@@ -1114,7 +1146,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v63, v252, v253
     v_mul_f32_e32   v176, s50, v176
+    v_max_f32_e32   v176, 0xc77fe000, v176
+    v_min_f32_e32   v176, 0x477fe000, v176
     v_mul_f32_e32   v177, s50, v177
+    v_max_f32_e32   v177, 0xc77fe000, v177
+    v_min_f32_e32   v177, 0x477fe000, v177
     v_cvt_f16_f32_e64 v32, v176
     v_cvt_f16_f32_e64 v64, v177
     v_cvt_f32_f16_e64 v252, v32
@@ -1126,7 +1162,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v64, v252, v253
     v_mul_f32_e32   v178, s50, v178
+    v_max_f32_e32   v178, 0xc77fe000, v178
+    v_min_f32_e32   v178, 0x477fe000, v178
     v_mul_f32_e32   v179, s50, v179
+    v_max_f32_e32   v179, 0xc77fe000, v179
+    v_min_f32_e32   v179, 0x477fe000, v179
     v_cvt_f16_f32_e64 v33, v178
     v_cvt_f16_f32_e64 v65, v179
     v_cvt_f32_f16_e64 v252, v33
@@ -1138,7 +1178,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v65, v252, v253
     v_mul_f32_e32   v180, s50, v180
+    v_max_f32_e32   v180, 0xc77fe000, v180
+    v_min_f32_e32   v180, 0x477fe000, v180
     v_mul_f32_e32   v181, s50, v181
+    v_max_f32_e32   v181, 0xc77fe000, v181
+    v_min_f32_e32   v181, 0x477fe000, v181
     v_cvt_f16_f32_e64 v34, v180
     v_cvt_f16_f32_e64 v66, v181
     v_cvt_f32_f16_e64 v252, v34
@@ -1150,7 +1194,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v66, v252, v253
     v_mul_f32_e32   v182, s50, v182
+    v_max_f32_e32   v182, 0xc77fe000, v182
+    v_min_f32_e32   v182, 0x477fe000, v182
     v_mul_f32_e32   v183, s50, v183
+    v_max_f32_e32   v183, 0xc77fe000, v183
+    v_min_f32_e32   v183, 0x477fe000, v183
     v_cvt_f16_f32_e64 v35, v182
     v_cvt_f16_f32_e64 v67, v183
     v_cvt_f32_f16_e64 v252, v35
@@ -1162,7 +1210,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v67, v252, v253
     v_mul_f32_e32   v184, s50, v184
+    v_max_f32_e32   v184, 0xc77fe000, v184
+    v_min_f32_e32   v184, 0x477fe000, v184
     v_mul_f32_e32   v185, s50, v185
+    v_max_f32_e32   v185, 0xc77fe000, v185
+    v_min_f32_e32   v185, 0x477fe000, v185
     v_cvt_f16_f32_e64 v36, v184
     v_cvt_f16_f32_e64 v68, v185
     v_cvt_f32_f16_e64 v252, v36
@@ -1174,7 +1226,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v68, v252, v253
     v_mul_f32_e32   v186, s50, v186
+    v_max_f32_e32   v186, 0xc77fe000, v186
+    v_min_f32_e32   v186, 0x477fe000, v186
     v_mul_f32_e32   v187, s50, v187
+    v_max_f32_e32   v187, 0xc77fe000, v187
+    v_min_f32_e32   v187, 0x477fe000, v187
     v_cvt_f16_f32_e64 v37, v186
     v_cvt_f16_f32_e64 v69, v187
     v_cvt_f32_f16_e64 v252, v37
@@ -1186,7 +1242,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v69, v252, v253
     v_mul_f32_e32   v188, s50, v188
+    v_max_f32_e32   v188, 0xc77fe000, v188
+    v_min_f32_e32   v188, 0x477fe000, v188
     v_mul_f32_e32   v189, s50, v189
+    v_max_f32_e32   v189, 0xc77fe000, v189
+    v_min_f32_e32   v189, 0x477fe000, v189
     v_cvt_f16_f32_e64 v38, v188
     v_cvt_f16_f32_e64 v70, v189
     v_cvt_f32_f16_e64 v252, v38
@@ -1198,7 +1258,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v70, v252, v253
     v_mul_f32_e32   v190, s50, v190
+    v_max_f32_e32   v190, 0xc77fe000, v190
+    v_min_f32_e32   v190, 0x477fe000, v190
     v_mul_f32_e32   v191, s50, v191
+    v_max_f32_e32   v191, 0xc77fe000, v191
+    v_min_f32_e32   v191, 0x477fe000, v191
     v_cvt_f16_f32_e64 v39, v190
     v_cvt_f16_f32_e64 v71, v191
     v_cvt_f32_f16_e64 v252, v39
@@ -1210,7 +1274,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v71, v252, v253
     v_mul_f32_e32   v192, s50, v192
+    v_max_f32_e32   v192, 0xc77fe000, v192
+    v_min_f32_e32   v192, 0x477fe000, v192
     v_mul_f32_e32   v193, s50, v193
+    v_max_f32_e32   v193, 0xc77fe000, v193
+    v_min_f32_e32   v193, 0x477fe000, v193
     v_cvt_f16_f32_e64 v40, v192
     v_cvt_f16_f32_e64 v72, v193
     v_cvt_f32_f16_e64 v252, v40
@@ -1222,7 +1290,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v72, v252, v253
     v_mul_f32_e32   v194, s50, v194
+    v_max_f32_e32   v194, 0xc77fe000, v194
+    v_min_f32_e32   v194, 0x477fe000, v194
     v_mul_f32_e32   v195, s50, v195
+    v_max_f32_e32   v195, 0xc77fe000, v195
+    v_min_f32_e32   v195, 0x477fe000, v195
     v_cvt_f16_f32_e64 v41, v194
     v_cvt_f16_f32_e64 v73, v195
     v_cvt_f32_f16_e64 v252, v41
@@ -1234,7 +1306,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v73, v252, v253
     v_mul_f32_e32   v196, s50, v196
+    v_max_f32_e32   v196, 0xc77fe000, v196
+    v_min_f32_e32   v196, 0x477fe000, v196
     v_mul_f32_e32   v197, s50, v197
+    v_max_f32_e32   v197, 0xc77fe000, v197
+    v_min_f32_e32   v197, 0x477fe000, v197
     v_cvt_f16_f32_e64 v42, v196
     v_cvt_f16_f32_e64 v74, v197
     v_cvt_f32_f16_e64 v252, v42
@@ -1246,7 +1322,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v74, v252, v253
     v_mul_f32_e32   v198, s50, v198
+    v_max_f32_e32   v198, 0xc77fe000, v198
+    v_min_f32_e32   v198, 0x477fe000, v198
     v_mul_f32_e32   v199, s50, v199
+    v_max_f32_e32   v199, 0xc77fe000, v199
+    v_min_f32_e32   v199, 0x477fe000, v199
     v_cvt_f16_f32_e64 v43, v198
     v_cvt_f16_f32_e64 v75, v199
     v_cvt_f32_f16_e64 v252, v43
@@ -1258,7 +1338,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v75, v252, v253
     v_mul_f32_e32   v200, s50, v200
+    v_max_f32_e32   v200, 0xc77fe000, v200
+    v_min_f32_e32   v200, 0x477fe000, v200
     v_mul_f32_e32   v201, s50, v201
+    v_max_f32_e32   v201, 0xc77fe000, v201
+    v_min_f32_e32   v201, 0x477fe000, v201
     v_cvt_f16_f32_e64 v44, v200
     v_cvt_f16_f32_e64 v76, v201
     v_cvt_f32_f16_e64 v252, v44
@@ -1270,7 +1354,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v76, v252, v253
     v_mul_f32_e32   v202, s50, v202
+    v_max_f32_e32   v202, 0xc77fe000, v202
+    v_min_f32_e32   v202, 0x477fe000, v202
     v_mul_f32_e32   v203, s50, v203
+    v_max_f32_e32   v203, 0xc77fe000, v203
+    v_min_f32_e32   v203, 0x477fe000, v203
     v_cvt_f16_f32_e64 v45, v202
     v_cvt_f16_f32_e64 v77, v203
     v_cvt_f32_f16_e64 v252, v45
@@ -1282,7 +1370,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v77, v252, v253
     v_mul_f32_e32   v204, s50, v204
+    v_max_f32_e32   v204, 0xc77fe000, v204
+    v_min_f32_e32   v204, 0x477fe000, v204
     v_mul_f32_e32   v205, s50, v205
+    v_max_f32_e32   v205, 0xc77fe000, v205
+    v_min_f32_e32   v205, 0x477fe000, v205
     v_cvt_f16_f32_e64 v46, v204
     v_cvt_f16_f32_e64 v78, v205
     v_cvt_f32_f16_e64 v252, v46
@@ -1294,7 +1386,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v78, v252, v253
     v_mul_f32_e32   v206, s50, v206
+    v_max_f32_e32   v206, 0xc77fe000, v206
+    v_min_f32_e32   v206, 0x477fe000, v206
     v_mul_f32_e32   v207, s50, v207
+    v_max_f32_e32   v207, 0xc77fe000, v207
+    v_min_f32_e32   v207, 0x477fe000, v207
     v_cvt_f16_f32_e64 v47, v206
     v_cvt_f16_f32_e64 v79, v207
     v_cvt_f32_f16_e64 v252, v47
@@ -1306,7 +1402,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v79, v252, v253
     v_mul_f32_e32   v208, s50, v208
+    v_max_f32_e32   v208, 0xc77fe000, v208
+    v_min_f32_e32   v208, 0x477fe000, v208
     v_mul_f32_e32   v209, s50, v209
+    v_max_f32_e32   v209, 0xc77fe000, v209
+    v_min_f32_e32   v209, 0x477fe000, v209
     v_cvt_f16_f32_e64 v48, v208
     v_cvt_f16_f32_e64 v80, v209
     v_cvt_f32_f16_e64 v252, v48
@@ -1318,7 +1418,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v80, v252, v253
     v_mul_f32_e32   v210, s50, v210
+    v_max_f32_e32   v210, 0xc77fe000, v210
+    v_min_f32_e32   v210, 0x477fe000, v210
     v_mul_f32_e32   v211, s50, v211
+    v_max_f32_e32   v211, 0xc77fe000, v211
+    v_min_f32_e32   v211, 0x477fe000, v211
     v_cvt_f16_f32_e64 v49, v210
     v_cvt_f16_f32_e64 v81, v211
     v_cvt_f32_f16_e64 v252, v49
@@ -1330,7 +1434,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v81, v252, v253
     v_mul_f32_e32   v212, s50, v212
+    v_max_f32_e32   v212, 0xc77fe000, v212
+    v_min_f32_e32   v212, 0x477fe000, v212
     v_mul_f32_e32   v213, s50, v213
+    v_max_f32_e32   v213, 0xc77fe000, v213
+    v_min_f32_e32   v213, 0x477fe000, v213
     v_cvt_f16_f32_e64 v50, v212
     v_cvt_f16_f32_e64 v82, v213
     v_cvt_f32_f16_e64 v252, v50
@@ -1342,7 +1450,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v82, v252, v253
     v_mul_f32_e32   v214, s50, v214
+    v_max_f32_e32   v214, 0xc77fe000, v214
+    v_min_f32_e32   v214, 0x477fe000, v214
     v_mul_f32_e32   v215, s50, v215
+    v_max_f32_e32   v215, 0xc77fe000, v215
+    v_min_f32_e32   v215, 0x477fe000, v215
     v_cvt_f16_f32_e64 v51, v214
     v_cvt_f16_f32_e64 v83, v215
     v_cvt_f32_f16_e64 v252, v51
@@ -1354,7 +1466,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v83, v252, v253
     v_mul_f32_e32   v216, s50, v216
+    v_max_f32_e32   v216, 0xc77fe000, v216
+    v_min_f32_e32   v216, 0x477fe000, v216
     v_mul_f32_e32   v217, s50, v217
+    v_max_f32_e32   v217, 0xc77fe000, v217
+    v_min_f32_e32   v217, 0x477fe000, v217
     v_cvt_f16_f32_e64 v52, v216
     v_cvt_f16_f32_e64 v84, v217
     v_cvt_f32_f16_e64 v252, v52
@@ -1366,7 +1482,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v84, v252, v253
     v_mul_f32_e32   v218, s50, v218
+    v_max_f32_e32   v218, 0xc77fe000, v218
+    v_min_f32_e32   v218, 0x477fe000, v218
     v_mul_f32_e32   v219, s50, v219
+    v_max_f32_e32   v219, 0xc77fe000, v219
+    v_min_f32_e32   v219, 0x477fe000, v219
     v_cvt_f16_f32_e64 v53, v218
     v_cvt_f16_f32_e64 v85, v219
     v_cvt_f32_f16_e64 v252, v53
@@ -1378,7 +1498,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v85, v252, v253
     v_mul_f32_e32   v220, s50, v220
+    v_max_f32_e32   v220, 0xc77fe000, v220
+    v_min_f32_e32   v220, 0x477fe000, v220
     v_mul_f32_e32   v221, s50, v221
+    v_max_f32_e32   v221, 0xc77fe000, v221
+    v_min_f32_e32   v221, 0x477fe000, v221
     v_cvt_f16_f32_e64 v54, v220
     v_cvt_f16_f32_e64 v86, v221
     v_cvt_f32_f16_e64 v252, v54
@@ -1390,7 +1514,11 @@ pf_qsa_fattn:
     v_cvt_f16_f32_e64 v253, v253
     v_pack_b32_f16  v86, v252, v253
     v_mul_f32_e32   v222, s50, v222
+    v_max_f32_e32   v222, 0xc77fe000, v222
+    v_min_f32_e32   v222, 0x477fe000, v222
     v_mul_f32_e32   v223, s50, v223
+    v_max_f32_e32   v223, 0xc77fe000, v223
+    v_min_f32_e32   v223, 0x477fe000, v223
     v_cvt_f16_f32_e64 v55, v222
     v_cvt_f16_f32_e64 v87, v223
     v_cvt_f32_f16_e64 v252, v55
@@ -2260,6 +2388,22 @@ pf_qsa_fattn:
     global_load_b128 v[56:59], v8, s[24:25] offset:0
     global_load_b128 v[60:63], v8, s[24:25] offset:2048
     s_waitcnt       vmcnt(4)
+    v_max_f32_e32   v32, 0xc77fe000, v32
+    v_min_f32_e32   v32, 0x477fe000, v32
+    v_max_f32_e32   v33, 0xc77fe000, v33
+    v_min_f32_e32   v33, 0x477fe000, v33
+    v_max_f32_e32   v34, 0xc77fe000, v34
+    v_min_f32_e32   v34, 0x477fe000, v34
+    v_max_f32_e32   v35, 0xc77fe000, v35
+    v_min_f32_e32   v35, 0x477fe000, v35
+    v_max_f32_e32   v36, 0xc77fe000, v36
+    v_min_f32_e32   v36, 0x477fe000, v36
+    v_max_f32_e32   v37, 0xc77fe000, v37
+    v_min_f32_e32   v37, 0x477fe000, v37
+    v_max_f32_e32   v38, 0xc77fe000, v38
+    v_min_f32_e32   v38, 0x477fe000, v38
+    v_max_f32_e32   v39, 0xc77fe000, v39
+    v_min_f32_e32   v39, 0x477fe000, v39
     v_cvt_f16_f32_e64 v96, v32
     v_cvt_f16_f32_e64 v97, v33
     v_cvt_f16_f32_e64 v98, v34
@@ -2292,6 +2436,22 @@ pf_qsa_fattn:
     v_pack_b32_f16  v69, v106, v107
     v_pack_b32_f16  v70, v108, v109
     v_pack_b32_f16  v71, v110, v111
+    v_max_f32_e32   v40, 0xc77fe000, v40
+    v_min_f32_e32   v40, 0x477fe000, v40
+    v_max_f32_e32   v41, 0xc77fe000, v41
+    v_min_f32_e32   v41, 0x477fe000, v41
+    v_max_f32_e32   v42, 0xc77fe000, v42
+    v_min_f32_e32   v42, 0x477fe000, v42
+    v_max_f32_e32   v43, 0xc77fe000, v43
+    v_min_f32_e32   v43, 0x477fe000, v43
+    v_max_f32_e32   v44, 0xc77fe000, v44
+    v_min_f32_e32   v44, 0x477fe000, v44
+    v_max_f32_e32   v45, 0xc77fe000, v45
+    v_min_f32_e32   v45, 0x477fe000, v45
+    v_max_f32_e32   v46, 0xc77fe000, v46
+    v_min_f32_e32   v46, 0x477fe000, v46
+    v_max_f32_e32   v47, 0xc77fe000, v47
+    v_min_f32_e32   v47, 0x477fe000, v47
     v_cvt_f16_f32_e64 v96, v40
     v_cvt_f16_f32_e64 v97, v41
     v_cvt_f16_f32_e64 v98, v42
@@ -2345,6 +2505,22 @@ pf_qsa_fattn:
     v_mov_b32       v93, v55
     v_mov_b32       v94, v59
     v_mov_b32       v95, v63
+    v_max_f32_e32   v80, 0xc77fe000, v80
+    v_min_f32_e32   v80, 0x477fe000, v80
+    v_max_f32_e32   v81, 0xc77fe000, v81
+    v_min_f32_e32   v81, 0x477fe000, v81
+    v_max_f32_e32   v82, 0xc77fe000, v82
+    v_min_f32_e32   v82, 0x477fe000, v82
+    v_max_f32_e32   v83, 0xc77fe000, v83
+    v_min_f32_e32   v83, 0x477fe000, v83
+    v_max_f32_e32   v84, 0xc77fe000, v84
+    v_min_f32_e32   v84, 0x477fe000, v84
+    v_max_f32_e32   v85, 0xc77fe000, v85
+    v_min_f32_e32   v85, 0x477fe000, v85
+    v_max_f32_e32   v86, 0xc77fe000, v86
+    v_min_f32_e32   v86, 0x477fe000, v86
+    v_max_f32_e32   v87, 0xc77fe000, v87
+    v_min_f32_e32   v87, 0x477fe000, v87
     v_cvt_f16_f32_e64 v96, v80
     v_cvt_f16_f32_e64 v97, v81
     v_cvt_f16_f32_e64 v98, v82
@@ -2377,6 +2553,22 @@ pf_qsa_fattn:
     v_pack_b32_f16  v69, v106, v107
     v_pack_b32_f16  v70, v108, v109
     v_pack_b32_f16  v71, v110, v111
+    v_max_f32_e32   v88, 0xc77fe000, v88
+    v_min_f32_e32   v88, 0x477fe000, v88
+    v_max_f32_e32   v89, 0xc77fe000, v89
+    v_min_f32_e32   v89, 0x477fe000, v89
+    v_max_f32_e32   v90, 0xc77fe000, v90
+    v_min_f32_e32   v90, 0x477fe000, v90
+    v_max_f32_e32   v91, 0xc77fe000, v91
+    v_min_f32_e32   v91, 0x477fe000, v91
+    v_max_f32_e32   v92, 0xc77fe000, v92
+    v_min_f32_e32   v92, 0x477fe000, v92
+    v_max_f32_e32   v93, 0xc77fe000, v93
+    v_min_f32_e32   v93, 0x477fe000, v93
+    v_max_f32_e32   v94, 0xc77fe000, v94
+    v_min_f32_e32   v94, 0x477fe000, v94
+    v_max_f32_e32   v95, 0xc77fe000, v95
+    v_min_f32_e32   v95, 0x477fe000, v95
     v_cvt_f16_f32_e64 v96, v88
     v_cvt_f16_f32_e64 v97, v89
     v_cvt_f16_f32_e64 v98, v90

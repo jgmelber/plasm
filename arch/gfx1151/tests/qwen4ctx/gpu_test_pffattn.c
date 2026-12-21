@@ -18,7 +18,7 @@
  * PFF_OLD_BLOB=<the VALU pf_qsa_fattn.bin (block 32)>: also run it; prints its float64 max / RMS error next to
  *   the new kernel's and its time.
  * PFF_REF_BLOB=<an earlier WMMA pf_qsa_fattn.bin>: also run it and require bit-identical output (schedule rewrites).
- * PFF_PROF=1 with a PFATTN_PROF=1 build of the kernel: per-phase cycles per wave-tile (the run's outputs are not
+ * PFF_PROF=1 with a gen_pf_qsa_fattn.py --prof build of the kernel: per-phase cycles per wave-tile (the run's outputs are not
  *   checked: the counters overwrite some).
  * Exit 0 iff every case passes (with --plant: iff every case's plant is caught). */
 #define _POSIX_C_SOURCE 199309L
@@ -203,7 +203,7 @@ int main(int argc, char **argv) {
             if (c_kfd_sync() < 0) gpu_hang("sync timeout");
             t_new += now_us() - t0;
         }
-        if (getenv("PFF_PROF")) {   /* PFATTN_PROF=1 kernel: per-wave phase cycles at out[row 2G][head 8g][8w ..] */
+        if (getenv("PFF_PROF")) {   /* --prof kernel: per-wave phase cycles at out[row 2G][head 8g][8w ..] */
             double ph[6] = {0}, tiles = 0;
             const uint32_t *ob = (const uint32_t *)OUT[1];
             for (uint32_t G = 0; G < (nrows + 1) / 2; G++)
