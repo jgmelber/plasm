@@ -16,12 +16,12 @@
      0xFFFFFFFF / 0 / 0, entries 48.. untouched).
 --plant corrupts one native output value in memory and must FAIL (the identity check catches it).
 --plant-all runs every plant of the dump's case, each on a fresh copy, and exits 0 only if each is caught by the
-check it targets. Besides the identity plant, every plant changes the native AND the translated output the same
-way, so the identity check passes and the float64 / Q8_1 / exact reference check must catch it on its own (and
-no identity error may appear). Their size is a tolerance sanity check: f32 outputs move by 20x the tolerance
-(rel 4e-4 of the array's max |value|; tolerance 2e-5 of the row scale), a Q8_1 scale by 10x its tolerance
-(rel 1e-5 vs 1e-6), a Q8_1 quant by 2 (the bound is 0.5, 1 at a rounding tie), a router weight by 10x (rel 1e-4
-vs 1e-5); exact checks (picks, dedup tables, sentinels) get one changed entry."""
+check it targets (verdict line "DEC PLANTS CAUGHT k/n <case>", exit 0). Besides the identity plant, every plant
+changes the native AND the translated output the same way, so the identity check passes and the float64 / Q8_1 /
+exact reference check must catch it on its own (and no identity error may appear). Their size is a tolerance sanity
+check: f32 outputs move by 20x the tolerance (rel 4e-4 of the array's max |value|; tolerance 2e-5 of the row scale),
+a Q8_1 scale by 10x its tolerance (rel 1e-5 vs 1e-6), a Q8_1 quant by 2 (the bound is 0.5, 1 at a rounding tie), a
+router weight by 10x (rel 1e-4 vs 1e-5); exact checks (picks, dedup tables, sentinels) get one changed entry."""
 
 import math
 import os
@@ -317,7 +317,8 @@ def plant_all(path):
         print(f"FAIL {what}: the unplanted dump fails ({errs0[0]})")
         return 1
     missed = 0
-    for name, mutate, want in plants(base):
+    pl = plants(base)
+    for name, mutate, want in pl:
         d = dict(base)
         mutate(d)
         errs, _ = check(d)
@@ -326,7 +327,7 @@ def plant_all(path):
         ok = bool(hit) and (name == "identity" or not ident)
         print(f"  plant {name:18s} {'caught: ' + hit[0] if ok else 'MISSED (errors: ' + '; '.join(errs[:2]) + ')'}")
         missed += not ok
-    print(f"{'PLANTS CAUGHT' if not missed else 'PLANT MISSED'} {what}")
+    print(f"DEC PLANTS {'CAUGHT' if not missed else 'MISSED'} {len(pl) - missed}/{len(pl)} {what}")
     return 1 if missed else 0
 
 
