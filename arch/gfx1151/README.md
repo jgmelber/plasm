@@ -45,7 +45,7 @@ bash arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh
 bash arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh
 # one-shot CLI engine, 16K context, per-token prefill:
 bash arch/gfx1151/tools/build_qwen4.sh
-# serve engine, full context, chunked prefill:
+# serve engine, full context, chunked prefill (2048-row trunk pieces, routed MoE over 8192-row chunks: PF_MOE_C=8192 default):
 SERVE=1 PF=1 PF_C=2048 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
 ```
 
