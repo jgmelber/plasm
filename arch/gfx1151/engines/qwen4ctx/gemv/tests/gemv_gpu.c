@@ -523,7 +523,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--plant")) g_plant = 1;
         else if (nf < 32) filt[nf++] = argv[i];
     }
-    if (kfd_init() < 0) { fprintf(stderr, "kfd_init failed\n"); return 2; }
+    { int64_t irc = kfd_init(); if (irc <= -16 && irc >= -18) { fprintf(stderr, "queue start failed (kfd_init %lld)\n", (long long)irc); return 3; }
+      if (irc < 0) { fprintf(stderr, "kfd_init failed\n"); return 2; } }
     g_code = kfd_alloc(4 << 20, VRAM_PUB | KFD_MEM_EXECUTABLE);
     g_code_cur = g_code;
     g_code_end = g_code + (4 << 20);

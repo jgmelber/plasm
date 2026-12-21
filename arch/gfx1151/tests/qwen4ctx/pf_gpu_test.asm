@@ -303,7 +303,14 @@ _start:
 
 .usage:  mov edi,0x01
          jmp fail
-.e_init: mov edi,0x02
+.e_init: cmp rax,-18                ; KFD_E_QSTART_* (-16..-18): the queue-start fault, exit 3 (retried)
+         jl .e_init2
+         cmp rax,-16
+         jg .e_init2
+         mov edi,3
+         mov eax,SYS_exit
+         syscall
+.e_init2: mov edi,0x02
          jmp fail
 .e_open: mov edi,0x03
          jmp fail

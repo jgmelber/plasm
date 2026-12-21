@@ -31,8 +31,12 @@ void c_kfd_fini(void);
 static inline void die(const char *m) { fprintf(stderr, "FATAL: %s\n", m); exit(2); }
 static inline void gpu_hang(const char *m) { fprintf(stderr, "GPU TIMEOUT: %s (stop and report; do not retry)\n", m); exit(4); }
 
+/* kfd_init: 0, or a negative error. -16 / -17 / -18 (KFD_E_QSTART_*: create, VM fault at create, start fence) are the
+   queue-start fault, which exits 3 so the runners retry it (a runtime that exits by itself on it uses 3 too). */
 static inline void gpu_init(void) {
-    if (c_kfd_init() < 0) die("kfd_init");
+    int64_t rc = c_kfd_init();
+    if (rc <= -16 && rc >= -18) { fprintf(stderr, "queue start failed (kfd_init %lld)\n", (long long)rc); exit(3); }
+    if (rc < 0) die("kfd_init");
 }
 /* GPU buffer, CPU-mapped at the same address (Plasm's VRAM_PUBLIC; GTT on the APU) */
 static inline void *gpu_buf(uint64_t bytes) {
