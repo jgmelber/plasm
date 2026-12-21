@@ -217,15 +217,6 @@ pf_pidx:        resd 1          ; current trunk piece
 pf_np:          resd 1          ; trunk pieces in this call
 pf_mall:        resd 1          ; pf_m of the whole call
 %endif
-%ifdef DUMP_YMAX
-pf_ymax_tag:    resd 1
-pf_ymax_v:      resd 2
-pf_smax_tag:    resd 1
-pf_smax_v:      resd 1
-%endif
-%ifdef DUMP_QKVZMAX
-pf_qkvzmax_buf: resd 2
-%endif
 pf_host:        resq 1          ; host-written embedding / PLE rows of this chunk (GTT coherent)
 pf_hbuf:        resq 2          ; the two halves of the host rows BO (chunk k uses one, k + 1 is written to the other)
 pf_host_fill:   resq 1          ; half pf_host_rows writes
@@ -358,64 +349,6 @@ pf_fatal:
 pf_enq:
     inc dword [pf_ndisp]
     jmp kfd_enqueue
-
-%ifdef DUMP_QKVZMAX
-; ----------------------------------------------------------------------------
-; pf_qkvzmax (f16 range check for the QKVZ rows, build option DUMP_QKVZMAX=1, PF_H16 builds): wait for
-; the queue, then write "QKVZ" + u32 (max |half| bits over the chunk's r12d rows x 12288) to stderr.
-; ----------------------------------------------------------------------------
-pf_qkvzmax:
-    push rax
-    push rcx
-    push rdx
-    push rsi
-    push rdi
-    push r8
-    push r9
-    push r10
-    push r11
-    call pf_sync
-    mov rsi,[pf_bo]
-    add rsi,PFA_QKVZ
-    mov ecx,r12d
-    imul ecx,ecx,(12288 * 2 / 16)           ; rows * 24576 B / 16 B per xmm
-    pcmpeqw xmm2,xmm2
-    psrlw xmm2,1                            ; 0x7fff
-    pxor xmm0,xmm0
-.q:
-    movdqu xmm1,[rsi]
-    pand xmm1,xmm2
-    pmaxuw xmm0,xmm1
-    add rsi,16
-    dec ecx
-    jnz .q
-    pshufd xmm1,xmm0,0x4e
-    pmaxuw xmm0,xmm1
-    pshufd xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    movdqa xmm1,xmm0
-    psrld xmm1,16
-    pmaxuw xmm0,xmm1
-    movd eax,xmm0
-    and eax,0xffff
-    mov dword [pf_qkvzmax_buf],0x5a564b51   ; "QKVZ"
-    mov [pf_qkvzmax_buf+4],eax
-    mov eax,1                               ; write(2, buf, 8)
-    mov edi,2
-    lea rsi,[pf_qkvzmax_buf]
-    mov edx,8
-    syscall
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rdi
-    pop rsi
-    pop rdx
-    pop rcx
-    pop rax
-    ret
-%endif
 
 ; pf_sync: wait for the queue, reset the kernarg ring
 pf_sync:
@@ -709,109 +642,6 @@ pf_moe_slot:
 ;   8 experts; the shared expert is added by k_hc_combine). The pf_gemm build uses grouped GEMMs.
 ; Default: Plasm's B=1 MoE kernels per row (same kernargs as qwen4_forward_token).
 ; ----------------------------------------------------------------------------
-%ifdef DUMP_YMAX
-; ----------------------------------------------------------------------------
-; pf_ymax (f16 range check, build option DUMP_YMAX=1): after a layer's MoE, wait for the queue and
-; write "YMAX" + u32 max|Ypair| + u32 max|H| (f16 bits, both f16) of the chunk's r12d rows to stderr;
-; PF_H16 builds then write "SMAX" + u32 max|shared expert H| (f16 bits, PFA_SHEXP_G).
-; ----------------------------------------------------------------------------
-pf_ymax:
-    push rax
-    push rcx
-    push rdx
-    push rsi
-    push rdi
-    push r8
-    push r9
-    push r10
-    push r11
-    call pf_sync
-    mov rbx,[pf_bo]
-    pcmpeqw xmm2,xmm2
-    psrlw xmm2,1                            ; 0x7fff (|f16|)
-    lea rsi,[rbx+PFA_YPAIR]                 ; f16 [rows][8][2048]
-    mov ecx,r12d
-    shl ecx,11                              ; / 8 halves per xmm
-    pxor xmm0,xmm0
-.ly:
-    movdqu xmm1,[rsi]
-    pand xmm1,xmm2
-    pmaxuw xmm0,xmm1
-    add rsi,16
-    dec ecx
-    jnz .ly
-    pshufd xmm1,xmm0,0x4e
-    pmaxuw xmm0,xmm1
-    pshufd xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    pshuflw xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    pextrw eax,xmm0,0
-    mov [pf_ymax_v + 0],eax
-    lea rsi,[rbx+PFA_H_MOE]                 ; f16 [rows][8][512]
-    mov ecx,r12d
-    shl ecx,9                              ; / 8 halves per xmm
-    pxor xmm0,xmm0
-.lh:
-    movdqu xmm1,[rsi]
-    pand xmm1,xmm2
-    pmaxuw xmm0,xmm1
-    add rsi,16
-    dec ecx
-    jnz .lh
-    pshufd xmm1,xmm0,0x4e
-    pmaxuw xmm0,xmm1
-    pshufd xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    pshuflw xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    pextrw eax,xmm0,0
-    mov [pf_ymax_v + 4],eax
-    mov dword [pf_ymax_tag],'YMAX'
-    mov eax,1                               ; write(2, "YMAX" y h, 12)
-    mov edi,2
-    lea rsi,[pf_ymax_tag]
-    mov edx,12
-    syscall
-%ifdef PF_H16
-    lea rsi,[rbx+PFA_SHEXP_G]               ; f16 [rows][512]
-    mov ecx,r12d
-    shl ecx,6                               ; / 8 halves per xmm
-    pxor xmm0,xmm0
-.ls:
-    movdqu xmm1,[rsi]
-    pand xmm1,xmm2
-    pmaxuw xmm0,xmm1
-    add rsi,16
-    dec ecx
-    jnz .ls
-    pshufd xmm1,xmm0,0x4e
-    pmaxuw xmm0,xmm1
-    pshufd xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    pshuflw xmm1,xmm0,0xb1
-    pmaxuw xmm0,xmm1
-    pextrw eax,xmm0,0
-    mov [pf_smax_v],eax
-    mov dword [pf_smax_tag],'SMAX'
-    mov eax,1                               ; write(2, "SMAX" s, 8)
-    mov edi,2
-    lea rsi,[pf_smax_tag]
-    mov edx,8
-    syscall
-%endif
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rdi
-    pop rsi
-    pop rdx
-    pop rcx
-    pop rax
-    ret
-%endif
-
 pf_moe_experts:
 %ifdef PF_PG_GEMM
     jmp pf_moe_pg
@@ -1847,9 +1677,6 @@ phc_up:
     lea r11,[rbx+PFA_BA]
     PGSET r8, [r15+Q4Layer.attn_k], r11
     PGGO PFK_G_BA, BA, 0
-%ifdef DUMP_QKVZMAX
-    call pf_qkvzmax
-%endif
 %else
     PGSET r8, [r15+Q4Layer.attn_q], r10, [r15+Q4Layer.attn_k], r11
     PGGO PFK_G_GDN_IN, GDN_IN, %1
@@ -2742,9 +2569,6 @@ pf_ffn_block:
 %endif
     ; the sum of the 8 slots per token (j order) and the HC combine with the shared expert are
     ; pf_hc_cn in the layer loop (pf_hc_mix2 edx bit 1); pf_gemm_moe_combine_h is not launched
-%ifdef DUMP_YMAX
-    call pf_ymax
-%endif
 %endif
     ret
 %ifndef PF_GEMV_FALLBACK

@@ -43,12 +43,6 @@
 %ifdef PF_GEMV_FALLBACK
 %error "PF_MOE_C > PF_C needs the pf_gemm build (no PF_GEMV_FALLBACK)"
 %endif
-%ifdef DUMP_YMAX
-%error "DUMP_YMAX reads the default layout (PF_MOE_C = PF_C only)"
-%endif
-%ifdef DUMP_QKVZMAX
-%error "DUMP_QKVZMAX reads the default layout (PF_MOE_C = PF_C only)"
-%endif
 %endif
 %define PF_SYNC_DISPS           2000        ; sync before the PM4 ring (~4365) or kernarg ring (5632) fills
 
