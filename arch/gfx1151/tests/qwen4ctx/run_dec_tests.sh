@@ -3,7 +3,7 @@
 # each case runs the native kernel and the translated Plasm kernel it replaces on the same inputs, then
 # check_dec.py requires bit-identical outputs and checks them against a float64 / exact reference; a planted
 # corruption of every dump must be caught. Needs the translated blobs (arch/gfx1151/translate/build_kernels.sh,
-# default arch/gfx1151/build/isa/bin; override with TBIN=). Holds /tmp/qwen4-gpu.lock once, for the GPU runs only.
+# default arch/gfx1151/build/isa/bin; override with TBIN=). Holds /tmp/qwen4-gpu.lock around each GPU run (gpu_run.sh).
 # Usage: run_dec_tests.sh [case-name-filter]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,15 +18,15 @@ bash "$HERE/../../engines/qwen4ctx/build_dec.sh" > /dev/null && bash "$HERE/buil
 mkdir -p "$D"
 fail=0
 CASES=$(grep -v '^#' "$HERE/cases_dec.txt" | awk -v f="$F" 'NF && index($1, f)')
-# GPU runs: one lock hold for all cases (each run is ~1 s); a dispatch timeout (exit 2) stops the loop
-echo "$CASES" | flock -w 900 /tmp/qwen4-gpu.lock bash -c '
-  while read -r name args; do
-    timeout -k 5 60 "$0" "$1" "$2" "$3/$name.bin" $args > /dev/null; rc=$?
-    echo "$name $rc"; [ $rc -eq 2 ] && break
-  done' "$T/gpu_test_dec" "$DB" "$TBIN" "$D" > "$D/rc.txt"
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
+[ -n "$CASES" ] || { echo "no cases match '$F' in cases_dec.txt"; exit 1; }
 while read -r name args; do
-  rc=$(awk -v n="$name" '$1 == n {print $2}' "$D/rc.txt")
-  if [ "$rc" != 0 ]; then echo "RUN FAIL $name rc=${rc:-none}"; fail=1; [ "$rc" = 2 ] && { echo "dispatch timeout: stop"; exit 2; }; continue; fi
+  gpu_run 60 "$T/gpu_test_dec" "$DB" "$TBIN" "$D/$name.bin" $args < /dev/null > /dev/null; rc=$?
+  if [ $rc -ne 0 ]; then
+    echo "RUN FAIL $name rc=$rc ($(gpu_rc_text $rc))"; fail=1
+    gpu_hung $rc && { echo "GPU hang: stop"; exit 4; }
+    continue
+  fi
   dump="$D/$name.bin"
   python3 -I "$HERE/check_dec.py" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
   if python3 -I "$HERE/check_dec.py" --plant "$dump" > /dev/null 2>&1; then echo "PLANT NOT CAUGHT $name"; fail=1; fi

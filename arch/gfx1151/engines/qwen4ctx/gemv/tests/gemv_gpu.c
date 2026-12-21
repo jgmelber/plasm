@@ -72,7 +72,7 @@ static uint64_t new_ka(void) {
     return a;
 }
 static void sync_or_die(const char *what) {
-    if (kfd_sync() < 0) { fprintf(stderr, "%s: GPU timeout (stop and report; do not retry)\n", what); exit(3); }
+    if (kfd_sync() < 0) { fprintf(stderr, "%s: GPU timeout (stop and report; do not retry)\n", what); exit(4); }
 }
 
 // ---------------------------------------------------------------- deterministic inputs (splitmix64)
