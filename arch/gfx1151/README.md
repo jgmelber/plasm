@@ -20,9 +20,16 @@ builds the same engine as before. Everything below is opt-in.
 
 - Linux with the amdgpu KFD (tested: Linux 7.2.7, KFD ioctl 1.23, `amd_iommu=off`; Linux 6.17.0-1011-oem, IOMMU on), a Strix Halo with gfx1151.
   GTT must hold the weights (21.7 GiB) plus the context store (about 48.6 KB per context position).
-  Host RAM must also hold shard 2 (11.5 GiB, per-layer token embeddings): the gfx1151 build (`-DPLE_RESIDENT`)
-  faults it in at load and `mlock`s it (falls back to `MADV_POPULATE_READ` if `RLIMIT_MEMLOCK` is smaller), so
-  decode, which reads one row per token, never takes a page fault on it, even with the model on NFS.
+  Host RAM must also hold the two tables decode reads one row of per token: shard 2 (11.5 GiB, per-layer token
+  embeddings) and token_embd (0.33 GiB, the tail of shard 1). The gfx1151 build (`-DPLE_RESIDENT`) reads both into
+  anonymous memory locked with `mlock` (11.1 GiB), so decode never takes a page fault on them, even with the model
+  on NFS or a cold page cache. Memory budget for one engine: about 33 GiB of GTT (weights plus the context store)
+  plus the 11.1 GiB locked copy, plus a 1 GiB read window of page cache during the load. The lock needs
+  `RLIMIT_MEMLOCK` of at least 11.1 GiB (`ulimit -l`; `LimitMEMLOCK=infinity` in a systemd unit, see
+  `tools/serve/plasm-qwen4.service`). With a smaller limit the engine prints `QWEN4-KFD WARNING: PLE_RESIDENT could
+  not mlock ...` and pre-faults the file mapping instead (`MADV_POPULATE_READ`, not pinned): it runs, but under
+  memory pressure the kernel can evict those pages and decode slows down by page faults. A cgroup limit
+  (`MemoryMax`) below the budget makes the lock reclaim or OOM-kill the engine rather than fail cleanly.
 - NASM 2.16 or 3.01, GNU ld, gcc, python3.
 - ROCm's LLVM in `/opt/rocm/llvm/bin` (`llvm-mc`, `llvm-objdump`, `ld.lld`; tested with AMD LLVM 23.0.0git).
   Set `LLVM=<dir>` for another LLVM 20 or later.
