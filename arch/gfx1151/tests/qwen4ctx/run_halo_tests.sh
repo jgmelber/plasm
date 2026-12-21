@@ -55,9 +55,10 @@ if [ -z "$F" ] || [[ qsabatch == *"$F"* ]]; then
   flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B"
   rc=$?
   [ $rc -ne 0 ] && { echo "RUN FAIL qsabatch rc=$rc"; fail=1; }
-  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B" --plant 2048:1024 16000:9
+  out=$(flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B" --plant 2048:1024 16000:9 2>&1)
   rc=$?
-  [ $rc -ne 0 ] && { echo "PLANT NOT CAUGHT qsabatch"; fail=1; }
+  echo "$out" | tail -1
+  { [ $rc -eq 0 ] && echo "$out" | grep -q '^QSABATCH PLANTS CAUGHT'; } || { echo "PLANT NOT CAUGHT qsabatch (rc=$rc)"; fail=1; }
 fi
 [ $fail -eq 0 ] && echo "ALL QSA GPU TESTS PASS" || echo "QSA GPU TESTS FAILED"
 exit $fail

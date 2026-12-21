@@ -32,8 +32,11 @@ for cm in 1024 2048 4096; do
   done
 done
 run 1000 4 | tail -3
-run 300 1 1 > /dev/null; rc=$?
+# The plant counts as caught only when the test ran to its verdict: exit 1, a MISMATCH line and the final FAIL. A crash,
+# a timeout (124/137), a queue-start failure (3) or a usage error (2) is a failed plant run, not a caught plant.
+out=$(run 300 1 1); rc=$?
 if [ $rc -eq 75 ]; then echo "LOCK TIMEOUT plant (not run)"; fail=1
-elif [ $rc -eq 0 ]; then echo "PLANT NOT CAUGHT"; fail=1; else echo "plant caught"; fi
+elif [ $rc -eq 1 ] && echo "$out" | grep -q '^  MISMATCH' && [ "$(echo "$out" | tail -1)" = FAIL ]; then echo "plant caught"
+else echo "$out" | tail -3; echo "PLANT NOT CAUGHT (rc=$rc)"; fail=1; fi
 [ $fail -eq 0 ] && echo "ALL PFHC GPU TESTS PASS" || echo "PFHC GPU TESTS FAILED"
 exit $fail
