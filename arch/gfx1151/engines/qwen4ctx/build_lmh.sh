@@ -16,6 +16,8 @@ for s in "$HERE"/lmh_*.s; do
   "$LLVM/llvm-objdump" -d --mcpu=gfx1151 "$OUT/$k.so" > "$OUT/$k.dis"
   if grep -qiE 'invalid|<unknown>' "$OUT/$k.dis"; then echo "BAD DECODE in $k" >&2; exit 1; fi
   python3 -I "$PORT/arch/gfx1151/tools/mkblob.py" "$OUT/$k.so" "$k" "$OUT/$k.bin" > /dev/null
-  python3 -I "$PORT/arch/gfx1151/tests/qwen4ctx/kd_check.py" "$OUT/$k.bin" 0x4000
+  # code slots (qwen4_consts.inc): KSLOT_LMH_SCREEN_B1 8 KiB, KSLOT_LMH_PICK 4 KiB
+  case "$k" in k_lmh_screen_b1) slot=0x2000 ;; k_lmh_pick) slot=0x1000 ;; *) echo "no code slot known for $k" >&2; exit 1 ;; esac
+  python3 -I "$PORT/arch/gfx1151/tests/qwen4ctx/kd_check.py" "$OUT/$k.bin" $slot
 done
 echo LMH BUILD OK "$OUT"
