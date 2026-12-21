@@ -3,6 +3,9 @@
 # src/unicode-data.cpp (v1.1.1) in /opt/plasm. Edit the paths to yours. Build the engine first:
 #   WORK=/opt/plasm/build SERVE=1 PF=1 PF_C=512 MAX_SEQ=<ctx> /opt/plasm/src/arch/gfx1151/tools/build_qwen4.sh
 # It holds /tmp/qwen4-gpu.lock while it runs, so jobs that take the same lock (builds, GPU tests) wait for it.
+# Memory: about 33 GiB of GTT plus an 11.1 GiB mlock-ed host copy of the token tables (PLE_RESIDENT). The unit raises
+# LimitMEMLOCK so the lock also works with User= set; without it the engine logs "QWEN4-KFD WARNING: PLE_RESIDENT
+# could not mlock ..." and runs unpinned (decode can then page-fault). Do not set MemoryMax below ~45 GiB.
 # A failed GPU queue start makes the engine exit 3; Restart=on-failure starts it again.
 [Unit]
 Description=Plasm Qwen4 35B-A3B (gfx1151 KFD runtime, MTP=3), OpenAI API on 127.0.0.1:18563
@@ -17,6 +20,7 @@ ExecStart=/usr/bin/flock /tmp/qwen4-gpu.lock /usr/bin/python3 -I /opt/plasm/src/
     --gguf /opt/plasm/models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf \
     --udata /opt/plasm/unicode-data.cpp \
     --host 127.0.0.1 --port 18563 --model-id qwen4-35b-a3b-plasm
+LimitMEMLOCK=infinity
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=60
