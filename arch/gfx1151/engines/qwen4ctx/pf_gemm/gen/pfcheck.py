@@ -27,7 +27,18 @@ def main(out):
         blob = Path(os.path.join(out, "bin", name + ".bin")).read_bytes()
         kd = blob[:64]
         rsrc1, rsrc2 = struct.unpack_from("<II", kd, 0x30)
-        (rsrc1 & 0x3F) + 1  # GRANULATED_WORKITEM_VGPR_COUNT (units of 8 for wave32 in the field)
+        # the assembled descriptor must say what the manifest (generator) says: VGPRs (COMPUTE_PGM_RSRC1
+        # GRANULATED_WORKITEM_VGPR_COUNT, units of 8 for wave32) and static LDS (group_segment_fixed_size).
+        # gfx10+ allocates SGPRs at a fixed size; the RSRC1 SGPR field must be 0.
+        kd_vgpr = ((rsrc1 & 0x3F) + 1) * 8
+        (kd_lds,) = struct.unpack_from("<I", kd, 0)
+        kd_bad = []
+        if kd_vgpr != (max(e["vgpr"], 1) + 7) // 8 * 8:
+            kd_bad.append("descriptor VGPRs %d, manifest %d" % (kd_vgpr, e["vgpr"]))
+        if kd_lds != e["lds"]:
+            kd_bad.append("descriptor LDS %d, manifest %d" % (kd_lds, e["lds"]))
+        if (rsrc1 >> 6) & 0xF:
+            kd_bad.append("RSRC1 SGPR field %d (must be 0 on gfx11)" % ((rsrc1 >> 6) & 0xF))
         code = len(blob) - 256
         tg_en = (rsrc2 >> 7) & 1
         user_sgpr = (rsrc2 >> 1) & 0x1F
@@ -49,13 +60,16 @@ def main(out):
             ok = False
         if e["vgpr"] > 256:
             ok = False
+        if kd_bad:
+            ok = False
         bad += not ok
         print(
             "%-28s %5d %5d %6d %6d %5d %5d %7s %7s%s"
-            % (name, e["vgpr"], e["sgpr"], lds, code, w_v, w_l, grid, wgcu, "" if ok else "  <-- FAIL")
+            % (name, e["vgpr"], e["sgpr"], lds, code, w_v, w_l, grid, wgcu, "" if ok else "  <-- FAIL " + "; ".join(kd_bad))
         )
     print(
-        "checks: %d kernels, %d failing (kernarg <= 128 B, TGID_X + 2 user SGPRs, LDS <= 64 KiB, VGPR <= 256)"
+        "checks: %d kernels, %d failing (kernarg <= 128 B, TGID_X + 2 user SGPRs, LDS <= 64 KiB, VGPR <= 256, "
+        "descriptor VGPRs / LDS == manifest)"
         % (len(man), bad)
     )
     sys.exit(1 if bad else 0)
