@@ -11,7 +11,11 @@ When the engine fails, its last output lines go to stderr. kind names an exit-3 
   vmfault-create  "KFD VM FAULT va: ..." + "QUEUE START FAILED stage=...fffe" (GPU VM fault at CREATE_QUEUE)
   vmfault-fetch   "KFD VM FAULT va: ..." + "stage=...ffff" (fault on the queue's first fetch)
   sync-timeout    "KFD SYNC TIMEOUT" + "stage=...ffff" with no VM fault line (runtimes before the fail-fast report)
+  create-failed   "QWEN4-KFD FAIL code=0x...e110" (CREATE_QUEUE itself failed)
   other           any other exit 3;  - when the start did not exit 3.
+Since 0cce0a8 the KFD lines go to the engine's stderr, which serve_client merges into the lines read here, and stdout
+ends with "QWEN4-KFD FAIL code=0x...e110 / e111 / e112" (create / VM fault at create / start fence); either source
+classifies the start.
 The caller holds /tmp/qwen4-gpu.lock. Env: LOAD_TIMEOUT (s, default 600), REQ_TIMEOUT (s, default 120)."""
 
 import json
@@ -53,8 +57,11 @@ except sc.EngineDied as x:
     if x.rc == 3:
         t = "\n".join(x.tail)
         vm = "KFD VM FAULT" in t
-        res["kind"] = ("vmfault-create" if vm and "stage=fffffffffffffffe" in t else "vmfault-fetch" if vm
-                       else "sync-timeout" if "KFD SYNC TIMEOUT" in t else "other")
+        code = t.rsplit("FAIL code=", 1)[1].split()[0].lower() if "FAIL code=" in t else ""
+        res["kind"] = ("create-failed" if code.endswith("e110")
+                       else "vmfault-create" if code.endswith("e111") or (vm and "stage=fffffffffffffffe" in t)
+                       else "vmfault-fetch" if vm
+                       else "sync-timeout" if code.endswith("e112") or "KFD SYNC TIMEOUT" in t else "other")
 except sc.Hang as x:
     res["status"], res["rc"] = "hang", -1
     sys.stderr.write("%s\n" % x)
