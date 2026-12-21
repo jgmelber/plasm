@@ -109,6 +109,7 @@ s_idx_kn:       db '.indexer.k_norm.weight',0
 m_uploading:    db 'QWEN4-KFD: uploading 21.7 GiB weights to Navi 48 VRAM...',10,0
 m_uploaded:     db 'QWEN4-KFD: VRAM upload complete! Shard 2 Engram (11.5 GiB) mmap-ed in host RAM.',10,0
 %ifdef PLE_RESIDENT
+m_tok_notlast:  db 'QWEN4-KFD WARNING: PLE_RESIDENT: token_embd.weight is not the last tensor of shard 1; not copied (pre-faulted, not pinned)',10,0
 m_ple_warn:     db 'QWEN4-KFD WARNING: PLE_RESIDENT could not lock a host table copy (RLIMIT_MEMLOCK?): decode may page-fault',10,0
 %endif
 m_err_gguf:     db 'QWEN4-KFD FATAL: GGUF load error code=0x',0
@@ -248,6 +249,32 @@ resident_copy:
     pop r14
     pop r13
     pop r12
+    ret
+
+; tok_embd_is_last() -> eax = 1 when no tensor of shard 1 starts after token_embd.weight (so [token_embd, s1_end)
+; holds token_embd only and may be copied and unmapped), else 0.
+tok_embd_is_last:
+    push rbx
+    lea rdi,[t_tok_embd]
+    call gg_find_tensor_req
+    mov rdx,[rax+GGTensor.offset]
+    mov rcx,[tensor_count]
+    lea rbx,[tensors]
+.lp:
+    test rcx,rcx
+    jz .yes
+    cmp [rbx+GGTensor.offset],rdx
+    ja .no
+    add rbx,GGTensor_size
+    dec rcx
+    jmp .lp
+.yes:
+    mov eax,1
+    pop rbx
+    ret
+.no:
+    xor eax,eax
+    pop rbx
     ret
 
 ; drop_file_cache(rdi = path, rsi = offset, rdx = bytes, 0 = to the end): posix_fadvise(POSIX_FADV_DONTNEED) on the
@@ -718,6 +745,13 @@ qwen4_load_models:
     mov eax,28                  ; SYS_madvise
     syscall
 .tok_copy:
+    call tok_embd_is_last       ; a GGUF with a tensor after token_embd: keep the file mapping (never unmap it)
+    test eax,eax
+    jnz .tok_last
+    lea rdi,[m_tok_notlast]
+    call kfd_print_str
+    jmp .tok_populate
+.tok_last:
     mov rdi,[g_tok_embd_host]
     and rdi,-4096
     mov rsi,[s1_end]
@@ -746,6 +780,7 @@ qwen4_load_models:
 .tok_file:
     lea rdi,[m_ple_warn]
     call kfd_print_str
+.tok_populate:
     mov rdi,[g_tok_embd_host]
     and rdi,-4096
     mov rsi,[s1_end]
