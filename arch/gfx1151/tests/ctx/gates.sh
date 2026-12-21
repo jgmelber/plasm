@@ -14,7 +14,9 @@
 #   ids: idcheck.py: b-pf greedy ids on REF's 4 prompts (pN.ids.json) identical to REF's plasm.pN.r0.json
 #   3. gates: for N in 1024 4096 16384: llama.cpp greedy ids (p3_ctx.sh, same GGUF), then Plasm b-pf on the same
 #             prompt ids, timed (timed_serve.py): identical prefix, prefill tok/s, decode tok/s; per-token b-tok
-#             on 1K as the chunked-vs-per-token check. Kernel-log fault count at the end.
+#             on 1K as the chunked-vs-per-token check. Each fails on a failed run or fewer than GATE_MIN_PREFIX
+#             (default 1) identical leading ids; tok/s are informational. GPU faults in the kernel log since the start
+#             fail the stage when the journal is readable (sudo -n journalctl), else they are reported unavailable.
 #   4. soak (long, opt-in: SOAK=1 with "pr"/"all", or the "soak" stage; prompts from REF, else the gates' p3ctx ids):
 #             starts.sh STARTS (default 100) engine starts, soak.py SOAK_N (default 200) requests on one engine,
 #             cold_start.py (shard 2 evicted before a start: decode speed must not drop).
@@ -33,12 +35,17 @@ SHARD1=$PLASM_MODEL_DIR/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.ggu
 O=$WORK/gates; mkdir -p $O
 L="flock -w 900 /tmp/qwen4-gpu.lock"
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a $O/gates.log; }
-SUMMARY=(); FAILED=0
+SUMMARY=(); FAILED=0; T_START=$(date +%s)
 res() { # res NAME RC DETAIL: log a checked step and remember it for the summary
   local v=PASS; [ "$2" = 0 ] || { v=FAIL; FAILED=1; }
   log "$1 rc=$2 $3"; SUMMARY+=("$v  $1  $3")
 }
 stage=${1:-all}
+case "$stage" in
+  pr|all|build|link|unit|ids|gates|soak) ;;
+  -h|--help|help) sed -n '2,/^set -u/p' "$0" | sed '$d'; exit 0 ;;
+  *) echo "gates.sh: unknown stage '$stage' (pr|all|build|link|unit|ids|gates|soak)" >&2; exit 2 ;;
+esac
 on() { local s; for s in "$@"; do [ "$stage" = "$s" ] && return 0; done; return 1; }
 REF=${REF:-${PLASM_GATES_REF:-}}
 if [ -n "${REF:-}" ]; then P1K=$REF/p1024.ids.json; P16K=$REF/p16384.ids.json
@@ -85,22 +92,51 @@ if on pr ids || { on all && [ -n "${REF:-}" ]; }; then
   res "4-prompt ids" $? "$(tail -1 $O/i-ids.log)"
 fi
 if on all gates; then
+  # Each N: llama.cpp reference ids (p3_ctx.sh), then Plasm b-pf timed on the same ids. The step fails when either run
+  # fails, the summary is missing, or fewer than GATE_MIN_PREFIX (default 1: the prefill's own token) leading ids agree.
+  # The tok/s figures in the line are informational.
   for N in 1024 4096 16384; do
     OUT=$WORK/p3ctx ENG=$WORK/b-pf/qwen4/build/qwen4_kfd bash $PORT/arch/gfx1151/tests/p3/p3_ctx.sh $N g$N 256 > $O/g$N.p3.log 2>&1
+    rc_ref=$?
     $L timeout 3600 python3 -I $PORT/arch/gfx1151/tests/ctx/timed_serve.py $WORK/b-pf/qwen4/build/qwen4_kfd $WORK/p3ctx/g$N.ids.json 256 $O/g$N.timed.json > $O/g$N.timed.log 2>&1
-    python3 -I - $N $WORK/p3ctx/g$N.ids.json $O/g$N.timed.json <<'PY' | tee -a $O/gates.log
+    rc_run=$?
+    msg=$(python3 -I - $N $WORK/p3ctx/g$N.ids.json $O/g$N.timed.json ${GATE_MIN_PREFIX:-1} <<'PY' 2>&1
 import json, sys
-n = sys.argv[1]
+n, minp = sys.argv[1], int(sys.argv[4])
 d = json.load(open(sys.argv[2])); t = json.load(open(sys.argv[3]))
 a, b = t.get('plasm', []), d.get('llama', [])
 k = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
-print('GATE %s: prompt %d, identical prefix %d of %d, prefill %.1f tok/s, decode %.1f tok/s, ttft %.2f s'
-      % (n, t['n_prompt'], k, min(len(a), len(b)), t.get('prefill_tok_s', 0), t.get('decode_tok_s', 0), t.get('ttft_s', 0)))
+print('prompt %d, identical prefix %d of %d, prefill %.1f tok/s, decode %.1f tok/s, ttft %.2f s'
+      % (t['n_prompt'], k, min(len(a), len(b)), t.get('prefill_tok_s', 0), t.get('decode_tok_s', 0), t.get('ttft_s', 0)))
+sys.exit(0 if t.get('rc') == 0 and b and k >= minp else 1)
 PY
+)
+    rc_sum=$?
+    rc=0; [ $rc_ref = 0 ] && [ $rc_run = 0 ] && [ $rc_sum = 0 ] || rc=1
+    res "gate $N vs llama.cpp" $rc "$(echo "$msg" | tail -1) (p3_ctx rc=$rc_ref, timed rc=$rc_run)"
   done
   $L timeout 3600 python3 -I $PORT/arch/gfx1151/tests/ctx/timed_serve.py $WORK/b-tok/qwen4/build/qwen4_kfd $WORK/p3ctx/g1024.ids.json 256 $O/t1024.timed.json > $O/t1024.timed.log 2>&1
-  python3 -I -c "import json;a=json.load(open('$O/g1024.timed.json'))['plasm'];b=json.load(open('$O/t1024.timed.json'))['plasm'];k=next((i for i in range(min(len(a),len(b))) if a[i]!=b[i]),min(len(a),len(b)));print('chunked vs per-token at 1K: identical prefix',k,'of',min(len(a),len(b)))" | tee -a $O/gates.log
-  log "kernel faults this boot: $(sudo -n journalctl -k -b 0 --no-pager | grep -cE 'page fault|amdgpu.*(error|timeout|hang)')"
+  rc_run=$?
+  msg=$(python3 -I - $O/g1024.timed.json $O/t1024.timed.json ${GATE_MIN_PREFIX:-1} <<'PY' 2>&1
+import json, sys
+a, b = (json.load(open(f)) for f in sys.argv[1:3])
+x, y = a.get('plasm', []), b.get('plasm', [])
+k = next((i for i in range(min(len(x), len(y))) if x[i] != y[i]), min(len(x), len(y)))
+print('identical prefix %d of %d' % (k, min(len(x), len(y))))
+sys.exit(0 if a.get('rc') == 0 and b.get('rc') == 0 and y and k >= int(sys.argv[3]) else 1)
+PY
+)
+  rc_sum=$?
+  rc=0; [ $rc_run = 0 ] && [ $rc_sum = 0 ] || rc=1
+  res "chunked vs per-token at 1K" $rc "$(echo "$msg" | tail -1) (timed rc=$rc_run)"
+  # GPU faults logged by the kernel since this run started; needs passwordless journalctl (sudo -n), else unavailable
+  if J=$(sudo -n journalctl -k --since "@$T_START" --no-pager 2>/dev/null); then
+    nf=$(printf '%s\n' "$J" | grep -cE 'page fault|amdgpu.*(error|timeout|hang)')
+    res "kernel GPU faults since start" $([ "$nf" = 0 ] && echo 0 || echo 1) "$nf"
+  else
+    log "kernel GPU faults since start: unavailable (needs passwordless 'sudo -n journalctl'); not checked"
+    SUMMARY+=("INFO  kernel GPU faults  unavailable (no journal access)")
+  fi
 fi
 if on soak || { on all pr && [ "${SOAK:-0}" = 1 ]; }; then
   C=$PORT/arch/gfx1151/tests/ctx
