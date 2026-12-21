@@ -126,10 +126,8 @@ if [ "$PF" = 1 ]; then
   [ "$PF_MOE_C" != "$PF_C" ] && PDEFS+=("-DPF_MOE_C=$PF_MOE_C")
   [ "$PF_MOE_C" != "$PF_C" ] && [ "${GDN_PIPE:-1}" = 1 ] && PDEFS+=(-DPF_GDN_PIPE)  # GDN piece pipeline (0: plain piece loop, A/B)
   [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK)
-  [ "${DUMP_QKVZMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_QKVZMAX)   # rule-10 range check of the f16 QKVZ rows (stderr; off by default)
   [ "$PF_H16" = 1 ] && PDEFS+=(-DPF_H16)           # dense f16 GEMMs (gdn_in/qsa_in/out/shexp_dn; 0 = iu8, A/B)
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
-  [ "${DUMP_YMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_YMAX)  # per-layer max |Ypair|, max |H| to stderr (rule-10 range check)
   "$NASM" $W -DMTP_K=$MTP_K "${PDEFS[@]}" -I.. -I. -f elf64 prefill_qwen4.asm -o build/prefill_qwen4.o
   PF_OBJ+=(build/prefill_qwen4.o)
 fi
