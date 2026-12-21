@@ -3101,9 +3101,12 @@ def m16_epi_dn(k, TM, vacc, v16, vh, sw, sR, sOff, sMg, sTile, sY, sSW, sT, sCm,
 # 128-column tile) into LDS; A rows (Q8_1 -> f16) by threads t < BM.
 # ----------------------------------------------------------------------------------------------
 # build_dense16 tile order: bands of H16_GM M-groups (218, C = 2048, us per call, M-group-fastest -> 2:
-# gdn_in 3435 -> 2957, qsa_in 3564 -> 2184, out 1708..2467 -> 968). PF_GM_SWEEP="1,2,64" adds pf_gemm_h16g<gm>_* (gm clamped to nMG).
+# gdn_in 3435 -> 2957, qsa_in 3564 -> 2184, out 1708..2467 -> 968). --gm-sweep=1,2,64 adds pf_gemm_h16g<gm>_* (gm clamped to nMG).
 H16_GM = 2
-SHX_TM = int(os.environ.get("PF_SHX_TM", "8"))  # pf_gemm_h16_shexp_gu M-tile (16 TM rows per WG)
+# Experiment knobs: command-line flags only (pfgen.py OUT CMAX [--shx-tm=N] [--gm-sweep=a,b,..]), never the
+# environment, so a stray export cannot change the shipped kernels (review finding: generator env vars).
+SHX_TM = 8  # pf_gemm_h16_shexp_gu M-tile (16 TM rows per WG); --shx-tm
+GM_SWEEP = []  # extra pf_gemm_h16g<gm>_* tile-order variants; --gm-sweep
 H16_M1032 = 0xE408E408  # f16 pair (-1032, -1032): 1024 + q (q = 0..15) -> q - 8, exact
 H16_SIXTEENTH = 0x2C002C00  # f16 pair (1/16, 1/16)
 
@@ -3538,7 +3541,7 @@ def variants(CMAX):
     # gdn_in with an f16 QKVZ output ([C][12288] halves; pf_gdn_scan_h reads it): half the bytes of the f32 rows
     V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": 8, "segs": [("Q4_0", 12288)], "out16": True,
               "name": "pf_gemm_h16o_gdn_in_c%d" % c})
-    for gm in [int(x) for x in os.environ.get("PF_GM_SWEEP", "").split(",") if x]:  # tile-order experiments
+    for gm in GM_SWEEP:  # tile-order experiments
         for nm, K, segs, o16 in (("gdn_in", 2048, [("Q4_0", 12288)], False), ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)], False),
                                  ("out", 4096, [("Q4_0", 2048)], False)):
             if True:  # gm >= nMG: the M-group-fastest order
@@ -3558,7 +3561,7 @@ def variants(CMAX):
     B.append({"gm": 2, "name": "pf_gemm_bf16_router_c%d" % c, "K": 2048, "segs": [("BF16", 256)], "CMAX": c})
     B.append({"gm": 8, "name": "pf_gemm_bf16_ple_c%d" % c, "K": 2048, "segs": [("BF16", 8192), ("BF16", 2048)], "CMAX": c})
     B.append({"gm": 2, "name": "pf_gemm_bf16_indexer_c%d" % c, "K": 2048, "segs": [("BF16", 512), ("BF16", 128)], "CMAX": c})
-    for gm in [int(x) for x in os.environ.get("PF_GM_SWEEP", "").split(",") if x]:  # tile-order experiments
+    for gm in GM_SWEEP:  # tile-order experiments
         for b_ in list(B[:3]):
             B.append(dict(b_, gm=gm, name=b_["name"].replace("pf_gemm_bf16_", "pf_gemm_bf16g%d_" % gm)))
     return V, B
@@ -3692,6 +3695,13 @@ if __name__ == "__main__":
         else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "src")
     )
     cm = tuple(int(x) for x in sys.argv[2].split(",")) if len(sys.argv) > 2 else (128, 256, 512)
+    for a in sys.argv[3:]:
+        if a.startswith("--shx-tm="):
+            SHX_TM = int(a.split("=", 1)[1])
+        elif a.startswith("--gm-sweep="):
+            GM_SWEEP = [int(x) for x in a.split("=", 1)[1].split(",") if x]
+        else:
+            sys.exit("pfgen.py: unknown option %s" % a)
     m = generate(out, cm)
     for n, e in sorted(m.items()):
         print(
