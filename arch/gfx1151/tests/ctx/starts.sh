@@ -15,7 +15,8 @@
 #      gates.sh; the first 128 are used), OUT (default $WORK/starts), PLASM_MODEL_DIR,
 #      COLD=1 (evict both model shards from the page cache before every start: cold_start.py --evict-only),
 #      GAP (idle seconds between starts, default 0), STOP_AFTER (see above), GPU_LOCK (lock file, default /tmp/qwen4-gpu.lock; only for testing this script).
-# Exit: 0 when every start is ok, 1 when there were transient failures only, 2 when persistent (or a hang).
+# Exit: 0 when every start is ok, 1 when there were transient failures only, 2 when persistent (or a hang), 3 when the
+# GPU lock stayed busy for LOCK_WAIT s (default 3600) before a start (not run; recorded as neither a hang nor a fault).
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PORT="$(cd "$HERE/../../../.." && pwd)"
@@ -27,13 +28,17 @@ OUT=${OUT:-$WORK/starts}; mkdir -p "$OUT"
 [ -x "$ENG" ] || { echo "no engine $ENG"; exit 1; }
 [ -f "$IDS" ] || { echo "no prompt ids $IDS"; exit 1; }
 T="$OUT/starts.tsv"
+GPU_LOCK="${GPU_LOCK:-/tmp/qwen4-gpu.lock}"
 : > "$T"
 for i in $(seq 1 "$N"); do
   [ "$i" -gt 1 ] && sleep "${GAP:-0}"            # idle GPU between starts (outside the lock)
   [ "${COLD:-0}" = 1 ] && python3 -I "$HERE/cold_start.py" --evict-only
   ts=$(date -u +%FT%TZ)
-  line=$(flock -w 3600 "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 900 python3 -I "$HERE/start_once.py" "$ENG" "$IDS" 16 128 \
-         2> "$OUT/err.$i")
+  line=$(flock -E 75 -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 900 python3 -I "$HERE/start_once.py" "$ENG" "$IDS" 16 128 \
+         2> "$OUT/err.$i"); lrc=$?
+  if [ $lrc = 75 ]; then   # the GPU lock wait ran out: no start happened (not a hang, not a fault)
+    echo "GPU lock $GPU_LOCK busy for ${LOCK_WAIT:-3600} s before start $i: stopping (not run)"; lockout=1; break
+  fi
   [ -z "$line" ] && line="hang -1 - 0 0 - - - -"  # the client itself timed out
   [ -s "$OUT/err.$i" ] || rm -f "$OUT/err.$i"     # kept only for failed starts: the engine's last lines
   echo "$i $line $ts" | tee -a "$T"
@@ -81,3 +86,6 @@ if any(fail):
             name, avg(rs, 6), avg(rs, 7), avg(rs, 8)))
 sys.exit(2 if persistent else (1 if any(fail) else 0))
 PY
+rc=$?
+[ "${lockout:-0}" = 1 ] && [ $rc = 0 ] && rc=3   # not every start ran
+exit $rc

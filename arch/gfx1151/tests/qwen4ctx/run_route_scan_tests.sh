@@ -21,7 +21,7 @@ T="$E/build/test"
 P="$E/build-prefill"
 D="$E/build/dec"
 F="${1:-}"
-LOCK="flock -E 75 -w ${LOCK_WAIT:-3600} /tmp/qwen4-gpu.lock"
+LOCK="flock -E 75 -w ${LOCK_WAIT:-3600} ${GPU_LOCK:-/tmp/qwen4-gpu.lock}"
 . "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
 { bash "$E/build_dec.sh" && bash "$E/build_prefill.sh" && bash "$HERE/build_gpu_tests.sh"; } > /dev/null 2>&1 \
   || { echo BUILD FAILED; exit 1; }

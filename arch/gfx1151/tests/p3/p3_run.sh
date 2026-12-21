@@ -18,7 +18,7 @@ M=$PLASM_MODEL_DIR/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
 LL=${LL:?set LL to the install prefix of a llama.cpp build (LL/bin/llama-server)}
 cd $O || exit
 echo "start $(date -u +%FT%TZ)" > $TAG.log
-flock -w 1800 /tmp/qwen4-gpu.lock timeout -k 10 1800 $ENG "$P" > $TAG.plasm.txt 2>&1
+flock -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 1800 $ENG "$P" > $TAG.plasm.txt 2>&1
 echo "plasm exit=$? $(date -u +%FT%TZ)" >> $TAG.log
 python3 -I - $TAG <<'PY'
 import re, sys, json
@@ -31,7 +31,7 @@ print("prompt tokens", len(pids), "plasm tokens", len(oids))
 PY
 N=$(python3 -I -c "import json;print(len(json.load(open('$TAG.ids.json'))['plasm']))")
 [ "$N" -gt 0 ] || { echo "no plasm tokens" >> $TAG.log; exit 1; }
-flock -w 1800 /tmp/qwen4-gpu.lock bash -c "
+flock -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" bash -c "
   LD_LIBRARY_PATH=$LL/lib:$LL/lib/x86_64-linux-gnu $LL/bin/llama-server -m $M -ngl 99 -c 4096 -np 1 --port 18093 --host 127.0.0.1 > $TAG.server.log 2>&1 &
   SP=\$!
   for i in \$(seq 1 300); do curl -sf 127.0.0.1:18093/health >/dev/null && break; sleep 1; done

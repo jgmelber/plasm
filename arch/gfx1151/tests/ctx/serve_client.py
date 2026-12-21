@@ -217,7 +217,9 @@ class gpu_lock:
     A blocking flock (bounded by SIGALRM), not a LOCK_NB poll: a poller loses every hand-over to flock(1) waiters,
     which the kernel wakes the moment the lock is released. Main thread only."""
 
-    def __init__(self, wait_s=3600.0, path="/tmp/qwen4-gpu.lock"):
+    def __init__(self, wait_s=None, path=None):
+        path = path or os.environ.get("GPU_LOCK", "/tmp/qwen4-gpu.lock")
+        wait_s = float(os.environ.get("LOCK_WAIT", "3600")) if wait_s is None else wait_s
         self.wait_s, self.path = wait_s, path
 
     def __enter__(self):

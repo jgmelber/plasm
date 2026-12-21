@@ -10,4 +10,4 @@ for n in $names; do
 done
 nasm -w-reloc-rel -w-reloc-abs -f elf64 -I ../../../runtime/ ../../../runtime/kfd.asm -o $O/kfd.o
 gcc -O2 -w -no-pie mbench/mb_run.c $O/kfd.o -o $O/mb_run 2>/dev/null
-flock -w 3600 /tmp/qwen4-gpu.lock $O/mb_run $O $names
+flock -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" $O/mb_run $O $names

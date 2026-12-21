@@ -6,17 +6,20 @@
 # stage it reached, UTC time and host memory state (MemAvailable, page cache, GTT in use) -> build/loop.tsv; the
 # output of failed runs -> build/loop.<i>.log. A run that times out stops the loop (GPU hang: report, never retry).
 # GAP=<s> idles the GPU between runs. STOP_AFTER (default 5) consecutive failures stop it too and classify the fault PERSISTENT (the compute queue is
-# wedged until a reset); failures a later run recovers from are TRANSIENT. Exit 0 none, 1 transient, 2 persistent.
+# wedged until a reset); failures a later run recovers from are TRANSIENT. Exit 0 none, 1 transient, 2 persistent,
+# 3 not run (no build/p1_smoke, or the GPU lock stayed busy for LOCK_WAIT s). GPU_LOCK: the lock file.
 set -u
 cd "$(dirname "$0")" || exit
 N=${1:?usage: loop.sh N [mode]}
+[ -x build/p1_smoke ] || { echo "no build/p1_smoke (run build.sh)"; exit 3; }
 T=build/loop.tsv; : > $T
 mem() { awk '/^MemAvailable/{a=$2}/^Cached:/{c=$2}END{printf "%.1f %.1f", a/1048576, c/1048576}' /proc/meminfo
         cat /sys/class/drm/card*/device/mem_info_gtt_used 2>/dev/null | awk '{s+=$1}END{printf " %.1f", s/1073741824}'; }
 for i in $(seq 1 "$N"); do
   [ "$i" -gt 1 ] && sleep "${GAP:-0}"            # idle GPU between runs (outside the lock)
   ts=$(date -u +%FT%TZ); m=$(mem)
-  flock -w 3600 "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 180 ./build/p1_smoke ${2:-} > build/loop.out 2>&1; rc=$?
+  flock -E 75 -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 180 ./build/p1_smoke ${2:-} > build/loop.out 2>&1; rc=$?
+  [ $rc = 75 ] && { echo "GPU lock busy for ${LOCK_WAIT:-3600} s before run $i: stopping (not run, not a fault)"; exit 3; }
   last=$(grep -oE 'P1 STAGE [QABC] PASS|P1 FAIL stage=[0-9a-fA-Fx]+|KFD SYNC TIMEOUT|KFD VM FAULT|KFD QUEUE START FAILED stage=[0-9a-f]+|P1 MARKER NOT seen' build/loop.out \
          | tail -1 | tr ' ' _)
   echo "$i $rc ${last:--} $m $ts" | tee -a $T

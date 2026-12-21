@@ -24,7 +24,7 @@ LLVM="${LLVM:-/opt/rocm/llvm/bin}"
 NASM="${NASM:-nasm}"
 export PLASM_MODEL_DIR="${MODELS:-$PORT/models}"
 PF_C="${PF_C:-512}"
-LOCK=/tmp/qwen4-gpu.lock
+LOCK="${GPU_LOCK:-/tmp/qwen4-gpu.lock}"
 . "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
 CC="${CC:-$(command -v cc || command -v gcc || echo "$LLVM/clang")}"
 mkdir -p "$W"

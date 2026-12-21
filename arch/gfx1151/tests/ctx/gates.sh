@@ -33,7 +33,11 @@
 #      BASE (git rev for gfx1201_ident.sh; default: the merge base of HEAD and origin/main, which must differ from
 #      HEAD), PROMPTS (pN.ids.json for "ref"), NASM, LLVM.
 # Stages that run the engine (pr, ids, all, gates, soak, ref) first check that both GGUF shards exist.
-# Every build and GPU run holds /tmp/qwen4-gpu.lock. A dispatch timeout = GPU hang: stop, report.
+# Every build and GPU run holds the GPU lock (GPU_LOCK, default /tmp/qwen4-gpu.lock; LOCK_WAIT s, default 3600). Stop
+# the example service unit first (arch/gfx1151/tools/serve/plasm-qwen4.service holds the lock while it runs).
+# On a host where several users share the GPU and /tmp is sticky with fs.protected_regular=2, another user's lock
+# file in /tmp cannot be opened: set GPU_LOCK to a file in a shared, non-sticky directory. A dispatch timeout = GPU
+# hang: stop, report.
 # Ends with one line per checked step and "GATES PASS|FAIL"; exit 1 when any step failed.
 set -u
 PORT=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -42,7 +46,7 @@ export PLASM_MODEL_DIR=${MODELS:-$PORT/models}
 SHARD1=$PLASM_MODEL_DIR/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
 SHARD2=$PLASM_MODEL_DIR/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
 O=$WORK/gates; mkdir -p $O
-L="flock -w 900 /tmp/qwen4-gpu.lock"
+L="flock -w ${LOCK_WAIT:-3600} ${GPU_LOCK:-/tmp/qwen4-gpu.lock}"
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a $O/gates.log; }
 SUMMARY=(); FAILED=0; T_START=$(date +%s)
 res() { # res NAME RC DETAIL: log a checked step and remember it for the summary

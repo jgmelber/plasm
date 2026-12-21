@@ -22,7 +22,7 @@ TEXT=${TEXT:-$(python3 -I -c 'import argparse; print(argparse.__file__)')}
 CTX=$((N + NEW + 512))
 cd $O || exit
 echo "start $(date -u +%FT%TZ) n_prompt=$N n_new=$NEW text=$TEXT eng=$ENG" > $TAG.log
-flock -w 3600 /tmp/qwen4-gpu.lock bash -c "
+flock -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" bash -c "
   LD_LIBRARY_PATH=$LL/lib:$LL/lib/x86_64-linux-gnu $LL/bin/llama-server -m $M -ngl 99 -c $CTX -np 1 --port 18094 --host 127.0.0.1 > $TAG.server.log 2>&1 &
   SP=\$!
   for i in \$(seq 1 300); do curl -sf 127.0.0.1:18094/health >/dev/null && break; sleep 1; done
@@ -52,7 +52,7 @@ PY
   kill \$SP; wait \$SP 2>/dev/null
 " >> $TAG.log 2>&1
 [ -s $TAG.ids.json ] || { echo "no llama ids" >> $TAG.log; cat $TAG.log; exit 1; }
-flock -w 3600 /tmp/qwen4-gpu.lock timeout -k 10 7200 python3 -I - "$ENG" "$TAG" "$NEW" >> $TAG.log 2>&1 <<'PY'
+flock -w "${LOCK_WAIT:-3600}" "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 7200 python3 -I - "$ENG" "$TAG" "$NEW" >> $TAG.log 2>&1 <<'PY'
 import json, struct, subprocess, sys, time
 eng, tag, new = sys.argv[1], sys.argv[2], int(sys.argv[3])
 d = json.load(open(tag + '.ids.json'))
