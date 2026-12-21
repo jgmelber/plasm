@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""soak.py <engine> <ids.json> [--n 200] [--seed 1] [--probe ids.json] [--out DIR] - serve soak: ONE serve engine (SERVE=1 PF=1 build),
---n sequential greedy requests, holding /tmp/qwen4-gpu.lock for the whole run.
+"""soak.py <engine> <ids.json> [--n 200] [--seed 1] [--probe ids.json] [--out DIR]
+   soak.py <engine> --whole a.ids.json,b.ids.json,... [--new 512] [--n 200] [--out DIR]
+Serve soak: ONE serve engine (SERVE=1 PF=1 build), --n sequential greedy requests, holding /tmp/qwen4-gpu.lock for
+the whole run.
 
+--whole (decode-heavy): the requests cycle through the given whole prompts, each with --new tokens (capped by the
+context), so every prompt is repeated n / len(prompts) times: each repeat must give the first run's ids, and drift is
+checked per prompt (decode tok/s, last quarter of the run vs the first quarter).
+Default (prefill-heavy mix):
 Requests (seeded): prompts are the first n_ids ids of ids.json (>= 16K ids, e.g. gates.sh's p3ctx/g16384.ids.json),
 n_ids log-uniform in 8 .. 16384 and max_new log-uniform in 1 .. 512 (capped so prompt + max_new fits the engine's
 context, its "C:" line); every 10th request repeats an earlier one; every 20th (from the first) is the probe
@@ -31,6 +37,11 @@ import serve_client as sc
 GROW_KIB = 64 * 1024
 
 
+def plan_whole(n, lens, new, max_total):
+    return [{"kind": "whole", "src": i % len(lens), "n_ids": lens[i % len(lens)],
+             "new": max(1, min(new, max_total - lens[i % len(lens)]))} for i in range(n)]
+
+
 def plan(n, seed, n_avail, n_probe, max_total):
     rng = random.Random(seed)
     reqs = []
@@ -52,13 +63,18 @@ def plan(n, seed, n_avail, n_probe, max_total):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine")
-    ap.add_argument("ids")
+    ap.add_argument("ids", nargs="?")
+    ap.add_argument("--whole", help="comma-separated whole-prompt ids files (decode-heavy mode)")
+    ap.add_argument("--new", type=int, default=512)
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--probe")
     ap.add_argument("--out", default=".")
     a = ap.parse_args()
-    ids = sc.load_ids(a.ids)
+    whole = [sc.load_ids(f) for f in a.whole.split(",")] if a.whole else None
+    if not whole and not a.ids:
+        ap.error("give ids.json or --whole")
+    ids = sc.load_ids(a.ids) if a.ids else []
     probe = sc.load_ids(a.probe) if a.probe else ids[:1024]
     os.makedirs(a.out, exist_ok=True)
     log = open(os.path.join(a.out, "soak.jsonl"), "w")
@@ -77,12 +93,17 @@ def main():
         if e is None:
             print("SOAK FAIL: three starts exited 3")
             return 1
-        reqs = plan(a.n, a.seed, len(ids), len(probe), e.max_total or 32764)
+        if whole:
+            reqs = plan_whole(a.n, [len(w) for w in whole], a.new, e.max_total or 32764)
+        else:
+            reqs = plan(a.n, a.seed, len(ids), len(probe), e.max_total or 32764)
         t_run = time.monotonic()
         for i, q in enumerate(reqs):
             deadline = 120 + q["n_ids"] / 100.0 + q["new"] / 5.0
             try:
-                r = e.request(probe if q["kind"] == "probe" else ids[: q["n_ids"]], q["new"], timeout=deadline)
+                prompt = (whole[q["src"]] if q["kind"] == "whole" else probe if q["kind"] == "probe"
+                          else ids[: q["n_ids"]])
+                r = e.request(prompt, q["new"], timeout=deadline)
             except sc.Hang:
                 errs.append("request %d (%d ids, %d new): no reply in %.0f s: HANG" % (i, q["n_ids"], q["new"], deadline))
                 e.kill()
@@ -103,7 +124,7 @@ def main():
                 errs.append("request %d: no stats line" % i)
             elif int(dec_line.split("Decoded tokens:")[1].split()[0]) != len(r["ids"]):
                 errs.append("request %d: stats %r vs %d T: lines" % (i, dec_line, len(r["ids"])))
-            key = (q["kind"] == "probe", q["n_ids"], q["new"])
+            key = (q["kind"], q.get("src"), q["n_ids"], q["new"])
             if key in first and first[key] != r["ids"]:
                 k = next((j for j in range(min(len(first[key]), len(r["ids"]))) if first[key][j] != r["ids"][j]),
                          min(len(first[key]), len(r["ids"])))
@@ -126,12 +147,22 @@ def main():
         run_s = time.monotonic() - t_run
     n = len(rows)
     quarter = max(1, n // 4)
-    probes = [r for r in rows if r["kind"] == "probe" and r["dec"]]
-    p_first = [r["dec"] for r in probes if r["i"] < quarter] or [r["dec"] for r in probes[:1]]
-    p_last = [r["dec"] for r in probes if r["i"] >= n - quarter] or [r["dec"] for r in probes[-1:]]
-    drift = (sum(p_last) / len(p_last)) / (sum(p_first) / len(p_first)) if p_first and p_last else float("nan")
+    def drift_of(sel):
+        sel = [r for r in sel if r["dec"]]
+        f = [r["dec"] for r in sel if r["i"] < quarter] or [r["dec"] for r in sel[:1]]
+        l = [r["dec"] for r in sel if r["i"] >= n - quarter] or [r["dec"] for r in sel[-1:]]
+        return f, l, ((sum(l) / len(l)) / (sum(f) / len(f)) if f and l else float("nan"))
+    if whole:  # per prompt; report the worst
+        per = {k: drift_of([r for r in rows if r.get("src") == k]) for k in range(len(whole))}
+        wk = min(per, key=lambda k: per[k][2] if per[k][2] == per[k][2] else 9)
+        p_first, p_last, drift = per[wk]
+        for k, (f, l, d) in sorted(per.items()):
+            print("  prompt %d (%d ids): decode first/last quarter %.1f / %.1f tok/s (x%.3f)" % (
+                k, len(whole[k]), sum(f) / max(len(f), 1), sum(l) / max(len(l), 1), d))
+    else:
+        p_first, p_last, drift = drift_of([r for r in rows if r["kind"] == "probe"])
     if p_first and p_last and drift < 0.95:
-        errs.append("probe decode drift: last quarter / first quarter = %.3f" % drift)
+        errs.append("decode drift: last quarter / first quarter = %.3f" % drift)
     mem = ""
     if n > 10:
         base = rows[min(9, n - 1)]
@@ -142,14 +173,16 @@ def main():
             mem += " %s %+d MiB" % (k[:3], (top - base[k]) // 1024)
             if top - base[k] > GROW_KIB:
                 errs.append("%s grew %d MiB (after request 10: %d MiB)" % (k, (top - base[k]) // 1024, base[k] // 1024))
-    reps = sum(1 for r in rows if r["kind"] == "repeat")
+    reps = (sum(1 for r in rows if r["kind"] == "repeat") if not whole
+            else max(0, n - len(whole)))
+    ntok = sum(r["n_tok"] for r in rows)
     for x in errs[:20]:
         print("  " + x)
-    print("SOAK %s: %d/%d requests in %.0f s, %d repeats%s, probe decode first/last quarter %.1f / %.1f tok/s "
-          "(x%.3f), memory growth:%s" % (
-              "FAIL" if errs else "PASS", n, a.n, run_s, reps,
+    print("SOAK %s: %d/%d requests in %.0f s, %d decoded tokens, %d repeats%s, %s decode first/last quarter %.1f / %.1f "
+          "tok/s (x%.3f), memory growth:%s" % (
+              "FAIL" if errs else "PASS", n, a.n, run_s, ntok, reps,
               "" if not any("determinism" in r for r in rows) else " (DIFFERENT)",
-              sum(p_first) / max(len(p_first), 1), sum(p_last) / max(len(p_last), 1), drift, mem or " n/a"))
+              "worst-prompt" if whole else "probe", sum(p_first) / max(len(p_first), 1), sum(p_last) / max(len(p_last), 1), drift, mem or " n/a"))
     return 2 if hang else (1 if errs else 0)
 
 
