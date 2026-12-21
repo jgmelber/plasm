@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """kd_check.py <blob.bin> [slot_bytes] - check a native gfx1151 kernel blob's descriptor for Plasm's dispatcher
-(QSA: 8 KiB slots, the default; LM-head screen: 16 KiB).
+(QSA: 8 KiB slots, the default; LM-head screen kernels: KSLOT_LMH_SCREEN_B1 8 KiB, KSLOT_LMH_PICK 4 KiB).
 
 Plasm's kfd_enqueue sets COMPUTE_PGM_LO/RSRC1/RSRC2 from the descriptor, passes the kernarg pointer in
 USER_DATA_0/1 and launches a 1-D grid (TGID X only, wave32). So the descriptor must enable exactly the kernarg
