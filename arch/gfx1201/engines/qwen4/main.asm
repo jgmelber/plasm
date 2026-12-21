@@ -3887,6 +3887,27 @@ _start:
     syscall
 
 .e_init:
+%ifdef KFD_START_RC
+    ; gfx1151 runtime: kfd_init starts the queue and returns KFD_E_QSTART_* (-16..-18) when the start
+    ; fails (the cause is already on stderr). Exit 3 for those, the "restart me" status the serve unit
+    ; and the test scripts retry on; "QWEN4-KFD FAIL code=0xE110..E112" on stdout as for other errors.
+    lea rdx,[rax+18]
+    cmp rdx,2
+    ja .e_init_other
+    mov rdi,0xE100
+    sub rdi,rax
+    push rdi
+    lea rdi,[m_fail]
+    call kfd_print_str
+    pop rdi
+    call kfd_print_hex64
+    lea rdi,[m_nl]
+    call kfd_print_str
+    mov edi,3
+    mov eax,SYS_exit
+    syscall
+.e_init_other:
+%endif
     mov rdi,0xE100
     jmp fatal
 %ifdef SERVE_STDIN

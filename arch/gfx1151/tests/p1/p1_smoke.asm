@@ -18,6 +18,7 @@ default rel
 %include "kfd_consts.inc"
 
 extern kfd_init
+extern kfd_lazy_start
 extern kfd_queue_create
 extern kfd_alloc
 extern kfd_dispatch
@@ -136,10 +137,11 @@ _start:
 .nomode:
     lea rdi,[m_start]
     call kfd_print_str
+    mov dword [rel kfd_lazy_start],1  ; kfd_init must not start the queue: P1 studies the first kick itself
     call kfd_init
     test rax,rax
     js .e_init
-    ; P1 studies the first kick itself: create the queue now, without the shim's verified lazy start
+    ; Create the queue now (with the runtime's start helper), without the verified start
     call kfd_queue_create
     test rax,rax
     js .e_init

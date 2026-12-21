@@ -27,6 +27,15 @@
 %define SYS_wait4               61
 %define SYS_exit_group          231
 %define F_OK                    0
+%define SYS_getpid              39
+%define SYS_kill                62
+%define SYS_close_range         436
+%define WNOHANG                 1
+%define WUNTRACED               2
+%define SIGKILL                 9
+%define SIGSTOP                 19
+%define EINTR                   4
+%define ENOENT                  2
 
 %define AT_FDCWD                -100
 %define R_OK                    4
@@ -53,6 +62,13 @@
 %define AMDKFD_IOC_CREATE_EVENT             0xc0204b08  ; _IOWR('K', 0x08, 32 B)
 %define AMDKFD_IOC_WAIT_EVENTS              0xc0184b0c  ; _IOWR('K', 0x0C, 24 B)
 %define KFD_IOC_EVENT_MEMORY                8           ; GPU VM fault (memory exception) event
+%define AMDKFD_IOC_DESTROY_EVENT            0x40084b09  ; _IOW('K', 0x09, 8 B)
+%define AMDKFD_IOC_RESET_EVENT              0x40084b0b  ; _IOW('K', 0x0B, 8 B)
+
+; --- kfd_init / kfd_queue_start_rc queue-start error codes (distinct from kfd_init's own -1..-14) ---
+%define KFD_E_QSTART_CREATE     -16     ; queue memory or CREATE_QUEUE failed
+%define KFD_E_QSTART_FAULT      -17     ; GPU VM fault while MES mapped the queue
+%define KFD_E_QSTART_FENCE      -18     ; the start fence timed out or faulted
 
 ; --- KFD_IOC_ALLOC_MEM_FLAGS ---
 %define KFD_MEM_VRAM            0x00000001
