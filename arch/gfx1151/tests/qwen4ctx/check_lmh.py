@@ -15,10 +15,11 @@
 6. Final argmax: the screen path (k_lmh_pick + k_argmax_partials) EXACTLY equals the Q4_0 head path for every
    token, and that row is a candidate (the screen kept the true argmax).
 --plant corrupts the dump in memory (one pick partial value by 1 ulp) and must FAIL.
---plant-all runs one plant per check above, each on a fresh copy, and exits 0 only if each is caught by the check
-it targets: a screen byte (1), one non-candidate, non-maximum screen score T moved down by 20x its f32 bound (2: a
-tolerance sanity check), a chunk maximum by 1 ulp (2), a threshold by one step (3), the screen counter (3), a pick
-partial by 1 ulp (4), a candidate chunk winner's Q4_0-head partial by 1 ulp (5), the final argmax (6)."""
+--plant-all runs one plant per check above, each on a fresh copy, and exits 0 only if each is caught by the check it
+targets (verdict line "LMH PLANTS CAUGHT k/n", exit 0): a screen byte (1), one non-candidate, non-maximum screen
+score T moved down by 20x its f32 bound (2: a tolerance sanity check), a chunk maximum by 1 ulp (2), a threshold by
+one step (3), the screen counter (3), a pick partial by 1 ulp (4), a candidate chunk winner's Q4_0-head partial by 1
+ulp (5), the final argmax (6)."""
 
 import os
 import struct
@@ -280,14 +281,15 @@ def plant_all(path):
         print(f"CHECK FAILED on the unplanted dump: {errs[0]}")
         return 1
     missed = 0
-    for name, mutate, want, exact in plants(base):
+    pl = plants(base)
+    for name, mutate, want, exact in pl:
         d = dict(base)
         mutate(d)
         errs = check(d, exact=exact)
         hit = [e for e in errs if want in e]
         print(f"  plant {name:14s} {'caught: ' + hit[0] if hit else 'MISSED (errors: ' + '; '.join(errs[:2]) + ')'}")
         missed += not hit
-    print("PLANTS CAUGHT" if not missed else "PLANT MISSED")
+    print(f"LMH PLANTS {'CAUGHT' if not missed else 'MISSED'} {len(pl) - missed}/{len(pl)}")
     return 1 if missed else 0
 
 
