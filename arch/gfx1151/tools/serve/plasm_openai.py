@@ -161,7 +161,7 @@ class Engine:
                 self.max_total = int(line.removeprefix("C:"), 16)
             elif line == "READY":
                 break
-            elif "FAIL" in line:
+            elif line:  # the engine's load log (stderr is merged): upload progress, warnings, KFD diagnostics
                 print("engine:", line, file=sys.stderr, flush=True)
         else:
             raise RuntimeError("engine exited during load rc=%s" % self.p.wait())
@@ -198,6 +198,8 @@ class Engine:
                     stats["decode_ms"] = int(line.split("Decode time (ms): ")[1].split()[0])
                 if "FAIL" in line:
                     stats["fail"] = line
+                if line.startswith("KFD ") or "WARNING" in line or "FATAL" in line or "FAIL" in line:
+                    print("engine:", line, file=sys.stderr, flush=True)  # runtime diagnostics to the journal
         rc = self.p.wait()
         self.restart()
         raise RuntimeError("engine exited during a request rc=%s %s" % (rc, stats.get("fail", "")))
