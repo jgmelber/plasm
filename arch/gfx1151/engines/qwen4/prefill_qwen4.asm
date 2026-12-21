@@ -2665,18 +2665,18 @@ pf_ffn_block:
     ; group the (token, expert) slots by expert
     PF_KA r9
     lea rdx,[rbx+PFA_TOPK_IDS]
-    mov [r9+PFK_PF_GEMM_MOE_GROUP_C512_TOPK_IDS],rdx
+    mov [r9+PFMG_TOPK_IDS],rdx
     lea rdx,[rbx+PFA_TOPK_W]
-    mov [r9+PFK_PF_GEMM_MOE_GROUP_C512_TOPK_W],rdx
-    mov [r9+PGF(MOE_GROUP,C)],r12d
+    mov [r9+PFMG_TOPK_W],rdx
+    mov [r9+PFMG_C],r12d
     lea rdx,[rbx+PFA_EINFO]
-    mov [r9+PGF(MOE_GROUP,EINFO)],rdx
+    mov [r9+PFMG_EINFO],rdx
     lea rdx,[rbx+PFA_SLOT_TOK]
-    mov [r9+PGF(MOE_GROUP,SLOT_TOK)],rdx
+    mov [r9+PFMG_SLOT_TOK],rdx
     lea rdx,[rbx+PFA_SLOT_W]
-    mov [r9+PGF(MOE_GROUP,SLOT_W)],rdx
+    mov [r9+PFMG_SLOT_W],rdx
     lea rdx,[rbx+PFA_TOK_SLOT]
-    mov [r9+PGF(MOE_GROUP,TOK_SLOT)],rdx
+    mov [r9+PFMG_TOK_SLOT],rdx
     mov edx,1024                            ; one workgroup of 1024 (pf_moe_group: same kernarg and outputs)
     ENQP PFK_MOE_GROUP, 1024, 0, 1
     ; routed experts gate/up + SwiGLU -> H (f16 per slot, pf_abi.inc: k0 k2 k1 k3 order in each group of 4)
@@ -2854,18 +2854,18 @@ pf_moe_all:
     mov rcx,[pf_obo]
     PF_KA r9
     lea rdx,[rcx+PFO_TOPK_IDS]
-    mov [r9+PFK_PF_GEMM_MOE_GROUP_C512_TOPK_IDS],rdx
+    mov [r9+PFMG_TOPK_IDS],rdx
     lea rdx,[rcx+PFO_TOPK_W]
-    mov [r9+PFK_PF_GEMM_MOE_GROUP_C512_TOPK_W],rdx
-    mov [r9+PGF(MOE_GROUP,C)],r12d
+    mov [r9+PFMG_TOPK_W],rdx
+    mov [r9+PFMG_C],r12d
     lea rdx,[rcx+PFO_EINFO]
-    mov [r9+PGF(MOE_GROUP,EINFO)],rdx
+    mov [r9+PFMG_EINFO],rdx
     lea rdx,[rcx+PFO_SLOT_TOK]
-    mov [r9+PGF(MOE_GROUP,SLOT_TOK)],rdx
+    mov [r9+PFMG_SLOT_TOK],rdx
     lea rdx,[rcx+PFO_SLOT_W]
-    mov [r9+PGF(MOE_GROUP,SLOT_W)],rdx
+    mov [r9+PFMG_SLOT_W],rdx
     lea rdx,[rcx+PFO_TOK_SLOT]
-    mov [r9+PGF(MOE_GROUP,TOK_SLOT)],rdx
+    mov [r9+PFMG_TOK_SLOT],rdx
     mov edx,1024
     ENQP PFK_MOE_GROUP, 1024, 0, 1
     mov eax,[r15+Q4Layer.t_gate_exps]

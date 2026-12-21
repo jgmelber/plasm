@@ -248,6 +248,14 @@
 %define PFK_G_BA        (33*8)      ; pf_gemm_ba: gdn_in's Q8_0 beta/alpha rows alone (PF_H16 builds)
 %define PFK_MOE_TOPK    (34*8)      ; pf_moe_topk: router softmax + top-8, one wave per row (k_moe_router's bits)
 %define PFK_MOE_GROUP   (35*8)      ; pf_moe_group: moe_group with per-word popcount prefixes, any C <= 16384 (same outputs)
+; pf_moe_group kernarg (56 B; gen_pf_route.py), independent of C
+%define PFMG_TOPK_IDS   0x00        ; u64 topk_ids u32 [C][8]
+%define PFMG_TOPK_W     0x08        ; u64 topk_w f32 [C][8]
+%define PFMG_C          0x10        ; u32 C (<= 16384)
+%define PFMG_EINFO      0x18        ; u64 einfo {u32 off, u32 cnt} [256]
+%define PFMG_SLOT_TOK   0x20        ; u64 slot_tok u32 [C * 8]
+%define PFMG_SLOT_W     0x28        ; u64 slot_w f32 [C * 8]
+%define PFMG_TOK_SLOT   0x30        ; u64 tok_slot u32 [C][8]
 %define PF_NKERN        36
 %define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
 
