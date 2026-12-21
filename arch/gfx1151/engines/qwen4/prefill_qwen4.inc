@@ -27,9 +27,10 @@
 %if (PF_QSA_G % 8) != 0 || (512 % PF_QSA_G) != 0
 %error "PF_QSA_G must be a multiple of 8 that divides 512"
 %endif
-; PF_MOE_C: rows per qwen4_prefill_chunk call ("outer chunk"). The routed MoE block
-; (router, shared expert, grouping, expert GEMMs) runs once per layer over all of them; every other
-; prefill stage runs in trunk pieces of PF_C rows, in token order. Default PF_MOE_C = PF_C (one piece).
+; PF_MOE_C (see the prefill_qwen4.asm header): rows per qwen4_prefill_chunk call. The routed MoE grouping and
+; expert GEMMs run once per layer over all of them; everything else (trunk, router, shared expert, MTP) runs
+; in pieces of PF_C rows, in token order. Without -DPF_MOE_C it equals PF_C (one piece); build_qwen4.sh
+; passes 8192 for PF_C 512..4096.
 %ifndef PF_MOE_C
 %define PF_MOE_C                PF_C
 %endif

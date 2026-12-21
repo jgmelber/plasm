@@ -1,39 +1,42 @@
 ; ============================================================================
-; arch/gfx1151/engines/qwen4/prefill_qwen4.asm - chunked prompt prefill (gfx1151 port)
+; arch/gfx1151/engines/qwen4/prefill_qwen4.asm - chunked prompt prefill (gfx1151 port, build_qwen4.sh PF=1)
 ; Overlay: arch/gfx1151/tools/build_qwen4.sh copies this file and prefill_qwen4.inc over the shared
 ; arch/gfx1201/engines/qwen4 copies, which other targets (upstream gfx1100) keep building as they are.
 ;
 ; qwen4_prefill_chunk(rdi = &tok_hist[0], esi = n, edx = pos0, ecx = n_prompt) -> eax
-;   Runs prompt tokens tok_hist[pos0 .. pos0+n-1] (1 <= n <= PF_C) through the 40 trunk layers as
-;   n-row chunks, and writes the blk.40 (MTP) KV for the same positions (row i uses token pos0+i+1
-;   and the trunk h of row i; the prompt's last position has none). On the chunk that ends the
-;   prompt (pos0 + n == n_prompt) it also runs the last token's output HC mix, LM head and argmax,
-;   writes ACT_H_MTP (post-L39 h of the last token) as qwen4_forward_token does, and returns the
-;   argmax token id; other chunks return 0. One kfd_sync per call (plus one per PF_SYNC_DISPS).
-;   Other chunks write the host rows (embeddings, PLE) of the next chunk, as main.asm calls it, into the
-;   other half of the host BO while the GPU runs this one; the next call uses them if pos0/n match.
+;   Runs prompt tokens tok_hist[pos0 .. pos0+n-1] (1 <= n <= PF_MOE_C) through the 40 layers and writes
+;   the blk.40 (MTP) KV for the same positions (row i uses token pos0+i+1 and the trunk h of row i; the
+;   prompt's last position has none). On the call that ends the prompt (pos0 + n == n_prompt) it also runs
+;   the last token's output HC mix, LM head and argmax, writes ACT_H_MTP (post-L39 h of the last token) as
+;   qwen4_forward_token does, and returns the argmax token id; other calls return 0, after writing the next
+;   call's host rows (embeddings, PLE lookups) into the other half of the host BO while the GPU runs.
+;   One kfd_sync per call (plus one per PF_SYNC_DISPS dispatches).
 ;
-; State after the call is exactly what decode reads: GDN state, GDN conv state and PLE history are
-; updated in place in the active slot (g_gdn_cur, g_conv_cur, g_ple_cur, as qwen4_forward_token
-; does), the trunk and MTP KV caches hold positions 0 .. pos0+n-1 (MTP: 0 .. pos0+n-2 at the end).
+; State after the call is exactly what decode reads: GDN state, conv state and PLE history updated in place
+; in the active slot (g_gdn_cur, g_conv_cur, g_ple_cur), the trunk K/V (QSA context store) and MTP KV
+; holding positions 0 .. pos0+n-1 (MTP: 0 .. pos0+n-2 at the end).
 ;
-; Per-op order per layer = qwen4_forward_token (main.asm:701-1247), on n rows:
-;   [il == 1: PLE key/val GEMMs, norms, gate, norm, dilated conv + residual]
-;   HC mix (norm, down 260, scale-silu, up, pre-mix; pf_gemm build: pf_hc_cn, hc_dn, pf_hc_silu, hc_upmix) ->
-;   GDN: QKVZ + BA GEMMs, conv4+SiLU + delta rule + norm + gate + Q8_1 (pf_gdn_scan), conv state (pf_conv_c),
-;        ssm_out GEMM                                                  | QSA: Q/K/V GEMMs,
-;        q/k norm + RoPE + KV store (k_qk_norm_rope), attention (seam), Q8_1, out GEMM
-;   HC combine -> HC mix -> router GEMM, shexp gate/up GEMMs, shexp gate dot (pf_misc_rowdot),
-;   top-8, shexp SwiGLU, experts (seam), shexp down GEMM, HC combine with shexp.
+; Two sizes (prefill_qwen4.inc): PF_MOE_C rows per call (default 8192) and PF_C rows per trunk piece
+; (default 2048; PF_MOE_C % PF_C == 0). The trunk runs in pieces of PF_C rows in token order, each on its
+; own activation block (rbx = pf_bo + p * PF_BLOCK, r12d = rows, r13d = pos0 + p * PF_C), so the recurrent
+; GDN/conv state and the QSA context store see the same order as PF_C-row calls; the routed MoE runs once
+; per layer over all rows of the call on pf_obo (PFO_*), so the expert weights stream once per PF_MOE_C rows.
+; Every kernel is per row or sequential over rows: the result is bit-identical to PF_MOE_C = PF_C, which
+; is the plain one-piece path (pf_ffn_block instead of pf_ffn_piece + pf_moe_all).
 ;
-; Seams (one function each, replaced when the owners' kernels land):
-;   pf_dense        dense GEMM over rows (pf_gemm_* kernels). Default: Plasm's B=1 GEMV
-;                   per row, the same kernels qwen4_forward_token uses (correct, not fast).
-;   pf_moe_experts  routed experts gate/up/SwiGLU/down over rows (pf_gemm grouped GEMM). Default: Plasm's
-;                   B=1 MoE kernels per row.
-;   pf_attn         attention over the cache for n rows (QSA chunk attention, qwen4_ctx.inc).
-;                   Default: pf_misc_attn_dense (positions < Q4_MAX_SEQ of the dense f32 cache).
-;   pf_kv_base      K/V cache base of an attention layer (the QSA build keeps it in g_ctx).
+; Per layer (order of qwen4_forward_token, on the rows):
+;   per piece: [layer 1: PLE block]  attn HC mix (pf_hc_cn: HC combine of the previous layer's FFN, the
+;     routed Ypair slot sum included, + grouped norm; hc_dn, pf_hc_silu, hc_upmix)  ->
+;     GDN: gdn_in (QKVZ f16 + beta/alpha), pf_gdn_scan (conv4 + SiLU + delta rule + norm + gate), pf_conv_c,
+;          out GEMM (GDN layers pipeline the pieces: gdn_in(p+1) runs beside scan(p), PF_GDN_PIPE)
+;     QSA: qsa_in GEMM, k_qsa_qk_rope + K/V store, indexer (k_qsa_iprep / score), pf_qsa_fattn, out GEMM
+;     -> ffn HC mix -> router (bf16), shexp gate dot, shexp gate/up (f16), top-8 (pf_moe_topk), shexp down
+;   all rows: pf_moe_group, routed gate/up + SwiGLU (pf_gemm_moe_hgu_*, f16 H), down x weight
+;     (pf_gemm_moe_hdn_*_y16, f16 Ypair per slot); the slots are summed by the next pf_hc_cn.
+; Then the blk.40 MTP KV per piece and, on the last call, the LM tail.
+;
+; Seams kept for the A/B and fallback builds: pf_dense / pf_moe_experts (PF_GEMV=1: Plasm's B=1 GEMV and
+; MoE kernels per row), pf_attn (QSA chunk attention; dense f32 cache without PF_QSA), pf_kv_base.
 ; ============================================================================
 
 bits 64
@@ -1871,7 +1874,7 @@ qwen4_prefill_chunk:
 .host_done:
 
 %if PF_MOE_C != PF_C
-    ; PF_MOE_C > PF_C: steps 2-5 in trunk pieces of PF_C rows, in token order. Piece p
+    ; PF_MOE_C > PF_C (see the header): steps 2-5 in trunk pieces of PF_C rows, in token order. Piece p
     ; uses activation block p (rbx), rows r12d, positions r13d and its host rows; the MoE block of each
     ; layer runs once over all rows (pf_moe_all) between the pieces of that layer and of the next.
     mov rax,[pf_host]
@@ -2588,7 +2591,7 @@ pf_e_moe_types:
 
 %if PF_MOE_C != PF_C
 ; ----------------------------------------------------------------------------
-; PF_MOE_C > PF_C helpers. Trunk piece p = [pf_pidx]: activation block p, rows
+; PF_MOE_C > PF_C helpers (see the header). Trunk piece p = [pf_pidx]: activation block p, rows
 ; [p*PF_C, min((p+1)*PF_C, n)), positions from pos0 + p*PF_C; the outer MoE buffers are in pf_obo.
 ; ----------------------------------------------------------------------------
 ; pf_set_piece: rbx, r12d, r13d and pf_host for piece [pf_pidx] (clobbers rax, rcx, rdx)
