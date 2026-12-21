@@ -29,12 +29,16 @@ SERVE="${SERVE:-0}"                              # 1: serve build (one request o
 KPROF="${KPROF:-0}"                              # 1: per-kernel GPU time to stderr at exit (runtime/kfd_kprof.inc)
 PF="${PF:-0}"                                    # 1: chunked prefill (prefill_qwen4.asm, arch/gfx1151/engines/qwen4ctx)
 PF_C="${PF_C:-2048}"                             # prefill rows per chunk (pf_gemm: 128, 256, 512, 1024, 2048, 4096)
-PF_MOE_C="${PF_MOE_C:-$PF_C}"                    # rows per prefill call; the MoE block runs on all of them, the rest
-                                                 # in PF_C-row pieces (multiple of PF_C, <= 16384; default PF_C)
+PF_MOE_C="${PF_MOE_C:-}"                         # rows per prefill call; the MoE block runs on all of them, the rest
+                                                 # in PF_C-row pieces (multiple of PF_C, <= 16384). Default 8192
+                                                 # for PF_C 512..4096 with the pf_gemm GEMMs, else PF_C (one piece)
 PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.bin from arch/gfx1151/engines/qwen4ctx/build_prefill.sh
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
 PF_H16="${PF_H16:-1}"                            # 1: dense prefill GEMMs as f16 WMMA (pf_gemm_h16_*), 0: iu8 (A/B)
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
+if [ -z "$PF_MOE_C" ]; then
+  case "$PF_C" in 512|1024|2048|4096) [ "$PF_GEMV" = 1 ] && PF_MOE_C=$PF_C || PF_MOE_C=8192 ;; *) PF_MOE_C=$PF_C ;; esac
+fi
 KBIN_Q4GEMV="${KBIN_Q4GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/build-q4gemv}"  # k_gemv_q4_0_b4_fast.bin (build_q4gemv.sh)
 Q4GEMV_LEGACY="${Q4GEMV_LEGACY:-0}"              # 1: the translated gfx1201 k_gemv_q4_0_b4_fast instead of the gfx1151 one (A/B)
 LMH="${LMH:-1}"                                  # 1: MTP draft head through a 2-bit screen (-DLMH_SCREEN); 0: A/B
