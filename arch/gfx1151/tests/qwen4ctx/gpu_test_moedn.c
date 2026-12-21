@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
             q[4] = (uint64_t)ui; q[5] = (uint64_t)um; q[6] = (uint64_t)us;
             ((uint32_t *)q)[14] = (uint32_t)stride; ((uint32_t *)q)[15] = 4;
             c_kfd_enqueue(kk[v], (uint64_t)q, ROWS * 32, 32, 0, 1);
-            if (c_kfd_sync() < 0) die("timeout");
+            if (c_kfd_sync() < 0) gpu_hang("sync timeout");
         }
         if (plant && U) W[1][(uint64_t)ui[U - 1] * stride + 777 * rowb + (q6 ? 195 : 6)] ^= 0x08;
         long d = 0;
@@ -125,7 +125,7 @@ int main(int argc, char **argv) {
             for (int v = 0; v < 2; v++) {
                 double t0 = 0;
                 for (int it = -16; it < ntime; it++) {
-                    if (it == 0) { if (c_kfd_sync() < 0) die("timeout"); t0 = now_us(); }
+                    if (it == 0) { if (c_kfd_sync() < 0) gpu_hang("sync timeout"); t0 = now_us(); }
                     int i = (it + 16) & 15;
                     uint64_t *q = (uint64_t *)(ka + 1024 + 64 * (it + 16));
                     q[0] = (uint64_t)out[v]; q[1] = (uint64_t)W[v]; q[2] = (uint64_t)X; q[3] = (uint64_t)tw;
@@ -133,7 +133,7 @@ int main(int argc, char **argv) {
                     ((uint32_t *)q)[14] = (uint32_t)stride; ((uint32_t *)q)[15] = 4;
                     c_kfd_enqueue(kk[v], (uint64_t)q, ROWS * 32, 32, 0, 1);
                 }
-                if (c_kfd_sync() < 0) die("timeout");
+                if (c_kfd_sync() < 0) gpu_hang("sync timeout");
                 t[v] = (now_us() - t0) / ntime;
             }
             printf("moedn %s U=%d: translated %.1f us, native %.1f us (%.2fx), %.0f -> %.0f GB/s\n", argv[1], U0,

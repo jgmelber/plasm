@@ -214,13 +214,13 @@ static int run_shape(uint64_t desc, int rows_per_wg, int block, int M, int K, ui
            g_plant ? (bad_exact && bad64 ? "PLANT CAUGHT" : "PLANT MISSED") : (fail ? "FAIL" : "PASS"));
     if (g_time) {
         c_kfd_enqueue(desc, (uint64_t)kapage, nwg * block, block, 0, 1);
-        if (c_kfd_sync() < 0) die("timeout");
+        if (c_kfd_sync() < 0) gpu_hang("sync timeout");
         double us = 1e30; /* best of 5 rounds of N dispatches */
         for (int round = 0; round < 5; round++) {
             double t0 = now_us();
             for (int i = 0; i < g_time; i++)
                 c_kfd_enqueue(desc, (uint64_t)(kapage + (i % ncopy) * 64), nwg * block, block, 0, 1);
-            if (c_kfd_sync() < 0) die("timeout");
+            if (c_kfd_sync() < 0) gpu_hang("sync timeout");
             double t = (now_us() - t0) / g_time;
             if (t < us) us = t;
         }

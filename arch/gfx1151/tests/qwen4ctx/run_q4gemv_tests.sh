@@ -15,7 +15,8 @@ T="$PORT/arch/gfx1151/engines/qwen4ctx/build/test"
 bash "$PORT/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh" > /dev/null && OUT="$T" bash "$HERE/build_gpu_tests.sh" > /dev/null || { echo BUILD FAILED; exit 1; }
 read -r R2K R4K < "$KB/k_gemv_q4_0_b4_fast.rows"   # rows per workgroup at K = 2048 / 4096 (the engine's grid)
 BIN="$KB/k_gemv_q4_0_b4_fast.bin"
-run() { flock -w 3600 /tmp/qwen4-gpu.lock timeout -k 5 120 "$T/gpu_test_q4gemv" "$@"; }
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
+run() { gpu_run 120 "$T/gpu_test_q4gemv" "$@"; }
 fail=0
 run --shapes 12288:2048,8192:2048,512:2048,1022:2048,2:2048 "$BIN" "$R2K" 64 || fail=1
 run --shapes 2048:4096,510:4096,1:4096 "$BIN" "$R4K" 64 || fail=1

@@ -26,7 +26,10 @@ void c_kfd_fini(void);
 #define KFD_ALLOC_GTT_COHERENT (KFD_MEM_GTT | KFD_MEM_WRITABLE | KFD_MEM_PUBLIC | KFD_MEM_COHERENT | KFD_MEM_UNCACHED)
 #define KFD_ALLOC_VRAM_PUBLIC (KFD_MEM_VRAM | KFD_MEM_WRITABLE | KFD_MEM_PUBLIC | KFD_MEM_NO_SUBSTITUTE)
 
+/* Exit codes (tests/qwen4ctx/gpu_run.sh): 2 fatal setup / usage error, 4 GPU dispatch timeout (a hang: the runner
+   stops and reports, never retries). 3 is reserved for the runtime's queue-start fault (retried by the runner). */
 static inline void die(const char *m) { fprintf(stderr, "FATAL: %s\n", m); exit(2); }
+static inline void gpu_hang(const char *m) { fprintf(stderr, "GPU TIMEOUT: %s (stop and report; do not retry)\n", m); exit(4); }
 
 static inline void gpu_init(void) {
     if (c_kfd_init() < 0) die("kfd_init");
@@ -64,7 +67,7 @@ static inline uint64_t gpu_blob(const char *path) {
     return va;
 }
 static inline void gpu_run(uint64_t desc, void *ka, uint32_t grid_threads, uint32_t block, uint32_t lds) {
-    if (c_kfd_dispatch(desc, (uint64_t)ka, grid_threads, block, lds) < 0) die("dispatch timeout");
+    if (c_kfd_dispatch(desc, (uint64_t)ka, grid_threads, block, lds) < 0) gpu_hang("dispatch timeout");
 }
 
 /* deterministic generator (splitmix64) */

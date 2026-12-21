@@ -169,9 +169,9 @@ int main(int argc, char **argv) {
                 memcpy(k2 + 0x20, &p0, 4); memcpy(k2 + 0x24, &nb, 4);
                 c_kfd_enqueue(k_attn, (uint64_t)k1, nb * 2 * NCH * 256, 256, 0, 1);
                 c_kfd_enqueue(k_comb, (uint64_t)k2, nb * 16 * 32, 32, 0, 1);
-                if (b0 / 8 % 64 == 63 && c_kfd_sync() < 0) die("timeout");
+                if (b0 / 8 % 64 == 63 && c_kfd_sync() < 0) gpu_hang("sync timeout");
             }
-            if (c_kfd_sync() < 0) die("timeout");
+            if (c_kfd_sync() < 0) gpu_hang("sync timeout");
             t_ref += now_us() - t0;
         }
         uint32_t pcell = ((r0 + 1) >> 2) > 512 ? 4 * S[4] : 0;   /* a cell row 0 reads (and every dense row) */
@@ -200,7 +200,7 @@ int main(int argc, char **argv) {
             if (h) c_kfd_enqueue(k_new, (uint64_t)kx, h * 128, 128, 0, 1);
             c_kfd_enqueue(k_new, (uint64_t)ky, rest * 128, 128, 0, 1);
             c_kfd_enqueue(k_new, (uint64_t)kf, (nrows + 1) / 2 * 256, 128, 0, 1);
-            if (c_kfd_sync() < 0) die("timeout");
+            if (c_kfd_sync() < 0) gpu_hang("sync timeout");
             t_new += now_us() - t0;
         }
         if (getenv("PFF_PROF")) {   /* PFATTN_PROF=1 kernel: per-wave phase cycles at out[row 2G][head 8g][8w ..] */
@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
             for (int rep = 0; rep < (ntime ? ntime : 1); rep++) {
                 double t0 = now_us();
                 c_kfd_enqueue(k_old, (uint64_t)f3, nrows * 64, 32, 0, 1);
-                if (c_kfd_sync() < 0) die("timeout");
+                if (c_kfd_sync() < 0) gpu_hang("sync timeout");
                 t_old += now_us() - t0;
             }
         }

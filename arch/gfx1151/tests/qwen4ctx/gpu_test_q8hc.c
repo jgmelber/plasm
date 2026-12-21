@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
             memcpy(q, p, 24); memcpy(q + 24, u, 20);
             uint32_t grid = v ? (M + R - 1) / R * 256 : M * 256;
             c_kfd_enqueue(kk[v], (uint64_t)q, grid, 256, 128, 1);
-            if (c_kfd_sync() < 0) die("timeout");
+            if (c_kfd_sync() < 0) gpu_hang("sync timeout");
         }
         long d = 0, untouched = 0;
         for (int t = 0; t < 4; t++)
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
         for (int v = 0; v < 2; v++) {
             double t0 = 0;
             for (int it = -16; it < ntime; it++) {
-                if (it == 0) { if (c_kfd_sync() < 0) die("timeout"); t0 = now_us(); }
+                if (it == 0) { if (c_kfd_sync() < 0) gpu_hang("sync timeout"); t0 = now_us(); }
                 uint8_t *q = ka + 1024 + 64 * (it + 16);
                 uint64_t p[3] = {(uint64_t)y[v], (uint64_t)(W + (uint64_t)((it + 16) % 40) * wb), (uint64_t)X};
                 uint32_t u[5] = {M, K, ys, xs, 4};
@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
                 uint32_t grid = v ? (M + R - 1) / R * 256 : M * 256;
                 c_kfd_enqueue(kk[v], (uint64_t)q, grid, 256, 128, 1);
             }
-            if (c_kfd_sync() < 0) die("timeout");
+            if (c_kfd_sync() < 0) gpu_hang("sync timeout");
             tm[v] = (now_us() - t0) / ntime;
         }
         printf("q8hc k8192 M=%u: translated %.2f us, native %.2f us (%.2fx), %.0f -> %.0f GB/s\n", M, tm[0],
