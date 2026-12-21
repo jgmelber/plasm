@@ -20,7 +20,12 @@ Precision: products lo*hi + hi*lo + hi*hi by 3 WMMAs (scores S^T = K . Q'^T, Q' 
 O^T += V^T . P^T, P = exp2(S - m) split the same way). gfx1151 WMMA f32 accumulation rounds toward zero (measured:
 a 16-term dot is exact, then truncated), so every k-step's / tile's product starts from a zero accumulator (one
 truncation at full magnitude) and is added by a VALU add / fma (round to nearest); O is folded into row totals
-every 4 tiles (64 cells) as k_qsa_combine merges chunk partials. Error vs float64 is f32-class.
+every 4 tiles (64 cells) as k_qsa_combine merges chunk partials.
+Split bound: hi = f16(x), lo = f16(x - hi) gives |x - hi - lo| <= 2^-22 |x| only while x - hi is an f16 normal
+(|x| >= ~0.125; Q' ~ 0.03 and P <= 1, so often not); below that lo is subnormal and the bound is absolute,
+<= 2^-25 (half the f16 subnormal step), and for |x| < 2^-25 the value is lost entirely. So this is not f32
+accuracy per element: measured error vs float64 (gpu_test_pffattn, random data at the engine's scales) is RMS
+1.0-1.4x the f32 VALU kernel it replaced, max up to 2.2x on one shape; values beyond +-65504 saturate.
 
 Kernarg (64 B):
   mode 0: +0x00 q f32 [rows][16][256]  +0x08 KS  +0x10 VS  +0x18 sel u32 [rows][1024] (QSA_SEL_STRIDE; rows with
@@ -31,7 +36,7 @@ Kernarg (64 B):
 Launch: mode 0: block_x = 128, grid_x = ceil(nrows/2)*2*128; mode 1: block_x = 128, grid_x = blocks*128 (the
 engine converts only the blocks a chunk appends: from the layer's converted high-water mark to its last position);
 lds from the descriptor.
-Usage: [PFATTN_PROF=1] gen_pf_qsa_fattn.py <out.s>   (PFATTN_PROF: per-phase cycle counters, experiments only)
+Usage: gen_pf_qsa_fattn.py [--prof] <out.s>   (--prof: per-phase cycle counters, experiments only; never in a build)
 """
 import os
 import sys
@@ -76,7 +81,7 @@ SSP = 62  # 62, 63: sparse_j masks
 SNV = 64  # 64, 65: nv_j
 SSEL = 66  # 66..69: sel row bases
 SBAL = 70  # 70..78: dedup ballots
-PROF = os.environ.get("PFATTN_PROF") == "1"
+PROF = False  # set by --prof (main): per-phase cycle counters, experiments only
 
 
 def gen():
@@ -84,7 +89,7 @@ def gen():
     e = o.append
 
     def ts(k):
-        # PFATTN_PROF: add the shader cycles since the last mark to s[96 + k] (20-bit counter)
+        # --prof: add the shader cycles since the last mark to s[96 + k] (20-bit counter)
         if not PROF:
             return
         e("    s_getreg_b32    s105, hwreg(HW_REG_SHADER_CYCLES, 0, 20)")
@@ -741,9 +746,22 @@ def gen():
     return "\n".join(o) + "\n"
 
 
+F16MAX, F16MIN = "0x477fe000", "0xc77fe000"  # +-65504.0, the largest finite f16
+
+
+def clamp16(e, x):
+    """v[x] = min(max(v[x], -65504), 65504) in place: identical for |x| <= 65504 (every finite f16 range value), so
+    hi = f16(x) and lo = f16(x - hi) reconstruct it as before; a value outside saturates instead of turning hi into
+    inf (and lo into NaN), which would poison the attention of every row reading that cell."""
+    e(f"    v_max_f32_e32   v{x}, {F16MIN}, v{x}")
+    e(f"    v_min_f32_e32   v{x}, {F16MAX}, v{x}")
+
+
 def split8(e, src, dh, dl, th, tr):
-    """f32 v[src .. src+7] -> dh .. dh+3 = packed f16 hi pairs, dl .. dl+3 = lo pairs (temps th, tr: 8 each),
-    stage by stage so the 8 conversions are independent."""
+    """f32 v[src .. src+7] (clamped to the f16 range in place) -> dh .. dh+3 = packed f16 hi pairs, dl .. dl+3 = lo
+    pairs (temps th, tr: 8 each), stage by stage so the 8 conversions are independent."""
+    for i in range(8):
+        clamp16(e, src + i)
     for i in range(8):
         e(f"    v_cvt_f16_f32_e64 v{th + i}, v{src + i}")
     for i in range(8):
@@ -757,11 +775,13 @@ def split8(e, src, dh, dl, th, tr):
 
 
 def split_pack(e, a, b, dh, dl, scale=None):
-    """f32 v[a], v[b] (times scale) -> dh = (hi(a), hi(b)), dl = (lo(a), lo(b)) as packed f16.
-    hi = f16(x), lo = f16(x - hi): |x - hi - lo| <= 2^-22 |x| for |x| in the f16 normal range."""
+    """f32 v[a], v[b] (times scale, clamped to the f16 range) -> dh = (hi(a), hi(b)), dl = (lo(a), lo(b)) as packed
+    f16. hi = f16(x), lo = f16(x - hi): |x - hi - lo| <= 2^-22 |x| while x - hi is an f16 normal (|x| >= ~0.125);
+    below that lo is subnormal and the error is at most 2^-25 absolute (half the f16 subnormal step)."""
     for x in (a, b):
         if scale:
             e(f"    v_mul_f32_e32   v{x}, {scale}, v{x}")
+        clamp16(e, x)
     e(f"    v_cvt_f16_f32_e64 v{dh}, v{a}")
     e(f"    v_cvt_f16_f32_e64 v{dl}, v{b}")
     e(f"    v_cvt_f32_f16_e64 v252, v{dh}")
@@ -778,9 +798,15 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from gen_pf import check_vopd  # gfx11 VOPD operand parity interlock rule
 
+    args = sys.argv[1:]
+    if args and args[0] == "--prof":
+        PROF = True
+        args = args[1:]
+    if len(args) != 1:
+        sys.exit("usage: gen_pf_qsa_fattn.py [--prof] <out.s>")
     text = gen()
     bad = check_vopd(text)
     if bad:
         sys.exit("VOPD parity rule violated:\n" + "\n".join(bad[:8]))
-    with open(sys.argv[1], "w") as f:
+    with open(args[0], "w") as f:
         f.write(text)
