@@ -8,7 +8,7 @@ builds the same engine as before. Everything below is opt-in.
 
 | Path | What it does |
 |---|---|
-| `arch/gfx1151/runtime/` | Host runtime: raw KFD ioctls and a PM4 compute queue for gfx1151, with the same symbols as `arch/gfx1201/runtime/kfd.asm`. It finds the gfx11.5 KFD node from the topology, maps the doorbell slice as ROCr does, enables the runtime (`AMDKFD_IOC_RUNTIME_ENABLE`) before the queue exists, and creates the queue only on the first GPU use, after the process's large allocations, then checks it with one fence. A queue that fails to start ends the process with exit status 3. |
+| `arch/gfx1151/runtime/` | Host runtime: raw KFD ioctls and a PM4 compute queue for gfx1151, with the same symbols as `arch/gfx1201/runtime/kfd.asm`. It finds the gfx11.5 KFD node from the topology, maps the doorbell slice as ROCr does, enables the runtime (`AMDKFD_IOC_RUNTIME_ENABLE`) before the queue exists, and creates and starts the queue in `kfd_init`, before the process's large allocations (the queue-start workaround in Known limits), then checks it with one fence. `kfd_init` returns an error code when the queue does not start; the engine then exits with status 3. |
 | `arch/gfx1151/translate/` | Source-to-source translator from Plasm's gfx1201 kernels to gfx1151. NASM assembles each unchanged kernel to gfx12 words; `llvm-objdump` lifts them (the lift must re-assemble byte for byte); `plasm_isa.py` rewrites the text; `llvm-mc --mcpu=gfx1151` assembles it; the descriptor is rebuilt for gfx11. Every rule and its LLVM citation is in `isa-map.tsv`. |
 | `arch/gfx1151/engines/qwen4/` | The gfx1151 chunked prefill, `prefill_qwen4.asm` and `prefill_qwen4.inc` (`PF=1`). `build_qwen4.sh` copies them over the shared `arch/gfx1201/engines/qwen4` copies, which upstream's gfx1100 target builds unchanged. |
 | `arch/gfx1151/engines/qwen4ctx/` | Native gfx1151 kernels (LLVM AMDGPU assembly): QSA long-context attention (`qsa_*.s`), chunked prefill (`pf_*.s`, from `gen_pf.py`; its fused QSA attention `pf_qsa_fattn.s` from `gen_pf_qsa_fattn.py`: a K/V f16 hi/lo split pass, then f16 hi/lo WMMA over the block union of 2 rows with exact per-row masks, not bit-identical (error vs float64 RMS 1.0-1.4x the f32 kernel it replaced; the hi/lo split is 2^-22 relative only for |x| >= ~0.125, below that <= 2^-25 absolute); note that gfx1151 WMMA f32 accumulation rounds toward zero, so long WMMA accumulation chains drift: start products from a zero accumulator and add them in VALU), the prefill matrix kernels with iu8 WMMA (`pf_gemm/`, from `gen/pfgen.py`) and decode kernels (`dec_*.s`, `build_dec.sh`) that give the same results as the translated Plasm kernels they replace, bit for bit, in fewer dispatches or less time, the decode Q4_0 GEMV for the 4 verify rows (`k_gemv_q4_0_b4_fast`, from `gen_q4gemv.py`; bit-identical to the gfx1201 kernel it replaces), and the MTP draft head's 2-bit screen (`lmh_*.s`, from `gen_lmh.py`, `build_lmh.sh`), and decode GEMVs that replace translated ones with the same kernarg ABI and bit-identical results (`gemv/`, from `gen_*.py`; `build_qwen4.sh` copies them over the translated blobs). Each has CPU float64 references, a CPU emulator check where it applies, and a GPU test with planted failures. |
@@ -31,6 +31,9 @@ builds the same engine as before. Everything below is opt-in.
   not mlock ...` and pre-faults the file mapping instead (`MADV_POPULATE_READ`, not pinned): it runs, but under
   memory pressure the kernel can evict those pages and decode slows down by page faults. A cgroup limit
   (`MemoryMax`) below the budget makes the lock reclaim or OOM-kill the engine rather than fail cleanly.
+  The copy costs load time: start to READY grows by the time to read 11.5 GiB, and because the shard's page cache is
+  dropped after the copy, every restart reads it again (tens of seconds from a local disk, minutes from network
+  storage).
 - NASM 2.16 or 3.01, GNU ld, gcc, python3.
 - ROCm's LLVM in `/opt/rocm/llvm/bin` (`llvm-mc`, `llvm-objdump`, `ld.lld`; tested with AMD LLVM 23.0.0git).
   Set `LLVM=<dir>` for another LLVM 20 or later.
@@ -66,8 +69,8 @@ kernarg, launch and results; they issue their loads at once and reduce with DPP 
 after every dispatch, one `KPROF` line per kernel on stderr at exit. Turn it into a table with
 `python3 -I arch/gfx1151/tools/kprof_report.py <stderr log>`. The default build is unchanged.
 
-`arch/gfx1151/tests/qwen4ctx/link_check.sh` assembles and links six engine configurations with placeholder
-blobs on any x86-64 Linux, without a GPU.
+`arch/gfx1151/tests/qwen4ctx/link_check.sh` assembles and links every engine configuration it lists, with
+placeholder blobs, on any x86-64 Linux without a GPU.
 
 ## Run
 
@@ -95,53 +98,23 @@ TEST=1 bash arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh && flock /tmp/qwen4
   arch/gfx1151/engines/qwen4ctx/gemv/build/gemv_gpu arch/gfx1151/build/isa/bin arch/gfx1151/engines/qwen4ctx/gemv/build --plant
                                                           # decode GEMVs: bit-exact vs Plasm's, float64, planted (GPU)
 LL=/path/to/llama.cpp/install bash arch/gfx1151/tests/ctx/gates.sh       # all of the above + tokenizer + 1K/4K/16K parity
-REF=/path/to/ref BASE=origin/main bash arch/gfx1151/tests/ctx/gates.sh pr   # a change's gate: build, link check, gfx1201 identical
-                                                     # to BASE, kernel tests, ids on REF's 4 prompts (no llama.cpp)
+LL=/path/to/llama.cpp/install bash arch/gfx1151/tests/ctx/gates.sh ref <base rev>   # build <base rev>, write its REF dir
+REF=/path/to/ref BASE=<base rev> bash arch/gfx1151/tests/ctx/gates.sh pr   # a change's gate: build, link check, gfx1201
+                                                     # identical to BASE, kernel tests, ids on REF's 4 prompts (no llama.cpp)
 SOAK=1 REF=/path/to/ref bash arch/gfx1151/tests/ctx/gates.sh pr  # + 100 engine starts, 200-request serve soak, cold start
 ```
 
-GPU steps hold `/tmp/qwen4-gpu.lock`, so two GPU jobs never overlap.
+GPU steps hold `/tmp/qwen4-gpu.lock`, so two GPU jobs never overlap. The GPU test binaries exit 0 pass, 1 failure,
+2 setup error, 3 queue-start fault (the runners retry it) and 4 GPU timeout (the runners stop);
+`tests/qwen4ctx/gpu_run.sh` holds the convention. The ids check (`gates.sh pr`) applies to a change that keeps the
+arithmetic; build REF from the change's base revision (`gates.sh ref`).
 
 ## Benchmark
 
 `arch/gfx1151/tools/bench/bench_qwen4.py` runs Plasm's serve build and llama.cpp's `llama-server` on the same
-prompt ids (a chat turn around CPython's `argparse.py`, cut to exactly N tokens, as in `tests/p3/p3_ctx.sh`),
-greedy, 256 new tokens, and writes `results.jsonl` and `results.md`:
-
-```bash
-SERVE=1 PF=1 PF_C=2048 MAX_SEQ=32768 B=arch/gfx1151/build/serve bash arch/gfx1151/tools/build_qwen4.sh
-python3 -I arch/gfx1151/tools/bench/bench_qwen4.py --engine arch/gfx1151/build/serve/qwen4/build/qwen4_kfd \
-    --ll /path/to/llama.cpp/build/bin --models $PLASM_MODEL_DIR --reps 3
-```
-
-Measured 2026-12-17 in one run: Ryzen AI MAX+ 395 (Radeon 8060S, 128 GB), Linux 6.17.0-1011-oem with the IOMMU on,
-ROCm 7.2, Mesa 25.0.7 RADV; llama.cpp v1.1.1 (`1579b02`, `-fa on -ngl 99`), same UD-Q4_K_M GGUF. Plasm: MTP=3,
-chunked prefill (`PF_C=512`). `*-mtp`: llama.cpp `--spec-type draft-mtp --spec-draft-n-max 3`. Mean of 3 runs;
-Plasm's runs are identical token for token, its spread is at most 1.1 tok/s.
-
-Decode tok/s (client side for Plasm, llama.cpp's `predicted_per_second`):
-
-| engine | 128 ctx | 1K ctx | 4K ctx | 16K ctx |
-| :--- | ---: | ---: | ---: | ---: |
-| **Plasm `/dev/kfd`** (MTP=3) | **100.2** | **106.3** | **90.1** | **99.9** |
-| llama.cpp Vulkan + MTP | 67.7 | 69.0 | 59.3 | 65.9 |
-| llama.cpp ROCm + MTP | 60.0 | 64.9 | 62.5 | 62.6 |
-| llama.cpp Vulkan | 46.0 | 45.7 | 43.8 | 43.5 |
-| llama.cpp ROCm | 40.8 | 40.8 | 39.6 | 37.1 |
-
-Plasm accepted 2.69, 2.87, 2.53 and 2.84 tokens per MTP step at these lengths, so its step time is 26.8, 27.0, 28.1
-and 28.4 ms: decode cost barely grows with context. llama.cpp's MTP accepted 53 to 70% of drafts.
-
-Prefill tok/s (Plasm: prompt length / time to first token; llama.cpp: `prompt_per_second`):
-
-| engine | 128 ctx | 1K ctx | 4K ctx | 16K ctx |
-| :--- | ---: | ---: | ---: | ---: |
-| **Plasm `/dev/kfd`** | **850** | **1261** | 1098 | 1008 |
-| llama.cpp ROCm | 570 | 1008 | **1139** | **1059** |
-| llama.cpp Vulkan | 401 | 929 | 952 | 907 |
-
-A llama-server holding about 30 GB of GTT was resident (idle) during the run. The model was on NFS; with
-`PLE_RESIDENT` that only affects load time.
+prompt ids, greedy, and writes `results.jsonl` and `results.md`. Its header describes the method (warmup, what each
+tok/s means for each engine, which rows are dropped). This change adds no kernels; the decode and prefill
+changes that build on it report their measurements.
 
 ## Prefill notes (measured, not adopted)
 
@@ -161,8 +134,9 @@ A llama-server holding about 30 GB of GTT was resident (idle) during the run. Th
   runtime works around it (`arch/gfx1151/runtime/kfd.asm`, note 5): it starts the queue in `kfd_init`, before the
   large allocations, right after a short-lived helper process has opened and closed its own KFD process. With
   that, 16 of 16 engine starts passed on a host that had been failing every start. If a start still faults,
-  the runtime prints `KFD VM FAULT va: <address>` and exits with status 3 within about 0.1 s, before the
-  weight upload. Restart it (the example unit does). No GPU reset or reboot is needed.
+  the runtime prints `KFD VM FAULT va: <address>` and `KFD QUEUE START FAILED stage=<n>` on stderr, `kfd_init`
+  returns an error, and the engine exits with status 3 within about 0.1 s, before the weight upload. Restart it
+  (the example unit does, up to 5 times in 10 minutes). No GPU reset or reboot is needed.
 - Greedy ids match llama.cpp v1.1.1 for the first 4 to 26 tokens (1K to 16K prompts), then Plasm takes
   llama.cpp's second choice at a near-tie. This is consistent with the load-time repack the engine already does
   on gfx1201 (Q8_0 trunk projections to Q4_0, F32 routers to BF16), which llama.cpp does not do.
