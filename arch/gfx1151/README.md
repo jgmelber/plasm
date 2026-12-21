@@ -23,7 +23,8 @@ builds the same engine as before. Everything below is opt-in.
   Host RAM must also hold shard 2 (11.5 GiB, per-layer token embeddings): the gfx1151 build (`-DPLE_RESIDENT`)
   faults it in at load and `mlock`s it (falls back to `MADV_POPULATE_READ` if `RLIMIT_MEMLOCK` is smaller), so
   decode, which reads one row per token, never takes a page fault on it, even with the model on NFS.
-- NASM 2.16 or 3.01, GNU ld, gcc, python3.
+- NASM 2.15 or later (the code-slot checks use `[warning push]` / `[warning pop]` and label redefinition; tested with
+  3.01), GNU ld, gcc, python3.
 - ROCm's LLVM in `/opt/rocm/llvm/bin` (`llvm-mc`, `llvm-objdump`, `ld.lld`; tested with AMD LLVM 23.0.0git).
   Set `LLVM=<dir>` for another LLVM 20 or later.
 - The model as for the gfx1201 engine: `<models>/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-0000{1,2}-of-00002.gguf`.

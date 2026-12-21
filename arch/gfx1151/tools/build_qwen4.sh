@@ -34,10 +34,13 @@ PF_MOE_C="${PF_MOE_C:-}"                         # rows per prefill call; the Mo
                                                  # for PF_C 512..4096 with the pf_gemm GEMMs, else PF_C (one piece)
 PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.bin from arch/gfx1151/engines/qwen4ctx/build_prefill.sh
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
-PF_H16="${PF_H16:-1}"                            # 1: dense prefill GEMMs as f16 WMMA (pf_gemm_h16_*), 0: iu8 (A/B)
-PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any)
+PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any;
+                                                 # f32 QKVZ rows, PF_MOE_C = PF_C). Otherwise the prefill GEMMs are the
+                                                 # f16 WMMA pf_gemm kernels (-DPF_H16, always with pf_gemm).
+DUMPS="${DUMP_YMAX:-0}${DUMP_QKVZMAX:-0}"        # the range-check dumps read the one-piece layout (PF_MOE_C = PF_C)
 if [ -z "$PF_MOE_C" ]; then
-  case "$PF_C" in 512|1024|2048|4096) [ "$PF_GEMV" = 1 ] && PF_MOE_C=$PF_C || PF_MOE_C=8192 ;; *) PF_MOE_C=$PF_C ;; esac
+  case "$PF_C" in 512|1024|2048|4096) [ "$PF_GEMV" = 1 ] || [ "$DUMPS" != 00 ] && PF_MOE_C=$PF_C || PF_MOE_C=8192 ;;
+                  *) PF_MOE_C=$PF_C ;; esac
 fi
 KBIN_Q4GEMV="${KBIN_Q4GEMV:-$PORT/arch/gfx1151/engines/qwen4ctx/build-q4gemv}"  # k_gemv_q4_0_b4_fast.bin (build_q4gemv.sh)
 Q4GEMV_LEGACY="${Q4GEMV_LEGACY:-0}"              # 1: the translated gfx1201 k_gemv_q4_0_b4_fast instead of the gfx1151 one (A/B)
@@ -124,12 +127,11 @@ PF_OBJ=()
 if [ "$PF" = 1 ]; then
   PDEFS+=(-DPF_CHUNK "-DPF_C=$PF_C")
   [ "$PF_MOE_C" != "$PF_C" ] && PDEFS+=("-DPF_MOE_C=$PF_MOE_C")
-  [ "$PF_MOE_C" != "$PF_C" ] && [ "${GDN_PIPE:-1}" = 1 ] && PDEFS+=(-DPF_GDN_PIPE)  # GDN piece pipeline (0: plain piece loop, A/B)
-  [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK)
-  [ "${DUMP_QKVZMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_QKVZMAX)   # rule-10 range check of the f16 QKVZ rows (stderr; off by default)
-  [ "$PF_H16" = 1 ] && PDEFS+=(-DPF_H16)           # dense f16 GEMMs (gdn_in/qsa_in/out/shexp_dn; 0 = iu8, A/B)
+  [ "$PF_MOE_C" != "$PF_C" ] && PDEFS+=(-DPF_GDN_PIPE)  # GDN layers pipeline their trunk pieces
+  [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK) || PDEFS+=(-DPF_H16)  # GEMV fallback (f32 rows) or f16 pf_gemm
+  [ "${DUMP_QKVZMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_QKVZMAX)   # f16 range check: max |QKVZ| per GDN layer to stderr
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
-  [ "${DUMP_YMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_YMAX)  # per-layer max |Ypair|, max |H| to stderr (rule-10 range check)
+  [ "${DUMP_YMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_YMAX)  # f16 range check: per-layer max |Ypair|, max |H| to stderr
   "$NASM" $W -DMTP_K=$MTP_K "${PDEFS[@]}" -I.. -I. -f elf64 prefill_qwen4.asm -o build/prefill_qwen4.o
   PF_OBJ+=(build/prefill_qwen4.o)
 fi

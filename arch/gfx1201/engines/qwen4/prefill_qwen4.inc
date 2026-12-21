@@ -49,6 +49,17 @@
 %error "DUMP_QKVZMAX reads the default layout (PF_MOE_C = PF_C only)"
 %endif
 %endif
+; The pf_gemm build runs the dense prefill GEMMs as f16 WMMA and keeps QKVZ as f16 rows (PF_H16); the GEMV fallback
+; writes f32 QKVZ rows, which the f16 scan / conv kernels would misread. Exactly one of the two.
+%ifdef PF_GEMV_FALLBACK
+%ifdef PF_H16
+%error "PF_H16 (f16 QKVZ rows) does not work with PF_GEMV_FALLBACK (f32 rows): build with one of them"
+%endif
+%else
+%ifndef PF_H16
+%error "the pf_gemm prefill build needs PF_H16 (the iu8 dense path is not supported)"
+%endif
+%endif
 %define PF_SYNC_DISPS           2000        ; sync before the PM4 ring (~4365) or kernarg ring (5632) fills
 
 ; --- per-token strides (bytes) ---
