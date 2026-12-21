@@ -201,6 +201,10 @@ pf_blob_tab:
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
 
+%ifdef DUMP_EINFO
+section .data
+pf_einfo_tag: db "EINF"
+%endif
 section .bss
 align 16
 pf_bo:          resq 1          ; activation rows (PF_BO_SIZE)
@@ -2919,7 +2923,27 @@ pf_moe_all:
     mov ecx,128
     xor r8d,r8d
     mov r9d,1
+%ifdef DUMP_EINFO
+    call pf_enq
+    ; DUMP_EINFO (measurement only): this pass's EINFO {off, cnt}[256] -> stderr as "EINF" + 2048 B
+    push rbx
+    call pf_sync
+    mov eax,1
+    mov edi,2
+    lea rsi,[pf_einfo_tag]
+    mov edx,4
+    syscall
+    mov eax,1
+    mov edi,2
+    mov rsi,[pf_obo]
+    add rsi,PFO_EINFO
+    mov edx,2048
+    syscall
+    pop rbx
+    ret
+%else
     jmp pf_enq
+%endif
 %endif
 
 ; pf_pg_out: attn_out / ssm_out (Q4_0 2048 x 4096) on the MIX_Q8 rows -> BLOCK_OUT

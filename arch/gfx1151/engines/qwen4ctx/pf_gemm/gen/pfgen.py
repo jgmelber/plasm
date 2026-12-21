@@ -2447,6 +2447,10 @@ class Moe16:
     def decode(self, p, raw, T, store):
         """Decode chunk p from raw into f16 pairs; store(j, reg) writes 4 dwords (reg..reg+3) as LDS
         dwords 4j..4j+3 of the row (64 f16 = 32 dwords). T: >= 40 free VGPRs."""
+        if os.environ.get("PF_STUB_DEC"):  # measurement only: raw dwords to LDS, no VALU decode (wrong results)
+            for j in range(8):
+                store(j, raw + (4 * j) % (self.nraw - 3))
+            return
         k, f, c = self.k, self.fmt, self.c
         if f in ("Q4_K", "Q5_K"):
             j0, j1 = 2 * p, 2 * p + 1

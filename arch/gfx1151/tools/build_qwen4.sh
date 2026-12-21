@@ -126,6 +126,7 @@ if [ "$PF" = 1 ]; then
   [ "$PF_MOE_C" != "$PF_C" ] && PDEFS+=("-DPF_MOE_C=$PF_MOE_C")
   [ "$PF_MOE_C" != "$PF_C" ] && [ "${GDN_PIPE:-1}" = 1 ] && PDEFS+=(-DPF_GDN_PIPE)  # GDN piece pipeline (0: plain piece loop, A/B)
   [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK)
+  [ "${DUMP_EINFO:-0}" = 1 ] && PDEFS+=(-DDUMP_EINFO)   # per-pass MoE EINFO to stderr (wide builds; measurement)
   [ "${DUMP_QKVZMAX:-0}" = 1 ] && PDEFS+=(-DDUMP_QKVZMAX)   # rule-10 range check of the f16 QKVZ rows (stderr; off by default)
   [ "$PF_H16" = 1 ] && PDEFS+=(-DPF_H16)           # dense f16 GEMMs (gdn_in/qsa_in/out/shexp_dn; 0 = iu8, A/B)
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
