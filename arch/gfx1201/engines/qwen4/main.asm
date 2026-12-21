@@ -97,7 +97,12 @@ m_pid:          db 'P:',0
 ; gfx1151 port, serve build (-DSERVE_STDIN): persistent; requests on stdin, token ids on stdout.
 m_ready:        db 'READY',10,0
 %ifdef DUMP_PF_LOGITS
-m_pflogits:     db 'PFLOGITS 993280',10,0
+%ifdef PF_CHUNK
+%assign PFLOGITS_BYTES Q4_N_VOCAB * 4
+%defstr PFLOGITS_STR PFLOGITS_BYTES
+m_pflogits:     db 'PFLOGITS ',PFLOGITS_STR,10
+m_pflogits_len  equ $ - m_pflogits
+%endif
 %endif
 m_ctx:          db 'C:',0
 m_tok:          db 'T:',0
@@ -3679,19 +3684,32 @@ _start:
     jb .pf_lp
 .pf_done:
 %ifdef DUMP_PF_LOGITS
-    ; A/B accuracy check (gfx1151 build option DUMP_PF_LOGITS=1): the f32 logits of the first generated token
-    ; (ACT_LOGITS row 0 after the prompt) to stderr, after a line "PFLOGITS <bytes>"
-    mov eax,1                   ; write(2, "PFLOGITS 993280\n", 16)
+%ifdef PF_CHUNK
+    ; A/B accuracy check (gfx1151 build option DUMP_PF_LOGITS=1, chunked prefill): the f32 logits of the first
+    ; generated token (ACT_LOGITS row 0 after the prompt) to stderr, after a line "PFLOGITS <bytes>\n"
+    ; (bytes = Q4_N_VOCAB * 4). Each write is repeated until complete; it stops on an error other than EINTR.
+%macro PF_WRITE_ALL 0           ; write(2, rsi, rdx) until done
+%%lp:
+    mov eax,1
     mov edi,2
-    lea rsi,[m_pflogits]
-    mov edx,16
     syscall
-    mov eax,1                   ; write(2, logits, Q4_N_VOCAB * 4)
-    mov edi,2
+    cmp rax,-4                  ; EINTR: retry
+    je %%lp
+    test rax,rax
+    jle %%done                  ; error or nothing written: give up
+    add rsi,rax
+    sub rdx,rax
+    jnz %%lp
+%%done:
+%endmacro
+    lea rsi,[m_pflogits]
+    mov edx,m_pflogits_len
+    PF_WRITE_ALL
     mov rsi,[g_state]
     add rsi,ACT_LOGITS
-    mov edx,Q4_N_VOCAB * 4
-    syscall
+    mov edx,PFLOGITS_BYTES
+    PF_WRITE_ALL
+%endif
 %endif
 
     mov qword [mtp_steps],0
