@@ -11,6 +11,21 @@ PORT="$(cd "$HERE/../../../.." && pwd)"
 LLVM="${LLVM:-/opt/rocm/llvm/bin}"
 OUT="${OUT:-$HERE/build/dec}"
 mkdir -p "$OUT"
+# The dec_*.s files are generated (gen_dec.py, gen_moedn.py, gen_q8hc.py) and committed; regenerate them all and
+# fail if a committed file drifts from its generator or has none (dec_router_dedup.s is hand-written).
+rm -rf "$OUT/gen" && mkdir -p "$OUT/gen"
+python3 -I "$HERE/gen_dec.py" "$OUT/gen" > /dev/null
+python3 -I "$HERE/gen_moedn.py" "$OUT/gen" > /dev/null
+python3 -I "$HERE/gen_q8hc.py" "$OUT/gen" > /dev/null
+for s in "$HERE"/dec_*.s; do
+  b=$(basename "$s")
+  [ "$b" = dec_router_dedup.s ] && continue
+  [ -f "$OUT/gen/$b" ] || { echo "$b has no generator (gen_dec.py, gen_moedn.py, gen_q8hc.py)" >&2; exit 1; }
+  cmp -s "$s" "$OUT/gen/$b" || { echo "$b differs from its generator's output (gen_dec.py, gen_moedn.py, gen_q8hc.py)" >&2; exit 1; }
+done
+for g in "$OUT"/gen/dec_*.s; do
+  [ -f "$HERE/$(basename "$g")" ] || { echo "$(basename "$g") is generated but not committed" >&2; exit 1; }
+done
 SRCS=("$@")
 [ ${#SRCS[@]} -gt 0 ] || SRCS=("$HERE"/dec_*.s)
 for s in "${SRCS[@]}"; do

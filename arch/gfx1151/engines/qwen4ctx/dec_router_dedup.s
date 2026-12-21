@@ -1,6 +1,9 @@
 // arch/gfx1151/engines/qwen4ctx/dec_router_dedup.s - decode MoE router for n_tok tokens (softmax, top-8,
 // renormalize) and, optionally, the expert deduplication of all n_tok * 8 picks, in ONE dispatch.
 //
+// HAND-WRITTEN: no generator (every other dec_*.s comes from gen_dec.py, gen_moedn.py or gen_q8hc.py and is
+// checked against it by build_dec.sh).
+//
 // Replaces k_moe_router (one 256-thread WG per token, LDS tree reductions with 8 barriers per reduction)
 // followed by k_moe_dedup_b6 (one lane walking the picks serially through LDS) on the decode path.
 // Same arithmetic, bit for bit: one wave per token holds the 256 logits as v10..v17 = logit[lane + 32*j];
