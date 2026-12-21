@@ -3,8 +3,8 @@
 #   make verify     assemble every kernel, run the static ISA verifier (toolchain/verify), link every
 #                   engine and check that it is static with a non-executable stack
 #   make test-cpu   the tests that run on the CPU
-#   make gfx1151    gfx1151 port: translate the gfx1201 kernels and build the qwen4 engine
-#                   (ROCm LLVM >= 20; some kernels do not round-trip with newer LLVM)
+#   make gfx1151    gfx1151 port: translate the gfx1201 kernels, build the native gfx1151 kernels and the qwen4
+#                   serve engine with chunked prefill (arch/gfx1151/README.md; ROCm LLVM >= 20)
 #   make clean
 #
 # Needs NASM >= 3.0 (baremetal), GNU binutils, gcc >= 14 (baremetal: -march=znver5), python3 with
@@ -29,7 +29,7 @@ G1250_ARCH := $(if $(ARCH),$(ARCH),gfx1250)
 endif
 
 .PHONY: all verify verify-gfx950 verify-gfx1201 verify-gfx1250 verify-gfx1250-strict verify-gfx1151 verify-serving verify-baremetal \
-        test-cpu gfx1151 clean
+        test-cpu gfx1151 gfx1151-kernels clean
 
 all: verify
 
@@ -75,12 +75,25 @@ verify-gfx1250: verify-serving
 verify-gfx1250-strict:
 	$(MAKE) verify-gfx1250 TARGET=gfx1250-strict OBJDUMP=$(OBJDUMP)
 
-verify-gfx1151:
+G1151_LISTS := $(G1151)/translate/lists/qwen4_mtp3.txt $(G1151)/translate/lists/qwen4_other.txt
+
+# gfx1151 native kernels (CPU only): QSA, MTP-draft screen, chunked prefill, pf_gemm, decode, Q4_0 / BF16 / Q8 GEMVs
+gfx1151-kernels:
 	bash $(G1151)/engines/qwen4ctx/build_qsa.sh
+	bash $(G1151)/engines/qwen4ctx/build_lmh.sh
 	bash $(G1151)/engines/qwen4ctx/build_prefill.sh
 	bash $(G1151)/engines/qwen4ctx/pf_gemm/build_pf.sh
+	bash $(G1151)/engines/qwen4ctx/build_dec.sh
+	bash $(G1151)/engines/qwen4ctx/build_q4gemv.sh
+	TEST=1 bash $(G1151)/engines/qwen4ctx/gemv/build_gemv.sh
+
+# CPU-only checks: every native kernel and GPU test builds, every engine configuration links (placeholder
+# translated blobs), and the CPU references / emulators pass (the GPU tests: arch/gfx1151/tests/ctx/gates.sh pr)
+verify-gfx1151: gfx1151-kernels
 	bash $(G1151)/tests/qwen4ctx/build_gpu_tests.sh
 	bash $(G1151)/tests/p1/build.sh
+	bash $(G1151)/tests/qwen4ctx/link_check.sh
+	cd $(G1151)/tests/qwen4ctx && for t in test_*_cpu.py; do python3 -I $$t || exit 1; done
 
 verify-serving:
 	$(MAKE) -C serving all verify-zero-libc
@@ -93,9 +106,9 @@ test-cpu:
 	$(MAKE) -C baremetal test-gpuvm
 	cd $(G1151)/tests/qwen4ctx && for t in test_*_cpu.py; do python3 -I $$t || exit 1; done
 
-gfx1151:
-	bash $(G1151)/translate/build_kernels.sh -o $(CURDIR)/$(G1151)/build/isa $(G1151)/translate/lists/*.txt
-	bash $(G1151)/tools/build_qwen4.sh
+gfx1151: gfx1151-kernels
+	bash $(G1151)/translate/build_kernels.sh -o $(CURDIR)/$(G1151)/build/isa $(G1151_LISTS)
+	SERVE=1 PF=1 MAX_SEQ=32768 bash $(G1151)/tools/build_qwen4.sh
 
 clean:
 	for d in tests/smoke engines/dense engines/qwen4 bench tests/ktest tests/ktest/selftest \
