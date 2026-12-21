@@ -39,7 +39,8 @@ while read -r bin chk name args; do
     echo "$pout" | tail -2; echo "PLANT NOT CAUGHT $name (rc=$prc)"; fail=1
   fi
   # check_lmh.py: one plant per check (screen, T bound, chunk maxima, thresholds, picks, head partials, argmax)
-  if [ "$chk" = check_lmh.py ] && ! python3 -I "$HERE/$chk" --plant-all "$dump" > "$D/$name.plants.txt" 2>&1; then
+  if [ "$chk" = check_lmh.py ] && { ! python3 -I "$HERE/$chk" --plant-all "$dump" > "$D/$name.plants.txt" 2>&1 ||
+                                     ! grep -q "^PLANTS CAUGHT" "$D/$name.plants.txt"; }; then
     echo "PLANT NOT CAUGHT $name"; cat "$D/$name.plants.txt"; fail=1
   fi
 done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt "$HERE"/cases_lmh.txt)

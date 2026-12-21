@@ -30,7 +30,10 @@ while read -r name args; do
   fi
   dump="$D/$name.bin"
   python3 -I "$HERE/check_dec.py" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
-  python3 -I "$HERE/check_dec.py" --plant-all "$dump" > "$D/$name.plants.txt" 2>&1 || { echo "PLANT NOT CAUGHT $name"; cat "$D/$name.plants.txt"; fail=1; }
+  # caught = exit 0 AND the verdict line (a traceback or any other exit is a failure, not a catch)
+  if ! python3 -I "$HERE/check_dec.py" --plant-all "$dump" > "$D/$name.plants.txt" 2>&1 || ! grep -q "^PLANTS CAUGHT" "$D/$name.plants.txt"; then
+    echo "PLANT NOT CAUGHT $name"; cat "$D/$name.plants.txt"; fail=1
+  fi
 done <<< "$CASES"
 [ $fail -eq 0 ] && echo "ALL DEC GPU TESTS PASS" || echo "DEC GPU TESTS FAILED"
 exit $fail
