@@ -636,6 +636,7 @@ pf_moe_slot:
     add rdi,KSLOT_MOE_IQ4XS
     ret
 
+%if PF_MOE_C == PF_C                    ; (the GEMV fallback MoE; PF_MOE_C > PF_C needs the pf_gemm path)
 ; ----------------------------------------------------------------------------
 ; Seam: pf_moe_experts(r15 = layer, ecx = rows): routed experts for the rows.
 ;   In: PFA_CUR_Q8 rows, PFA_TOPK_IDS / PFA_TOPK_W rows. Out: PFA_MOE_OUT rows (weighted sum of the
@@ -772,6 +773,7 @@ pf_moe_experts:
     pop r12
     pop rbx
     ret
+%endif
 %endif
 
 ; ----------------------------------------------------------------------------
@@ -1458,7 +1460,12 @@ phc_cn:
     xor eax,eax
     test dword [phc_sh],2
     jz .noy
+%if PF_MOE_C != PF_C
+    mov rax,[pf_obo]                        ; MoE: combine flag (the kernel reads the slots via +0x50)
+    add rax,PFO_YPAIR
+%else
     lea rax,[rbx+PFA_YPAIR]                 ; MoE: combine flag (the kernel reads the slots via +0x50)
+%endif
     jmp .nocomb
 .noy:
     mov rsi,[phc_blk]
@@ -2388,8 +2395,10 @@ pf_ple_block:
 %endrep
     ret
 
+%if PF_MOE_C == PF_C
 ; ----------------------------------------------------------------------------
 ; pf_ffn_block: router + shared expert + routed experts + combine over the rows (r15 = layer)
+; (PF_MOE_C > PF_C: pf_ffn_piece + pf_moe_all instead)
 ; ----------------------------------------------------------------------------
 pf_ffn_block:
 %ifdef PF_GEMV_FALLBACK
@@ -2509,7 +2518,7 @@ pf_ffn_block:
     ; routed experts gate/up + SwiGLU -> H (f16 per slot, pf_abi.inc: k0 k2 k1 k3 order in each group of 4)
     mov eax,[r15+Q4Layer.t_gate_exps]
     cmp eax,[r15+Q4Layer.t_up_exps]
-    jne .e_types
+    jne pf_e_moe_types
     xor ecx,ecx
     call pf_pg_moe_kernel
     PF_KA r9
@@ -2571,8 +2580,9 @@ pf_ffn_block:
     ; pf_hc_cn in the layer loop (pf_hc_mix2 edx bit 1); pf_gemm_moe_combine_h is not launched
 %endif
     ret
+%endif
 %ifndef PF_GEMV_FALLBACK
-.e_types:
+pf_e_moe_types:
     mov rdi,0xE048                          ; gate and up experts of different types
     jmp pf_fatal
 
@@ -2694,7 +2704,7 @@ pf_moe_all:
     ENQP PFK_MOE_GROUP, 1024, 0, 1
     mov eax,[r15+Q4Layer.t_gate_exps]
     cmp eax,[r15+Q4Layer.t_up_exps]
-    jne pf_ffn_block.e_types
+    jne pf_e_moe_types
     xor ecx,ecx
     call pf_pg_moe_kernel
     mov rcx,[pf_obo]

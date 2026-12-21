@@ -99,66 +99,87 @@
 %else
 %define PF_BO_BIAS      0
 %endif
-%define PFA_RES_HC      (0 - PF_BO_BIAS)
-%define PFA_XN          (PFA_RES_HC      + PF_ALIGN(PF_C * PFS_RES_HC))
-%define PFA_XN_Q8       (PFA_XN          + PF_ALIGN(PF_C * PFS_XN))
-%define PFA_CUR         (PFA_XN_Q8       + PF_ALIGN(PF_C * PFS_XN_Q8))
-%define PFA_CUR_Q8      (PFA_CUR         + PF_ALIGN(PF_C * PFS_CUR))
-%define PFA_LO_INJ      (PFA_CUR_Q8      + PF_ALIGN(PF_C * PFS_CUR_Q8))
-%define PFA_LO_Q8       (PFA_LO_INJ      + PF_ALIGN(PF_C * PFS_LO_INJ))
-%define PFA_HC_GATE     (PFA_LO_Q8       + PF_ALIGN(PF_C * PFS_LO_Q8))
-%define PFA_QKVZ        (PFA_HC_GATE     + PF_ALIGN(PF_C * PFS_HC_GATE))
-%define PFA_BA          (PFA_QKVZ        + PF_ALIGN(PF_C * PFS_QKVZ))
-%define PFA_MIX_Q8      (PFA_BA          + PF_ALIGN(PF_C * PFS_BA))
-%define PFA_BLOCK_OUT   (PFA_MIX_Q8      + PF_ALIGN(PF_C * PFS_MIX_Q8))
-%define PFA_QFULL       (PFA_BLOCK_OUT   + PF_ALIGN(PF_C * PFS_BLOCK_OUT))
-%define PFA_ATTN_Q      (PFA_QFULL       + PF_ALIGN(PF_C * PFS_QFULL))
-%define PFA_ATTN_GATE   (PFA_ATTN_Q      + PF_ALIGN(PF_C * PFS_ATTN_Q))
-%define PFA_ATTN_K      (PFA_ATTN_GATE   + PF_ALIGN(PF_C * PFS_ATTN_GATE))
-%define PFA_ATTN_V      (PFA_ATTN_K      + PF_ALIGN(PF_C * PFS_ATTN_K))
-%define PFA_ATTN_OUT    (PFA_ATTN_V      + PF_ALIGN(PF_C * PFS_ATTN_V))
-%define PFA_PLE_KEY     (PFA_ATTN_OUT    + PF_ALIGN(PF_C * PFS_ATTN_OUT))
-%define PFA_PLE_VAL     (PFA_PLE_KEY     + PF_ALIGN(PF_C * PFS_PLE_KEY))
-%define PFA_PLE_GATED   (PFA_PLE_VAL     + PF_ALIGN(PF_C * PFS_PLE_VAL))
-%define PFA_PLE_NORMED  (PFA_PLE_GATED   + PF_ALIGN(PF_C * PFS_PLE_GATED))
-%define PFA_ROUTER      (PFA_PLE_NORMED  + PF_ALIGN(PF_C * PFS_PLE_NORMED))
-%define PFA_TOPK_IDS    (PFA_ROUTER      + PF_ALIGN(PF_C * PFS_ROUTER))
-%define PFA_TOPK_W      (PFA_TOPK_IDS    + PF_ALIGN(PF_C * PFS_TOPK))
-%define PFA_EXP_GATE    (PFA_TOPK_W      + PF_ALIGN(PF_C * PFS_TOPK))
-%define PFA_EXP_UP      (PFA_EXP_GATE    + PF_ALIGN(PF_C * PFS_EXP))
-%define PFA_EXP_G_Q8    (PFA_EXP_UP      + PF_ALIGN(PF_C * PFS_EXP))
-%define PFA_MOE_OUT     (PFA_EXP_G_Q8    + PF_ALIGN(PF_C * PFS_EXP_G_Q8))
-%define PFA_SHEXP_OUT   (PFA_MOE_OUT     + PF_ALIGN(PF_C * PFS_MOE_OUT))
-%define PFA_SHEXP_GATE  (PFA_SHEXP_OUT   + PF_ALIGN(PF_C * PFS_SHEXP_OUT))
-%define PFA_SHEXP_G     (PFA_SHEXP_GATE  + PF_ALIGN(PF_C * PFS_SHEXP_GATE))
-%define PFA_SHEXP_U     (PFA_SHEXP_G     + PF_ALIGN(PF_C * PFS_SHEXP))
-%define PFA_SHEXP_G_Q8  (PFA_SHEXP_U     + PF_ALIGN(PF_C * PFS_SHEXP))
-%define PFA_MTP_E_Q8    (PFA_SHEXP_G_Q8  + PF_ALIGN(PF_C * PFS_SHEXP_G_Q8))
-%define PFA_MTP_H_Q8    (PFA_MTP_E_Q8    + PF_ALIGN(PF_C * PFS_MTP_E_Q8))
-%define PFA_MTP_EH_Q8   (PFA_MTP_H_Q8    + PF_ALIGN(PF_C * PFS_MTP_H_Q8))
-%define PFA_IQK         (PFA_MTP_EH_Q8   + PF_ALIGN(PF_C * PFS_MTP_EH_Q8))
-%define PFA_LO_PACK     (PFA_IQK         + PF_ALIGN(PF_C * PFS_IQK))
-%define PFA_IQ_Q        (PFA_LO_PACK     + PF_ALIGN(PF_C * PFS_LO_PACK))
-%define PFA_IQ_K        (PFA_IQ_Q        + PF_ALIGN(PF_C * PFS_IQ_Q))
-%define PFA_SLOT_TOK    (PFA_IQ_K        + PF_ALIGN(PF_C * PFS_IQ_K))
-%define PFA_SLOT_W      (PFA_SLOT_TOK    + PF_ALIGN(PF_C * PFS_SLOT))
-%define PFA_TOK_SLOT    (PFA_SLOT_W      + PF_ALIGN(PF_C * PFS_SLOT))
-%define PFA_EINFO       (PFA_TOK_SLOT    + PF_ALIGN(PF_C * PFS_SLOT))         ; {u32 off, u32 cnt}[256]
-%define PFA_H_MOE       (PFA_EINFO       + 0x10000)
-%define PFA_YPAIR       (PFA_H_MOE       + PF_ALIGN(PF_C * PFS_H_MOE))
-%define PFA_DUMMY       (PFA_YPAIR       + PF_ALIGN(PF_C * PFS_YPAIR))       ; unused f32 outputs (8 KiB rows)
-%define PFA_ENORM4      (PFA_DUMMY       + PF_ALIGN(PF_C * 8192))            ; blk.40 enorm x 4 (for k_hc_norm)
+; PF_MOE_C > PF_C: the routed-MoE regions (TOPK_* .. YPAIR) live in pf_obo, so the per-piece blocks leave
+; them out (PF_PMOE = 0: zero size, and the names are undefined below, so a stray use fails to assemble).
+%if PF_MOE_C == PF_C
+%define PF_PMOE         1
+%else
+%define PF_PMOE         0
+%endif
+%xdefine PFA_RES_HC      (0 - PF_BO_BIAS)
+%xdefine PFA_XN          (PFA_RES_HC      + PF_ALIGN(PF_C * PFS_RES_HC))
+%xdefine PFA_XN_Q8       (PFA_XN          + PF_ALIGN(PF_C * PFS_XN))
+%xdefine PFA_CUR         (PFA_XN_Q8       + PF_ALIGN(PF_C * PFS_XN_Q8))
+%xdefine PFA_CUR_Q8      (PFA_CUR         + PF_ALIGN(PF_C * PFS_CUR))
+%xdefine PFA_LO_INJ      (PFA_CUR_Q8      + PF_ALIGN(PF_C * PFS_CUR_Q8))
+%xdefine PFA_LO_Q8       (PFA_LO_INJ      + PF_ALIGN(PF_C * PFS_LO_INJ))
+%xdefine PFA_HC_GATE     (PFA_LO_Q8       + PF_ALIGN(PF_C * PFS_LO_Q8))
+%xdefine PFA_QKVZ        (PFA_HC_GATE     + PF_ALIGN(PF_C * PFS_HC_GATE))
+%xdefine PFA_BA          (PFA_QKVZ        + PF_ALIGN(PF_C * PFS_QKVZ))
+%xdefine PFA_MIX_Q8      (PFA_BA          + PF_ALIGN(PF_C * PFS_BA))
+%xdefine PFA_BLOCK_OUT   (PFA_MIX_Q8      + PF_ALIGN(PF_C * PFS_MIX_Q8))
+%xdefine PFA_QFULL       (PFA_BLOCK_OUT   + PF_ALIGN(PF_C * PFS_BLOCK_OUT))
+%xdefine PFA_ATTN_Q      (PFA_QFULL       + PF_ALIGN(PF_C * PFS_QFULL))
+%xdefine PFA_ATTN_GATE   (PFA_ATTN_Q      + PF_ALIGN(PF_C * PFS_ATTN_Q))
+%xdefine PFA_ATTN_K      (PFA_ATTN_GATE   + PF_ALIGN(PF_C * PFS_ATTN_GATE))
+%xdefine PFA_ATTN_V      (PFA_ATTN_K      + PF_ALIGN(PF_C * PFS_ATTN_K))
+%xdefine PFA_ATTN_OUT    (PFA_ATTN_V      + PF_ALIGN(PF_C * PFS_ATTN_V))
+%xdefine PFA_PLE_KEY     (PFA_ATTN_OUT    + PF_ALIGN(PF_C * PFS_ATTN_OUT))
+%xdefine PFA_PLE_VAL     (PFA_PLE_KEY     + PF_ALIGN(PF_C * PFS_PLE_KEY))
+%xdefine PFA_PLE_GATED   (PFA_PLE_VAL     + PF_ALIGN(PF_C * PFS_PLE_VAL))
+%xdefine PFA_PLE_NORMED  (PFA_PLE_GATED   + PF_ALIGN(PF_C * PFS_PLE_GATED))
+%xdefine PFA_ROUTER      (PFA_PLE_NORMED  + PF_ALIGN(PF_C * PFS_PLE_NORMED))
+%xdefine PFA_TOPK_IDS    (PFA_ROUTER      + PF_ALIGN(PF_C * PFS_ROUTER))
+%xdefine PFA_TOPK_W      (PFA_TOPK_IDS    + PF_ALIGN(PF_C * PFS_TOPK) * PF_PMOE)
+%xdefine PFA_EXP_GATE    (PFA_TOPK_W      + PF_ALIGN(PF_C * PFS_TOPK) * PF_PMOE)
+%xdefine PFA_EXP_UP      (PFA_EXP_GATE    + PF_ALIGN(PF_C * PFS_EXP) * PF_PMOE)
+%xdefine PFA_EXP_G_Q8    (PFA_EXP_UP      + PF_ALIGN(PF_C * PFS_EXP) * PF_PMOE)
+%xdefine PFA_MOE_OUT     (PFA_EXP_G_Q8    + PF_ALIGN(PF_C * PFS_EXP_G_Q8) * PF_PMOE)
+%xdefine PFA_SHEXP_OUT   (PFA_MOE_OUT     + PF_ALIGN(PF_C * PFS_MOE_OUT) * PF_PMOE)
+%xdefine PFA_SHEXP_GATE  (PFA_SHEXP_OUT   + PF_ALIGN(PF_C * PFS_SHEXP_OUT))
+%xdefine PFA_SHEXP_G     (PFA_SHEXP_GATE  + PF_ALIGN(PF_C * PFS_SHEXP_GATE))
+%xdefine PFA_SHEXP_U     (PFA_SHEXP_G     + PF_ALIGN(PF_C * PFS_SHEXP))
+%xdefine PFA_SHEXP_G_Q8  (PFA_SHEXP_U     + PF_ALIGN(PF_C * PFS_SHEXP))
+%xdefine PFA_MTP_E_Q8    (PFA_SHEXP_G_Q8  + PF_ALIGN(PF_C * PFS_SHEXP_G_Q8))
+%xdefine PFA_MTP_H_Q8    (PFA_MTP_E_Q8    + PF_ALIGN(PF_C * PFS_MTP_E_Q8))
+%xdefine PFA_MTP_EH_Q8   (PFA_MTP_H_Q8    + PF_ALIGN(PF_C * PFS_MTP_H_Q8))
+%xdefine PFA_IQK         (PFA_MTP_EH_Q8   + PF_ALIGN(PF_C * PFS_MTP_EH_Q8))
+%xdefine PFA_LO_PACK     (PFA_IQK         + PF_ALIGN(PF_C * PFS_IQK))
+%xdefine PFA_IQ_Q        (PFA_LO_PACK     + PF_ALIGN(PF_C * PFS_LO_PACK))
+%xdefine PFA_IQ_K        (PFA_IQ_Q        + PF_ALIGN(PF_C * PFS_IQ_Q))
+%xdefine PFA_SLOT_TOK    (PFA_IQ_K        + PF_ALIGN(PF_C * PFS_IQ_K))
+%xdefine PFA_SLOT_W      (PFA_SLOT_TOK    + PF_ALIGN(PF_C * PFS_SLOT) * PF_PMOE)
+%xdefine PFA_TOK_SLOT    (PFA_SLOT_W      + PF_ALIGN(PF_C * PFS_SLOT) * PF_PMOE)
+%xdefine PFA_EINFO       (PFA_TOK_SLOT    + PF_ALIGN(PF_C * PFS_SLOT) * PF_PMOE)         ; {u32 off, u32 cnt}[256]
+%xdefine PFA_H_MOE       (PFA_EINFO       + 0x10000 * PF_PMOE)
+%xdefine PFA_YPAIR       (PFA_H_MOE       + PF_ALIGN(PF_C * PFS_H_MOE) * PF_PMOE)
+%xdefine PFA_DUMMY       (PFA_YPAIR       + PF_ALIGN(PF_C * PFS_YPAIR) * PF_PMOE)  ; unused f32 outputs (8 KiB rows)
+%xdefine PFA_ENORM4      (PFA_DUMMY       + PF_ALIGN(PF_C * 8192))            ; blk.40 enorm x 4 (for k_hc_norm)
 ; QSA scratch (pf_qsa_groups): indexer q and selection of every row, scores of one group of PF_QSA_G rows
 ; (qwen4_ctx.inc ACT_QSA_* layouts with more rows)
 %define PFS_QSA_IQ      2048        ; f32 [4][128]
 %define PFS_QSA_SEL     4096        ; u32 [1024] (QSA_SEL_STRIDE)
 %define PFS_QSA_SC      ((Q4_MAX_SEQ / 4 + 64) * 4)                         ; f32 [QSA_NPOOL_CAP]
-%define PFA_QSA_IQ      (PFA_ENORM4      + 0x10000)
-%define PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
-%define PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
-%define PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
-%define PFA_GDN_SCR     (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))  ; pf_gdn_scan q/k rows: [32 v-heads][16][256] f32
-%define PF_BO_SIZE      (PFA_GDN_SCR     + PF_ALIGN(32 * 16384) + PF_BO_BIAS)
+%xdefine PFA_QSA_IQ      (PFA_ENORM4      + 0x10000)
+%xdefine PFA_QSA_SEL     (PFA_QSA_IQ      + PF_ALIGN(PF_C * PFS_QSA_IQ))
+%xdefine PFA_QSA_SC      (PFA_QSA_SEL     + PF_ALIGN(PF_C * PFS_QSA_SEL))
+%xdefine PFA_HC_RSTD     (PFA_QSA_SC      + PF_ALIGN(PF_QSA_G * PFS_QSA_SC))
+%xdefine PFA_GDN_SCR     (PFA_HC_RSTD     + PF_ALIGN(PF_C * PFS_HC_RSTD))  ; pf_gdn_scan q/k rows: [32 v-heads][16][256] f32
+%xdefine PF_BO_SIZE      (PFA_GDN_SCR     + PF_ALIGN(32 * 16384) + PF_BO_BIAS)
+%if PF_MOE_C != PF_C
+%undef PFA_TOPK_IDS
+%undef PFA_TOPK_W
+%undef PFA_EXP_GATE
+%undef PFA_EXP_UP
+%undef PFA_EXP_G_Q8
+%undef PFA_MOE_OUT
+%undef PFA_SLOT_TOK
+%undef PFA_SLOT_W
+%undef PFA_TOK_SLOT
+%undef PFA_EINFO
+%undef PFA_H_MOE
+%undef PFA_YPAIR
+%endif
 ; pf_qsa_fattn's K/V split (its own BO pf_kvs, not pf_bo): per QSA layer KS f16 [pos][2][hi|lo 256], then VS f16
 ; [pos/4][2][hi|lo][256 dims][4 cells]: 4 KiB per position. Up to Q4_MAX_SEQ 131072 (5.6 GiB) every layer keeps its
 ; copy and a chunk converts only the blocks it appends (pf_kvs_hw: complete blocks converted per layer); above that
