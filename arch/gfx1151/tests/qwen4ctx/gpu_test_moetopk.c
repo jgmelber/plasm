@@ -82,13 +82,13 @@ int main(int argc, char **argv) {
                             d[2] = (uint64_t)(lg[0] + 256 * r0); d[3] = 0; d[4] = (uint64_t)scr; d[5] = (uint64_t)scr;  /* no dedup */
                             memcpy(d + 6, &n, 4);
                             c_kfd_enqueue(kold, (uint64_t)d, n * 32, n * 32, 128, 1);
-                            if ((r0 / 4) % 960 == 959 && c_kfd_sync() < 0) die("timeout");  /* kernarg slots are reused */
+                            if ((r0 / 4) % 960 == 959 && c_kfd_sync() < 0) gpu_hang("sync timeout");  /* kernarg slots are reused */
                         }
-                        if (c_kfd_sync() < 0) die("timeout");
+                        if (c_kfd_sync() < 0) gpu_hang("sync timeout");
                     } else if (!v) c_kfd_enqueue(kold, (uint64_t)q, C * 256, 256, 3072, 1);
                     else c_kfd_enqueue(knew, (uint64_t)q, (C + 7) / 8 * 256, 256, 0, 1);
                 }
-                if (c_kfd_sync() < 0) die("timeout");
+                if (c_kfd_sync() < 0) gpu_hang("sync timeout");
                 if (timing) t[v] = (now_us() - t0) / ntime;
             }
         }

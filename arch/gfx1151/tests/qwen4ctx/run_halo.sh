@@ -25,6 +25,7 @@ NASM="${NASM:-nasm}"
 export PLASM_MODEL_DIR="${MODELS:-$PORT/models}"
 PF_C="${PF_C:-512}"
 LOCK=/tmp/qwen4-gpu.lock
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
 CC="${CC:-$(command -v cc || command -v gcc || echo "$LLVM/clang")}"
 mkdir -p "$W"
 # C checkers: built here, or prebuilt static elsewhere (gcc -static ... -lm) and copied to $W/bin/ when
@@ -63,7 +64,7 @@ harness)
   ld -static -nostdlib -z noexecstack -o pf_gpu_test pf_gpu_test.o kfd.o
   cbuild pf_gpu_check
   "$W/pf_gpu_check" gen "$W/run"
-  flock -w 600 "$LOCK" timeout -k 5 120 ./pf_gpu_test "$W/run"
+  GPU_LOCK="$LOCK" gpu_run 120 ./pf_gpu_test "$W/run" || { rc=$?; echo "pf_gpu_test rc=$rc ($(gpu_rc_text $rc))"; exit 1; }
   "$W/pf_gpu_check" verify "$W/run"
   ;;
 gemm)
@@ -71,7 +72,7 @@ gemm)
   LLVM="$LLVM" bash "$G/build_pf.sh" | tail -1
   "$NASM" -w-reloc-rel -w-reloc-abs -f elf64 -I "$PORT/arch/gfx1151/runtime/" "$PORT/arch/gfx1151/runtime/kfd.asm" -o "$G/build/kfd.o"
   "$CC" -O2 -no-pie -I "$G/build/src" -I "$G/tests" "$G/tests/pf_gpu.c" "$G/tests/pf_ref.c" "$G/build/kfd.o" -lm -o "$G/build/pf_gpu"
-  flock -w 600 "$LOCK" timeout -k 10 900 "$G/build/pf_gpu" "$G/build/bin" --plant
+  GPU_LOCK="$LOCK" gpu_run 900 "$G/build/pf_gpu" "$G/build/bin" --plant || { rc=$?; echo "pf_gpu rc=$rc ($(gpu_rc_text $rc))"; exit 1; }
   ;;
 engine)
   OUT="$W/pf-build" LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh" >/dev/null

@@ -12,7 +12,8 @@ TBIN="${TBIN:-$PORT/arch/gfx1151/build/isa/bin}"
 T="$HERE/../../engines/qwen4ctx/build/test"
 bash "$HERE/../../engines/qwen4ctx/build_dec.sh" > /dev/null && bash "$HERE/build_gpu_tests.sh" > /dev/null || { echo BUILD FAILED; exit 1; }
 fail=0
-run() { flock -w 900 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_moedn" "$@"; }
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
+run() { gpu_run 300 "$T/gpu_test_moedn" "$@"; }
 for t in q5k q6k; do
   k=("$TBIN/k_moe_dn_${t}_b128.bin" "$DB/k_dec_moe_dn_${t}_b128.bin")
   run $t "${k[@]}" | tail -1 | grep -q "TEST PASSED" || { echo "FAIL $t"; fail=1; }

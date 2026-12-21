@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
                 double t0 = now_us();
                 for (int it = 0; it < (timing ? ntime : 1); it++)
                     c_kfd_enqueue(v ? knew : kref[ri], (uint64_t)q, 1024, 1024, v ? ldsn : ldsr, 1);
-                if (c_kfd_sync() < 0) die("timeout");
+                if (c_kfd_sync() < 0) gpu_hang("sync timeout");
                 if (timing) tm[v] = (now_us() - t0) / ntime;
             }
         }

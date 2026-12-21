@@ -13,7 +13,8 @@ TBIN="${TBIN:-$PORT/arch/gfx1151/build/isa/bin}"
 T="$HERE/../../engines/qwen4ctx/build/test"
 bash "$HERE/../../engines/qwen4ctx/build_dec.sh" > /dev/null && bash "$HERE/build_gpu_tests.sh" > /dev/null || { echo BUILD FAILED; exit 1; }
 fail=0
-run() { flock -w 900 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_q8hc" "$@"; }
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
+run() { gpu_run 300 "$T/gpu_test_q8hc" "$@"; }
 b=("$TBIN/k_gemv_q8_b4_k8192.bin" "$DB/k_dec_q8hc_k8192.bin" 1)
 run "${b[@]}" | tail -1 | grep -q "TEST PASSED" || { echo "FAIL k8192"; fail=1; }
 run "${b[@]}" --plant | tail -1 | grep -q "PLANTS CAUGHT" || { echo "PLANT NOT CAUGHT k8192"; fail=1; }

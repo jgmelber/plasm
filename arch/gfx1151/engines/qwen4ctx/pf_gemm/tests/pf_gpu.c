@@ -81,12 +81,12 @@ static uint64_t new_ka(void) {
 
 static double run(const pf_kernel *k, uint64_t code, uint64_t ka, int nwg, int reps) {
     kfd_enqueue(code, ka, (uint32_t)nwg * k->block, k->block, k->lds, 2);
-    if (kfd_sync() < 0) { fprintf(stderr, "%s: GPU timeout (stop and report; do not retry)\n", k->name); exit(3); }
+    if (kfd_sync() < 0) { fprintf(stderr, "%s: GPU timeout (stop and report; do not retry)\n", k->name); exit(4); }
     if (!reps) return 0;
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     for (int r = 0; r < reps; r++) kfd_enqueue(code, ka, (uint32_t)nwg * k->block, k->block, k->lds, 1);
-    if (kfd_sync() < 0) exit(3);
+    if (kfd_sync() < 0) exit(4);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     return ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / reps / 1e3;   // us per dispatch
 }

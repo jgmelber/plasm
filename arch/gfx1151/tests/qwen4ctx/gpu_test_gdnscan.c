@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
                     c_kfd_enqueue(v ? knew : kold, (uint64_t)ks, 32 * 128, 128, lds[v], 1);
                     if (!timing) c_kfd_enqueue(kconv, (uint64_t)kc1, 2048, 256, 0, 1);
                 }
-                if (c_kfd_sync() < 0) die("timeout");
+                if (c_kfd_sync() < 0) gpu_hang("sync timeout");
                 if (timing) t[v] += (now_us() - t0) / ntime / 3;
             }
         }
