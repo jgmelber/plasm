@@ -1,0 +1,166 @@
+; ============================================================================
+; arch/gfx1151/engines/qwen4/prefill_qwen4.inc - chunked prefill (gfx1151 port): sizes and layouts
+; (overlay: build_qwen4.sh copies it over the shared arch/gfx1201/engines/qwen4/prefill_qwen4.inc)
+;
+; One prefill chunk = up to PF_C prompt tokens through all 40 layers + the blk.40 MTP KV rows.
+; Activation rows keep the per-token strides of Plasm's B=4 verify layout (qwen4_consts.inc ACT_*),
+; so Plasm's row-generic kernels (k_hc_norm, k_hc_pre_mix, k_hc_combine, k_scale_silu, k_init_hc,
+; k_qk_norm_rope, k_moe_router, k_swiglu, k_quant_q8_1) run on n rows unchanged.
+; ============================================================================
+%ifndef PREFILL_QWEN4_INC
+%define PREFILL_QWEN4_INC
+
+%ifndef PF_C
+%define PF_C                    512         ; rows per chunk (multiple of 16; build constant)
+%endif
+%if (PF_C % 16) != 0 || PF_C < 16 || PF_C > 4096
+%error "PF_C must be a multiple of 16 in 16..4096"
+%endif
+%ifndef PF_GEMV_FALLBACK
+%if PF_C != 128 && PF_C != 256 && PF_C != 512
+%error "the pf_gemm kernels exist for PF_C = 128, 256, 512 (or build with -DPF_GEMV_FALLBACK)"
+%endif
+%endif
+%define PF_SYNC_DISPS           2000        ; sync before the PM4 ring (~4365) or kernarg ring (5632) fills
+
+; --- per-token strides (bytes) ---
+%define PFS_RES_HC      32768       ; f32 [4][2048]
+%define PFS_XN          32768
+%define PFS_XN_Q8       10240       ; Q8_1 [4][2048]
+%define PFS_CUR         8192        ; f32 [2048]
+%define PFS_CUR_Q8      2560
+%define PFS_LO_INJ      2048        ; f32 [260] in a 512-float row (inject[0..3] at +1024)
+%define PFS_LO_Q8       320
+%define PFS_HC_GATE     32768
+%define PFS_QKVZ        49152       ; f32 [12288]: qkv 8192 | z 4096
+%define PFS_QKV_CONV    32768
+%define PFS_BA          256         ; f32 [64]
+%define PFS_MIX_Q8      5120        ; Q8_1 [4096]
+%define PFS_BLOCK_OUT   8192
+%define PFS_QFULL       32768       ; f32 [16][512]
+%define PFS_ATTN_Q      16384       ; f32 [16][256]
+%define PFS_ATTN_GATE   16384
+%define PFS_ATTN_K      2048        ; f32 [2][256]
+%define PFS_ATTN_V      2048
+%define PFS_ATTN_OUT    16384
+%define PFS_PLE_KEY     32768
+%define PFS_PLE_VAL     8192
+%define PFS_PLE_GATED   32768
+%define PFS_PLE_NORMED  32768
+%define PFS_ROUTER      1024        ; f32 [256]
+%define PFS_TOPK        32          ; u32 [8] / f32 [8]
+%define PFS_EXP         16384       ; f32 [8][512]
+%define PFS_EXP_G_Q8    5120        ; Q8_1 [8][512]
+%define PFS_MOE_OUT     8192
+%define PFS_SHEXP_OUT   8192
+%define PFS_SHEXP_GATE  16
+%define PFS_SHEXP       2048        ; f32 [512]
+%define PFS_SHEXP_G_Q8  640
+%define PFS_MTP_E_Q8    2560
+%define PFS_MTP_H_Q8    10240
+%define PFS_MTP_EH_Q8   20480       ; 4 rows of [e_q8 | h_q8(c)] (5120 B each)
+%define PFS_IQK         2560        ; QSA indexer GEMV out: q 4x128 | k_raw 128 (qwen4_ctx.inc ACT_QSA_IQK)
+%define PFS_LO_PACK     1040        ; pf_gemm hc_dn output [C][260]
+%define PFS_IQ_Q        2048        ; pf_gemm indexer q output [C][512]
+%define PFS_IQ_K        512         ; pf_gemm indexer k output [C][128]
+%define PFS_SLOT        32          ; pf_gemm MoE: slot_tok / slot_w / tok_slot, 8 x 4 B per token
+%define PFS_H_MOE       5120        ; pf_gemm MoE gate/up H: 8 slots x Q8_1[512] (640 B) per token
+%define PFS_YPAIR       65536       ; pf_gemm MoE down Ypair: 8 slots x f32[2048] per token
+
+; --- offsets in the prefill activation BO (each region PF_C rows, 64 KiB aligned) ---
+%define PF_ALIGN(x)     (((x) + 0xFFFF) & ~0xFFFF)
+%define PFA_RES_HC      0
+%define PFA_XN          (PFA_RES_HC      + PF_ALIGN(PF_C * PFS_RES_HC))
+%define PFA_XN_Q8       (PFA_XN          + PF_ALIGN(PF_C * PFS_XN))
+%define PFA_CUR         (PFA_XN_Q8       + PF_ALIGN(PF_C * PFS_XN_Q8))
+%define PFA_CUR_Q8      (PFA_CUR         + PF_ALIGN(PF_C * PFS_CUR))
+%define PFA_LO_INJ      (PFA_CUR_Q8      + PF_ALIGN(PF_C * PFS_CUR_Q8))
+%define PFA_LO_Q8       (PFA_LO_INJ      + PF_ALIGN(PF_C * PFS_LO_INJ))
+%define PFA_HC_GATE     (PFA_LO_Q8       + PF_ALIGN(PF_C * PFS_LO_Q8))
+%define PFA_QKVZ        (PFA_HC_GATE     + PF_ALIGN(PF_C * PFS_HC_GATE))
+%define PFA_QKV_CONV    (PFA_QKVZ        + PF_ALIGN(PF_C * PFS_QKVZ))
+%define PFA_BA          (PFA_QKV_CONV    + PF_ALIGN(PF_C * PFS_QKV_CONV))
+%define PFA_MIX_Q8      (PFA_BA          + PF_ALIGN(PF_C * PFS_BA))
+%define PFA_BLOCK_OUT   (PFA_MIX_Q8      + PF_ALIGN(PF_C * PFS_MIX_Q8))
+%define PFA_QFULL       (PFA_BLOCK_OUT   + PF_ALIGN(PF_C * PFS_BLOCK_OUT))
+%define PFA_ATTN_Q      (PFA_QFULL       + PF_ALIGN(PF_C * PFS_QFULL))
+%define PFA_ATTN_GATE   (PFA_ATTN_Q      + PF_ALIGN(PF_C * PFS_ATTN_Q))
+%define PFA_ATTN_K      (PFA_ATTN_GATE   + PF_ALIGN(PF_C * PFS_ATTN_GATE))
+%define PFA_ATTN_V      (PFA_ATTN_K      + PF_ALIGN(PF_C * PFS_ATTN_K))
+%define PFA_ATTN_OUT    (PFA_ATTN_V      + PF_ALIGN(PF_C * PFS_ATTN_V))
+%define PFA_PLE_KEY     (PFA_ATTN_OUT    + PF_ALIGN(PF_C * PFS_ATTN_OUT))
+%define PFA_PLE_VAL     (PFA_PLE_KEY     + PF_ALIGN(PF_C * PFS_PLE_KEY))
+%define PFA_PLE_GATED   (PFA_PLE_VAL     + PF_ALIGN(PF_C * PFS_PLE_VAL))
+%define PFA_PLE_NORMED  (PFA_PLE_GATED   + PF_ALIGN(PF_C * PFS_PLE_GATED))
+%define PFA_ROUTER      (PFA_PLE_NORMED  + PF_ALIGN(PF_C * PFS_PLE_NORMED))
+%define PFA_TOPK_IDS    (PFA_ROUTER      + PF_ALIGN(PF_C * PFS_ROUTER))
+%define PFA_TOPK_W      (PFA_TOPK_IDS    + PF_ALIGN(PF_C * PFS_TOPK))
+%define PFA_EXP_GATE    (PFA_TOPK_W      + PF_ALIGN(PF_C * PFS_TOPK))
+%define PFA_EXP_UP      (PFA_EXP_GATE    + PF_ALIGN(PF_C * PFS_EXP))
+%define PFA_EXP_G_Q8    (PFA_EXP_UP      + PF_ALIGN(PF_C * PFS_EXP))
+%define PFA_MOE_OUT     (PFA_EXP_G_Q8    + PF_ALIGN(PF_C * PFS_EXP_G_Q8))
+%define PFA_SHEXP_OUT   (PFA_MOE_OUT     + PF_ALIGN(PF_C * PFS_MOE_OUT))
+%define PFA_SHEXP_GATE  (PFA_SHEXP_OUT   + PF_ALIGN(PF_C * PFS_SHEXP_OUT))
+%define PFA_SHEXP_G     (PFA_SHEXP_GATE  + PF_ALIGN(PF_C * PFS_SHEXP_GATE))
+%define PFA_SHEXP_U     (PFA_SHEXP_G     + PF_ALIGN(PF_C * PFS_SHEXP))
+%define PFA_SHEXP_G_Q8  (PFA_SHEXP_U     + PF_ALIGN(PF_C * PFS_SHEXP))
+%define PFA_MTP_E_Q8    (PFA_SHEXP_G_Q8  + PF_ALIGN(PF_C * PFS_SHEXP_G_Q8))
+%define PFA_MTP_H_Q8    (PFA_MTP_E_Q8    + PF_ALIGN(PF_C * PFS_MTP_E_Q8))
+%define PFA_MTP_EH_Q8   (PFA_MTP_H_Q8    + PF_ALIGN(PF_C * PFS_MTP_H_Q8))
+%define PFA_IQK         (PFA_MTP_EH_Q8   + PF_ALIGN(PF_C * PFS_MTP_EH_Q8))
+%define PFA_LO_PACK     (PFA_IQK         + PF_ALIGN(PF_C * PFS_IQK))
+%define PFA_IQ_Q        (PFA_LO_PACK     + PF_ALIGN(PF_C * PFS_LO_PACK))
+%define PFA_IQ_K        (PFA_IQ_Q        + PF_ALIGN(PF_C * PFS_IQ_Q))
+%define PFA_SLOT_TOK    (PFA_IQ_K        + PF_ALIGN(PF_C * PFS_IQ_K))
+%define PFA_SLOT_W      (PFA_SLOT_TOK    + PF_ALIGN(PF_C * PFS_SLOT))
+%define PFA_TOK_SLOT    (PFA_SLOT_W      + PF_ALIGN(PF_C * PFS_SLOT))
+%define PFA_EINFO       (PFA_TOK_SLOT    + PF_ALIGN(PF_C * PFS_SLOT))         ; {u32 off, u32 cnt}[256]
+%define PFA_H_MOE       (PFA_EINFO       + 0x10000)
+%define PFA_YPAIR       (PFA_H_MOE       + PF_ALIGN(PF_C * PFS_H_MOE))
+%define PFA_DUMMY       (PFA_YPAIR       + PF_ALIGN(PF_C * PFS_YPAIR))       ; unused f32 outputs (8 KiB rows)
+%define PFA_ENORM4      (PFA_DUMMY       + PF_ALIGN(PF_C * 8192))            ; blk.40 enorm x 4 (for k_hc_norm)
+%define PF_BO_SIZE      (PFA_ENORM4      + 0x10000)
+
+; --- host-written rows (GTT coherent): embeddings (PF_C + 1 rows: row n = next token for MTP), PLE ---
+%define PFH_EMB         0
+%define PFH_PLE         PF_ALIGN((PF_C + 1) * 8192)
+%define PF_HOST_SIZE    (PFH_PLE + PF_ALIGN(PF_C * 8192))
+
+; --- prefill kernel code BO: blobs packed at 256-byte alignment at load, descriptor VAs in pf_kva[] ---
+; PFK_* = byte offset of the kernel's entry in pf_kva (index * 8)
+%define PFK_GDN_SCAN    (0*8)
+%define PFK_CONV_C      (1*8)
+%define PFK_PLE_GATE    (2*8)
+%define PFK_PLE_CONV    (3*8)
+%define PFK_ATTN_DENSE  (4*8)
+%define PFK_ROWDOT      (5*8)
+%define PFK_MTP_PACK    (6*8)
+%define PFK_ROWCOPY     (7*8)
+; pf_gemm matrix kernels (arch/gfx1151/engines/qwen4ctx/pf_gemm, variant _c<PF_C>; ABI pf_abi.inc)
+%define PFK_G_GDN_IN    (8*8)
+%define PFK_G_QSA_IN    (9*8)
+%define PFK_G_OUT       (10*8)
+%define PFK_G_HC_DN     (11*8)
+%define PFK_G_HC_UP     (12*8)
+%define PFK_G_SHEXP_GU  (13*8)
+%define PFK_G_SHEXP_DN  (14*8)
+%define PFK_G_ROUTER    (15*8)
+%define PFK_G_PLE       (16*8)
+%define PFK_G_INDEXER   (17*8)
+%define PFK_G_MOE_GROUP (18*8)
+%define PFK_G_GU_Q4K    (19*8)
+%define PFK_G_GU_Q5K    (20*8)
+%define PFK_G_GU_IQ4XS  (21*8)
+%define PFK_G_DN_Q5K    (22*8)
+%define PFK_G_DN_Q6K    (23*8)
+%define PFK_G_COMBINE   (24*8)
+%define PFK_G_MTP_EH    (25*8)
+%define PFK_G_MTP_HC_DN (26*8)
+%define PFK_G_MTP_HC_UP (27*8)
+%define PFK_G_MTP_QSA_IN (28*8)
+%define PF_NKERN        29
+%define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
+
+%define PF_GDN_LDS      33280       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)
+
+%endif
