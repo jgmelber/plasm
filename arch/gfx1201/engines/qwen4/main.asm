@@ -187,6 +187,9 @@ INCBIN_K bk_qsa_combine, "build/k_qsa_combine.bin"
 %endif
 ; native gfx1151 decode kernels (LLVM asm, arch/gfx1151/engines/qwen4ctx/build_dec.sh)
 INCBIN_K bk_dec_router_dedup, "build/k_dec_router_dedup.bin"
+%ifdef DEC_PREFETCH
+INCBIN_K bk_dec_prefetch, "build/k_dec_prefetch.bin"
+%endif
 %endif
 %ifdef LMH_SCREEN
 %ifndef QSA_CTX
@@ -274,6 +277,20 @@ print_u64:
     mov r9d,(%5)
     call kfd_enqueue
 %endmacro
+
+%ifdef DEC_PREFETCH
+; DEC_PF base, bytes: gfx1151 (-DDEC_PREFETCH, needs GFX1151_DEC): read [base, base + bytes) into the MALL with
+; k_dec_prefetch, no barrier, so it runs next to the dispatch enqueued just before it; the next barrier waits for
+; both. base: a register or memory operand other than rdx / r9 / r11; bytes: an assemble-time constant.
+; Clobbers r9 (and what ENQ clobbers).
+%macro DEC_PF 2
+    ALLOC_KA r9
+    mov rdx,%1
+    mov [r9+0x00],rdx
+    mov dword [r9+0x08],(%2)
+    ENQ KSLOT_DEC_PREFETCH, (((%2) + 4095) / 4096) * 256, 256, 0, 0
+%endmacro
+%endif
 
 %ifdef LMH_SCREEN
 ; run_draft_lmh: the MTP draft head's argmax (first LMH_DRAFT_ROWS rows of output.weight) for the token in
@@ -1075,6 +1092,13 @@ qsa_attn_layer:
     mov dword [r9+KA_AT_SCALE+4],0
     imul eax,r13d,(2*QSA_NCH*256)
     QENQ KSLOT_QSA_ATTN, eax, 256, 0, 1
+%ifdef DEC_PF_QSA
+    ; verify pass: attn_out's weights (2048 x 4096 Q4_0) into the MALL while the attention runs
+    cmp r13d,B_VERIFY
+    jne .no_pf
+    DEC_PF [r15+Q4Layer.attn_out], (Q4_N_EMBD * (4096 / 32) * 18)
+.no_pf:
+%endif
 
     ; f. merge chunks, normalize, sigmoid gate -> ACT_ATTN_OUT
     ALLOC_KA r9
@@ -2565,6 +2589,10 @@ qwen4_forward_batch4:
 %if B_VERIFY == 4
     push r9
     ENQ KSLOT_DELTA128_B4_FAST, (256*32), 32, 0, 1
+%ifdef DEC_PF_GDN
+    ; ssm_out's weights (2048 x 4096 Q4_0) into the MALL while the delta rule runs
+    DEC_PF [r15+Q4Layer.attn_out], (Q4_N_EMBD * (Q4_SSM_VAL_DIM / 32) * 18)
+%endif
     pop r9
     ENQ KSLOT_GDN_NORM_GATE_Q8, (128*32), 32, 0, 1
 %else
@@ -3418,6 +3446,9 @@ _start:
 %endif
 %ifdef GFX1151_DEC
     LOAD_K KSLOT_DEC_ROUTER_DEDUP, bk_dec_router_dedup
+%ifdef DEC_PREFETCH
+    LOAD_K KSLOT_DEC_PREFETCH, bk_dec_prefetch
+%endif
 %endif
 %ifdef LMH_SCREEN
     LOAD_K KSLOT_LMH_SCREEN_B1, bk_lmh_screen_b1

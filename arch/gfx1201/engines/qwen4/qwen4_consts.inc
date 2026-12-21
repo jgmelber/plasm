@@ -275,6 +275,9 @@ endstruc
 ; native gfx1151 decode kernels (-DGFX1151_DEC, set by arch/gfx1151/tools/build_qwen4.sh; needs QSA_CTX), 4 KiB slots
 %define KSLOT_DEC_ROUTER_DEDUP  0x6C000     ; router softmax/top-8 + expert dedup, one dispatch
 %define KSLOT_DEC_SLOT_SIZE     0x1000
+%ifdef DEC_PREFETCH
+%define KSLOT_DEC_PREFETCH      0x6D000     ; weight prefetch into the MALL (-DDEC_PREFETCH, gen_prefetch.py)
+%endif
 %endif
 %ifdef LMH_SCREEN
 ; LM-head screen kernels (-DLMH_SCREEN, set by arch/gfx1151/tools/build_qwen4.sh; needs QSA_CTX; gfx1151 LLVM asm,
@@ -286,7 +289,11 @@ endstruc
 %ifdef LMH_SCREEN
 %define KSLOT_CODE_SIZE         0x73000     ; 460 KiB code arena
 %elifdef GFX1151_DEC
+%ifdef DEC_PREFETCH
+%define KSLOT_CODE_SIZE         0x6E000     ; 440 KiB code arena
+%else
 %define KSLOT_CODE_SIZE         0x6D000     ; 436 KiB code arena
+%endif
 %else
 %define KSLOT_CODE_SIZE         0x6C000     ; 432 KiB code arena
 %endif
