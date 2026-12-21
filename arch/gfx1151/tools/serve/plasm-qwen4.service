@@ -6,10 +6,13 @@
 # Memory: about 33 GiB of GTT plus an 11.1 GiB mlock-ed host copy of the token tables (PLE_RESIDENT). The unit raises
 # LimitMEMLOCK so the lock also works with User= set; without it the engine logs "QWEN4-KFD WARNING: PLE_RESIDENT
 # could not mlock ..." and runs unpinned (decode can then page-fault). Do not set MemoryMax below ~45 GiB.
-# A failed GPU queue start makes the engine exit 3; Restart=on-failure starts it again.
+# A failed GPU queue start makes the engine exit 3 and Restart=on-failure starts it again, at most 5 times in
+# 10 minutes: a queue that stays wedged (only a reset clears it) then leaves the unit failed instead of looping.
 [Unit]
 Description=Plasm Qwen4 35B-A3B (gfx1151 KFD runtime, MTP=3), OpenAI API on 127.0.0.1:18563
 After=network.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=exec
