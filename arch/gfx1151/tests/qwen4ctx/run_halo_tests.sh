@@ -27,6 +27,10 @@ while read -r bin chk name args; do
   if [ $rc -ne 0 ]; then echo "RUN FAIL $name rc=$rc"; fail=1; [ $rc -eq 2 ] && { echo "dispatch timeout: stop"; exit 2; }; continue; fi
   python3 -I "$HERE/$chk" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
   if python3 -I "$HERE/$chk" --plant "$dump" > /dev/null 2>&1; then echo "PLANT NOT CAUGHT $name"; fail=1; fi
+  # check_lmh.py: one plant per check (screen, T bound, chunk maxima, thresholds, picks, head partials, argmax)
+  if [ "$chk" = check_lmh.py ] && ! python3 -I "$HERE/$chk" --plant-all "$dump" > "$D/$name.plants.txt" 2>&1; then
+    echo "PLANT NOT CAUGHT $name"; cat "$D/$name.plants.txt"; fail=1
+  fi
 done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt "$HERE"/cases_lmh.txt)
 # k_qsa_qk_rope at prefill sizes (one launch of up to 16384 rows == 8-row launches, bit for bit)
 if [ -z "$F" ] || [[ ropebig == *"$F"* ]]; then
