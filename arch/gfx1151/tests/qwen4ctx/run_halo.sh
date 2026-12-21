@@ -77,6 +77,7 @@ gemm)
 engine)
   OUT="$W/pf-build" LLVM="$LLVM" "$PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh" >/dev/null
   LLVM="$LLVM" bash "$PORT/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh" | tail -1
+  LLVM="$LLVM" bash "$PORT/arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh" | tail -1
   LLVM="$LLVM" bash "$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh" | tail -1
   for cfg in tok pf gemv; do
     pf=1; gemv=0

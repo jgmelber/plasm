@@ -6,8 +6,8 @@
 #   1. build: translated Plasm kernels (arch/gfx1151/translate), QSA blobs, chunked-prefill + pf_gemm blobs, decode
 #        kernels, serve engines:  b-pf  chunked prefill (PF=1, PF_C build default), MAX_SEQ 32768
 #                                 b-tok per-token prefill, MAX_SEQ 32768
-#   link: link_check.sh (CPU: seven gfx1151 engine configurations assemble and link) and gfx1201_ident.sh (the gfx1201
-#        engines are byte-identical to BASE, default origin/main)
+#   link: link_check.sh (CPU: every gfx1151 engine configuration it lists assembles and links) and gfx1201_ident.sh
+#        (the gfx1201 engines are byte-identical to BASE)
 #   2. unit:  QSA kernel tests, decode kernel tests (small kernels, MoE down, HC Q8), prefill harness, pf_gemm pf_gpu,
 #        q4gemv, prefill attention, prefill HC chain, prefill MoE top-k/group and GDN scan (each against float64
 #        or bit-exact references, with planted failures);
