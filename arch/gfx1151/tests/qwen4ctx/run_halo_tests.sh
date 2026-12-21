@@ -26,7 +26,13 @@ while read -r bin chk name args; do
   [ $rc -eq 75 ] && { echo "LOCK TIMEOUT $name (GPU lock busy > ${LOCK_WAIT:-3600} s; not run)"; fail=1; continue; }
   if [ $rc -ne 0 ]; then echo "RUN FAIL $name rc=$rc"; fail=1; [ $rc -eq 2 ] && { echo "dispatch timeout: stop"; exit 2; }; continue; fi
   python3 -I "$HERE/$chk" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
-  if python3 -I "$HERE/$chk" --plant "$dump" > /dev/null 2>&1; then echo "PLANT NOT CAUGHT $name"; fail=1; fi
+  # caught = the checker ran and reported its own failure verdict (exit 1 + its FAIL marker); a traceback or any other
+  # exit is a broken plant run, not a caught plant
+  pout=$(python3 -I "$HERE/$chk" --plant "$dump" 2>&1); prc=$?
+  if ! { [ $prc -eq 1 ] && ! echo "$pout" | grep -q '^Traceback' \
+         && echo "$pout" | grep -qE '^(FAIL |CHECK FAILED|all [0-9]+ planted corruptions caught)'; }; then
+    echo "$pout" | tail -2; echo "PLANT NOT CAUGHT $name (rc=$prc)"; fail=1
+  fi
 done < <(cat "$HERE"/cases_attn.txt "$HERE"/cases_rope.txt "$HERE"/cases_select.txt "$HERE"/cases_lmh.txt)
 # k_qsa_qk_rope at prefill sizes (one launch of up to 16384 rows == 8-row launches, bit for bit)
 if [ -z "$F" ] || [[ ropebig == *"$F"* ]]; then
@@ -41,9 +47,10 @@ if [ -z "$F" ] || [[ qsabatch == *"$F"* ]]; then
   flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B"
   rc=$?
   [ $rc -ne 0 ] && { echo "RUN FAIL qsabatch rc=$rc"; fail=1; }
-  flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B" --plant 2048:1024 16000:9
+  out=$(flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 300 "$T/gpu_test_qsabatch" "$B" --plant 2048:1024 16000:9 2>&1)
   rc=$?
-  [ $rc -ne 0 ] && { echo "PLANT NOT CAUGHT qsabatch"; fail=1; }
+  echo "$out" | tail -1
+  { [ $rc -eq 0 ] && echo "$out" | grep -q '^QSABATCH PLANTS CAUGHT'; } || { echo "PLANT NOT CAUGHT qsabatch (rc=$rc)"; fail=1; }
 fi
 [ $fail -eq 0 ] && echo "ALL QSA GPU TESTS PASS" || echo "QSA GPU TESTS FAILED"
 exit $fail
