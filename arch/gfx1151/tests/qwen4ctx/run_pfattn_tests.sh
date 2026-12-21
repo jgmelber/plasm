@@ -12,15 +12,8 @@ P="$HERE/../../engines/qwen4ctx/build-prefill"
 T="$Q/test"
 { bash "$HERE/../../engines/qwen4ctx/build_qsa.sh" && bash "$HERE/../../engines/qwen4ctx/build_prefill.sh" \
     && bash "$HERE/build_gpu_tests.sh"; } > /dev/null || { echo BUILD FAILED; exit 1; }
-# exit 3 = the runtime's queue-start fault (arch/gfx1151/README.md, known limits): retried
-run() {
-  local rc
-  for _ in 1 2 3 4 5 6; do
-    flock -w 600 /tmp/qwen4-gpu.lock timeout -k 5 600 "$T/gpu_test_pffattn" "$Q" "$P" "$@"; rc=$?
-    [ $rc -ne 3 ] && return $rc
-  done
-  return $rc
-}
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
+run() { gpu_run 600 "$T/gpu_test_pffattn" "$Q" "$P" "$@"; }
 fail=0
 python3 -I "$HERE/emu_pfattn.py" "$HERE/../../engines/qwen4ctx/pf_qsa_fattn.s" 0:8:0,3 5:7:1,6 2046:6:0,3 | tail -1 | grep -q PASS || fail=1
 python3 -I "$HERE/emu_pfattn.py" "$HERE/../../engines/qwen4ctx/pf_qsa_fattn.s" --plant 3001:3:0 | tail -1 | grep -q "PLANTS CAUGHT" || fail=1

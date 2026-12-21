@@ -290,7 +290,7 @@ int main(int argc, char **argv) {
                     c_kfd_enqueue(ch && !strcmp(g_d[d].name, "new pf_gemm_hc_upmix") ? k_upmix
                                   : g_d[d].k,
                                   (uint64_t)g_d[d].ka, g_d[d].grid, g_d[d].block, g_d[d].lds, 1);
-        if (c_kfd_sync() < 0) die("timeout");
+        if (c_kfd_sync() < 0) gpu_hang("sync timeout");
         printf("  time %s chain %8.1f us\n", ch ? "new" : "old", (now_us() - t0) / ntime);
     }
     /* PFHC_SPLIT=S (experiment): the new chain as S sub-chunks of n/S rows each, back to back */
@@ -322,14 +322,14 @@ int main(int argc, char **argv) {
                 c_kfd_enqueue(k_silu, (uint64_t)g_qsilu[sc], ns * 256, 256, 0, 1);
                 c_kfd_enqueue(k_upmix, (uint64_t)g_qup[sc], gs * 2048 * 128, 128, 0, 1);
             }
-        if (c_kfd_sync() < 0) die("timeout");
+        if (c_kfd_sync() < 0) gpu_hang("sync timeout");
         printf("  time new chain split %d %8.1f us\n", split, (now_us() - t0) / ntime);
     }
     for (int d = 0; ntime > 0 && d < g_nd; d++) {
         Disp *x = &g_d[d];
         double t0 = now_us();
         for (int i = 0; i < ntime; i++) c_kfd_enqueue(x->k, (uint64_t)x->ka, x->grid, x->block, x->lds, 1);
-        if (c_kfd_sync() < 0) die("timeout");
+        if (c_kfd_sync() < 0) gpu_hang("sync timeout");
         printf("  time %-24s %8.1f us\n", x->name, (now_us() - t0) / ntime);
     }
     c_kfd_fini();

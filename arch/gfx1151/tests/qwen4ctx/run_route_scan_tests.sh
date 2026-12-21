@@ -22,6 +22,7 @@ P="$E/build-prefill"
 D="$E/build/dec"
 F="${1:-}"
 LOCK="flock -E 75 -w ${LOCK_WAIT:-3600} /tmp/qwen4-gpu.lock"
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
 { bash "$E/build_dec.sh" && bash "$E/build_prefill.sh" && bash "$HERE/build_gpu_tests.sh"; } > /dev/null 2>&1 \
   || { echo BUILD FAILED; exit 1; }
 fail=0
@@ -31,11 +32,11 @@ one() {
   local name=$1 sizes=$2 psizes=$3; shift 3
   [ -n "$F" ] && [[ "$name" != *"$F"* ]] && return
   local out rc
-  out=$($LOCK timeout -k 5 600 "$@" $sizes 2>&1); rc=$?
+  out=$(gpu_run 600 "$@" $sizes 2>&1); rc=$?
   if [ $rc -eq 75 ]; then echo "LOCK TIMEOUT $name (GPU lock busy > ${LOCK_WAIT:-3600} s; not run)"; fail=1; return; fi
-  if [ $rc -ne 0 ]; then echo "$out" | tail -5; echo "FAIL $name rc=$rc"; fail=1; return; fi
+  if [ $rc -ne 0 ]; then echo "$out" | tail -5; echo "FAIL $name rc=$rc ($(gpu_rc_text $rc))"; fail=1; gpu_hung $rc && { echo "GPU hang: stop"; exit 4; }; return; fi
   echo "$out" | tail -1; echo "PASS $name"
-  out=$($LOCK timeout -k 5 600 "$@" --plant $psizes 2>&1); rc=$?
+  out=$(gpu_run 600 "$@" --plant $psizes 2>&1); rc=$?
   if [ $rc -eq 75 ]; then echo "LOCK TIMEOUT $name --plant (not run)"; fail=1
   elif [ $rc -eq 0 ] && echo "$out" | grep -q "PLANTS CAUGHT"; then echo "plants caught $name ($psizes)"
   else echo "$out" | grep -E "MISSED|FAILED" | head -3; echo "PLANT NOT CAUGHT $name (rc=$rc)"; fail=1; fi

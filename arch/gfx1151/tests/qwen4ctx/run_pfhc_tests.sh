@@ -14,11 +14,9 @@ T="$E/build/test"
 { bash "$E/build_dec.sh" && bash "$E/build_prefill.sh" && bash "$E/pf_gemm/build_pf.sh" \
     && bash "$HERE/build_gpu_tests.sh"; } > /dev/null || { echo BUILD FAILED; exit 1; }
 [ -f "$TBIN/k_hc_combine.bin" ] || { echo "no translated blobs in $TBIN (run translate/build_kernels.sh)"; exit 1; }
-# rc 3 = the shim's queue start failed (KFD QUEUE START FAILED, a host flake seen on one Strix Halo system with every GPU test): retry
-# a GPU lock wait that runs out (LOCK_WAIT s, default 3600) exits 75 and is reported as LOCK TIMEOUT, not as a failure
-run1() { flock -E 75 -w ${LOCK_WAIT:-3600} /tmp/qwen4-gpu.lock timeout -k 5 120 "$T/gpu_test_pfhc" "$E/build/dec" "$TBIN" "$E/build-prefill" \
-           "$E/pf_gemm/build/bin" "$@"; }
-run() { local i rc; for i in 1 2 3 4 5 6 7 8; do run1 "$@"; rc=$?; [ $rc -ne 3 ] && return $rc; sleep 5; done; return $rc; }
+. "$HERE/gpu_run.sh"   # gpu_run: GPU lock, timeout, queue-start retry; exit-code convention
+# a GPU lock wait that runs out (LOCK_WAIT s, default 3600) returns 75 and is reported as LOCK TIMEOUT
+run() { gpu_run 120 "$T/gpu_test_pfhc" "$E/build/dec" "$TBIN" "$E/build-prefill" "$E/pf_gemm/build/bin" "$@"; }
 fail=0
 # the _c1024, _c2048 and _c4096 pf_gemm variants (PF_C 1024 / 2048 / 4096 engines); the build covers both (build_pf.sh default)
 for cm in 1024 2048 4096; do
@@ -27,7 +25,8 @@ for cm in 1024 2048 4096; do
     for mode in 0 1 2 3 4 5; do
       out=$(PFHC_CM=$cm run $n $mode); rc=$?
       [ $rc -eq 75 ] && { echo "LOCK TIMEOUT cm=$cm n=$n mode=$mode (GPU lock busy; not run)"; fail=1; continue; }
-      echo "$out" | grep -q '^PASS' && [ $rc -eq 0 ] || { echo "$out"; echo "FAIL cm=$cm n=$n mode=$mode rc=$rc"; fail=1; }
+      echo "$out" | grep -q '^PASS' && [ $rc -eq 0 ] || { echo "$out"; echo "FAIL cm=$cm n=$n mode=$mode rc=$rc ($(gpu_rc_text $rc))"; fail=1; }
+      gpu_hung $rc && { echo "GPU hang: stop"; exit 4; }
     done
   done
 done
