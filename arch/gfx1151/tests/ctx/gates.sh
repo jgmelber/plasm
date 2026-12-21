@@ -1,5 +1,6 @@
 #!/bin/bash
-# arch/gfx1151/tests/ctx/gates.sh [pr|all|build|link|unit|ids|gates|soak]: the gates on a Strix Halo (gfx1151), Linux.
+# arch/gfx1151/tests/ctx/gates.sh [pr|all|build|link|unit|ids|gates|soak|ref REV]: the gates on a Strix Halo (gfx1151),
+# Linux.
 #   pr  = build, link, unit (kernels only), ids: everything a change must pass, no llama.cpp needed (REF required);
 #   all = build, link, unit, gates (+ ids when REF is set). Stages:
 #   1. build: translated Plasm kernels (arch/gfx1151/translate), QSA blobs, chunked-prefill + pf_gemm blobs, decode
@@ -17,6 +18,11 @@
 #             on 1K as the chunked-vs-per-token check. Each fails on a failed run or fewer than GATE_MIN_PREFIX
 #             (default 1) identical leading ids; tok/s are informational. GPU faults in the kernel log since the start
 #             fail the stage when the journal is readable (sudo -n journalctl), else they are reported unavailable.
+#   ref REV: build the serve engine of git revision REV (git archive into WORK/ref-src) and write a REF directory,
+#        WORK/ref-<rev>, with p{128,1024,4096,16384}.ids.json and plasm.pN.r0.json (bench_qwen4.py --configs plasm).
+#        The prompt ids are tokenized by llama.cpp's llama-server (LL), or copied from PROMPTS (a dir with
+#        pN.ids.json) when set. Use the revision the change is based on, so its ids are the "before". The ids check
+#        is only meaningful when the change keeps the arithmetic; otherwise report the identical prefix per length.
 #   4. soak (long, opt-in: SOAK=1 with "pr"/"all", or the "soak" stage; prompts from REF, else the gates' p3ctx ids):
 #             starts.sh STARTS (default 100) engine starts, soak.py SOAK_N (default 200) requests on one engine,
 #             cold_start.py (shard 2 evicted before a start: decode speed must not drop).
@@ -24,7 +30,9 @@
 #      llama.cpp v1.1.1 build, for the reference ids), UDATA (llama.cpp's src/unicode-data.cpp, optional),
 #      REF (dir with p{128,1024,4096,16384}.ids.json and the reference build's bench_qwen4.py plasm.pN.r0.json;
 #      default PLASM_GATES_REF, so a lab can set its current reference once in its environment),
-#      BASE (git rev for gfx1201_ident.sh), NASM, LLVM.
+#      BASE (git rev for gfx1201_ident.sh; default: the merge base of HEAD and origin/main, which must differ from
+#      HEAD), PROMPTS (pN.ids.json for "ref"), NASM, LLVM.
+# Stages that run the engine (pr, ids, all, gates, soak, ref) first check that both GGUF shards exist.
 # Every build and GPU run holds /tmp/qwen4-gpu.lock. A dispatch timeout = GPU hang: stop, report.
 # Ends with one line per checked step and "GATES PASS|FAIL"; exit 1 when any step failed.
 set -u
@@ -32,6 +40,7 @@ PORT=$(cd "$(dirname "$0")/../../../.." && pwd)
 WORK=${WORK:-$PORT/arch/gfx1151/build}; export WORK
 export PLASM_MODEL_DIR=${MODELS:-$PORT/models}
 SHARD1=$PLASM_MODEL_DIR/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+SHARD2=$PLASM_MODEL_DIR/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
 O=$WORK/gates; mkdir -p $O
 L="flock -w 900 /tmp/qwen4-gpu.lock"
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a $O/gates.log; }
@@ -42,31 +51,66 @@ res() { # res NAME RC DETAIL: log a checked step and remember it for the summary
 }
 stage=${1:-all}
 case "$stage" in
-  pr|all|build|link|unit|ids|gates|soak) ;;
+  pr|all|build|link|unit|ids|gates|soak|ref) ;;
   -h|--help|help) sed -n '2,/^set -u/p' "$0" | sed '$d'; exit 0 ;;
-  *) echo "gates.sh: unknown stage '$stage' (pr|all|build|link|unit|ids|gates|soak)" >&2; exit 2 ;;
+  *) echo "gates.sh: unknown stage '$stage' (pr|all|build|link|unit|ids|gates|soak|ref REV)" >&2; exit 2 ;;
 esac
+if [ "$stage" != build ] && [ "$stage" != link ] && [ "$stage" != unit ]; then
+  for f in "$SHARD1" "$SHARD2"; do
+    [ -f "$f" ] || { echo "gates.sh: model not found: $f (set MODELS to the dir holding qwen4-35b-a3b/)" >&2; exit 2; }
+  done
+fi
 on() { local s; for s in "$@"; do [ "$stage" = "$s" ] && return 0; done; return 1; }
 REF=${REF:-${PLASM_GATES_REF:-}}
 if [ -n "${REF:-}" ]; then P1K=$REF/p1024.ids.json; P16K=$REF/p16384.ids.json
 else P1K=$WORK/p3ctx/g1024.ids.json; P16K=$WORK/p3ctx/g16384.ids.json; fi
-on pr ids && [ -z "${REF:-}" ] && { echo "stage $stage needs REF (dir with pN.ids.json and plasm.pN.r0.json)"; exit 1; }
+on pr ids && [ -z "${REF:-}" ] && { echo "stage $stage needs REF (dir with pN.ids.json and plasm.pN.r0.json; make one with: gates.sh ref <base rev>)" >&2; exit 2; }
+build_all() { # build_all PORT WORK: kernels and the two serve engines of the tree PORT into WORK
+  local P=$1 W=$2
+  $L bash $P/arch/gfx1151/translate/build_kernels.sh -o $W/isa $P/arch/gfx1151/translate/lists/qwen4_mtp3.txt $P/arch/gfx1151/translate/lists/qwen4_other.txt > $O/b-isa.log 2>&1; res "build isa" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/build_qsa.sh > $O/b-qsa.log 2>&1; res "build qsa" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/build_lmh.sh > $O/b-lmh.log 2>&1; res "build lmh" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/build_prefill.sh > $O/b-prefill.log 2>&1; res "build prefill" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh > $O/b-pf.log 2>&1; res "build pf_gemm" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/build_dec.sh > $O/b-dec.log 2>&1; res "build dec" $? ""
+  $L bash $P/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh > $O/b-q4gemv.log 2>&1; res "build q4gemv" $? ""
+  $L env TEST=1 bash $P/arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh > $O/b-gemv.log 2>&1; res "build gemv" $? ""
+  $L env WORK=$W B=$W/b-pf SERVE=1 PF=1 MAX_SEQ=32768 bash $P/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-pf.log 2>&1; res "build engine pf" $? ""
+  $L env WORK=$W B=$W/b-tok SERVE=1 MAX_SEQ=32768 bash $P/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-tok.log 2>&1; res "build engine tok" $? ""
+}
+if on ref; then
+  REV=${2:-}; [ -n "$REV" ] || { echo "usage: gates.sh ref <git rev>" >&2; exit 2; }
+  short=$(git -C $PORT rev-parse --short "$REV" 2>/dev/null) || { echo "gates.sh: unknown revision $REV" >&2; exit 2; }
+  src=$WORK/ref-src; R=$WORK/ref-$short
+  [ -n "${PROMPTS:-}" ] || [ -n "${LL:-}" ] || { echo "gates.sh ref: set LL (llama.cpp bin dir, to tokenize) or PROMPTS" >&2; exit 2; }
+  rm -rf $src; mkdir -p $src $R
+  git -C $PORT archive "$REV" | tar -x -C $src; res "ref source $short" $? ""
+  log "ref build start ($REV = $short)"
+  build_all $src $src/arch/gfx1151/build
+  if [ -n "${PROMPTS:-}" ]; then cp $PROMPTS/p{128,1024,4096,16384}.ids.json $R/; fi
+  python3 -I $PORT/arch/gfx1151/tools/bench/bench_qwen4.py --engine $src/arch/gfx1151/build/b-pf/qwen4/build/qwen4_kfd \
+    --ll ${LL:-/nonexistent} --models $PLASM_MODEL_DIR --configs plasm --lens 128,1024,4096,16384 --reps 1 --out $R \
+    > $O/ref.log 2>&1
+  rc=$?; for n in 128 1024 4096 16384; do [ -s $R/plasm.p$n.r0.json ] || rc=1; done
+  res "ref ids $short" $rc "$R"
+  [ $rc = 0 ] && log "REF=$R"
+  REF=$R
+fi
 if on all build pr; then
   log build start
-  $L bash $PORT/arch/gfx1151/translate/build_kernels.sh -o $WORK/isa $PORT/arch/gfx1151/translate/lists/qwen4_mtp3.txt $PORT/arch/gfx1151/translate/lists/qwen4_other.txt > $O/b-isa.log 2>&1; res "build isa" $? ""
-  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh > $O/b-qsa.log 2>&1; res "build qsa" $? ""
-  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_lmh.sh > $O/b-lmh.log 2>&1; res "build lmh" $? ""
-  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_prefill.sh > $O/b-prefill.log 2>&1; res "build prefill" $? ""
-  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build_pf.sh > $O/b-pf.log 2>&1; res "build pf_gemm" $? ""
-  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_dec.sh > $O/b-dec.log 2>&1; res "build dec" $? ""
-  $L bash $PORT/arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh > $O/b-q4gemv.log 2>&1; res "build q4gemv" $? ""
-  $L env TEST=1 bash $PORT/arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh > $O/b-gemv.log 2>&1; res "build gemv" $? ""
-  $L env B=$WORK/b-pf SERVE=1 PF=1 MAX_SEQ=32768 bash $PORT/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-pf.log 2>&1; res "build engine pf" $? ""
-  $L env B=$WORK/b-tok SERVE=1 MAX_SEQ=32768 bash $PORT/arch/gfx1151/tools/build_qwen4.sh > $O/b-eng-tok.log 2>&1; res "build engine tok" $? ""
+  build_all $PORT $WORK
 fi
 if on all link pr; then
   W=$WORK/link-check bash $PORT/arch/gfx1151/tests/qwen4ctx/link_check.sh > $O/l-link.log 2>&1; res "link check" $? "$(tail -1 $O/l-link.log)"
-  WORK=$WORK bash $PORT/arch/gfx1151/tests/ctx/gfx1201_ident.sh ${BASE:-origin/main} > $O/l-ident.log 2>&1; res "gfx1201 identical" $? "$(tail -1 $O/l-ident.log)"
+  if [ -z "${BASE:-}" ]; then
+    BASE=$(git -C $PORT merge-base HEAD origin/main 2>/dev/null)
+    if [ -z "$BASE" ] || [ "$BASE" = "$(git -C $PORT rev-parse HEAD)" ]; then
+      echo "gates.sh: set BASE to the revision this change is based on (merge-base with origin/main is HEAD or missing)" >&2
+      exit 2
+    fi
+    log "BASE = merge-base HEAD origin/main = $(git -C $PORT rev-parse --short $BASE)"
+  fi
+  WORK=$WORK bash $PORT/arch/gfx1151/tests/ctx/gfx1201_ident.sh $BASE > $O/l-ident.log 2>&1; res "gfx1201 identical" $? "$(tail -1 $O/l-ident.log)"
 fi
 if on all unit pr; then
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_halo_tests.sh > $O/u-qsa.log 2>&1; res "qsa kernels" $? "$(tail -1 $O/u-qsa.log)"
