@@ -17,7 +17,7 @@ for i in $(seq 1 "$N"); do
   [ "$i" -gt 1 ] && sleep "${GAP:-0}"            # idle GPU between runs (outside the lock)
   ts=$(date -u +%FT%TZ); m=$(mem)
   flock -w 3600 "${GPU_LOCK:-/tmp/qwen4-gpu.lock}" timeout -k 10 180 ./build/p1_smoke ${2:-} > build/loop.out 2>&1; rc=$?
-  last=$(grep -oE 'P1 STAGE [QABC] PASS|P1 FAIL stage=[0-9a-fA-Fx]+|KFD SYNC TIMEOUT|KFD VM FAULT|KFD QUEUE START FAILED stage=[0-9a-f]+|P1 MARKER NOT seen' build/loop.out \
+  last=$(grep -oE 'P1 STAGE [QABC] PASS|P1 FAIL stage=[0-9a-fA-Fx]+|KFD SYNC TIMEOUT|KFD VM FAULT|KFD QUEUE START FAILED stage=[0-9a-f]+|FAIL code=0x[0-9a-fA-F]+|P1 MARKER NOT seen' build/loop.out \
          | tail -1 | tr ' ' _)
   echo "$i $rc ${last:--} $m $ts" | tee -a $T
   [ $rc = 0 ] || cp build/loop.out build/loop.$i.log
