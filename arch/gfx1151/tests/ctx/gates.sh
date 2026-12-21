@@ -5,8 +5,9 @@
 #   1. build: translated Plasm kernels (arch/gfx1151/translate), QSA blobs, chunked-prefill + pf_gemm blobs, decode
 #        kernels, serve engines:  b-pf  chunked prefill (PF=1, PF_C build default), MAX_SEQ 32768
 #                                 b-tok per-token prefill, MAX_SEQ 32768
-#   link: link_check.sh (CPU: seven gfx1151 engine configurations assemble and link) and gfx1201_ident.sh (the gfx1201
-#        engines are byte-identical to BASE, default origin/main)
+#   link: link_check.sh (CPU: eleven gfx1151 engine configurations assemble and link), gfx1201_ident.sh (the gfx1201
+#        engines are byte-identical to BASE, default origin/main) and gfx1100_ident.sh (upstream's gfx1100 engine,
+#        PF=0 / SERVE=1 / PF=1, built from the shared sources, byte-identical to BASE; skipped without a gfx1100 tree)
 #   2. unit:  QSA kernel tests, decode kernel tests (small kernels, MoE down, HC Q8), prefill harness, pf_gemm pf_gpu,
 #        q4gemv, prefill attention, prefill HC chain, prefill MoE top-k/group and GDN scan (each against float64
 #        or bit-exact references, with planted failures);
@@ -22,7 +23,8 @@
 #      llama.cpp v1.1.1 build, for the reference ids), UDATA (llama.cpp's src/unicode-data.cpp, optional),
 #      REF (dir with p{128,1024,4096,16384}.ids.json and the reference build's bench_qwen4.py plasm.pN.r0.json;
 #      default PLASM_GATES_REF, so a lab can set its current reference once in its environment),
-#      BASE (git rev for gfx1201_ident.sh), NASM, LLVM.
+#      BASE (git rev for gfx1201_ident.sh and gfx1100_ident.sh), G1100_REV (rev with arch/gfx1100, default
+#      upstream/main), NASM, LLVM.
 # Every build and GPU run holds /tmp/qwen4-gpu.lock. A dispatch timeout = GPU hang: stop, report.
 # Ends with one line per checked step and "GATES PASS|FAIL"; exit 1 when any step failed.
 set -u
@@ -60,6 +62,7 @@ fi
 if on all link pr; then
   W=$WORK/link-check bash $PORT/arch/gfx1151/tests/qwen4ctx/link_check.sh > $O/l-link.log 2>&1; res "link check" $? "$(tail -1 $O/l-link.log)"
   WORK=$WORK bash $PORT/arch/gfx1151/tests/ctx/gfx1201_ident.sh ${BASE:-origin/main} > $O/l-ident.log 2>&1; res "gfx1201 identical" $? "$(tail -1 $O/l-ident.log)"
+  WORK=$WORK bash $PORT/arch/gfx1151/tests/ctx/gfx1100_ident.sh ${BASE:-origin/main} > $O/l-ident1100.log 2>&1; res "gfx1100 identical" $? "$(tail -1 $O/l-ident1100.log)"
 fi
 if on all unit pr; then
   bash $PORT/arch/gfx1151/tests/qwen4ctx/run_halo_tests.sh > $O/u-qsa.log 2>&1; res "qsa kernels" $? "$(tail -1 $O/u-qsa.log)"
