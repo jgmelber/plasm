@@ -14,10 +14,18 @@
      f32 rounding), the weights equal p_k / sum(p) within 1e-5 relative; dedup tables exactly equal the
      first-appearance deduplication of the picked ids (mask bit tok, slot nibble slot << 4*tok, unused entries
      0xFFFFFFFF / 0 / 0, entries 48.. untouched).
---plant corrupts one native output value in memory and must FAIL."""
+--plant corrupts one native output value in memory and must FAIL (the identity check catches it).
+--plant-all runs every plant of the dump's case, each on a fresh copy, and exits 0 only if each is caught by the
+check it targets. Besides the identity plant, every plant changes the native AND the translated output the same
+way, so the identity check passes and the float64 / Q8_1 / exact reference check must catch it on its own (and
+no identity error may appear). Their size is a tolerance sanity check: f32 outputs move by 20x the tolerance
+(rel 4e-4 of the array's max |value|; tolerance 2e-5 of the row scale), a Q8_1 scale by 10x its tolerance
+(rel 1e-5 vs 1e-6), a Q8_1 quant by 2 (the bound is 0.5, 1 at a rounding tie), a router weight by 10x (rel 1e-4
+vs 1e-5); exact checks (picks, dedup tables, sentinels) get one changed entry."""
 
 import math
 import os
+import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -198,7 +206,133 @@ def check_elem(d, case, plant):
     return errs, f"{case} n {n} mode {mode}"
 
 
+def _both(d, k, fn):
+    """apply fn(bytearray) to the native and the translated copy of output k (identity unchanged)"""
+    for p in ("n_", "t_"):
+        b = bytearray(d[p + k])
+        fn(b)
+        d[p + k] = bytes(b)
+
+
+def _f32_bump(k, rel):
+    """the element with the largest |value| of output k moves by rel * max |value|"""
+    def go(d):
+        x = qsa_dump.f32s(d["n_" + k])
+        i = max(range(len(x)), key=lambda j: abs(x[j]) if math.isfinite(x[j]) else -1)
+        v = x[i] + rel * abs(x[i])
+        _both(d, k, lambda b: struct.pack_into("<f", b, 4 * i, v))
+    return go
+
+
+def _q8_block(d, k):
+    """offset of the Q8_1 block with the largest scale (not an all-zero block, whose checks are trivially met)"""
+    b = d["n_" + k]
+    return 40 * max(range(len(b) // 40), key=lambda i: abs(struct.unpack_from("<f", b, 40 * i)[0]))
+
+
+def _q8_d(k, rel):
+    def go(d):
+        o = _q8_block(d, k)
+        (v,) = struct.unpack_from("<f", d["n_" + k], o)
+        _both(d, k, lambda b: struct.pack_into("<f", b, o, v * (1 + rel)))
+    return go
+
+
+def _q8_q(k):
+    def go(d):
+        o = _q8_block(d, k)
+        q = struct.unpack_from("<b", d["n_" + k], o + 8)[0]
+        _both(d, k, lambda b: struct.pack_into("<b", b, o + 8, q + 2 if q < 100 else q - 2))
+    return go
+
+
+def _word0(k, at=0):
+    def go(d):
+        _both(d, k, lambda b: struct.pack_into("<I", b, 4 * at, 0))
+    return go
+
+
+def plants(d):
+    """[(name, mutate(d), expected error substring)] for the dump's case"""
+    if "logits" in d:
+        n_tok, _, dedup, _ = qsa_dump.u32s(d["params"])
+        out = [("identity", lambda d: _both_native_flip(d, "w"), "native")]
+
+        def weight(d):
+            (v,) = struct.unpack_from("<f", d["n_w"], 0)
+            _both(d, "w", lambda b: struct.pack_into("<f", b, 0, v * (1 + 1e-4)))
+        out.append(("weight", weight, "tok 0 k 0: w"))
+        x = qsa_dump.f32s(d["logits"])[:256]
+        pick = qsa_dump.u32s(d["n_ids"])[:8]
+        top = max(pick, key=lambda e: x[e])
+        best = max((e for e in range(256) if e not in pick), key=lambda e: x[e])
+        if x[top] > x[best] + 1e-3:   # not a tie: swapping the top pick for the best unpicked expert is wrong
+
+            def swap(d):
+                j = pick.index(top)
+                _both(d, "ids", lambda b: struct.pack_into("<I", b, 4 * j, best))
+            out.append(("pick", swap, "unpicked prob"))
+        out.append(("ids sentinel", _word0("ids", 8 * n_tok), "ids written past"))
+        if dedup:
+            out.append(("dedup", lambda d: _both(d, "uid", lambda b: b.__setitem__(0, b[0] ^ 1)), "dedup tables differ"))
+        else:
+            out.append(("dedup sentinel", _word0("uid", 0), "dedup tables written"))
+        return out
+    case = next(c for c in ("comb_norm", "hc_norm", "pre_mix", "scale_silu", "quant", "swiglu") if c in d)
+    n, mode, _, _ = qsa_dump.u32s(d[case])
+    outs = [k[2:] for k in d if k.startswith("n_")]
+    out = [("identity", lambda d: _both_native_flip(d, outs[0]), "native differs")]
+    f32 = {"comb_norm": [("res", "res["), ("xn", "xn[")], "hc_norm": [("out", "out[")], "pre_mix": [("cur", "cur[")],
+           "swiglu": [] if mode else [("out", "out:")]}.get(case, [])
+    for k, e in f32:
+        out.append((f"{k} f32 x20 tol", _f32_bump(k, 4e-4), e))
+    q8 = case in ("comb_norm", "pre_mix", "scale_silu", "quant") or (case in ("hc_norm", "swiglu") and mode)
+    if q8:
+        out.append(("q8 d x10 tol", _q8_d("q8", 1e-5), ": d "))
+        out.append(("q8 quant +-2", _q8_q("q8"), " q["))
+    if case == "hc_norm" and not mode:
+        out.append(("q8 sentinel", _word0("q8"), "q8 written"))
+    if case == "swiglu":
+        out.append(("sentinel", _word0("q8" if not mode else "out"), "written"))
+    return out
+
+
+def _both_native_flip(d, k):
+    b = bytearray(d["n_" + k])
+    b[1] ^= 0x01
+    d["n_" + k] = bytes(b)
+
+
+def check(d):
+    if "logits" in d:
+        return check_router(d, False)
+    case = next(c for c in ("comb_norm", "hc_norm", "pre_mix", "scale_silu", "quant", "swiglu") if c in d)
+    return check_elem(d, case, False)
+
+
+def plant_all(path):
+    base = qsa_dump.read(path)
+    errs0, what = check(dict(base))
+    if errs0:
+        print(f"FAIL {what}: the unplanted dump fails ({errs0[0]})")
+        return 1
+    missed = 0
+    for name, mutate, want in plants(base):
+        d = dict(base)
+        mutate(d)
+        errs, _ = check(d)
+        hit = [e for e in errs if want in e]
+        ident = [e for e in errs if "native" in e and "translated" in e or "native differs" in e]
+        ok = bool(hit) and (name == "identity" or not ident)
+        print(f"  plant {name:18s} {'caught: ' + hit[0] if ok else 'MISSED (errors: ' + '; '.join(errs[:2]) + ')'}")
+        missed += not ok
+    print(f"{'PLANTS CAUGHT' if not missed else 'PLANT MISSED'} {what}")
+    return 1 if missed else 0
+
+
 def main():
+    if "--plant-all" in sys.argv:
+        sys.exit(plant_all([a for a in sys.argv[1:] if not a.startswith("--")][0]))
     plant = "--plant" in sys.argv
     path = [a for a in sys.argv[1:] if a != "--plant"][0]
     d = qsa_dump.read(path)

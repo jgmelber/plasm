@@ -14,7 +14,11 @@
    row is bitwise the Q4_0 head's partial value (same arithmetic as the replaced kernel).
 6. Final argmax: the screen path (k_lmh_pick + k_argmax_partials) EXACTLY equals the Q4_0 head path for every
    token, and that row is a candidate (the screen kept the true argmax).
---plant corrupts the dump in memory (one pick partial value by 1 ulp) and must FAIL."""
+--plant corrupts the dump in memory (one pick partial value by 1 ulp) and must FAIL.
+--plant-all runs one plant per check above, each on a fresh copy, and exits 0 only if each is caught by the check
+it targets: a screen byte (1), one non-candidate, non-maximum screen score T moved down by 20x its f32 bound (2: a
+tolerance sanity check), a chunk maximum by 1 ulp (2), a threshold by one step (3), the screen counter (3), a pick
+partial by 1 ulp (4), a candidate chunk winner's Q4_0-head partial by 1 ulp (5), the final argmax (6)."""
 
 import os
 import struct
@@ -144,7 +148,7 @@ def tie_order(r):
     return int(f"{rr & 63:06b}"[::-1], 2) * 2 + (rr >> 6)
 
 
-def check(d, plant=False):
+def check(d, plant=False, exact=True):
     nt, M, K, tie = qsa_dump.u32s(d["params"])[:4]
     nch = M // 128
     W = np.frombuffer(d["W"], np.uint8)
@@ -195,7 +199,7 @@ def check(d, plant=False):
 
     # 4./5. pick partials
     ncand = []
-    for t in range(nt):
+    for t in range(nt if exact else 0):
         dx, sx, qx = xblocks(d["x"][t * 2560:(t + 1) * 2560])
         cand = np.nonzero(keys(T[t].copy()) >= thr[t])[0]
         ncand.append(len(cand))
@@ -226,7 +230,70 @@ def check(d, plant=False):
     return errs
 
 
+def _set(d, k, dtype, idx, fn):
+    a = np.frombuffer(d[k], dtype).copy()
+    a[idx] = fn(a[idx])
+    d[k] = a.tobytes()
+
+
+def _up(v):
+    return np.nextafter(v, np.float32(np.inf), dtype=np.float32)
+
+
+def plants(d):
+    """[(name, mutate(d), expected error substring, needs the exact sections 4/5)]"""
+    nt, M, K, _ = qsa_dump.u32s(d["params"])[:4]
+    nch = M // 128
+    W = np.frombuffer(d["W"], np.uint8)
+    T = np.frombuffer(d["T"], np.float32).reshape(nt, M)
+    sync = qsa_dump.u32s(d["sync"])
+    thr0 = sync[1]
+    k0 = keys(T[0].copy())
+    cm = T[0].reshape(nch, 128).max(1)
+    # 2: a row of token 0 below the threshold and below its chunk maximum, moved down by 20x its f32 bound
+    tref, tabs = screen_ref(W, M, d["x"][:2560])
+    bound = 66 * 2.0 ** -24 * tabs * 4
+    rows = [r for r in range(M) if k0[r] < thr0 and T[0, r] < cm[r // 128] and bound[r] > 0]
+    r = rows[len(rows) // 2]
+    tdel = np.float32(20 * bound[r])
+    # 5: a chunk of token 0 whose Q4_0-head winner is a candidate
+    ridx = np.frombuffer(d["ridx"], np.uint32).reshape(nt, nch)
+    c5 = next(c for c in range(nch) if k0[int(ridx[0, c])] >= thr0)
+    g4 = int(np.argmax(np.frombuffer(d["pval"], np.float32)[:256]))   # a workgroup with a real candidate
+    out = [
+        ("screen byte", lambda d: _set(d, "screen", np.uint8, 0, lambda v: v ^ 1), "screen:", False),
+        ("T x20 bound", lambda d: _set(d, "T", np.float32, r, lambda v: np.float32(v - tdel)), "T token 0", False),
+        ("chunk max", lambda d: _set(d, "CM", np.float32, 0, _up), "CM token 0", False),
+        ("threshold", lambda d: _set(d, "sync", np.uint32, 1, lambda v: v + (1 << 16)), "threshold token 0", False),
+        ("counter", lambda d: _set(d, "sync", np.uint32, 0, lambda v: v + 1), "counter not reset", False),
+        ("pick partial", lambda d: _set(d, "pval", np.float32, g4, _up), "pick token 0", True),
+        ("head partial", lambda d: _set(d, "rval", np.float32, c5, _up), "token 0 row", True),
+        ("argmax", lambda d: _set(d, "out_new", np.uint32, 0, lambda v: v ^ 1), "token 0: screen path argmax", False),
+    ]
+    return out
+
+
+def plant_all(path):
+    base = qsa_dump.read(path)
+    errs = check(dict(base))
+    if errs:
+        print(f"CHECK FAILED on the unplanted dump: {errs[0]}")
+        return 1
+    missed = 0
+    for name, mutate, want, exact in plants(base):
+        d = dict(base)
+        mutate(d)
+        errs = check(d, exact=exact)
+        hit = [e for e in errs if want in e]
+        print(f"  plant {name:14s} {'caught: ' + hit[0] if hit else 'MISSED (errors: ' + '; '.join(errs[:2]) + ')'}")
+        missed += not hit
+    print("PLANTS CAUGHT" if not missed else "PLANT MISSED")
+    return 1 if missed else 0
+
+
 def main():
+    if "--plant-all" in sys.argv:
+        sys.exit(plant_all([a for a in sys.argv[1:] if not a.startswith("--")][0]))
     args = [a for a in sys.argv[1:] if a != "--plant"]
     errs = check(qsa_dump.read(args[0]), "--plant" in sys.argv)
     for e in errs[:20]:

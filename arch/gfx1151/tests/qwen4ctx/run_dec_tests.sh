@@ -2,7 +2,8 @@
 # arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh - run the native decode small-kernel GPU tests (dec_*.s) on a Halo:
 # each case runs the native kernel and the translated Plasm kernel it replaces on the same inputs, then
 # check_dec.py requires bit-identical outputs and checks them against a float64 / exact reference; a planted
-# corruption of every dump must be caught. Needs the translated blobs (arch/gfx1151/translate/build_kernels.sh,
+# corruption of every dump must be caught, by the identity check and (planted in both outputs) by each reference
+# check on its own (check_dec.py --plant-all). Needs the translated blobs (arch/gfx1151/translate/build_kernels.sh,
 # default arch/gfx1151/build/isa/bin; override with TBIN=). Holds /tmp/qwen4-gpu.lock around each GPU run (gpu_run.sh).
 # Usage: run_dec_tests.sh [case-name-filter]
 set -uo pipefail
@@ -29,7 +30,7 @@ while read -r name args; do
   fi
   dump="$D/$name.bin"
   python3 -I "$HERE/check_dec.py" "$dump" || { echo "CHECK FAIL $name"; fail=1; continue; }
-  if python3 -I "$HERE/check_dec.py" --plant "$dump" > /dev/null 2>&1; then echo "PLANT NOT CAUGHT $name"; fail=1; fi
+  python3 -I "$HERE/check_dec.py" --plant-all "$dump" > "$D/$name.plants.txt" 2>&1 || { echo "PLANT NOT CAUGHT $name"; cat "$D/$name.plants.txt"; fail=1; }
 done <<< "$CASES"
 [ $fail -eq 0 ] && echo "ALL DEC GPU TESTS PASS" || echo "DEC GPU TESTS FAILED"
 exit $fail
