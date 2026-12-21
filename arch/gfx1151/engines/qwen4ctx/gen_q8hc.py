@@ -2,7 +2,7 @@
 """gen_q8hc.py - gfx1151 decode HC-down low-rank Q8_0 x Q8_1 GEMV for the 4-token verify batch
 (dec_q8hc_k8192.s; LLVM AMDGPU assembly, built by build_dec.sh).
 
-Usage: python3 -I gen_q8hc.py [out_dir]   (default: next to this script; the .s file is committed)
+Usage: python3 -I gen_q8hc.py [--rows R] [out_dir]   (default: R = 1, next to this script; the .s file is committed)
 
 Replaces the translated gfx1201 k_gemv_q8_b4_k8192 (HC down, 260 or 256 x 8192, 81 calls per MTP step): same
 48-byte kernarg (y, W, x, M, K, y_stride, x_stride, B), same outputs bit for bit. Q8_0 row = K/32 blocks of 34 B
@@ -18,8 +18,8 @@ row_xmask:8, plus lane 16 (v_readlane instead of ds_bpermute, same operand order
 then lanes 0..7 DPP quad_perm [1,0,3,2], [2,3,0,1], row_xmask:4. One 256-thread workgroup does R rows (all
 their partials first, one barrier); wave w finishes row w; grid = ceil(M / R) groups. Rows past M are clipped
 (loads clamped to row M - 1, no store). The engine launches the translated grid (R = 1, the default): in engine
-KPROF (p1024, ms per MTP step) R = 1 gave 1.043, R = 2 1.099, R = 4 1.098 (translated 1.107). Q8HC_R8192
-(environment) generates the other variants for experiments; they need a matching grid.
+KPROF (p1024, ms per MTP step) R = 1 gave 1.043, R = 2 1.099, R = 4 1.098 (translated 1.107). --rows R
+generates the other variants for experiments; they need a matching grid (the engine's is R = 1).
 """
 
 import os
@@ -152,8 +152,11 @@ def gen_k8192(R):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
-    R = int(os.environ.get("Q8HC_R8192", R8192))
+    args = sys.argv[1:]
+    R = R8192
+    if args[:1] == ["--rows"]:
+        R, args = int(args[1]), args[2:]
+    out = args[0] if args else os.path.dirname(os.path.abspath(__file__))
     doc = __doc__.split("Usage")[0].strip()
     k, nv, lds = gen_k8192(R)
     jobs = [("dec_q8hc_k8192", k, nv, lds, "%d" % R)]

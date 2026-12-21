@@ -11,6 +11,11 @@ CM=${1:-128,256,512,1024,2048,4096}
 OUT=$HERE/build
 mkdir -p "$OUT/src" "$OUT/obj" "$OUT/bin"
 python3 -I "$HERE/gen/pfgen.py" "$OUT/src" "$CM" > "$OUT/gen.log"
+# pf_abi.inc (the host path's constants, build_qwen4.sh copies it) is committed: at the default CMAX list it must
+# equal the generator's output (a stale copy, or a stray PF_* environment variable, fails here)
+if [ "$CM" = "128,256,512,1024,2048,4096" ]; then
+  cmp -s "$OUT/src/pf_abi.inc" "$HERE/pf_abi.inc" || { echo "pf_abi.inc differs from gen/pfgen.py output (regenerate and commit it)" >&2; exit 1; }
+fi
 n=0
 for s in "$OUT"/src/*.s; do
   k=$(basename "$s" .s)

@@ -9,6 +9,12 @@ PORT="$(cd "$HERE/../../../.." && pwd)"
 LLVM="${LLVM:-/opt/rocm/llvm/bin}"
 OUT="${OUT:-$HERE/build}"
 mkdir -p "$OUT"
+# lmh_*.s are generated (gen_lmh.py) and committed; regenerate and fail if they drift
+rm -rf "$OUT/gen-lmh" && mkdir -p "$OUT/gen-lmh"
+python3 -I "$HERE/gen_lmh.py" "$OUT/gen-lmh" > /dev/null
+for s in "$HERE"/lmh_*.s; do
+  cmp -s "$s" "$OUT/gen-lmh/$(basename "$s")" || { echo "$(basename "$s") differs from gen_lmh.py output" >&2; exit 1; }
+done
 for s in "$HERE"/lmh_*.s; do
   k="k_$(basename "$s" .s)"
   "$LLVM/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1151 -mattr=+wavefrontsize32 -filetype=obj "$s" -o "$OUT/$k.o"
