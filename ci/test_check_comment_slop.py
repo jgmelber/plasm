@@ -260,6 +260,11 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("k.asm:2: mechanism claim", out)
 
+    def test_all_files_checks_claims_in_existing_code(self):
+        rc, out = self.run_main("--all-files")
+        self.assertEqual(rc, 1)
+        self.assertIn("k.asm:1: performance claim", out)
+
     def test_bad_ref_is_an_error_not_a_pass(self):
         self.assertEqual(self.run_main("--from-ref", "no-such-ref")[0], 2)
 

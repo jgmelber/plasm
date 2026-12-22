@@ -20,6 +20,7 @@ tools/check_comment_slop.py.
 Usage:
     python3 ci/check_comment_slop.py                            # staged diff
     python3 ci/check_comment_slop.py --from-ref origin/main     # what HEAD adds over main
+    python3 ci/check_comment_slop.py --all-files                # claims anywhere in the tree
 As a pre-push hook, pre-commit passes the pushed range in PRE_COMMIT_FROM_REF/PRE_COMMIT_TO_REF.
 """
 
@@ -551,20 +552,24 @@ def resolve_base(from_ref, to_ref):
     return best
 
 
-def check(diff, out=None):
-    """Print the findings for a diff; return the number of problems."""
+def check(diff, out=None, shape=True):
+    """Print the findings for a diff; return the number of problems.
+
+    `shape` checks how a change adds comments (repeats, block size, density); over a whole tree
+    every file restates its own context, so --all-files runs the claim rules only.
+    """
     out = out or sys.stdout
     blocks, code = collect(diff)
     problems = 0
 
-    for group, shared in find_duplicates(blocks):
+    for group, shared in find_duplicates(blocks) if shape else ():
         problems += 1
         print(f"This concept is explained at {len(group)} sites ({', '.join(shared[:5])}):", file=out)
         for b in group:
             print(f"    {b.path}:{b.line}: {b.text[:70]}", file=out)
         print("    Explain it once, where the surprising thing happens; point at that site from the others.", file=out)
 
-    for b in blocks:
+    for b in blocks if shape else ():
         limit = MAX_HEADER_LINES if b.header else MAX_BLOCK_LINES
         if len(b.lines) > limit:
             problems += 1
@@ -578,7 +583,7 @@ def check(diff, out=None):
             print(f"    {advice}.", file=out)
 
     comment_lines = sum(len(b.lines) for b in blocks if not b.trailing)
-    if code and comment_lines:
+    if shape and code and comment_lines:
         density = comment_lines * 100 // (comment_lines + code)
         if density > DENSITY_WARN_PCT:
             print(f"note: {comment_lines} added comment lines to {code} of code ({density}%).", file=out)
@@ -596,6 +601,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--from-ref", help="diff what --to-ref adds over its merge-base with this ref")
     p.add_argument("--to-ref", default="HEAD")
+    p.add_argument("--all-files", action="store_true", help="check the claims in every file of --to-ref")
     p.add_argument("filenames", nargs="*", help="ignored; pre-commit passes these")
     args = p.parse_args(argv)
 
@@ -604,14 +610,17 @@ def main(argv=None):
     to_ref = os.environ.get("PRE_COMMIT_TO_REF") or args.to_ref
     diff_opts = ["--no-color", "--no-ext-diff", "--find-renames", "--unified=0"]
     try:
-        if from_ref:
+        if args.all_files:
+            empty_tree = git("hash-object", "-t", "tree", "/dev/null").strip()
+            diff = git("diff", *diff_opts, empty_tree, to_ref)
+        elif from_ref:
             diff = git("diff", *diff_opts, resolve_base(from_ref, to_ref), to_ref)
         else:
             diff = git("diff", "--cached", *diff_opts)
     except GitError as e:
         print(f"check_comment_slop: {e}", file=sys.stderr)
         return 2
-    return 1 if check(diff) else 0
+    return 1 if check(diff, shape=not args.all_files) else 0
 
 
 if __name__ == "__main__":
