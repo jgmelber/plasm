@@ -110,7 +110,12 @@ class Claims(unittest.TestCase):
                 self.assertIn("hype", categories("a/k.asm", text))
 
     def test_change_narration(self):
-        for text in ("# previously this used two passes", "# no longer needed", "# the old kernel read W twice"):
+        for text in (
+            "# previously this used two passes",
+            "# no longer needed",
+            "# the old kernel read W twice",
+            "# fixes v3's latent softmax bug",
+        ):
             with self.subTest(text=text):
                 self.assertIn("change narration", categories("a/x.py", text))
 
@@ -124,9 +129,15 @@ class Claims(unittest.TestCase):
             "; one WG per token, 256 threads",
             "; 2048, used as the ring size",
             "; x != 0",
+            "; 2 MiB huge page leaf",
+            "/* 17 significant digits */",
         ):
             with self.subTest(text=text):
                 self.assertEqual(claims("a/k.asm", text), [])
+
+    def test_license_text_and_vendored_files_exempt(self):
+        self.assertEqual(claims("a/k.asm", "; included in all copies or substantial portions of the Software."), [])
+        self.assertEqual(claims("x/opus_src/inc/opus/opus.hpp", "// previously we used __umulhi()"), [])
 
     def test_citation_exempts_claim(self):
         for text in (

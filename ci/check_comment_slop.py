@@ -43,6 +43,13 @@ MAX_BLOCK_LINES = 12
 MAX_HEADER_LINES = 40
 DENSITY_WARN_PCT = 50
 
+# Third-party sources kept verbatim; their comments are upstream's, not ours to rewrite.
+VENDORED_RE = re.compile(r"(^|/)opus_src/inc/")
+# A licence notice is legal text: it cannot be reworded ("substantial portions of the Software").
+LICENSE_RE = re.compile(
+    r"Permission is hereby granted|THE SOFTWARE IS PROVIDED|portions of the Software|copyright notice|"
+    r"Licensed under the Apache", re.IGNORECASE)
+
 TEST_PATH_RE = re.compile(r"(^|/)tests?(/|_|\.)|(^|/)testing(/|_)|_tests?\.|(^|/)test_")
 # The same kernel ported to several arch/<gfx>/ trees carries the same header in each port.
 ARCH_RE = re.compile(r"^arch/[^/]+/")
@@ -115,7 +122,7 @@ CLAIM_RULES = [
         "hype",
         "state the fact plainly",
         re.compile(
-            r"(?i:\b(?:massive(?:ly)?|huge(?:ly)?|dramatic(?:ally)?|significant(?:ly)?|substantial(?:ly)?|"
+            r"(?i:\b(?:massive(?:ly)?|huge(?:ly)?(?![- ]pages?)|dramatic(?:ally)?|significant(?:ly)?(?!\s+(?:digits?|bits?|figures?))|substantial(?:ly)?|"
             r"blazing(?:ly)?|insanely|crucial(?:ly)?|game[- ]chang\w+|perfect(?:ly)?|seamless(?:ly)?|"
             r"elegant(?:ly)?|state[- ]of[- ]the[- ]art|best[- ]in[- ]class|world[- ]class)\b)"
             # emphasis by exclamation or by shouting a plain word
@@ -132,7 +139,7 @@ CLAIM_RULES = [
             r"(?:this|the)\s+(?:fix|patch|commit)\b|fix(?:es|ed)?\s+(?:the\s+|a\s+)?(?:bug|regression)|"
             r"replac(?:es|ed|ing)\s+(?:the\s+)?(?:old|previous|former|\d+\s?(?:x|×)\b)|"
             r"(?:the\s+)?(?:old|previous|former)\s+(?:code|path|version|kernel|approach|implementation)|"
-            r"(?:before|after)\s+this\s+(?:change|pr|patch|commit))\b",
+            r"(?:before|after)\s+this\s+(?:change|pr|patch|commit)|fix(?:es|ed)?\b[^.;]{0,30}\bbug)\b",
             re.IGNORECASE,
         ),
     ),
@@ -438,7 +445,7 @@ def collect(diff):
     blocks of their own. Returns (blocks, number of added code lines)."""
     by_file = {}
     for path, lineno, text, new_file in added_lines(diff):
-        if dialect_of(path):
+        if dialect_of(path) and not VENDORED_RE.search(path):
             by_file.setdefault(path, []).append((lineno, text, new_file))
 
     blocks, code = [], 0
@@ -489,7 +496,7 @@ def find_claims(block):
     """[(category, advice, line, matched text)] for every claim rule the block trips, once per
     rule. A block that cites its evidence makes no unsupported claims."""
     text = block.text
-    if CITATION_RE.search(text):
+    if CITATION_RE.search(text) or LICENSE_RE.search(text):
         return []
     found = []
     for category, advice, pattern in CLAIM_RULES:
