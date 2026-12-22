@@ -4,6 +4,8 @@ name: license-headers
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -15,5 +17,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Files this PR adds or changes have the AMD copyright + SPDX MIT header
-        run: python3 tools/license_headers.py --from-ref "origin/${{ github.base_ref }}"
+      - name: Files this change adds or changes have the AMD copyright + SPDX MIT header
+        # pull_request: files changed since the merge-base with the target branch.
+        # push: files changed by the push (the main tip before it .. this commit).
+        env:
+          FROM_REF: ${{ github.event_name == 'push' && github.event.before || format('origin/{0}', github.base_ref) }}
+        run: python3 tools/license_headers.py --from-ref "$FROM_REF"

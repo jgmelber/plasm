@@ -537,12 +537,15 @@ def resolve_base(from_ref, to_ref):
 
     The merge-base with `from_ref`, unless the upstream default branch has a newer one: after a
     rebase and force-push, the old remote tip's merge-base would hand this author every commit
-    the rebase pulled in from main.
+    the rebase pulled in from main. When `to_ref` is itself on the upstream branch (a push to
+    main), that merge-base is `to_ref` and would leave nothing to check, so it is not used.
     """
     bases = [git("merge-base", from_ref, to_ref).strip()]
+    tip = git("rev-parse", to_ref).strip()
     for upstream in ("origin/HEAD", "origin/main"):
         if mb := git("merge-base", upstream, to_ref, allow_fail=True):
-            bases.append(mb.strip())
+            if mb.strip() != tip:
+                bases.append(mb.strip())
             break
     best = bases[0]
     for b in bases[1:]:

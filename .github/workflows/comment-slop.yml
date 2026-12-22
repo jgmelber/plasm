@@ -1,9 +1,15 @@
-# Comment slop on what a PR adds (ci/check_comment_slop.py, CONTRIBUTING.md#comments). The same
-# check runs locally as the pre-push hook in .pre-commit-config.yaml.
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
+# Comment slop (ci/check_comment_slop.py, CONTRIBUTING.md#comments) on what a PR adds, and on what each
+# push to main adds, so main's commits carry the status too. The same check runs locally as the
+# pre-push hook in .pre-commit-config.yaml. A manual run checks the claims in the whole tree.
 name: comment-slop
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +17,7 @@ permissions:
 
 concurrency:
   group: comment-slop-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   comment-slop:
@@ -25,11 +31,20 @@ jobs:
           python-version: "3.12"
       - name: Unit tests
         run: python3 -m unittest discover -s ci -p 'test_*.py' -v
-      - name: Check the comments this PR adds
-        # Diff against the branch the PR targets, from the merge-base, so only this PR's comments
-        # are checked.
+      - name: Check the comments this change adds
+        # pull_request: the PR's diff from its merge-base with the target branch.
+        # push: the pushed range (the main tip before the push .. this commit).
         env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
         run: |
-          git fetch --no-tags origin "$BASE_REF"
-          python3 ci/check_comment_slop.py --from-ref "origin/$BASE_REF" --to-ref HEAD
+          case "$EVENT" in
+            pull_request)
+              git fetch --no-tags origin "$BASE_REF"
+              python3 ci/check_comment_slop.py --from-ref "origin/$BASE_REF" --to-ref HEAD ;;
+            push)
+              python3 ci/check_comment_slop.py --from-ref "$BEFORE" --to-ref HEAD ;;
+            *)
+              python3 ci/check_comment_slop.py --all-files ;;
+          esac
