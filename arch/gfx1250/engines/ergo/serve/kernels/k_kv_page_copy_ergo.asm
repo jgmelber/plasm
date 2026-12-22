@@ -9,8 +9,7 @@
 ; (4096 B), the V page (4096 B) with b128 accesses (every instruction moves 512
 ; contiguous bytes) and the K/V scale pages (128 B each) with one b64 access
 ; (lanes 0-15 K, 16-31 V). All 17 loads of a lane are in flight before the
-; first store (wide, contiguous host traffic: ~98/105 GB/s GPU<->host measured
-; vs ~17 GB/s for scattered 16 B stores).
+; first store (wide, contiguous host stores, not scattered 16 B stores).
 ;
 ; Device addresses (cb_kv_base / cb_kv_scale_base layout, ergo_batch.asm):
 ;   K   = kv_base + layer * 2*plane_b + page * 4096,  V = K + plane_b

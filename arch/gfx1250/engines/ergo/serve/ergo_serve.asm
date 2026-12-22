@@ -909,7 +909,7 @@ sv_skip_to_value:
 ; ============================================================================
 ; sv_parse_f32_after_colon(rdi = key ptr, rsi = end) -> eax = 1 and xmm0 = f32
 ; for a JSON number [-]d*[.d*][(e|E)[+-]d+]; eax = 0 (xmm0 undefined) for
-; null / non-numbers. Mantissa keeps 18 significant digits; scaled in double.
+; null / non-numbers. Mantissa keeps 18 digits (leading zeros not counted); scaled in double.
 ; Clobbers rax, rcx, rdx, r8-r11, xmm0, xmm1.
 ; ============================================================================
 sv_parse_f32_after_colon:
@@ -926,7 +926,7 @@ sv_parse_f32_after_colon:
     xor     eax, eax                ; mantissa (u64)
     xor     r8d, r8d                ; digits seen
     xor     r10d, r10d              ; decimal exponent
-    xor     r11d, r11d              ; significant digits kept
+    xor     r11d, r11d              ; mantissa digits kept
 .i_lp:
     cmp     rcx, rsi
     jae     .scale
@@ -940,7 +940,7 @@ sv_parse_f32_after_colon:
     imul    rax, rax, 10
     add     rax, rdx
     test    rax, rax
-    jz      .i_next                 ; leading zeros are not significant
+    jz      .i_next                 ; leading zeros are not counted
     inc     r11d
     jmp     .i_next
 .i_drop:
@@ -2250,7 +2250,7 @@ sv_poll_epoll:
     jl      .ev_next
     mov     ebp, eax                ; client_fd
 
-    ; Set TCP_NODELAY=1 immediately to eliminate Nagle delayed-ACK SSE stalls
+    ; Set TCP_NODELAY=1 (Nagle off) so SSE chunks go out as written
     sub     rsp, 16
     mov     dword [rsp], 1
     mov     edi, ebp
@@ -4096,7 +4096,7 @@ sv_df_find_donor:
     mov     r9d, eax                ; best_lo = eff_lo
     lea     edx, [r10d + 16]
     cmp     r9d, edx
-    jbe     .fd_done                ; optimal full 2048-tok window donor
+    jbe     .fd_done                ; full 2048-tok window donor
 .fd_next:
     inc     ebp
     jmp     .fd_lp
@@ -4146,7 +4146,7 @@ sv_df_find_donor:
 ; Ensures a c=1 prompt's full 16-tok pages are committed into sv_cb_radix,
 ; cb_kv_pool, AND cb_df_kv_base (DFlash2 5-layer context ring) so that a
 ; subsequent c=4..64 wave gets an immediate warm Radix hit + full AL
-; Zero overhead when the prefix is already cached in sv_cb_radix
+; Returns after the probe when the prefix is already cached in sv_cb_radix
 ; ============================================================================
 sv_cb_mirror_c1_prefix:
     push    rbx
@@ -5746,7 +5746,7 @@ muse_serve_loop:
 
 %ifdef ERGO_SERVE_MUSE_LEGACY
 .run_c1_fast:
-    ; c = 1 fast path -> zero-overhead 128/128 bit-exact CLI parity
+    ; c = 1 path -> 128/128 bit-exact CLI parity
     mov     edi, r13d
     call    sv_execute_request
     cmp     dword [sv_gpu_fault], 0

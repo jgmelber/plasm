@@ -1644,7 +1644,7 @@ qwen4_forward_token:
 ; qwen4_verify_b8(rdi = &toks[8], esi = base_pos)
 ; True single-read B=8 verify pass (1x kfd_sync per 8-token verify):
 ;   - Reads EVERY weight matrix ONCE from GDDR6 for all 8 tokens
-;   - Writes 8 checkpoints (GDN + Conv + PLE) into 9-slot ring for 0.000ms O(1) rollback
+;   - Writes 8 checkpoints (GDN + Conv + PLE) into 9-slot ring for O(1) rollback
 ;   - Captures DFlash2 taps at layers 20, 24, 28, 32, 36 into
 ;     g_df_state + DF_ST_TAPS_CTX + t * 40960 + col * 8192 (t = 0..7)
 ;   - Writes argmax[0..7] into g_argmax
@@ -2867,7 +2867,7 @@ df_draft_b8:
     test rax,rax
     js .dr_err
 
-    ; 6. CPU CandidateSelector Greedy Bigram Walk (SSE2, < 20 us)
+    ; 6. CPU CandidateSelector Greedy Bigram Walk (SSE2)
     ; pred_id = r12d (anchor_tok)
     mov r8,[g_df_codebooks]     ; pred_cb base
     mov r9,r8
@@ -3101,7 +3101,7 @@ _start:
     ; With the runtime's HDP flush page the arena lives in CPU-visible VRAM (coherent GTT otherwise):
     ; kernels load a kernarg per dispatch and the host vectors per token, and a GTT page is host memory
     ; behind the bus. The host only writes it: the runtime flushes the writes (sfence + HDP) before each
-    ; doorbell and the first acquire of a batch invalidates the GPU caches.
+    ; doorbell, and the first dispatch of a batch carries a cache-invalidating acquire.
     mov rdi,KSLOT_ARENA_SIZE
     mov rsi,KFD_ALLOC_GTT_COHERENT
     cmp qword [kfd_hdp_ptr],0
@@ -3256,7 +3256,7 @@ _start:
     jz .e_alloc
     mov [g_df_state],rax
 
-    ; 4b. Allocate 512 KiB VRAM_PUBLIC tap buffer (keeps verify at 17.5ms; df_cpu_bridge uses AVX-512 vmovntdqa)
+    ; 4b. Allocate 512 KiB VRAM_PUBLIC tap buffer (df_cpu_bridge reads it with AVX-512 vmovntdqa)
     mov rdi,0x80000
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
     call kfd_alloc
@@ -3524,7 +3524,7 @@ _start:
     inc ebx
     jmp .m_chk
 .m_done:
-    ; 0.000 ms O(1) checkpoint commit for slot m in 0..7
+    ; O(1) checkpoint commit for slot m in 0..7
     mov eax,[g_b8_slots+rbx*4]
     mov [g_cur_slot],eax
     mov rax,[g_b8_bases+rbx*8]

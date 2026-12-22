@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_conv4_silu_b4.asm - RDNA4 (gfx1201) 4-Token Batched Conv4+SiLU
-; Replaces 4x copy + 4x conv4_silu (8 serial barriers) with 1 SINGLE dispatch
+; copy + conv4_silu for all 4 tokens in one dispatch
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 out_base   (stride 0x8000 = 32768B per token)

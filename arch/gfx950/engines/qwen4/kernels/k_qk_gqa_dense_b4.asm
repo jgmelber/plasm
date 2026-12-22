@@ -3,7 +3,7 @@
 ; Barrier Fused QK-RMSNorm + NeoX-RoPE + KV-Cache Store + QSA Indexer + Dense GQA
 ;
 ; Native B=4 port of k_qk_gqa_dense_b8.asm for FP8 MTP_K=3 verify path:
-;   Replaces BOTH KSLOT_QK_NORM_ROPE_IDX (4.0 us) AND KSLOT_GQA_IDX (9.0 us)
+;   Replaces BOTH KSLOT_QK_NORM_ROPE_IDX AND KSLOT_GQA_IDX
 ;   with ONE SINGLE DISPATCH in dense mode (g_idx_on == 0, base_pos < 2048),
 ;   with zero grid barrier, zero ACT_ATTN_Q VRAM round-trip, and zero
 ;   ACT_ATTN_GATE VRAM round-trip

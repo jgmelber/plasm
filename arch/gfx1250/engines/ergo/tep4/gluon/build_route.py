@@ -137,8 +137,7 @@ def front_args(tile_m, warps=4, nwg=256):
 if __name__ == "__main__":
     jobs = {"ergo_route_topk": (_ergo_topk, *topk_args())}
     # ergo_moe_front_m16/m32 (moe_front.py: all-gather consume + router + top-k + bucketing as one persistent
-    # launch of 256 workgroups with grid barriers) is correct but slower, ~76 us against ~36 us for 4 launches:
-    # a cross-XCD grid barrier costs ~7 us on MI455X against ~1.6 us for a kernel boundary. Out of the build;
+    # launch of 256 workgroups with grid barriers) is correct but out of the build;
     # `python3 build_route.py --front` compiles it for experiments.
     if sys.argv[1:2] == ["--front"]:
         jobs = {f"ergo_moe_front_m{bm}": (_ergo_moe_front, *front_args(bm)) for bm in (16, 32)}

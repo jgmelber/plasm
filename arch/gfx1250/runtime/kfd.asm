@@ -883,8 +883,8 @@ kfd_enqueue:
     mov eax,[queued_disps]
     inc eax
     mov [queued_disps],eax
-    ; Auto-kick GPU at dispatch #16 and every 64 dispatches thereafter so GPU
-    ; overlaps execution with CPU PM4 packet emission (~912 disps per verify).
+    ; Auto-kick GPU at dispatch #16 and every 64 dispatches thereafter, so the GPU starts on
+    ; the queued packets while the CPU is still writing the rest of the verify.
     test eax,63
     jz .auto_kick
     cmp eax,16

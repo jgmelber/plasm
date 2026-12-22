@@ -605,7 +605,7 @@ run_gemv_q8:
 %ifdef NS_MF
     cmp r8d,256
     je run_gemv_q8_mf           ; hc_up: k_gemv_q8_0_mf (ns_host.inc)
-%if N_SEQ >= 32                  ; hc_dn: B4 is faster at N = 16
+%if N_SEQ >= 32                  ; hc_dn: B4 at N = 16
     cmp r8d,8192
     je run_gemv_q8_mf           ; hc_dn
 %endif
@@ -750,9 +750,9 @@ run_gemv_q5k:
 ; Helper: call GEMV BF16 B=1 (rdi=y, rsi=W, rdx=x, ecx=M, r8d=K, r9d=barrier)
 run_gemv_bf16:
 %ifdef N_SEQ
-%ifdef NS_BF16                  ; opt-in: k_ns_gemv_bf16 is 5-8x slower with cold W in the engine (scalar-load latency)
+%ifdef NS_BF16                  ; opt-in: k_ns_gemv_bf16 (scalar W loads)
     cmp ecx,1024                ; M >= 1024, K = 2048 (PLE): all sequences, W once (ns_host.inc);
-    jb .b4                      ; the router (M = 256) is faster as B = 4 groups
+    jb .b4                      ; the router (M = 256) runs as B = 4 groups
     cmp r8d,2048
     je run_ns_bf16
 .b4:

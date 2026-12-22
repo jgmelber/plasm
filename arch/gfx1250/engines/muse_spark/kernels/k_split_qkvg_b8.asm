@@ -50,7 +50,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 1, R_IMM(4), 0             ; v1 = tid * 16
     R4_V_ADD_NC_U32_E32  2, 14, 1                   ; v2 = src_byte_off
 
-    ; Issue global load early to hide latency behind dst address calculation
+    ; Issue the global load before the dst address calculation
     R4_GLOBAL_LOAD_B128  4, 2, 8, 0                 ; v[4:7] = qkvg_in[b, chunk*256 + tid*4 .. +3]
 
     ; Route chunk 0..4 -> qkv_out, chunk 5..8 -> gate_out

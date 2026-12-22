@@ -104,7 +104,7 @@ typedef struct {
 
 // 2-Level Hierarchical CCD Spin-Barrier:
 // Cores within each CCD contend only on their L3-local ccd_arrived[ccd];
-// only the 12 CCD leaders touch global_arrived -> cuts 96-core barrier latency ~3x
+// only the 12 CCD leaders touch global_arrived
 typedef struct {
     alignas(64) atomic_int ccd_arrived[DF_CCD_COUNT][16]; // 1 cache line per CCD
     alignas(64) atomic_int global_arrived;
@@ -547,7 +547,7 @@ static inline void quantize_matrix_par(int tid, int nthreads,
     }
 }
 
-// Fused RMSNorm + Q8 quantization on [M, D] (saves 1 barrier)
+// Fused RMSNorm + Q8 quantization on [M, D] (one barrier for both)
 static inline void rmsnorm_quant_par(int tid, int nthreads,
                                      const float *x, const float *w,
                                      float *out, uint8_t *dst_u8, float *dst_sc,
@@ -988,7 +988,7 @@ static inline __m512 load_bf16_as_f32(const uint16_t *p) {
 // Two adaptive paths:
 //  - Short context (n_ctx <= 128): 128 (j, head) tasks with BF16 vdpbf16ps, 0 extra barriers
 //  - Long context  (n_ctx >  128): GQA-8 Grouped Split-KV (S=4 or 6 splits -> 64 or 96 tasks),
-//    loading each K/V BF16 vector ONCE for all 8 Q heads (16x less KV traffic) + fast merge + quantize
+//    loading each K/V BF16 vector ONCE for all 8 Q heads + fast merge + quantize
 static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
     const int ring_begin = G.ring_begin;
     const int ring_end   = G.ring_end;

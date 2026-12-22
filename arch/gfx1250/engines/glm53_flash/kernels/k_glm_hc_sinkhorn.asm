@@ -12,7 +12,7 @@
 ;         comb[r,c] /= (sum_c comb[r,c] + 1e-6f)
 ;         comb[r,c] /= (sum_r comb[r,c] + 1e-6f)
 ;
-; Runs on 1 Wave32 (only lane 0 active; 16-element matrix takes <1 us).
+; Runs on 1 Wave32 (only lane 0 active; 16-element matrix).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 pre_out    (f32[4])

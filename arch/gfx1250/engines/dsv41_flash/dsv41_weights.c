@@ -212,7 +212,7 @@ static void compute_rank_slices(dsv41_tensor_plan_t *p, dsv41_parallel_mode_t mo
                 rs->row_count        = d0;
                 rs->col_start        = 0;
                 rs->col_count        = d1;
-                rs->col_padded       = d1; /* EP4 inter=2304=18*128: zero K-padding needed! */
+                rs->col_padded       = d1; /* EP4 inter=2304=18*128: no K padding */
                 rs->src_bytes        = p->expected_bytes;
                 rs->dst_bytes        = p->expected_bytes;
             }
@@ -1118,7 +1118,7 @@ int dsv41_verify_shard_headers_ex(dsv41_index_t        *plan,
     if (!plan || !model_dir) return -EINVAL;
 
     /* Always reset per-tensor verified/offset/dtype/shape state at the start of every pass
-     * so stale header_verified=1 flags from an earlier scan can NEVER survive. */
+     * so stale header_verified=1 flags from an earlier scan cannot survive. */
     for (size_t i = 0; i < plan->num_tensors; i++) {
         clear_tensor_hdr_state(&plan->tensors[i]);
     }
@@ -2025,7 +2025,7 @@ static void quant_pack_bf16_unchecked(const uint16_t                    *src_bf1
             const size_t c    = kb & 3U;
 
             if (max_mag == 0U) {
-                /* All-zero 32x32 block: emit 0x00 data + neutral scale 127 (NEVER 0xFF) */
+                /* All-zero 32x32 block: emit 0x00 data + neutral scale 127 (not 0xFF) */
                 s_row[kb] = 127U;
                 for (size_t sub_tile = 0; sub_tile < 2U; sub_tile++) {
                     const size_t tile       = nb * 2U + sub_tile;

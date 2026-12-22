@@ -95,7 +95,7 @@ static int write_fd_all(int fd, const void *buf, size_t len) {
         if (r == -EINTR)
             continue;
         if (r == -EAGAIN) {
-            struct timespec ts = {0, 1000000}; /* 1 ms, so a behind reader costs no CPU */
+            struct timespec ts = {0, 1000000}; /* sleep before retrying a full socket */
             nanosleep(&ts, NULL);
             continue;
         }
@@ -953,7 +953,7 @@ static void eng_dispatch(void) {
         Req *r = e->qhead;
         char err[256];
         if (r->responded || !req_fits_engine(r, err, sizeof(err))) {
-            /* the client gave up while it waited (never send it), or it no longer fits this engine */
+            /* the client gave up while it waited (never send it), or it does not fit this engine */
             e->qhead = r->qnext;
             if (!e->qhead)
                 e->qtail = NULL;
@@ -1603,7 +1603,7 @@ static void handle_completion(Conn *c, int chat, const char *body, size_t blen, 
         send_err(c, 503, "too many requests are waiting for the engine; retry later", keep_alive);
         return;
     }
-    /* The JSON tree costs ~90 bytes per value, so the value count is capped: MAX_JSON_VALUES for messages, tools
+    /* The JSON tree allocates memory per value, so the value count is capped: MAX_JSON_VALUES for messages, tools
        and options, plus one value per context token for a completions prompt given as token ids. */
     int too_many = 0;
     size_t max_values = MAX_JSON_VALUES + (chat ? 0 : (size_t)G.eng.max_total);
@@ -1830,7 +1830,7 @@ static void conn_process(Conn *c) {
         return;
     conn_process_requests(c);
     if (!c->closed && c->rd_eof && !c->req && !c->close_after) {
-        c->in.n = 0; /* an incomplete request can no longer complete */
+        c->in.n = 0; /* the peer closed, so an incomplete request cannot complete */
         c->close_after = 1;
         conn_flush(c);
     } else if (!c->closed) {

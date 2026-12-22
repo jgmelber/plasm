@@ -163,7 +163,7 @@ amd_delay_ms:
     in eax,dx
     sub eax,ebx
     and eax,0x00ffffff
-    cmp eax,3580                ; ~1 ms at 3.579545 MHz ACPI PM timer
+    cmp eax,3580                ; PM timer ticks per millisecond (3.579545 MHz)
     jb .tick_lp
     dec ecx
     jnz .ms_lp
@@ -343,7 +343,7 @@ amd_psp_submit_cmd:
     mov ecx,r14d
     call amd_wreg32_ip
 
-    ; Poll fence in VRAM for up to 2000 ms
+    ; Poll fence in VRAM; r14d = timeout in milliseconds
     lea r15,[r12+AMD_VRAM_PSP_FENCE_OFF]
     mov r14d,2000
 .wait_fence:
@@ -442,7 +442,7 @@ amd_smu_send_msg:
     mov r12d,edi
     mov r13d,esi
 
-    ; 1. Wait for previous response != 0 (up to 200 ms)
+    ; 1. Wait for previous response != 0 (timeout in ebx, milliseconds)
     mov ebx,200
 .wait_pre:
     mov edi,AMD_IP_MP1
@@ -480,7 +480,7 @@ amd_smu_send_msg:
     mov ecx,r12d
     call amd_wreg32_ip
 
-    ; 5. Poll C2PMSG_90 until != 0 (up to 500 ms)
+    ; 5. Poll C2PMSG_90 until != 0 (timeout in ebx, milliseconds)
     mov ebx,500
 .wait_rsp:
     mov edi,AMD_IP_MP1
@@ -1448,7 +1448,7 @@ amd_m1_init:
     call amd_field_reg
     call nl
 
-    ; --- 6. Poll RLC_RLCS_BOOTLOAD_STATUS bit 31 (up to 5000 ms) ---
+    ; --- 6. Poll RLC_RLCS_BOOTLOAD_STATUS bit 31 (timeout in ebx, milliseconds) ---
     mov ebx,5000
 .poll_bl:
     mov edi,AMD_IP_GC

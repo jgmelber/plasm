@@ -391,7 +391,7 @@ static int run_gpu_case(int dev, const E24bCase *c, int bench) {
     int ok = 1;
 
     if (h->kind == E24B_K_ENGRAM_GATHER) {
-        /* Host-pinned UVA single-copy table (kfd_mgpu_alloc_shared) -> VRAM output! */
+        /* Host-pinned UVA single-copy table (kfd_mgpu_alloc_shared) -> VRAM output */
         uint8_t *d_rids = (uint8_t *)guarded_alloc(dev, 0, "gath.rids", h->sec_bytes[0]);
         uint8_t *h_tw   = (uint8_t *)guarded_alloc(dev, 1, "gath.uva_table_w", h->sec_bytes[1]);
         uint8_t *h_ts   = (uint8_t *)guarded_alloc(dev, 1, "gath.uva_table_s", h->sec_bytes[2]);
@@ -465,7 +465,7 @@ static int run_gpu_case(int dev, const E24bCase *c, int bench) {
             uint16_t gv = d_sout[i];
             uint16_t rv = ref_u16[i];
             if (has_mask && c->sec[3][m] == 0U) {
-                /* Masked token MUST be bit-identical to s_in! */
+                /* Masked token must be bit-identical to s_in */
                 if (gv != in_u16[i]) bad++;
                 continue;
             }

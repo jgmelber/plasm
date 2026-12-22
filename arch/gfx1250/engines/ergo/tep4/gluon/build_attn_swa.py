@@ -78,10 +78,8 @@ def swa_args(page, tile, warps, block_m=64, nbuf=2, loop=0):
     }
 
 
-# MI455X 2026-12-17, 64 requests, 12 rotated KV copies (cold HBM): page 64 tile 64 2 warps BLOCK_M 32
-# 11.1 us (4 warps BLOCK_M 64: 11.5; tiles 128/256: 12-15; page 128: 13-17). Floor 1.9 us KV + 1.5 us launch;
-# about 3 us fixed (one-tile contexts) + ~0.9 us a cold tile (one tile in flight). aiter's loop variants 1/2
-# (deeper pipeline, 8.9 us) mask only at the loop end and give wrong rows under the window: not usable as is.
+# page 64, tile 64, 2 warps, BLOCK_M 32. aiter's loop variants 1/2 (deeper pipeline) mask only at the
+# loop end and give wrong rows under the window: not usable as is.
 PROD = {"ergo_attn_swa_bf16kv_p64": (64, 64, 2, 32, 2, 0)}
 
 if __name__ == "__main__":

@@ -439,7 +439,7 @@ static int parse_and_audit_case(const char *path, E24aCase *c) {
         return 0;
     }
 
-    /* Audit expected section sizes, ZERO 0xFF active scales, grid_x, and alignments */
+    /* Audit expected section sizes, no 0xFF active scales, grid_x, and alignments */
     uint32_t wgs = 0;
     switch (h->kind) {
     case E24A_K_DUAL_QKV_PREP: {

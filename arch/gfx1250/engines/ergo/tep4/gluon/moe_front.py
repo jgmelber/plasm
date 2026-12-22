@@ -94,7 +94,7 @@ def _ergo_moe_front(
     me = gl.program_id(0)
     X = XOut  # the GEMM reads the clean bf16 x P0 writes
     # ---- P0: all-gather consume (+ MXFP8), TileTok pre-fill
-    NC: gl.constexpr = K // CH  # CH = K: whole rows, ~2 items a workgroup (2048-column items ran 7 deep: 22 us)
+    NC: gl.constexpr = K // CH  # CH = K: whole rows, ~2 items a workgroup
     for it in range(me, M * NC, NWG):
         # plain re-arm stores: the grid barrier's release writes L2 back before any rank pushes again (".wt"
         # waits for every store: 8 waits a thread for a whole row)

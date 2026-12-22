@@ -591,7 +591,7 @@ def gen(kv16=False):
     # every 4 tiles (64 cells) and after the last: fold the chunk's (m, l, O) into the row totals, as
     # k_qsa_combine merges chunk partials (a single running sum over all tiles measured ~2x the float64 error):
     # M' = max(M, m), a = exp2(M - M'), b = exp2(m - M'), L = L*a + l*b, O_tot = O_tot*a + O*b; m restarts
-    # (the chunk's O and l need no reset: the first tile with a valid cell scales them by exp2(-huge) = 0)
+    # (the chunk's O and l need no reset: the first tile with a valid cell scales them by exp2(-inf) = 0)
     e(f"    s_add_u32       s{T1}, s{SI}, 1")
     e(f"    s_cmp_eq_u32    s{T1}, s{STT}")
     e("    s_cbranch_scc1  .Lmerge")

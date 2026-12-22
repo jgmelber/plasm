@@ -3,7 +3,7 @@
 ; Fused ANCHOR_BF16_EMBED + EMB_NORM0 + DYN_L0 + CONV0_L0 + QKV_L0
 ;
 ; v3 MI355X SPX XCD-0-Local Architecture:
-;   - Eliminates k_tok_embed dispatch (4.00 us in engine) via direct BF16
+;   - No k_tok_embed dispatch: direct BF16
 ;     anchor lookup in Stage 1 (b == 0 reads tok_embd_bf16[*anchor_tok_ptr]).
 ;   - TRUE SPX XCD affinity: xcd = tgid & 7, loc = tgid >> 3
 ;   - ALL of Stage 1 (norm0, 8 WGs) AND Stage 2 (DYN+CONV0, 32 WGs) run on

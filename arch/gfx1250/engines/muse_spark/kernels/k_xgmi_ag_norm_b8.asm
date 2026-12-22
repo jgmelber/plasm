@@ -231,7 +231,7 @@ times (256 - 64) db 0
 
     ; ------------------------------------------------------------------------
     ; Pass 1: 1-Shot XGMI AllGather into VGPRs v[16:31] (+ v[32:47] if 1024)
-    ; Issue all GLOBAL_LOAD_B128s back-to-back to hide XGMI latency
+    ; Issue all GLOBAL_LOAD_B128s back-to-back before the first wait
     ; ------------------------------------------------------------------------
     R4_GLOBAL_LOAD_B128  16, 1, 10, 0
     R4_GLOBAL_LOAD_B128  20, 1, 10, 512

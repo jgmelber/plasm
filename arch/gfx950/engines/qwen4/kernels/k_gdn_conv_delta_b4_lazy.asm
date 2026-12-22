@@ -3,8 +3,8 @@
 ; High-speed Deferred-Commit 1-State Native B=4 Fused GDN:
 ;   - Native B=4 port of verified 0-ULP k_gdn_conv_delta_b8_lazy_v2.asm:
 ;     1. Single committed state S_base (2 MiB) in VRAM + tiny 320.5 KiB D_buf
-;        (eliminates 4x S_out[0..3] = 8 MiB/layer checkpoint writes -> 2.5x less
-;        S HBM traffic than k_gdn_conv_delta_b4_f32).
+;        (no 4x S_out[0..3] = 8 MiB/layer checkpoint writes, unlike
+;        k_gdn_conv_delta_b4_f32).
 ;     2. True MI355X SPX XCC-Local Swizzle (wg & 7 == exact physical XCD):
 ;          xcc        = wg & 7                        (0..7)
 ;          local_id   = wg >> 3                       (0..31 on SAME XCD)

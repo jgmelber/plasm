@@ -1,5 +1,5 @@
 ; ============================================================================
-; drivers/amd_gfx12/prompt_lookup.inc - 0ms Pure-NASM N-Gram Prompt-Lookup
+; drivers/amd_gfx12/prompt_lookup.inc - Pure-NASM N-Gram Prompt-Lookup
 ;
 ; Plasm (pl.asm) - Hybrid Speculative Drafter for B=8 / B=16 Edit Bursts
 ;
@@ -8,9 +8,9 @@
 ;     using 64-bit bigram pre-filtering (comparing tok[m-1..m] in 1 instruction)
 ;   - Prefers the most recent 4-gram suffix match with n_draft continuation
 ;     tokens available; falls back to the most recent 3-gram suffix match
-;   - On hit: copies tok_hist[m+1 .. m+n_draft] into draft_out_u32 in < 1 us,
-;     bypassing the 2.2 ms DFlash2 neural draft pass completely
-;   - On miss: returns 0 so the caller seamlessly falls back to DFlash2
+;   - On hit: copies tok_hist[m+1 .. m+n_draft] into draft_out_u32,
+;     skipping the DFlash2 neural draft pass
+;   - On miss: returns 0 so the caller falls back to DFlash2
 ;
 ; Export:
 ;   pl_draft_tokens(rdi = tok_hist_u32, esi = hist_len,

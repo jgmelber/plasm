@@ -2,8 +2,8 @@
 ; muse_spark/kernels/k_gqa_verify_splitkv_bf16.asm
 ; Stage-9 Pass 1: FlashDecoding Split-KV + 4-Token Unrolled 8Q-Packed BF16 GQA
 ;
-; Fixes k_gqa_verify_bf16_fused's 83% CU underutilization (16 WGs on 96 CUs)
-; and per-timestep S_BARRIER bottleneck on 8x gfx1250:
+; Split-KV variant of k_gqa_verify_bf16_fused (which launches 16 WGs on 96 CUs
+; and an S_BARRIER per timestep), for 8x gfx1250:
 ; - 8Q-packed workgroup sharing preserved: 1 WG = 256 threads (8 Wave32s)
 ; handles 1 (tok, kv_h, split_id), where Wave w (0..7) computes Q head
 ; q_h = kv_h * 8 + w -> 8x KV HBM4 bandwidth sharing via LDS.
@@ -51,7 +51,7 @@ bits 64
 
 ; 1-timestep online softmax update from LDS[v18 + %1] (K at +%1, V at +%1+128)
 ; Q is pre-scaled by log2(e) / sqrt(64) = 0.18033688f before entering the KV loop,
-; so dot(Q_scaled, K) yields score_log2 directly (saves 4 VALU/token).
+; so dot(Q_scaled, K) yields score_log2 directly.
 ; V's DS_LOAD_B32 stays in flight across K unpack + Q*K dot + DPP sum, and
 ; completes at R4_WAVE32_SUM_F32's internal S_WAIT_DSCNT 0
 %macro KV_STEP 1
@@ -73,7 +73,7 @@ bits 64
     R4_V_AND_B32_E32     11, 31, 10                 ; v11 = v1 (F32)
     R4_V_LSHLREV_B32_E32 10, R_IMM(16), 10          ; v10 = v0 (F32)
 
-    ; Online softmax update directly in log2-score space (2x fewer V_MUL_F32 per token)
+    ; Online softmax update directly in log2-score space
     R4_V_MAX_NUM_F32_E32 13, 28, 6                  ; v13 = m_new = max(score_log2, m_i)
 
     R4_V_SUB_F32_E32     14, R_VSRC(6), 13          ; m_i - m_new (already * log2(e))

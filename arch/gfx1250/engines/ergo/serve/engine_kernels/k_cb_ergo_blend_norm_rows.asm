@@ -9,21 +9,20 @@
 ;   3. out_f32[row] = RMSNorm(res_io[row], next_w, 1e-12)
 ;   4. out_bf16[row] = bf16_rne(out_f32[row])
 ;
-; Changes from baseline (static analysis):
-;   - CRITICAL FIX: Added 16 KB s_nop instruction-prefetch guard at end of image.
-;   - CRITICAL FIX: Added gfx1250 s_wait_alu depctr_va_vdst(0) / depctr_va_sdst(0)
+; Implementation notes:
+;   - 16 KB s_nop instruction-prefetch guard at end of image.
+;   - gfx1250 s_wait_alu depctr_va_vdst(0) / depctr_va_sdst(0)
 ;     before all VMEM/DS ops reading VALU-written VGPRs/SGPRs.
-;   - PERF (3-pass -> 1-pass in-register): Each thread holds all 32 floats of br_in
+;   - 1 pass, in registers: each thread holds all 32 floats of br_in
 ;     (v[16:47]) and res_io (v[48:79]) across the 8 chunks (VGPRs=96, full occupancy).
-;     Eliminates Pass 2 re-read of br_in, Pass 3 re-read of res_new, and the
-;     mid-kernel s_wait_storecnt 0 stall. All 8 global_load_b128 per tensor issue
-;     in parallel to hide HBM latency.
-;   - PERF (2 barriers -> 1 barrier per reduction): All waves load the 8 wave sums
-;     from LDS and reduce locally (eliminates thread-0 bottleneck + 2nd barrier).
-;   - PERF: Replaced 24-op manual BF16 RNE bit-packing with G1250_V_CVT_PK_BF16_F32
-;     and replaced 4x B32 / 2x B32 stores with G1250_GLOBAL_STORE_B128 / B64.
+;     br_in and res_new are read once, with no mid-kernel s_wait_storecnt 0.
+;     All 8 global_load_b128 per tensor issue before the first wait.
+;   - 1 barrier per reduction: all waves load the 8 wave sums
+;     from LDS and reduce locally.
+;   - BF16 RNE packing with G1250_V_CVT_PK_BF16_F32;
+;     G1250_GLOBAL_STORE_B128 / B64 stores.
 ;
-; Kernarg (64B, unchanged ABI):
+; Kernarg (64B):
 ;   +0x00: u64 res_io    (f32[M, 8192])
 ;   +0x08: u64 br_in     (f32[M, 8192])
 ;   +0x10: u64 post_w    (f32[8192])

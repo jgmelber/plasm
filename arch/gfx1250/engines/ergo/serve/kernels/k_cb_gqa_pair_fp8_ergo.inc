@@ -879,7 +879,7 @@ times (256 - 64) db 0
     %assign _r _r + 1
     %endrep
 
-    ; Two independent accumulator groups eliminate WMMA -> VALU bubbles.
+    ; Two independent accumulator groups.
     %assign _dt 0
     %rep 4
 %ifdef EARLY_V

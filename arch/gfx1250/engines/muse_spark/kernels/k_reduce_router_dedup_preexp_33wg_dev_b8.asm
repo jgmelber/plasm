@@ -1092,7 +1092,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     24, 0xFFFFFFFF
     R4_V_MOV_B32_E32     3, R_IMM(0)
 
-    ; Pipelined 2 tokens per group using DS_LOAD_B128 (4x fewer DS ops, 4 waits total)
+    ; Pipelined 2 tokens per group using DS_LOAD_B128 (4 waits total)
     %assign _bg 0
     %rep 4
     %assign _b0 (_bg * 2)

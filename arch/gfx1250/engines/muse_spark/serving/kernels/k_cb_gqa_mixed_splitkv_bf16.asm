@@ -4,8 +4,8 @@
 ;   (n_splits = 1..8, 100% bit-exact 2-term BF16 WMMA + FP32 online softmax)
 ;
 ;   All 8 waves (8 Q-heads sharing 1 KV head) cooperatively load 32 K tokens
-;   + 32 V tokens via 2 coalesced 128B GLOBAL_LOAD_B128/thread (8x fewer VMEM
-;   loads, 64x less L1/L2 tag pressure) into double-buffered 18,432 B shared
+;   + 32 V tokens via 2 coalesced 128B GLOBAL_LOAD_B128/thread into
+;   double-buffered 18,432 B shared
 ;   LDS (2 x [K: 32x144B + V: 32x144B], zero bank conflicts, 1 S_BARRIER/tile).
 ;   Pairs with k_cb_gqa_splitkv_merge_bf16.asm.
 ;

@@ -3,7 +3,7 @@
 ; GFX1250 Fast 16-Wave/WG (block_x=512, 8 WGs) Softcap + Local Argmax
 ; + Optional Fused Split-K=2 Reduction
 ;
-; 16x higher memory parallelism than 1-Wave32 k_lmhead_softcap_argmax:
+; 16 waves/WG instead of the single Wave32 of k_lmhead_softcap_argmax:
 ; - 512 threads x B128 = 2048 logits/iter (12 iters for 25256 vocab vs 197)
 ; - Drops argmax from
 ; - Optional fused split_k=2 (passed in +0x24 when >= 2) eliminates lm_head's

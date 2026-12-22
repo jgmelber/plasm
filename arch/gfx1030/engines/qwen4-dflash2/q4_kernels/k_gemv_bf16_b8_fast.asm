@@ -2,9 +2,9 @@
 ; qwen4-dflash2/q4_kernels/k_gemv_bf16_b8_fast.asm - RDNA4 (gfx1201) 4-Wave b128 B=8 BF16
 ;
 ; block_x = 128 (4 Wave32s): 128 lanes x 8 BF16 weights (global_load_b128) = 1024 elems/iter
-;   - only 2 iters for K=2048 (vs 16 iters in k_gemv_bf16_b8 -> 8x fewer iters)
-;   - 4x higher occupancy for ffn_gate_inp (M=256 -> 1024 waves = 16 waves/CU, 40x/step)
-;   - Also accelerates Layer 1 ple_key (M=8192) & ple_val (M=2048)
+;   - only 2 iters for K=2048
+;   - ffn_gate_inp (M=256): 1024 waves = 16 waves/CU, 40 calls/step
+;   - Also used for Layer 1 ple_key (M=8192) & ple_val (M=2048)
 ;   - Double-buffered 2-token streaming over single-read W_bf16, 40 VGPRs (<= 48 max occ)
 ;   - 128 bytes LDS (1 barrier + Wave 0 2-step DPP across 4 waves)
 ;

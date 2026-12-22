@@ -6,7 +6,7 @@
 ; Compile-time mode selector:
 ;   -DDSV41_DN_K640=0 (default): Unpadded K=576 (4 full K=128 tiles + 1 half K=64
 ;       tile with zeroed upper-half FP8/FP4 registers & neutral UE8M0=127 scales;
-;       reads exact 288 B/row of w2_fp4 and 18 B/row of w2_scale -> saves 10% W2 BW)
+;       reads exact 288 B/row of w2_fp4 and 18 B/row of w2_scale)
 ;   -DDSV41_DN_K640=1          : Padded K=640 (5 full K=128 tiles; reads 320 B/row
 ;       of w2_fp4 and 20 B/row of w2_scale; bit-identical 0.0 diff to K=576)
 ;

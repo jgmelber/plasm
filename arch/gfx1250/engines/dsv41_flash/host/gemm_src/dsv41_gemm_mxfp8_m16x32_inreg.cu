@@ -153,7 +153,7 @@ static __device__ inline __attribute__((always_inline)) void epi_row_32lanes(
 extern "C" __global__ __launch_bounds__(128, 12)
 void dsv41_gemm_mxfp8_m16x32_inreg(dsv41_gemm_kargs a) {
     // 4 waves x 16 rows x 32 cols f32 = 8,192 B + s_last 4 B = 8,196 B LDS.
-    // Swizzle col ^ ((r & 7) << 2) eliminates all LDS bank conflicts on ds_store_b128 & ds_load_b32.
+    // Swizzle col ^ ((r & 7) << 2) on ds_store_b128 & ds_load_b32.
     __shared__ float    s_red[4][16][32];
     __shared__ uint32_t s_last;
 

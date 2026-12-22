@@ -3,7 +3,7 @@
 ; Cross-Sublayer Fused DOWN_PROJ (2048x6144) + NORM2 + [PRE_ATTN_NEXT | SEL_HPROJ]
 ;
 ; v3 MI355X SPX XCD-0-Local Architecture:
-;   1. Stage 1 (ALL 256 WGs): optimal striped rb=tgid>>1, ksplit=tgid&1 ->
+;   1. Stage 1 (ALL 256 WGs): striped rb=tgid>>1, ksplit=tgid&1 ->
 ;      2-level arrive using TRUE physical XCC_ID = (tgid & 7) with XCD-local
 ;      CPOL_SC0 on grp[xcd] (+0x0000 + xcd*128) -> 8 MALL atomics on top
 ;   2. ALL of Stage 2 (norm2, 8 WGs: xcd==0, loc=0..7) AND Stage 3 (tm=1:
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32         70, R_IMM(3)
 .role_done:
 
-    ; SK2 for K=6144: optimal striped rb = tgid >> 1, ksplit = tgid & 1
+    ; SK2 for K=6144: striped rb = tgid >> 1, ksplit = tgid & 1
     C4_S_AND_B32         24, 2, R_IMM(1)
     C4_S_LSHR_B32        25, 2, R_IMM(1)            ; rb (0..127)
     C4_S_LSHL_B32        26, 24, R_IMM(3)

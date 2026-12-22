@@ -12,8 +12,8 @@ void dsv41_text_init(Dsv41TextState *s,uint64_t id,U base){
  * must have no other logical reader or writer, including after wrap. */
 /* SWA page references of one step: <= 10 window pages per run + one per 16 rows + run edges */
 #define TX_REFS (DSV41_MAX_RUNS*10+DSV41_ROWS/16+16)
-/* per-page union of the read / write masks of the step so far, in a hash on the page id (was a scan
- * over every earlier reference: O(refs^2), ~0.5 ms at 300 runs). A new reference conflicts with some earlier
+/* per-page union of the read / write masks of the step so far, in a hash on the page id (O(1) per reference,
+ * not a scan over every earlier one). A new reference conflicts with some earlier
  * one exactly when it conflicts with the union: (OR reads) & write != 0 or (OR writes) & active != 0.
  * Entries are valid for the current epoch only (no clearing per step). Not reentrant: one caller thread. */
 #define TX_HASH 16384u
@@ -25,8 +25,8 @@ static void tx_begin(void){
     if(!++tx_epoch){ for(U i=0;i<TX_HASH;i++)tx_tab[i].epoch=0; tx_epoch=1; }
 }
 
-/* ids distinct and slot ranges [base, base+4) disjoint; heapsort, O(count log count) (was a pairwise
- * scan, ~50 us at 512 runs). Freestanding: no qsort. */
+/* ids distinct and slot ranges [base, base+4) disjoint; heapsort, O(count log count).
+ * Freestanding: no qsort. */
 static void tx_heap(uint64_t *a,U n){
     for(U i=n/2;i-->0;){
         for(U r=i;;){U c=2*r+1;if(c>=n)break;if(c+1<n&&a[c+1]>a[c])c++;if(a[r]>=a[c])break;uint64_t x=a[r];a[r]=a[c];a[c]=x;r=c;}

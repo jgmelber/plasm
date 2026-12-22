@@ -282,7 +282,7 @@ static void run_once(uint64_t code, const case_t *c, int neu, uint64_t y, uint64
 }
 
 // us per dispatch over n back-to-back dispatches (bar = 1, as the engine), weights rotated over ncopy buffers.
-// The translated and the gfx1151 kernel (if any) alternate over 7 rounds after a ~150 ms warm-up (the GPU and
+// The translated and the gfx1151 kernel (if any) alternate over 7 rounds after a warm-up of at least 150e6 ns (the GPU and
 // memory clocks ramp up); the best round of each is reported.
 static double t_loop(uint64_t code, const uint64_t *kas, int ncopy, uint32_t g, uint32_t b, uint32_t l, int n, const char *nm) {
     struct timespec t0, t1;

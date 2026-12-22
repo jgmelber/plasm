@@ -58,7 +58,7 @@ int main(void) {
     assert(r == -EPIPE && now_s() - t0 < 0.1);
     close(sv[0]); close(sv[1]);
 
-    /* 3. slow but steady reader (16 KB / 50 ms): completes, progress resets the clock */
+    /* 3. slow but steady reader (16 KB reads, usleep between): completes, progress resets the clock */
     enum { M = 1 << 20 };
     pair(sv); slow_fd = sv[1]; slow_got = 0;
     pthread_t th; pthread_create(&th, NULL, slow_reader, NULL);

@@ -258,7 +258,7 @@ def build_lm_acc():
     for it in range(8):
         x_q8 = make_q8_1_vec(rng)
         if it == 7:
-            # Make row 1234 (and ties 33000, 65000) huge positive -> verify lowest-id tie break (1234)
+            # Make row 1234 (and ties 33000, 65000) large positive -> verify lowest-id tie break (1234)
             pass
         b_x = j.buf(x_q8)
         o_ref = j.buf(np.array([0xDEADBEEF], np.uint32))

@@ -94,7 +94,7 @@ bits 64
     R4_V_WMMA_I32_16X16X16_I8 32, R_VSRC(42), R_VSRC(46), R_VSRC(32)
     R4_DS_LOAD_B128      56, 3, ((%1) * 128 + 16)
 
-    ; Double-buffered (d_x, s_x) dequantize & accumulate (zero LDS stalls):
+    ; Double-buffered (d_x, s_x) dequantize & accumulate:
     ; Pair 0: r = 0, 1 (wait for Pair 0 while Pair 1 stays in flight)
     R4_S_WAIT_DSCNT      1
     R4_V_CVT_F32_I32_E32 53, R_VSRC(32)

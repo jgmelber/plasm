@@ -5,11 +5,11 @@
 //     * counter[0..nt] uses <= 65 u32 <= 96 u32 (strictly inside KC_ROUTER)
 //     * B_ROUTER_PART scratch: scores at part+0 (M*E), cnt at part+M*E (nt*E),
 //       rank at cnt+nt*E (M*top_k) -> always fits inside 8*M*E u32s (even for M <= 96)
-//   - 3x parallelism & 3x less tail work per tile vs 96-row tiles:
-//     * tile = mb, tile_wgs = E/32 (12 WGs for E=384) -> 3x less atomic contention
+//   - 32-row tiles (instead of 96-row tiles):
+//     * tile = mb, tile_wgs = E/32 (12 WGs for E=384)
 //     * M=96: 3 parallel tile-finisher WGs; M=1024: 32 parallel tile-finisher WGs
-//     * RT_MASKW = 6 u32/expert (mask[384][6] = 9,216 B -> 3x faster clear & popc)
-//     * rt_phase5_fast: 32 rows / 8 waves = 4 rows/wave (RT_CHOOSE_U=2, 2 iters -> 3x faster)
+//     * RT_MASKW = 6 u32/expert (mask[384][6] = 9,216 B)
+//     * rt_phase5_fast: 32 rows / 8 waves = 4 rows/wave (RT_CHOOSE_U=2, 2 iters)
 //     * rt_tile_counts: np <= 192 < 256 -> single-pass rank without outer loop
 //   - Compact LDS: 51,460 B (6 WGs/CU on gfx1250 320 KB LDS), <= 96 VGPRs, 0 spills
 //   - Fast Phase 7: RT_P7_BATCH=8 overlapped loads, exact magic-multiply token = (p*mul_k)>>17,
@@ -261,7 +261,7 @@ DEV void rt_clear_masks(int tid, RtShared& sh) {
 }
 
 // Fast top-k selection for model pairs (E=384/top_k=6, E=128/top_k=3). Reads scores from a.part directly.
-// With RT_V3_TILE_M=32 and RT_CHOOSE_U=2: at most 2 loop iterations per wave (3x fewer than v2's 6 iters).
+// With RT_V3_TILE_M=32 and RT_CHOOSE_U=2: at most 2 loop iterations per wave.
 template<int N, int K>
 DEV void choose(const Dsv41RouterArgs& a, RtRows R, int tid, RtShared& sh) {
     static_assert(N % 4 == 0, "16-byte score loads");

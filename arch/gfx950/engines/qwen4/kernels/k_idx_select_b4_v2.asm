@@ -6,18 +6,18 @@
 ; 0-byte-diff output on IDX_MASK[0..B-1], any B >= 1 including B=1 & B=4):
 ;   1. Adaptive Multi-WG Phase 1: 128 blocks/WG (8 waves x 16 blocks = 1 MFMA/wave)
 ;      -> n_act = (V + 127) >> 7 (6 WGs/tok @ p=2767, 8 @ p=4096, 16 @ p=8184)
-;      WGs with w >= n_act exit IMMEDIATELY before touching atomics (up to 6x
-;      less global_atomic_inc contention vs baseline's fixed 32 WGs/tok).
+;      WGs with w >= n_act exit IMMEDIATELY before touching atomics (the
+;      baseline k_idx_select uses a fixed 32 WGs/tok).
 ;   2. Interleaved zero-NOP DPP quad reduction in scoring.
 ;   3. Wave-private 8x256-bin LDS histogram in Pass 0 (8 KiB) + shared 1 KiB
 ;      histograms in Passes 1..3 (11,264 B total, zeroed in 2 ds_write_b128
-;      instructions completely hidden under WS loads). Eliminates 8x of Pass-0
-;      LDS atomic serialization while avoiding 8-way reads in sparse Passes 1..3
+;      instructions issued while the WS loads are in flight). Pass 0 atomics go
+;      to the wave's own copy; sparse Passes 1..3 use one shared copy
 ;   4. Exact Early-Exit (cnt_win == need): whenever the winning radix bin has
 ;      count == need (typically after Pass 1 or Pass 2 — 16..24 bits), skips
 ;      all remaining radix passes AND the entire tie-break pass, jumping
 ;      directly to .fast_emit (cutting Phase 2 from 7 barriers down to 3-4).
-;      Falls back seamlessly to full 4-pass + exact tie-break on boundary ties.
+;      Falls back to the full 4-pass + exact tie-break on boundary ties.
 ;
 ; Kernarg (40 B — 100% drop-in compatible with k_idx_select.asm):
 ;   +0x00 u64 q         fp8 [B][4][128]

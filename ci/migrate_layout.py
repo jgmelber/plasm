@@ -647,7 +647,7 @@ def main():
     moves = {f: new_path(f) for f in files}
     moved = {o: n for o, n in moves.items() if o != n}
 
-    # 1. contents (read at the old path, written after the move)
+    # 1. contents (read at the source path, written after the move)
     contents = {}
     for old, new in moves.items():
         name = posixpath.basename(old)

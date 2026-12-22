@@ -12,7 +12,7 @@
 ;               2 (packed dedup VGPR 8 x global_load_b128 -> 0 ds_load_b32, 0 bank conflicts,
 ;                  0 duplicate lanes, 0 scale TDM, 34,816 B LDS)
 ;   DSWAIT    : 0 (baseline 2 B-bufs, 64 x s_wait_dscnt across K=4096)
-;               1 (4 B-bufs, 32 x s_wait_dscnt [-50%], 2x deeper LDS flight + early TDM reissue)
+;               1 (4 B-bufs, 32 x s_wait_dscnt, 2x deeper LDS flight + early TDM reissue)
 ;   HOIST_TDM : 0 (baseline prologue)
 ;               1 (hoist Stage 0/1 TDM issue before offset setup; max queued TDMs <= 3)
 ;   USE_ADD64 : 0 (paired s_add_co_u32 + s_add_co_ci_u32)
@@ -484,7 +484,7 @@ bits 64
 %endmacro
 
 %elif BANK_OPT == 0 && DSWAIT != 0
-; --- Case D: 4-buffer batched DS (64 -> 32 s_wait_dscnt, -50%) + baseline LDS scales ---
+; --- Case D: 4-buffer batched DS (64 -> 32 s_wait_dscnt) + baseline LDS scales ---
 ;   Even kh (0,2): B0=v[18:25], B1=v[26:33], Ws=v34,v35
 ;   Odd  kh (1,3): B2=v[64:71], B3=v[72:79], Ws=v62,v63
 %macro CONSUME_TDM_STAGE 2 ; stage_idx, reissue_flag

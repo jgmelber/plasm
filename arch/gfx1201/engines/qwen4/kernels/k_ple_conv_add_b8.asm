@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_ple_conv_add_b8.asm - RDNA4 (gfx1201) 8-Token PLE Conv+Add
 ;
-; Replaces 8x k_copy_f32 + 8x k_ple_conv_add (16 serialized dispatches + 16 barriers)
+; k_copy_f32 + k_ple_conv_add for all 8 tokens in one dispatch.
 ; with ONE single dispatch. Holds all 9 history slots + 8 normed inputs in VGPRs v8..v24
 ; and writes all 8 hidden outputs + all 8 checkpoint states st_out[0..7] in one pass
 ;

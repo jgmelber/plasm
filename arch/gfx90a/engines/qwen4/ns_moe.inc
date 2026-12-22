@@ -14,7 +14,7 @@
 %error "NS_GMOE: N_SEQ <= 64 (k_ns_gmoe_list)"
 %endif
 %ifndef NSG_MIN_N
-%define NSG_MIN_N       32          ; fewer rows: M4 is faster (fixed cost of the extra launches)
+%define NSG_MIN_N       32          ; fewer rows: M4
 %endif
 %if N_SEQ >= NSG_MIN_N
 %ifdef NS_PF                    ; PF build: buffers for N_SEQ x NS_PF rows in slot 1 of block 0

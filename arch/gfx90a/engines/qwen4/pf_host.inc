@@ -1,6 +1,6 @@
 ; ============================================================================
 ; pf_host.inc - run-ahead weight prefetch (kernels/pf_runahead.inc) and optional prefill dump.
-; In the B = 4 verify pass, latency-bound host kernels get extra WGs that stream
+; In the B = 4 verify pass, the host kernels listed below get extra WGs that stream
 ; read-only weights of a later layer into cache. Per (layer, host) a list of
 ; ranges in g_state + ACT_PF_TAB (built once at load). -DPF_CFG=0: off.
 ; 16-prompt bench (round 4): back-half hosts of layer L win over the front hosts

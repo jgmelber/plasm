@@ -665,7 +665,7 @@ int32_t atom_v16_sync_slot(uint32_t req_slot, uint64_t req_id, uint64_t admit_st
 
     V16AtomSlot *st = &g_slots[req_slot];
 
-    /* Detect new request OR same-call preemption + re-admission (admit_step bumped!) */
+    /* Detect new request OR same-call preemption + re-admission (admit_step bumped) */
     if (st->state != V16_SLOT_EMPTY &&
         (st->req_id != req_id || st->admit_step != admit_step)) {
         atom_v16_release_slot(req_slot);

@@ -99,10 +99,10 @@ endstruc
 %define MTP_K                   3           ; 3 draft tokens -> B=4 parallel verify (sweet spot for 1-layer blk.40 MTP)
 %endif
 %define B_VERIFY                (MTP_K + 1) ; 4, 5, 6, or 8
-%define ST_N_SLOTS              9           ; 9-slot checkpoint ring (0ms rollback on k=0..7)
+%define ST_N_SLOTS              9           ; 9-slot checkpoint ring (O(1) rollback on k=0..7)
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 768 MiB state BO) ---
-; 9 x 64 MiB state slots (0..8) = 576 MiB for 0.000ms zero-copy B=8 rollback on ANY k in 0..7
+; 9 x 64 MiB state slots (0..8) = 576 MiB for zero-copy B=8 rollback on ANY k in 0..7
 %define ST_SLOT_STRIDE      0x04000000  ; 64 MiB per state slot (GDN + Conv + PLE)
 %define ST_GDN_STATE        0x00000000  ; +0x0000000: 30 * 32 * 128 * 128 * 4 = 60 MiB
 %define ST_GDN_CONV         0x03C00000  ; +0x3C00000: 30 * 3 * 8192 * 4       = 2.88 MiB
@@ -216,8 +216,8 @@ endstruc
 %define KSLOT_HOST_ARGMAX   0x20000     ; u32[8] read by CPU in g_arena
 %define KSLOT_HC_UP_MIX_B4      0x49000     ; 4 KiB
 %define KSLOT_RTR_DEDUP_B4      0x4A000     ; 4 KiB
-%define KSLOT_MOE_GU_Q4K_B128   0x4C000     ; 4 KiB (B1: R=1 b128 Q4_K GU, 1.75x faster)
-%define KSLOT_DELTA128_B4_FAST  0x4D000     ; 4 KiB (B2: 256-WG b128 VOPD GDN, 518 GB/s)
+%define KSLOT_MOE_GU_Q4K_B128   0x4C000     ; 4 KiB (B1: R=1 b128 Q4_K GU)
+%define KSLOT_DELTA128_B4_FAST  0x4D000     ; 4 KiB (B2: 256-WG b128 VOPD GDN)
 %define KSLOT_GDN_NORM_GATE_Q8  0x4E000     ; 4 KiB (B2: 128-WG GDN norm+gate+Q8_1 epilogue)
 %define KSLOT_LMHEAD_B4_R128    0x4F000     ; 4 KiB (B3: 1940-WG R=128 248K LM head + local argmax)
 %define KSLOT_LMHEAD_B1_R128    0x50000     ; 4 KiB (B3: 512-WG R=128 64K draft LM head + local argmax)

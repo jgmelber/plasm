@@ -26,7 +26,7 @@
 ; spin-wait own inbox slot twin for owned half, F32-reduce owned_half += twin.
 ; Step 2 (Inter-package 4-way XGMI, rotated p1=(r+2)&7, p2=(r+4)&7, p3=(r+6)&7):
 ; push reduced owned half to p1,p2,p3 slot r, spin-wait own inbox slots p1,p2,p3,
-; F32-reduce owned_half += p1 + p2 + p3 (4x less inter-package XGMI traffic).
+; F32-reduce owned_half += p1 + p2 + p3 (only the owned half crosses packages).
 ; Step 3 (Intra-package DPX broadcast, twin = r ^ 1): push fully-reduced owned half
 ; to inbox[twin] slot twin, spin-wait own inbox slot r for twin's fully-reduced
 ; non-owned half. All 5 used slots {twin, p1, p2, p3, r} are 100% disjoint

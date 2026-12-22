@@ -2,16 +2,16 @@
 ; qwen4/kernels/k_lmhead_mtp_b1.asm - CDNA3 (gfx942) Single-Dispatch Fused
 ; Coalesced Q4_0 x Q8_1 B=1 Draft LM Head + Atomic-Last Argmax (K = 2048).
 ;
-; Replaces BOTH k_lmhead_q4_0_b1_r128 (15.2 us) + k_argmax_partials (3.9 us)
-; = 19.1 us/call (57.4 us across 3 MTP-3 drafts) with ONE single dispatch
+; Does the work of BOTH k_lmhead_q4_0_b1_r128 + k_argmax_partials
+; in ONE single dispatch
 ;
 ; Key optimizations:
 ;   1. Coalesced 9x GLOBAL_LOAD_DWORDX4 (CPOL_NT) per 8-row group (8 * 1152 B
 ;      = 9216 B = 9 * 64 * 16 B exactly) — eliminates all unaligned 18-byte
-;      USHORT + DWORDX4 cacheline splits (44% fewer VMEM instructions).
+;      USHORT + DWORDX4 cacheline splits.
 ;   2. Double-buffered LDS (9216 B/wave, 36864 B/WG) + 1 VGPR prefetch buffer
-;      -> only 88 VGPRs (vs 222 VGPRs in k_lmhead_q4_0_b1_r128) -> 2-3x
-;      higher SIMD occupancy (all 4 SIMDs/CU active).
+;      -> only 88 VGPRs (vs 222 VGPRs in k_lmhead_q4_0_b1_r128), so
+;      more waves fit per SIMD (all 4 SIMDs/CU active).
 ;   3. Exact 1-instruction V_PERM_B32 Q4_0 block extraction from LDS + exact
 ;      k_lmhead_q4_0_b1_r128 v_dot4_i32_i8 + reduce-scatter math (0 ULP diff).
 ;   4. Fused atomic-last Stage-2 LEXMAX argmax in Wave 0 of the last arriving
@@ -187,7 +187,7 @@ times (256 - 64) db 0
 
     ; Compute all 8 rows of group g from LDS with ping-pong DS_READ prefetch
     ; (V_W = v62..v66 for even _k, V_T = v82..v86 for odd _k -> zero extra VGPRs,
-    ;  hides 100% of LDS latency behind V_DOT4 + FMA + MUL)
+    ;  the reads of _k+1 issue before the V_DOT4 + FMA + MUL of _k)
     C4_DS_READ_B32       (V_W + 0), V_LDSR, 0
     C4_DS_READ_B32       (V_W + 1), V_LDSR, 4
     C4_DS_READ_B32       (V_W + 2), V_LDSR, 8

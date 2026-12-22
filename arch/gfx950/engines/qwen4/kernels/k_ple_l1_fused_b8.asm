@@ -1,14 +1,14 @@
 ; ============================================================================
 ; qwen4/kernels/k_ple_l1_fused_b8.asm - CDNA4 (gfx950) Zero-Atomic Single-
 ; Dispatch Fused Layer-1 PLE (B = 8):
-;   Replaces ALL 3 Layer-1 PLE dispatches (~20.9 us -> ~10-12 us, -9-10 us/step):
+;   One dispatch for ALL 3 Layer-1 PLE dispatches:
 ;     1. KSLOT_BF16_B8_Q   (g_ple_key [8192][2048] @ ACT_PLE_EMB, 32 MB, 256 WGs)
 ;     2. KSLOT_BF16_B8_Q   (g_ple_val [2048][2048] @ ACT_PLE_EMB,  8 MB,  64 WGs)
 ;     3. KSLOT_PLE_FUSED_B8 (3x HC_NORM + PLE_GATE + PLE_CONV8 + 8x ST_PLE_CONV)
 ;
 ; Zero-Atomic Architecture:
-;   - zero global_atomic_add_f32 and zero global_atomic_add (eliminates all
-;     256-way cross-XCD atomic thrashing).
+;   - zero global_atomic_add_f32 and zero global_atomic_add (no
+;     256-way cross-XCD atomics).
 ;   - Phase 1 (256 WGs x 4 waves): reads ACT_PLE_EMB ONCE, computes 32 rows of
 ;     ple_key + 8 rows of ple_val via MFMA, keeps ple_key in registers (zero
 ;     ACT_PLE_KEY global write/read), computes per-WG partial sums
@@ -339,7 +339,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      66, R_IMM(2)
     C4_S_CBRANCH_SCC1    .w2_val
 
-    ; ---- WAVES 0 & 1: Fire w_nk/w_nq/res_hc loads FIRST, hide L2 latency behind REDUCE_KS_F4 ----
+    ; ---- WAVES 0 & 1: Issue w_nk/w_nq/res_hc loads FIRST, before REDUCE_KS_F4 ----
     C4_S_LOAD_DWORDX2    18, 0, 0x28                ; w_nk
     C4_S_LOAD_DWORDX2    20, 0, 0x30                ; w_nq
     C4_S_LSHR_B32        24, 2, R_IMM(6)            ; c = tgid >> 6

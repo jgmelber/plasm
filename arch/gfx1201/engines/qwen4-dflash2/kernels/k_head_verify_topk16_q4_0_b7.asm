@@ -3,8 +3,8 @@
 ; Exact Q4_0 Candidate Row Verifier + Exact Top-16 Extractor (B=7 draft slots)
 ;
 ; Pairs with k_head_screen_2bit_b8 + k_head_pick_top4x64 (256 candidates/tok)
-; to replace full 286 MB Q4_0 draft LM head (783 us) with 2-bit screen +
-; 256-row exact Q4_0 Top-16 (~435 us total -> -350 us/step)
+; in place of the full 286 MB Q4_0 draft LM head: 2-bit screen +
+; 256-row exact Q4_0 Top-16
 ;
 ; Grid: 7 WGs (1 per draft slot t=0..6), block_x = 64 (2 Wave32s),
 ;       32 VGPRs, 2304 B LDS:

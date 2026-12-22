@@ -3,7 +3,7 @@
 ; Sampling (temperature, top-k, top-p) + Exact MTP-3 Speculative Rejection
 ; Sampling (vLLM semantics).
 ;
-; Drop-in 80-byte kernarg replacement for k_sample.asm (1 wave64/WG, 20.3 us):
+; Drop-in 80-byte kernarg replacement for k_sample.asm (1 wave64/WG):
 ;   +0x00 u64 out      u32[rows] (KSLOT_HOST_ARGMAX)
 ;   +0x08 u64 logits   f32[rows][M]
 ;   +0x10 u64 cmax     f32[rows][n_chunks] (readable up to row + 1984 floats)
@@ -20,7 +20,7 @@
 ; T>0, all-equal ties, n_draft=0 (prefill) and n_draft=3 (MTP-3 verify):
 ;   1. 4-wave parallel Step A (cmax): <= 8 chunks/lane, 4-SIMD BITONIC_KEY64 LB,
 ;      contention-free 4-slice LDS compaction, exact fallback for n_ge > 64.
-;   2. Philox4x32-10 in Wave 0 overlapped behind cmax HBM loads (0.0 us cost).
+;   2. Philox4x32-10 in Wave 0 issued while the cmax HBM loads are in flight.
 ;   3. 4-wave parallel Step C (ns <= 32 chunks): contiguous ascending quarters
 ;      (<= 8 chunks/wave), 1-burst DWORDX2 loads, 100% unrolled scan (zero
 ;      S_SET_GPR_IDX_ON flushes).

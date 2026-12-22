@@ -334,7 +334,7 @@ times (256-64) db 0
     %endrep
     R4_S_CMP_EQ_U32 40, R_IMM(0)
     R4_S_CBRANCH_SCC1 .store
-    ; Each lane now reads one channel across 16 consecutive tokens.
+    ; TR16: each lane reads one channel across 16 consecutive tokens.
     TR16 32, 9, 0
     TR16 36, 9, 512
     R4_V_ADD_NC_U32_E32 9, 56, 9

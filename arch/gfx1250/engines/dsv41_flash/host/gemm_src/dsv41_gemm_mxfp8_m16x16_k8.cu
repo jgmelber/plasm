@@ -6,7 +6,7 @@
 // block = 256 (8 Wave32s), M_TILE = 16, N_TILE = 16 (N % 16 == 0), kslices = 1 (0 atomics):
 //
 //   - Grid: blockIdx.x = (g * (N/16) + nb_local) * mblocks + mb, mblocks = (M + 15) >> 4.
-//     2x WG count vs N_TILE=32 for EPI_NONE & EPI_PUSH shapes (WO_B: 320 WGs saturating all
+//     2x WG count vs N_TILE=32 for EPI_NONE & EPI_PUSH shapes (WO_B: 320 WGs for
 //     256 CUs, WQKV_A: 112 WGs with 0 atomics, W_COMP: 64 WGs).
 //     Zero-division fast paths for mblocks == 1 and groups in {1, 2}.
 //   - 8-way K-split across all 8 waves:

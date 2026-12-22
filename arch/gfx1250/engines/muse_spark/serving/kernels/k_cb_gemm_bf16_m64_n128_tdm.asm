@@ -7,7 +7,7 @@
 ; Split-K BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM, zero Barriers)
 ; + Optional Direct BF16 Output (flags=1 when split_k==1) for 2x smaller XGMI
 ;
-; 2x higher Arithmetic Intensity (2x less HBM4 B weight reads) vs M_TILE=32.
+; M_TILE=64: each B tile is read once per 64 rows (M_TILE=32: per 32 rows).
 ; Bit-exact K-reduction order vs k_cb_gemm_bf16_m32_n128_tdm.asm
 ;
 ; Kernarg (48B):
@@ -89,7 +89,7 @@ bits 64
 %endmacro
 
 ; Consume 1 K_TILE=64 BF16 stage %1 from LDS across 4 M-subtiles x 2 N-subtiles
-; Double-buffered A: Bank 0 (kh=0) & Bank 1 (kh=1) hide 100% of A-load latency
+; Double-buffered A: Bank 0 (kh=0) & Bank 1 (kh=1)
 ; Accumulators:
 ; m=0: sub0=v[64..71], sub1=v[72..79]
 ; m=1: sub0=v[80..87], sub1=v[88..95]

@@ -11,7 +11,7 @@
 ; - radix_tree.asm (RadixAttention prefix match, pin/unpin, incremental insert, LRU evict)
 ; - Request lifecycle: FREE -> WAITING -> PREFILLING -> DECODING -> FINISHED
 ; - Iteration-level mixed-batch planner: packs batched DFlash2 (B=1..8) decode/verify
-; tokens + chunked prefill tokens into M_TILE=16 padded ragged GPU batches with
+; tokens + chunked prefill tokens into M_TILE=16 padded ragged batches for the GPU with
 ; tok_meta_ptr, AttnTileDesc[], q_offsets, seq_lens, and VRAM pressure preemption.
 ;
 ; Exports:
@@ -1266,7 +1266,7 @@ sched_build_batch_rr:
 .pd_go:
 %endif
     xor     ebx, ebx                        ; slot r = 0
-    ; The decoders no longer use the visit count. A zero quantum
+    ; The decoders do not use the visit count. A zero quantum
     ; selects the original scan and its original grant policy.
     mov     dword [rsp + 0x20], 0
 %ifdef CB_H1
@@ -1959,7 +1959,7 @@ sched_cancel_req:
 
 ; Internal helper. Same ABI as radix_insert, plus rbp = current request.
 ; The cursor starts empty even for cached admissions: a first full walk
-; handles any SWA refill. Previously inserted tokens never change, and
+; handles any SWA refill. Tokens already inserted never change, and
 ; earlier BT entries can only go from live to absent until slot release.
 sched_radix_append:
     push    rbx

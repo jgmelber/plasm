@@ -5,7 +5,7 @@
 ; Drop-in replacement for k_ffn_fp8_b8_v3.asm (IDENTICAL 160 B kernarg ABI,
 ; 240 KiB scratch, bar_ctr offsets strictly inside +0xA00..+0xE84).
 ;
-; Architecture (v4 - Verified Optimal Upgrade over v3):
+; Architecture (v4):
 ;   1. 100% zero-QUANT STAGE 4 FOR ALL U = 1..64 (FP8_QH4_INTERLEAVED DELETED):
 ;      - U <= 32:      256-WG 2-way K-split MOE_GU (100% CU utilization) + XCD-local
 ;                      bijection + per-block 8-WG CPOL_SC0 atomic-last 32-lane FP8
@@ -19,13 +19,13 @@
 ;              runs 256x redundant FP8_QH4_INTERLEAVED
 ;   2. 1-Hop XCC-Atomic Bar2 + Wave-7 Poll / Wave-0 Pair-0 Prefetch + Deferred Pair 1:
 ;      - BAR_L1_XCC (32/XCC) -> BAR_L2_GLOB (8 XCCs, last XCC skips poll), all WGs
-;        poll BAR_L2_GLOB directly with 2x s_nop 15 (~2.0 us Bar2, zero 2nd hop).
+;        poll BAR_L2_GLOB directly with 2x s_nop 15 (no 2nd hop).
 ;      - Wave 7 polls Bar2 while Waves 0..6 (incl. Wave 0) prefetch Pair 0 during Bar2;
 ;        Pair 1 is deferred until after .zq_lds_bar so SCR_H_FP8 loads uncontended
 ;   3. Fast 2-Level XCC 64-WG 4-way-K Router (BAR_RTR_L1 8/XCC -> BAR_RTR_CTR 8 XCCs)
 ;      + zero-sleep s_nop 15 polling on BAR_QX_GO / BAR_SH_GO / BAR_MOE_GO
-;   4. Fixed .s2_rtr_top8_sm softmax subtraction (uses s36 via v26 instead of v36 ->
-;      fixes v3's latent softmax bug, ~1e-6 exact vs float64 reference).
+;   4. .s2_rtr_top8_sm softmax subtraction reads s36 via v26 (not v36);
+;      within ~1e-6 of the float64 reference.
 ;   5. Ultra-fast v3 Zero-Atomic Stage 4 MOE_DN + Fused/Separate SHDN epilogue preserved
 ;
 ; Resource budget: block_x = 512, grid_x = 256 * 512, NVGPR = 132, NSGPR = 88,
@@ -2092,7 +2092,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .b3_loc_spin
 
 .b3_poll_local:
-    ; 1-HOP DIRECT POLL on BAR_L2_GLOB with 2x s_nop 15 (~2.0 us Bar2, zero MALL starvation)
+    ; 1-HOP DIRECT POLL on BAR_L2_GLOB with 2x s_nop 15 per poll
     C4_S_MOV_B32_LIT     74, BAR_L2_GLOB
     C4_V_MOV_B32         12, 74
 .b3_loc_spin:
@@ -2162,7 +2162,7 @@ times (256 - 64) db 0
 .zq_lds_bar:
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
-    ; Defer Pair 1 load until AFTER LDS_HQ is populated (eliminates VMEM contention)
+    ; Issue the Pair 1 load after LDS_HQ is populated
     P2_LOAD_PAIR         1, 64, 1
     C4_S_CMP_EQ_U32      72, R_IMM(0)
     C4_S_CBRANCH_SCC1    .p2_start_dn

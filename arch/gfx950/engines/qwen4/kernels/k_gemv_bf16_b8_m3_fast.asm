@@ -17,17 +17,17 @@
 ;      - Eliminates HALF_BLK wasted MFMA lanes & halves waves/WG (8 -> 4).
 ;      - 4-chunk overlapped W staging (vmcnt 12/8/4/0) hides 75% of W LDS writes.
 ;      - Fire-and-forget global_atomic_add_f32 (op 0x4D) directly into
-;        pre-zeroed Y (e.g. zeroed for free by consumer k_hc_fused_bf16_b8)
+;        pre-zeroed Y (e.g. zeroed by consumer k_hc_fused_bf16_b8)
 ;        or directly onto residual H. Same-XCD pairing keeps both K-halves
-;        in the same XCD L2 cache (avoids +12 us cross-XCD atomic thrashing).
-;      - -DPAR_ATOM=0 (default, fastest: 5.00 us med / 4.60 us min): Wave 0
+;        in the same XCD L2 cache.
+;      - -DPAR_ATOM=0 (default): Wave 0
 ;        reduces via v_pk_add_f32 and issues 4 coalesced atomic_add_f32;
 ;        -DPAR_ATOM=1: all 4 waves each reduce & atomic-add 1 float (exact
 ;        per-row bounds for any M1 % 4 != 0).
 ;   3. -DSK2=0: Single-WG overwrite mode (zero Y-zeroing needed):
-;      - M3 (KSPLIT=8, RB=1, HALF_BLK=1, X_BF16=1): 5.30 us drop-in overwrite
-;      - M2 (KSPLIT=4, RB=3, M2_ROWS=2,  X_BF16=1): 9.86 us
-;      - Q  (KSPLIT=4, RB=2,             X_BF16=1): 7.60 us
+;      - M3 (KSPLIT=8, RB=1, HALF_BLK=1, X_BF16=1): drop-in overwrite
+;      - M2 (KSPLIT=4, RB=3, M2_ROWS=2,  X_BF16=1)
+;      - Q  (KSPLIT=4, RB=2,             X_BF16=1)
 ;
 ; Compile-time parameters:
 ;   -DX_BF16=0|1      (1: BF16 X input; 0: FP32 X input)
@@ -698,7 +698,7 @@ times (256 - 64) db 0
   %if PAR_ATOM
     ; ========================================================================
     ; SK2=1, PAR_ATOM=1: ALL 4 waves reduce & atomic-add 1 component (c=wave)
-    ; in parallel (4x less LDS read + all 4 atomics fired across 4 SIMDs)
+    ; in parallel (each wave reads 1 component; 4 atomics from 4 SIMDs)
     ; ========================================================================
     C4_S_LSHL_B32        52, 28, R_IMM(2)           ; c * 4
     C4_S_ADD_U32_LIT     52, 52, LDS_W_END

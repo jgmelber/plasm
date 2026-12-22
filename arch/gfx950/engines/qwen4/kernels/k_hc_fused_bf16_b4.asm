@@ -12,7 +12,7 @@
 ;       * optional Q8_1 cur_q8[B][2560 B] (for MTP-3 Q4_0 draft LM head)
 ;   - Key MI355X SPX hardware optimizations:
 ;       1. 4-wave/WG (256 threads = 1,024 waves total across 256 CUs -> 1 wave/SIMD,
-;          2x fewer waves launched & synced vs 512-thread B=8, 0 idle waves in Phase 2,
+;          half the waves of the 512-thread B=8 kernel, 0 idle waves in Phase 2,
 ;          0 idle waves in B=1 Phase 1B, NVGPR=168 <= 256 -> 2 WGs/CU = 512 WG
 ;          co-residency guaranteed for deadlock-free 256-WG grid barrier).
 ;       2. True SPX XCC_ID==(tgid&7) isolation + zero-false-sharing P layout:
@@ -24,13 +24,13 @@
 ;            (1 row/wave across all 4 waves -> 4x memory parallelism, 1.0x W_down).
 ;          - Pipelined r0 -> r1 -> r2 -> r3 v_dot2c hides dot ALU behind HBM tail
 ;          - Spread early V_W5 (M=260 rows 256..259) across 4 WGs/XCD-balanced on Wave 3 only
-;            (+6% CU HBM instead of +25%) -> LDS[64] -> Wave 0 SC1 store before vmcnt(0)
-;       3. Zero ACT_XN / ACT_HC_RES_NEW intermediate VRAM traffic (saves 640 KB
-;          SC1 traffic/call): race-free H8_RES & V_INJ2 prefetch before barrier,
+;            -> LDS[64] -> Wave 0 SC1 store before vmcnt(0)
+;       3. Zero ACT_XN / ACT_HC_RES_NEW intermediate VRAM traffic (no 640 KB
+;          of SC1 writes/reads per call): race-free H8_RES & V_INJ2 prefetch before barrier,
 ;          coalesced 1024B V_CR res_hc writeback in Phase 2 MFMA shadow, and
 ;          in-register H8_XN recomputation.
 ;       4. XCC-isolated fast-leader SC1 flag1 + 8-line per-XCD go_flag[0..7] grid barrier
-;          (BAR_MODE=0, default; 8x lower spin contention) or 2-level XCD-local CPOL_SC0
+;          (BAR_MODE=0, default; 8 spin lines) or 2-level XCD-local CPOL_SC0
 ;          atomic + 128B 8-XCD spin (BAR_MODE=1).
 ;       5. -DWD_CPOL=2 (CPOL_NT default) + -DWU_CPOL=2 (CPOL_NT default) preserve MALL.
 ;       6. Wave-0 critical-path priority (s_setprio 1 / 3), H8_RSQ latency hiding
@@ -499,7 +499,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         52, 31, R_IMM(1)           ; s52 = r5_idx + 1 (1..4) on ALL 4 waves of this WG
     C4_S_CMP_EQ_U32      26, R_IMM(3)
     C4_S_CBRANCH_SCC0    .wd_done
-    C4_S_MOV_B32         50, R_IMM(1)               ; only Wave 3 loads & dots V_W5 (+6% CU HBM vs +25%!)
+    C4_S_MOV_B32         50, R_IMM(1)               ; only Wave 3 loads & dots V_W5
     C4_S_ADD_U32         31, 36, 31                 ; row = 256 + r5_idx
     C4_S_LSHL_B32        31, 31, R_IMM(14)
     C4_S_ADD_U32         36, 20, 31
@@ -555,7 +555,7 @@ times (256 - 64) db 0
 %endrep
 
 .save_cr:
-    ; Save 1024B coalesced chunk on sub_g==0 && g in 8..15 && wave == (g-8)>>1 (off tgid==0)
+    ; Stash the 1024B coalesced chunk on sub_g==0 && g in 8..15 && wave == (g-8)>>1 (off tgid==0)
     C4_S_CMP_LG_U32      53, R_IMM(0)
     C4_S_CBRANCH_SCC1    .sum_sq
     C4_S_SUB_U32         31, 30, R_IMM(8)
@@ -993,7 +993,7 @@ times (256 - 64) db 0
 %if BAR_MODE == 0
     C4_S_CMP_EQ_U32      2, R_IMM(0)
     C4_S_CBRANCH_SCC1    .bar_join
-    ; Spin on per-XCD go_flag[tgid & 7] (2688 + xcd*128, 8 distinct cache lines -> 8x lower contention)
+    ; Spin on per-XCD go_flag[tgid & 7] (2688 + xcd*128, 8 distinct cache lines)
     C4_S_AND_B32         44, 2, R_IMM(7)
     C4_S_LSHL_B32        44, 44, R_IMM(7)
     C4_S_ADD_U32_LIT     44, 44, 2688

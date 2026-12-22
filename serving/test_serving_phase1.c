@@ -271,7 +271,7 @@ static void test1_paged_kv_and_swa_eviction(void) {
         }
     }
 
-    /* At seq_len = 8192: 512 Full pages alive, only 128 SWA pages alive (384 evicted = 75% savings!) */
+    /* At seq_len = 8192: 512 Full pages alive, only 128 SWA pages alive (384 evicted) */
     assert(full_pool.alloc_count == 512);
     assert(swa_pool.alloc_count == 128);
     assert(total_swa_evicted == 384);
@@ -341,7 +341,7 @@ static void test2_prefix_match_and_branching(void) {
     for (uint32_t i = 48; i < 128; i++) tokB[i] = 5000u + i;
     for (uint32_t p = 0; p < 3; p++) {
         fullB[p] = fullA[p];
-        /* Refill SWA on page 0..1! */
+        /* Refill SWA on page 0..1 */
         swaB[p]  = (p < 2) ? (uint32_t)kv_pool_alloc(&swa_pool) : swaA[p];
     }
     for (uint32_t p = 3; p < 8; p++) {
@@ -409,7 +409,7 @@ static void test3_cow_pin_protection(void) {
     kv_pool_init(&swa_pool, N_PAGES, swa_arena);
     assert(radix_init(&tree, MAX_NODES, HASH_CAP, radix_arena, &full_pool, &swa_pool) == 0);
 
-    /* Insert 4 disjoint branches of 8 pages each (fills all 32 pages!) */
+    /* Insert 4 disjoint branches of 8 pages each (fills all 32 pages) */
     uint32_t toks[4][128];
     int32_t  leaves[4];
     for (uint32_t b = 0; b < 4; b++) {
@@ -430,13 +430,13 @@ static void test3_cow_pin_protection(void) {
     assert(kv_pool_free_count(&swa_pool) == 0);
     verify_invariants(&tree);
 
-    /* Pin branch 0 (twice, simulating 2 concurrent CoW readers!) and branch 2 (once) */
+    /* Pin branch 0 (twice, simulating 2 concurrent CoW readers) and branch 2 (once) */
     radix_pin_path(&tree, (uint32_t)leaves[0]);
     radix_pin_path(&tree, (uint32_t)leaves[0]);
     radix_pin_path(&tree, (uint32_t)leaves[2]);
     verify_invariants(&tree);
 
-    /* Extreme LRU eviction pressure: request all 32 pages! */
+    /* LRU eviction pressure: request all 32 pages */
     uint32_t ev = radix_evict_lru(&tree, N_PAGES, N_PAGES);
     assert(ev == 16); /* Only unpinned branches 1 and 3 evicted */
     assert(kv_pool_free_count(&full_pool) == 16);
@@ -449,12 +449,12 @@ static void test3_cow_pin_protection(void) {
     assert(radix_match_prefix(&tree, toks[1], 128, NULL, NULL, NULL) == 0);
     assert(radix_match_prefix(&tree, toks[3], 128, NULL, NULL, NULL) == 0);
 
-    /* Unpin branch 0 once -> still ref_cnt == 1 -> still protected! */
+    /* Unpin branch 0 once -> still ref_cnt == 1 -> still protected */
     radix_unpin_path(&tree, (uint32_t)leaves[0]);
     assert(radix_evict_lru(&tree, N_PAGES, N_PAGES) == 0);
     assert(radix_match_prefix(&tree, toks[0], 128, NULL, NULL, NULL) == 8);
 
-    /* Unpin branch 0 second time -> ref_cnt == 0 -> re-enters LRU -> evictable! */
+    /* Unpin branch 0 second time -> ref_cnt == 0 -> re-enters LRU -> evictable */
     radix_unpin_path(&tree, (uint32_t)leaves[0]);
     ev = radix_evict_lru(&tree, 24, 24);
     assert(ev == 8);
@@ -613,7 +613,7 @@ static void test5_soak_100k(void) {
             uint32_t slot = (uint32_t)((r >> 8) % MAX_REQS);
             if (!reqs[slot].active) {
                 /* Generate hierarchical prompt: 1..10 pages drawn from small alphabet per depth
-                 * so we exercise heavy prefix sharing, branching, and CoW forks! */
+                 * so we exercise heavy prefix sharing, branching, and CoW forks */
                 uint32_t n_pages = 1u + (uint32_t)((r >> 16) % 10u);
                 uint32_t toks[10 * KV_PAGE_SIZE];
                 for (uint32_t p = 0; p < n_pages; p++) {
@@ -739,7 +739,7 @@ static void test5_soak_100k(void) {
     }
     verify_invariants(&tree);
 
-    /* Evict every remaining node and verify 100% page & node reclamation (ZERO leaks!) */
+    /* Evict every remaining node and verify every page and node is reclaimed */
     radix_evict_lru(&tree, N_FULL, N_SWA);
     verify_invariants(&tree);
     assert(tree.live_nodes == 0);

@@ -4,7 +4,7 @@
 ; GATE_UP (12288x2048) + SwiGLU -> MQ (1 dispatch per layer).
 ;
 ; v3 MI355X SPX XCD-0-Local Architecture (Variant A: 192-WG Striped on XCDs 1..7):
-;   1. Stage 1 (ALL 256 WGs): optimal striped rb=tgid>>1, ksplit=tgid&1 ->
+;   1. Stage 1 (ALL 256 WGs): striped rb=tgid>>1, ksplit=tgid&1 ->
 ;      2-level arrive using TRUE physical XCC_ID = (tgid & 7) with XCD-local
 ;      CPOL_SC0 on grp[xcd] (+0x0000 + xcd*128) -> 8 MALL atomics on top
 ;   2. ALL of Stage 2 (norm1, 8 WGs: xcd==0, loc=0..7) AND Stage 3 (DYN+CONV0,
@@ -136,7 +136,7 @@ times (256 - 64) db 0
 
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; SK2: optimal striped rb = tgid >> 1, ksplit = tgid & 1
+    ; SK2: striped rb = tgid >> 1, ksplit = tgid & 1
     C4_S_AND_B32         24, 2, R_IMM(1)
     C4_S_LSHR_B32        25, 2, R_IMM(1)
     C4_S_LSHL_B32        26, 24, R_IMM(3)

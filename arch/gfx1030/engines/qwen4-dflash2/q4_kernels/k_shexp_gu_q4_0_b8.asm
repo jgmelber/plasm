@@ -4,7 +4,7 @@
 ;
 ; Fuses ffn_gate_shexp + ffn_up_shexp + SwiGLU into ONE dispatch per layer:
 ;   - block_x = 64 (2 Wave32s): 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 in 1 pass
-;   - Computes gate[0..7] -> saves 8 floats in LDS[32..63], then computes up[0..7],
+;   - Computes gate[0..7] -> stores 8 floats in LDS[32..63], then computes up[0..7],
 ;     then Wave 0 lane 0 computes silu(gate[t]) * up[t] and stores to out[t, row]
 ;   - Eliminates 40 dispatches/step + ACT_SHEXP_U traffic, keeps ACT_CUR_Q8 hot in L0/L1
 ;   - 48 VGPRs (max occupancy), 64 bytes LDS.

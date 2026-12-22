@@ -8,7 +8,7 @@
 ;
 ; Architecture (n_wg=256 = 1 WG/CU, block_x=256 = 4 waves/WG, KSPLIT=4):
 ;   - Replaces scalar BF16 dots with
-;     1024B-contiguous dwordx4 + CDNA4 v_mfma_f32_16x16x32_bf16 (~8.3-8.6 us).
+;     1024B-contiguous dwordx4 + CDNA4 v_mfma_f32_16x16x32_bf16.
 ;   - Every WG 0..255 computes 32 rows of Q (2 full 16-row MFMA blocks: 256*32=8192).
 ;   - XCD-Balanced 8-row K/V/IQK distribution (-DXCD_BAL=1 default):
 ;       e_slot = (tgid & 31)*8 + (tgid >> 5) distributes the 208 8-row tiles

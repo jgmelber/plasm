@@ -854,7 +854,7 @@ def main() -> int:
     args.outdir.mkdir(parents=True, exist_ok=True)
     lib = bind_lib(args.lib)
 
-    # 1. Cross-check specs, rolling hash, BOS, DEAD=-1, M=6 rollback (cuts 0..6)
+    # 1. Cross-check specs, rolling hash, BOS, DEAD=-1, M=6 rollback (cut points 0..6)
     verify_specs_and_hashing(lib)
     # 2. Cross-check full Golden.engram operator traces (L1 & L14)
     verify_golden_engram_operator(lib)

@@ -2,8 +2,8 @@
 ; qwen4/kernels/k_qk_gqa_dense_b8.asm - CDNA3 (gfx942) zero-Grid-Barrier Fused
 ; True-B8 QK-RMSNorm + NeoX-RoPE + KV-Cache Store + QSA Indexer + Dense GQA
 ;
-; Replaces BOTH KSLOT_QK_NORM_ROPE_IDX_B8 (3.96 us) AND KSLOT_GQA_IDX_B8
-; (8.73-16.43 us) with ONE SINGLE DISPATCH in dense mode (g_idx_on == 0,
+; Replaces BOTH KSLOT_QK_NORM_ROPE_IDX_B8 AND KSLOT_GQA_IDX_B8
+; with ONE SINGLE DISPATCH in dense mode (g_idx_on == 0,
 ; base_pos < 2035), with zero grid barrier, zero ACT_ATTN_Q VRAM round-trip,
 ; and zero ACT_ATTN_GATE VRAM round-trip
 ;

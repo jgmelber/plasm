@@ -95,7 +95,7 @@ times (256 - 64) db 0
     R4_V_FMAC_F32_E32    4, R_VSRC(14), 30
     R4_V_FMAC_F32_E32    4, R_VSRC(15), 31
 
-    ; 3. Issue V[t] load EARLY (hides V latency behind DPP + softmax + O*=alpha)
+    ; 3. Issue V[t] load before the DPP + softmax + O*=alpha
     R4_GLOBAL_LOAD_B128  24, 3, 10, 0
     R4_GLOBAL_LOAD_B128  28, 3, 10, 512
 

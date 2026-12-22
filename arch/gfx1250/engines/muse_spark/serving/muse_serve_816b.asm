@@ -1951,7 +1951,7 @@ sv_poll_epoll:
     jl      .ev_next
     mov     ebp, eax                ; client_fd
 
-    ; Set TCP_NODELAY=1 immediately to eliminate Nagle delayed-ACK SSE stalls
+    ; Set TCP_NODELAY=1 immediately (Nagle off for SSE writes)
     sub     rsp, 16
     mov     dword [rsp], 1
     mov     edi, ebp
@@ -3550,7 +3550,7 @@ sv_df_find_donor:
     mov     r9d, eax                ; best_lo = eff_lo
     lea     edx, [r10d + 16]
     cmp     r9d, edx
-    jbe     .fd_done                ; optimal full 2048-tok window donor
+    jbe     .fd_done                ; full 2048-tok window donor: stop searching
 .fd_next:
     inc     ebp
     jmp     .fd_lp
@@ -3600,7 +3600,7 @@ sv_df_find_donor:
 ; Ensures a c=1 prompt's full 16-tok pages are committed into sv_cb_radix,
 ; cb_kv_pool, AND cb_df_kv_base (DFlash2 5-layer context ring) so that a
 ; subsequent c=4..64 wave gets an immediate warm Radix hit + full AL
-; Zero overhead when the prefix is already cached in sv_cb_radix
+; Commits nothing when the prefix is already cached in sv_cb_radix
 ; ============================================================================
 sv_cb_mirror_c1_prefix:
     push    rbx
@@ -5169,7 +5169,7 @@ muse_serve_loop:
     jmp     .main_lp
 
 .run_c1_fast:
-    ; c = 1 fast path -> zero-overhead 128/128 bit-exact CLI parity
+    ; c = 1 fast path -> 128/128 bit-exact CLI parity
     mov     edi, r13d
     call    sv_execute_request
     cmp     dword [sv_gpu_fault], 0

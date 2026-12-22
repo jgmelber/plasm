@@ -5,7 +5,7 @@
 ; after every kernel dispatch of a sampled step, with the AQL barrier bit set: it
 ; starts only when the previous dispatch has completed, reads the GPU realtime
 ; counter and stores it to the stamp slot named by its kernarg. stamp[i] - stamp[i-1]
-; = previous kernel's launch + execution + this stamp's launch (the queue is
+; = launch + execution of the kernel before it + this stamp's launch (the queue is
 ; serialized while stamping).
 ;
 ; Kernarg (16 B):

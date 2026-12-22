@@ -6,7 +6,7 @@
 //   - Exact ABI & bit-identical numerical match to k_q4k_wmma_pf.asm (gfx1201)
 //     and k_q4k_wmma_b16.s (gfx1151)
 //   - 2M x 4N wave grid: my = wave_id >> 2 (32 tok), nx = wave_id & 3 (32 rows)
-//   - 2x L1$ W_q4k sharing inside EVERY WG + 2x fewer L2/MALL W fetches
+//   - each W_q4k load is shared by the WG's 2 M-waves (BM=64 tokens per W fetch)
 //   - 21,504 B LDS/WG + 126 VGPRs -> 3 WGs/CU x 8 waves = 24 waves/CU (12 w/SIMD)
 //   - XOR-swizzled q_x + 160 B/sb padded dx/sx (zero q_x LDS bank conflicts)
 //   - Next-superblock W0/W1 headers + group-0 qs prefetched behind sb8=7 WMMAs

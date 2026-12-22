@@ -1,6 +1,6 @@
 ; P7M: parallel split-KV LSE merge + RMSNorm + sigmoid gate -> BF16. Standalone copy of
 ; serving/p7r/k_p7m.asm (p7r_isa.inc inlined). Same ABI and bits as k_cb_gqa_splitkv_merge_bf16 (t0a: EXACT 9/9);
-; faster when n_splits is large (c4 64K s48: 22.3 -> 3.9 us), slower at n_splits <= 6 -> used only for P7S.
+; Used only for P7S (large n_splits); other paths use k_cb_gqa_splitkv_merge_bf16.
 ; ============================================================================
 ; serving/p7r/k_p7m.asm — P7M: latency-hidden split-KV merge
 ;   Bit-exact drop-in for kernels/k_cb_gqa_splitkv_merge_bf16.asm (same ABI/launch, any n_splits).

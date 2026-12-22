@@ -612,7 +612,7 @@ times (256 - 64) db 0
 %endrep
 
     ; split == 0 only: fast 4-way interleaved BATCH4 exact f32 block-key attention
-    ; Runs 100% hidden behind K_ring + V_ring HBM flight (~0.20 us vs ~1.0 us HBM)
+    ; Runs while the K_ring + V_ring loads are in flight
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .pro_done
     C4_V_LSHLREV_B32     V_T4, R_IMM(2), V_LANE     ; lane * 4

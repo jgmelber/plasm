@@ -66,9 +66,8 @@
 ; (s_wait_dscnt 0) before their data VGPRs are rewritten. The image is padded
 ; with 16 KiB of s_nop after s_endpgm (instruction prefetch reads past the end).
 ;
-; Cost (estimate, not measured): ~1500 cycles/round dominated by two
-; 5-step bpermute butterflies + 1 barrier -> ~45 us/row for K = 64; rows run
-; on separate CUs. Faster follow-up: DPP/permlane max on sortable keys.
+; Per round: two 5-step bpermute butterflies + 1 barrier; rows run
+; on separate CUs. Follow-up: DPP/permlane max on sortable keys.
 ; ============================================================================
 bits 64
 %include "gfx1250_ext.inc"

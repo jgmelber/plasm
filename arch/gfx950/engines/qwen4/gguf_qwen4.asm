@@ -719,8 +719,8 @@ qwen4_load_models:
     mov [g_tok_embd_dev],rbx
 
     ; 3. mmap Shard 2 (per_layer_token_embd.weight at data_start=0xc0) and
-    ;    upload the table to VRAM (no MAP_POPULATE: the decode loop no longer
-    ;    reads it on the host; the copy faults it in sequentially)
+    ;    upload the table to VRAM (no MAP_POPULATE: the decode loop does not
+    ;    read it on the host; the copy faults it in sequentially)
     mov rdi,r13
     call mmap_ro_file
     mov [s2_base],rax

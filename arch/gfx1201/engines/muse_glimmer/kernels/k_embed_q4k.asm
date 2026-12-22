@@ -2,7 +2,7 @@
 ; muse_glimmer/kernels/k_embed_q4k.asm
 ; Pure-NASM GPU Q4_K Token Embedding Dequant + Optional Weightless RMSNorm
 ;
-; Replaces scalar x86 CPU muse_embed_tokens (255 ms @ 16K -> < 1 ms GPU).
+; GPU version of the scalar x86 CPU muse_embed_tokens.
 ; Auto-translates cleanly to gfx1151 (uses only standard RDNA4 ISA + bpermute).
 ;
 ; Geometry:

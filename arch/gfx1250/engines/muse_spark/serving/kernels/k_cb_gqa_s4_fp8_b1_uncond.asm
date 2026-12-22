@@ -9,7 +9,7 @@
 ;   B1-3: 8-wide FP8 convert v_cvt_scalef32_pk8_fp8_f32(..., 1.0) into non-overlapping
 ;         v[72:73] & v[76:77] (-12 v_*/32k; respects LLVM early-clobber constraint).
 ;   B1-4: Double-buffered PV WMMA across v[88:95] & v[64:71] with P in v[72:79],
-;         eliminating all 8 v_nop (-8 v_*/32k + hides PV WMMA latency).
+;         eliminating all 8 v_nop (-8 v_*/32k).
 ;   B1-5: Hoist v1=v12<<8, s68=0xFFFF0000, rebind k_off->v6 / lds_wr->v5,
 ;         3x VOPD3 v_dual_add_nc_u32 in FETCH (-7 v_*/32k).
 ;   B1-6: v_cndmask_b32_e64 inline 0 + VOPD3 v_dual_sub_f32 :: v_dual_mov_b32 (-6 v_*/32k).
@@ -17,7 +17,7 @@
 ;   B1-8: Fuse final max_num into v_max3_num_f32 v11, v11, v14, m_old (-2 v_*/32k).
 ;   B1-9: Move v_tr_addr->v25, scales->v[26:27]/v[28:29], drop v_mov v14,v24 (-1 v_*/32k).
 ;   Scalar bonus: cache s69 = s24 + 32 once per PHASE (-2 SALU/32k).
-; Total hot dynamic non-WMMA v_* cut: 351 -> 279 (-72 v_*/32k, -20.5%).
+; Total hot dynamic non-WMMA v_* cut: 351 -> 279 (-72 v_*/32k).
 
 bits 64
 %include "gfx1250_strict.inc"

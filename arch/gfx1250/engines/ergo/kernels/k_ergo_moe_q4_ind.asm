@@ -1,7 +1,7 @@
 ; ============================================================================
 ; ergo/kernels/k_ergo_moe_q4_ind.asm - Fast 32-WG GPU-Indirect Dynamic MXFP4 Quant
 ;
-; Only 32 WGs (block_x = 128, 1 WG per 128 elems of 4096) — 8x fewer WGs
+; Only 32 WGs (block_x = 128, 1 WG per 128 elems of 4096)
 ; Each WG loops slot = 0..7 in scalar, skipping remote experts (-1) in 2 cycles
 ;
 ; Kernarg (32B):

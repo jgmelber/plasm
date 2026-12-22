@@ -128,7 +128,7 @@ gpu_match_pci_id:
 ;   1. Disable interrupts, load private 64-bit GDT & IDT
 ;   2. Enable SSE + AVX (CR0/CR4/XCR0)
 ;   3. Program IA32_PAT (PAT0=WB, PAT1=WC, PAT2=UC-, PAT3=UC)
-;   4. Build 4-level identity page tables (2 MiB huge pages):
+;   4. Build 4-level identity page tables (2 MiB pages):
 ;        - 0..64 GiB RAM: WB (PAT0)
 ;        - AMD BAR0 (VRAM): WC (PAT1: PWT=1, PCD=0)
 ;        - AMD BAR2 (Doorbell), BAR5 (MMIO), ECAM: UC (PAT3: PWT=1, PCD=1)
@@ -240,7 +240,7 @@ runtime_init_cpu_and_paging:
     ; Map 0 .. 64 GiB as WB (PAT0: flags = 0x83 = P|RW|PS)
     xor edi,edi
     mov rsi,0x1000000000            ; 64 GiB
-    mov edx,0x83                    ; WB 2 MiB huge page
+    mov edx,0x83                    ; WB 2 MiB page
     call rt_map_2m_range
 
     ; Map ECAM (256 MiB) as UC (PAT3: flags = 0x9B = P|RW|PWT|PCD|PS)
@@ -272,7 +272,7 @@ runtime_init_cpu_and_paging:
     jz .b2
     test rsi,rsi
     jz .b2
-    mov edx,0x8B                    ; WC 2 MiB huge page
+    mov edx,0x8B                    ; WC 2 MiB page
     call rt_map_2m_range
 
 .b2:
@@ -314,7 +314,7 @@ runtime_init_cpu_and_paging:
 
 ; ----------------------------------------------------------------------------
 ; rt_map_2m_range(rdi = base_pa, rsi = size_bytes, rdx = leaf_flags)
-; Identity-maps [base_pa, base_pa + size_bytes) using 2 MiB huge pages.
+; Identity-maps [base_pa, base_pa + size_bytes) using 2 MiB pages.
 ; ----------------------------------------------------------------------------
 rt_map_2m_range:
     push rbx

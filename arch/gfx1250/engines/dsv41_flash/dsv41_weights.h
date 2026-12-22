@@ -285,7 +285,7 @@ int dsv41_classify_tensor(const char *name, dsv41_parallel_mode_t mode, dsv41_te
 int dsv41_load_index(const char *index_path, dsv41_parallel_mode_t mode, dsv41_index_t *out);
 void dsv41_free_index(dsv41_index_t *idx);
 
-/* Parse ONLY the JSON header of a .safetensors file (never reads tensor payload). */
+/* Parse only the JSON header of a .safetensors file (never reads tensor payload). */
 int  dsv41_parse_safetensors_header(const char *shard_path, dsv41_st_hdr_t *out_hdr);
 void dsv41_free_safetensors_header(dsv41_st_hdr_t *hdr);
 

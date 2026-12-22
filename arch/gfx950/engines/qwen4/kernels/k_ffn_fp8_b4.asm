@@ -1778,12 +1778,12 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 76
 
 .p1_done:
-    ; Post-S3 SH_ACT on tgid 82..85 (u_base = 4..7 -> hidden in 2.5 us S3 slack, 0 critical path)
+    ; Post-S3 SH_ACT on tgid 82..85 (u_base = 4..7, after S3)
     C4_S_MOV_B32_LIT     30, 82
     C4_S_SUB_U32         34, 2, 30                  ; tok = tgid - 82
     C4_S_CMP_LT_U32      34, R_IMM(4)
     C4_S_CBRANCH_SCC0    .p1_done_sync
-    ; Wait BAR_SH_GO == s85 (already completed ~10 us ago -> instant 1-load exit)
+    ; Wait BAR_SH_GO == s85 (normally already set: one load, then exit)
     C4_S_CMP_EQ_U32      3, R_IMM(0)
     C4_S_CBRANCH_SCC0    .p1_sha_bar1
     C4_V_AND_B32         12, R_IMM(63), 0

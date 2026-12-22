@@ -39,7 +39,7 @@
 ; data store, so these runs do not test a correct release order). For a
 ; persistent kernel: two-level counters, inter-phase data with sc1 loads and
 ; stores, no cache fences, weights with plain loads. In the qwen4 decode step
-; 615 of 955 dispatches are tiny (median 3.96 us, no gaps between them).
+; 615 of 955 dispatches are tiny (small kernels, queued back to back).
 ; ============================================================================
 bits 64
 %include "cdna4_gfx950.inc"

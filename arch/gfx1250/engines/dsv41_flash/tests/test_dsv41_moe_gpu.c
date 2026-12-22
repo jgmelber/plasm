@@ -448,7 +448,7 @@ static int load_and_audit_case(const char *path, MoeCase *mc) {
     mc->ref_pick_bf16     = (const uint16_t *)p; p += sz_pbf16;
     mc->ref_atomic_f32    = (const float *)p;
 
-    /* 1. Strict ZERO 0xFF (E8M0 NaN) scale audit */
+    /* 1. No 0xFF (E8M0 NaN) scale audit */
     if (count_ff_bytes(mc->x_scale, sz_xs) != 0 ||
         count_ff_bytes(mc->w1_scale, sz_gu_s) != 0 ||
         count_ff_bytes(mc->w3_scale, sz_gu_s) != 0 ||
@@ -1266,7 +1266,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
                ok_bf16 ? "PASS" : "FAIL");
         if (!ok_bf16) fails++;
 
-        /* ---- Stage 2C: DN mode 2 = DSV41_MOE_DN_OUT_ATOMIC_F32 (zero-init!) ---- */
+        /* ---- Stage 2C: DN mode 2 = DSV41_MOE_DN_OUT_ATOMIC_F32 (zero-init) ---- */
         memset(d_out576_atom, 0x00, sz_af32);
         memset(d_out640_atom, 0x00, sz_af32);
 
@@ -1351,7 +1351,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
             h_add2_src[2] = -h_out576_atom[2];
             h_add2_src[3] = -h_out576_atom[3] - 1.0e-42f;
 
-            /* Subtest M3-A: K576 with add2 != NULL, ZERO_AFTER = 0 -> 100% BIT-EXACT vs ar_push(d_m3_out + add2)! */
+            /* Subtest M3-A: K576 with add2 != NULL, ZERO_AFTER = 0 -> bit-exact vs ar_push(d_m3_out + add2) */
             memset(d_m3_out, 0, sz_af32);
             memcpy(d_m3_add2, h_add2_src, sz_af32);
             memset(d_m3_cnt, 0, (size_t)n_tiles * sizeof(uint32_t));
@@ -1463,7 +1463,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
             ar_push_ref_host(h_out640_atom, h_add2_src, h->M, h->H, h_want_dw);
             ErrStats st_m3_640 = cmp_bf16((const uint16_t *)h_m3_dst[0], (const uint16_t *)h_want_dw, (size_t)h->M * h->H);
 
-            /* Subtest M3-C: n_tasks == 0xFFFFFFFF & 0 error-guard fallback on GPU! */
+            /* Subtest M3-C: n_tasks == 0xFFFFFFFF & 0 error-guard fallback on GPU */
             uint32_t ovf_cases[2] = { DSV41_MOE_TASKS_OVERFLOW, 0U };
             size_t m3c_err_bad = 0, m3c_dst_nz = 0, m3c_src_nz = 0, m3c_cnt_nz = 0;
             for (int oi = 0; oi < 2; oi++) {
@@ -1545,7 +1545,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
             goto cleanup;
         }
 
-        /* Poison ALL idle expert scale slots with 0xFF (NaN!) so any rogue read fails loudly */
+        /* Poison all idle expert scale slots with 0xFF (NaN) so any rogue read fails loudly */
         memset(sw1s,     0xFF, ef * exp_gu_s);
         memset(sw3s,     0xFF, ef * exp_gu_s);
         memset(sw2s_576, 0xFF, ef * exp_dn_s576);
@@ -1674,7 +1674,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
             goto cleanup;
         }
 
-        /* Subtest A: over-dispatched grid_tasks > *d_dev_ntasks (scalar n_tasks=0 ignored!) */
+        /* Subtest A: over-dispatched grid_tasks > *d_dev_ntasks (scalar n_tasks=0 ignored) */
         *d_dev_ntasks = h->n_tasks;
         memset(d_mid_fp8_ov, 0xCD, sz_mid_f_ov);
         memset(d_mid_sc_ov,  0xCD, sz_mid_s_ov);
@@ -1730,7 +1730,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
         int eq_ov_576 = (memcmp(h_o576_ov, h_out576_f32, sz_pf32) == 0);
         int eq_ov_640 = (memcmp(h_o640_ov, h_out640_f32, sz_pf32) == 0);
 
-        /* Subtest B: router overflow sentinel 0xFFFFFFFF -> ZERO output writes! */
+        /* Subtest B: router overflow sentinel 0xFFFFFFFF -> no output writes */
         *d_dev_ntasks = DSV41_MOE_TASKS_OVERFLOW;
         memset(d_mid_fp8_ov, 0xCD, sz_mid_f_ov);
         memset(d_mid_sc_ov,  0xCD, sz_mid_s_ov);
@@ -1865,7 +1865,7 @@ static int run_case_gpu(int dev, const MoeCase *mc, int bench_iters, int mode_sh
         memcpy(d_sh_w2,  h_sh_w2,  sz_sh_w2);
         memcpy(d_sh_w2s, h_sh_w2s, sz_sh_w2s);
 
-        /* Compute exact CPU ref for ONLY the n_sh shared chunks (routed ref already verified!) */
+        /* Compute exact CPU ref for only the n_sh shared chunks (routed ref already verified) */
         for (uint32_t c = 0; c < n_sh; c++) {
             uint32_t tok_base = c * DSV41_MOE_M_TILE;
             uint32_t rem = h->M - tok_base;
@@ -2309,7 +2309,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* Step 3: If --dry, exit cleanly WITHOUT ever touching /dev/kfd! */
+    /* Step 3: If --dry, exit cleanly without touching /dev/kfd */
     if (mode_dry) {
         if (mode_k4) {
             printf("MOE_GPU_K4_DRY_OK (%d kernels [3 base + 2 _sh_k4], %d cases verified, zero /dev/kfd access)\n",

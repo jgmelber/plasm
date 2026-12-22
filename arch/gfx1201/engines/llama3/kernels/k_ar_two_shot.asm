@@ -27,8 +27,8 @@
 ; visibility: first after publishing parts, then after publishing sums. An
 ; owner must also reach the second barrier on error. No cross-WG waits.
 ;
-; s32 = owner (n for TP2), s47 = retry count. Check time on every miss, but
-; avoid serializing all waves on the same uncached status word each retry.
+; s32 = owner (n for TP2), s47 = retry count. Check time on every miss; one
+; lane reads the uncached status word on every 8th retry only.
 ; k_ar_res_norm_q8_1 uses one WG and covers H=8192 with two B128s per lane.
 ; ============================================================================
 %define AR_TWO_SHOT 1

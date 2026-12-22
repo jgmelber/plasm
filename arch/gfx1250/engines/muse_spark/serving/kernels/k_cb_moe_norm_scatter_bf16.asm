@@ -1,8 +1,8 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_norm_scatter_bf16.asm
 ; Fused Post-Expert ZC_INSCALED RMSNorm + Deterministic Weighted MoE Scatter
-; -> BF16 P2P Output (Eliminates k_cb_rmsnorm_tiles_persist = -62 dispatches/step
-; and eliminates 2 full HBM4 round-trips of tile_dn_f32)
+; -> BF16 P2P Output (k_cb_rmsnorm_tiles_persist fused in; the normalized
+; tile_dn_f32 is not written back to memory)
 ;
 ; 100% BIT-EXACT with k_cb_rmsnorm_tiles_persist + k_cb_moe_scatter_bf16
 ; 1 WG = 1 token m (0..M-1), 256 threads/WG (8 Wave32s, 16 F32/lane = 4096).

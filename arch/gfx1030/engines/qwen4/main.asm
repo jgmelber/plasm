@@ -1943,7 +1943,7 @@ qwen4_mtp_step:
     mov ecx,256
     call run_hc_mix_q5k
 
-    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs, 603 GB/s = 98.4% roofline) + Stage-2 Argmax
+    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs) + Stage-2 Argmax
     ALLOC_KA r9
     lea rdx,[rbx+ACT_ARGMAX_VAL]
     mov [r9+0x00],rdx
@@ -2747,7 +2747,7 @@ qwen4_forward_batch4:
     mov ecx,256
     call run_hc_mix_b4_after_norm
 
-    ; 5. B3: Chunked R=128 248K Q4_0 LM Head (1940 WGs, 577 GB/s) + 1-dispatch Stage-2 Argmax
+    ; 5. B3: Chunked R=128 248K Q4_0 LM Head (1940 WGs) + 1-dispatch Stage-2 Argmax
 %if B_VERIFY == 4
     ALLOC_KA r9
     lea rdx,[rbx+ACT_ARGMAX_VAL]
@@ -3067,7 +3067,7 @@ _start:
     ; With the runtime's HDP flush page the arena lives in CPU-visible VRAM (coherent GTT otherwise):
     ; kernels load a kernarg per dispatch and the host vectors per token, and a GTT page is host memory
     ; behind the bus. The host only writes it: the runtime flushes the writes (sfence + HDP) before each
-    ; doorbell and the first acquire of a batch invalidates the GPU caches.
+    ; doorbell, and the first dispatch of a batch carries a cache-invalidating acquire.
     mov rdi,KSLOT_ARENA_SIZE
     mov rsi,KFD_ALLOC_GTT_COHERENT
     cmp qword [kfd_hdp_ptr],0
@@ -3520,7 +3520,7 @@ _start:
     ; Bonus token r15d = v_{k+1}
     mov r15d,[r8+rbx*4]
 
-    ; === 0.000 ms O(1) Checkpoint Commit for EVERY k in {0, 1, 2, 3}! ===
+    ; === O(1) Checkpoint Commit for every k in {0, 1, 2, 3} ===
     mov eax,[g_b4_slots+rbx*4]
     mov [g_cur_slot],eax
     mov rax,[g_b4_bases+rbx*8]

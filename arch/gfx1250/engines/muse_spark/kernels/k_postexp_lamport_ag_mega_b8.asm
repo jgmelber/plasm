@@ -486,7 +486,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .sig_p2_wg
 
     ; tgid >= B (Waves 4..7 already exited via s_endpgm):
-    ; Barrier Waves 0..3 -> only Wave 0 Lane 0 signals +4 (4x fewer L2 atomics)
+    ; Barrier Waves 0..3 -> only Wave 0 Lane 0 signals +4 (one atomic for 4 waves)
     R4_S_BARRIER
     R4_S_WAIT_KMCNT      0
     R4_S_CMP_EQ_U32      29, R_IMM(0)

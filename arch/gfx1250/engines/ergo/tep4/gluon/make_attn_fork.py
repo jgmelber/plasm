@@ -40,9 +40,7 @@ s = s.replace(
 )
 # Optional L2 prefetch (L2_PF_DIST > 0, default 0 = aiter's loop): in iteration t, prefetch tile t + 1 +
 # L2_PF_DIST into L2 (tdm.prefetch -> global_prefetch_b8) with a block index loaded one iteration earlier.
-# Measured on MI455X 2026-12-17 (64 x 162K, page 128): no gain at distance 1-3, with 4 warps (829 -> 845 us)
-# or 1 warp (474 -> 482-499 us). The loop is issue/LDS-bound, not memory-latency-bound: with every block
-# table entry pointing at one cached block it still took 781 us (4 warps). Kept for later experiments.
+# Kept for experiments.
 old_sig2 = "    WORK_LIST=None,  # ergo: int32 work items, see the header\n):"
 assert s.count(old_sig2) == 1
 s = s.replace(

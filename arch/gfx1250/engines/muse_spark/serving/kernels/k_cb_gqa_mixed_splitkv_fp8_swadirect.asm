@@ -3,8 +3,8 @@
 ; Native GFX1250 HW FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) Split-KV
 ; Mixed-Batch Ragged Paged FlashAttention GQA (n_splits = 1..8)
 ;
-; 2x less HBM4 KV bandwidth (64B/head OCP FP8 E4M3 vs 128B/head BF16) +
-; 2x fewer QK^T WMMAs (1x 16x16x64_fp8 vs 2x 16x16x32_bf16 per 16 keys)
+; FP8 KV (64B/head OCP FP8 E4M3; BF16 is 128B/head) +
+; 1x 16x16x64_fp8 QK^T WMMA per 16 keys (BF16: 2x 16x16x32_bf16)
 ; Per-(token, kv_head) F32 k_scale & v_scale from [N_pages, n_kv, 16] table:
 ; - Q quantized on-the-fly per-row to FP8 E4M3 with q_scale (v24)
 ; - S[q, t] = (K_fp8 @ Q_fp8^T) * (q_scale[q] * k_scale[t])
@@ -615,7 +615,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    4
     G1250_V_WMMA_F32_16X16X64_FP8 64, 72, 16, 64
 
-    ; Issue ALL 4 V loads (64 FP8 dims = 4 GLOBAL_LOAD_B128s -> 2x less than BF16)
+    ; Issue ALL 4 V loads (64 FP8 dims = 4 GLOBAL_LOAD_B128s)
     R4_GLOBAL_LOAD_B128  96,  4, 10, 0
     R4_GLOBAL_LOAD_B128  100, 4, 10, 16
     R4_GLOBAL_LOAD_B128  72,  4, 10, 32
@@ -903,7 +903,7 @@ times (256 - 64) db 0
     R4_DS_STORE_B128     5, 76,  48
     R4_S_WAIT_DSCNT      0
 
-    ; Pipelined 4 d-tiles: overlap next PV_LOAD_DT between WMMA and FMAC (hides WMMA RAW + LDS latency)
+    ; Pipelined 4 d-tiles: next PV_LOAD_DT issued between WMMA and FMAC
     PV_LOAD_DT           0
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA

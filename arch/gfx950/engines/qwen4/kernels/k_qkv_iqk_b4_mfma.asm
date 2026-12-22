@@ -9,7 +9,7 @@
 ;      - Every WG computes 32 rows of Q (256 x 32 = 8192)
 ;      - Every WG computes 4 rows of K (even tgid) or V (odd tgid) (128 x 4 = 512 each)
 ;      - WGs 0..159 (20/XCD) compute 4 rows of IQK (160 x 4 = 640)
-;      All 3 projections flow seamlessly through ONE PIPE=3 loop (zero bubbles)
+;      All 3 projections go through ONE PIPE=3 loop
 ;      and share ONE SINGLE s_barrier + 1-pass 40-lane coalesced epilogue
 ;   3. NVGPR = 96 (5 WGs/CU), LDS = 3,200 B (22x smaller than MFMA's 69,632 B).
 ;
@@ -343,7 +343,7 @@ times (256 - 64) db 0
 %endif
 
 ; ============================================================================
-; HOT PATH: Seamless PIPE=3 across 8 Q groups + 1 K/V group + (0 or 1) IQK
+; HOT PATH: one PIPE=3 loop across 8 Q groups + 1 K/V group + (0 or 1) IQK
 ; ============================================================================
 .hot_run:
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)

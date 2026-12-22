@@ -12,7 +12,7 @@ bits 64
     dw 0
     dd 0
     times (256 - 64) db 0
-    G1250_S_SETREG_IMM32_B32 0x641, 1   ; hwreg(HW_REG_WAVE_MODE, 25, 1) = 1 (as the compiler does for >512 VGPRs)
+    G1250_S_SETREG_IMM32_B32 0x641, 1   ; hwreg(HW_REG_WAVE_MODE, 25, 1) = 1 (set for >512 VGPRs)
     R4_S_MOV_B32 2, S_TTMP9
     R4_S_LOAD_B256 4, 0, 0
     R4_S_LOAD_B64 12, 0, 32

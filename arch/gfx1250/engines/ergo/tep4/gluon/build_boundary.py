@@ -49,7 +49,7 @@ CASES = {
         8,
     ),
     # one combine a tile height: the slot -> tile map divides by BLOCK_M (pair with the expert GEMMs)
-    # 16 warps: MI455X 2026-12-17, S = 448: 8 warps 17.9 us, 16 warps 12.4 us, 32 warps 23.6 us
+    # 16 warps
     "ergo_moe_combine_m16": (_ergo_moe_combine, combine_args(16), 16),
     "ergo_moe_combine_m32": (_ergo_moe_combine, combine_args(32), 16),
     # without the shared-expert push: ergo_dense_shdn pushes its partials to the shared inboxes itself

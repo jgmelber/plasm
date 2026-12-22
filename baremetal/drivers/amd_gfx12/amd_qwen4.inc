@@ -12,7 +12,7 @@
 ;   - 30x Gated DeltaNet (B=4 batched k_delta128_b4 + k_conv4_silu_b4)
 ;   - 10x Full Attention with partial RoPE + causal B=4 GQA
 ;   - 256-expert top-8 DP4A MoE + BF16 routers + shared expert
-;   - Layer-40 MTP=3 with compact 64K Q4_0 draft head + 0ms 5-slot rollback
+;   - Layer-40 MTP=3 with compact 64K Q4_0 draft head + 5-slot checkpoint rollback
 ;   - Direct MEC HQD batched PM4 submission (barrier=0 concurrent wave launch)
 ;     + sub-microsecond fence spin-poll (zero Linux, zero amdgpu.ko, zero ROCm)
 ; ============================================================================
@@ -68,7 +68,7 @@
 %define Q4_MAX_BATCH_DISPS      1400        ; entire B=4 (~1137 disps) fits in 1 kick
 %define Q4_NUM_KERNELS          55
 
-; --- VRAM Layout inside 24.97 GiB Flat Huge-Page Window (VA = M2_VA_BASE + off) ---
+; --- VRAM Layout inside 24.97 GiB Flat 2 MiB-Page Window (VA = M2_VA_BASE + off) ---
 %define Q4_VRAM_ARENA_OFF       0x02000000  ; 2 MiB: 40 kernels + host exchange + 1 MiB kernarg ring
 %define Q4_VRAM_STATE_OFF       0x02200000  ; 512 MiB: 5x 64 MiB checkpoint slots + KV + B=4 activations
 %define Q4_VRAM_DRAFT_Q4_OFF    0x22200000  ; 72 MiB (0x04800000): 64K Q4_0 draft LM head
@@ -3604,7 +3604,7 @@ q4_mtp_step:
     mov ecx,256
     call q4_run_hc_mix_q5k
 
-    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs, 603 GB/s) + Stage-2 Argmax
+    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs) + Stage-2 Argmax
     call q4_ka_alloc
     lea rdx,[rbx+Q4_ACT_ARGMAX_VAL]
     mov [r9+0x00],rdx
@@ -4290,7 +4290,7 @@ q4_forward_batch4:
     mov ecx,256
     call q4_run_hc_mix_b4_after_norm
 
-    ; B3: Chunked R=128 248K Q4_0 LM Head (1940 WGs, 577 GB/s) + 1-dispatch Stage-2 Argmax
+    ; B3: Chunked R=128 248K Q4_0 LM Head (1940 WGs) + 1-dispatch Stage-2 Argmax
     call q4_ka_alloc
     lea rdx,[rbx+Q4_ACT_ARGMAX_VAL]
     mov [r9+0x00],rdx
@@ -4552,7 +4552,7 @@ q4_run_prompt:
 .emit_done:
     mov r15d,[r8+rbx*4]
 
-    ; === 0.000 ms O(1) Checkpoint Commit for EVERY k in {0, 1, 2, 3}! ===
+    ; === O(1) Checkpoint Commit for every k in {0, 1, 2, 3} ===
     lea r9,[q4_b4_slots]
     mov eax,[r9+rbx*4]
     mov [q4_cur_slot],eax

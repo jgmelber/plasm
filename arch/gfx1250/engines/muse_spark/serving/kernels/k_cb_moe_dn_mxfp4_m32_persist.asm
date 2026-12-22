@@ -1,7 +1,7 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_dn_mxfp4_m32_persist.asm
 ; M_TILE=32 Persistent Active-Only High-BW Grouped MoE MXFP4 down_proj Kernel
-; (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64)
+; (2x MXFP4 weight reuse per tile)
 ; Target: gfx1250, Wave32, 4 waves/WG, N_TILE=128, SCALE_MODE=2, STAGES=3
 ; zero Barriers, 100% identical 96B kernarg ABI to k_cb_moe_dn_mxfp4_persist.asm
 ; Launch: block_x = 128, grid_x = 384 * 128, lds_bytes = 73728, vgprs = 96
@@ -125,7 +125,7 @@ bits 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 88, 56, 26, 88, 47, 35
 %endmacro
 
-; M16-only prefetch & consume macros (when valid_rows s83 <= 16: 2x fewer A loads & WMMAs)
+; M16-only prefetch & consume macros (when valid_rows s83 <= 16: only the first 16-row M-subtile)
 %macro PREFETCH_A_KH0_M16 0
     R4_GLOBAL_LOAD_B128  10, 3,  6, 0
     R4_GLOBAL_LOAD_B128  14, 3,  6, 16

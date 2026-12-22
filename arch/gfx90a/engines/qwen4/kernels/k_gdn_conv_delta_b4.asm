@@ -15,8 +15,7 @@
 ;   out_t = rq_t (gamma_t S_in^T q_t + sum_{s<=t} D(s,t) (k_s.q_t) u_s)
 ; So the only reductions over the 128 state rows are the 8 vectors
 ; S_in^T k_t, S_in^T q_t (one pass) and the Gram products k_s.k_t, k_s.q_t,
-; |q_t|^2, |k_t|^2 (from the conv outputs). 2 barriers in total (the old
-; kernel: 9, plus 8 serial wave reductions).
+; |q_t|^2, |k_t|^2 (from the conv outputs). 2 barriers in total.
 ;
 ; WG = hv * 8 + tile (16 V columns), 4 waves; wave w owns rows 32w .. 32w+31.
 ; Lane L = 16 rho + c: column c (tile*16 + c), rows 32w + 8 rho + i (i = 0..7).

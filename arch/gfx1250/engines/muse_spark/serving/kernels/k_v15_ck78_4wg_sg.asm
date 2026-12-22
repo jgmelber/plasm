@@ -396,7 +396,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         5, 51
 .own_ok:
 
-    ; Hide XGMI RTT behind x_hidden + 4-plane coalesced static gate table prefetches
+    ; Issue x_hidden + 4-plane static gate table prefetches before the XGMI wait
     R4_GLOBAL_LOAD_B128  28, 11, 8,  0              ; x_hidden[0..3]
     R4_GLOBAL_LOAD_B128  32, 11, 8,  16             ; x_hidden[4..7]
     R4_GLOBAL_LOAD_B128  64, 10, 12, 0              ; gate_tbl plane 0: [g0,t0,g1,t1]

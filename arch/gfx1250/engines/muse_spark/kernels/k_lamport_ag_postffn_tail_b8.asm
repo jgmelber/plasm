@@ -8,7 +8,7 @@
 ; + Optional Next-Layer input_layernorm (zero-centered -> out_bf16)
 ; Target: gfx1250, Wave32
 ;
-; Eliminates 4 inter-kernel barriers + 4 HBM4 round-trips on all 62 layers:
+; Fuses these 5 kernels into one on all 62 layers:
 ; k_reduce_splitk(sk=8) -> k_lamport_ag_8gpu_b128 ->
 ; k_rmsnorm_muse (post_ffn_norm, flags=5) -> k_res_gate_b8 (res_gate_ffn) ->
 ; k_rmsnorm_bf16_fused (next layer input_layernorm)

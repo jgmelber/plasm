@@ -2,8 +2,8 @@
 ; qwen4/kernels/k_ffn_fp8_b1.asm - CDNA4 (gfx950) Single-Dispatch 256-WG
 ; Mega-Fused B = 1 FP8 MoE + Shared-Expert FFN for Native MTP-3 Drafts
 ;
-; Replaces ALL 7 B=1 FP8 FFN dispatches per MTP step (21 dispatches across
-; 3 MTP-3 draft steps, ~90 us -> ~28-33 us, saving ~55-60 us/step):
+; One dispatch for ALL 7 B=1 FP8 FFN dispatches per MTP step (21 dispatches across
+; 3 MTP-3 draft steps):
 ;   1. Router BF16 GEMV [256][2048] + exact softmax/top-8/norm
 ;   2. Shared Expert Gate+Up BF16 [512][2048] x 2 + SwiGLU
 ;   3. Shared Expert Gate scalar F32 [1][2048]

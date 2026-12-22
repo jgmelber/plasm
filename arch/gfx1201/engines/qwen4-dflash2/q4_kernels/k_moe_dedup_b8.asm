@@ -7,7 +7,6 @@
 ;   v6/v7: uniq_slots[0..31] / [32..63] (init 0; 8 x 4-bit nibbles = u32)
 ;
 ; Vectorized 32-wide search via v_cmp_eq_u32 + v_cndmask (zero inner loop, zero LDS).
-; ~60x faster than serial LDS dedup
 ;
 ; Kernarg (40B): { u64 topk_ids, u64 uniq_ids, u64 uniq_mask, u64 uniq_slots, u32 n_pairs }
 ;   n_pairs = 64 for B=8 (8 tokens x 8 slots)

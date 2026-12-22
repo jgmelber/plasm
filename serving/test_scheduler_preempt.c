@@ -189,7 +189,7 @@ static void test_preempt_preserves_gen_toks_and_budget(void) {
     assert(reqs[1].prompt_len == 16); /* immutable for callers indexing tok_buf[prompt_len + emitted] */
 
     /* Complete this step: req[0] decodes (gen=17); if req[1] got a 1-page chunk (16 of 31 tokens),
-     * it must remain PREFILLING at seq_len=16 rather than transitioning to DECODING early! */
+     * it must remain PREFILLING at seq_len=16 rather than transitioning to DECODING early */
     assert(sched_step_complete(&sched, 0, 1, 0) == REQ_STATE_DECODING);
     if (reqs[1].pending_toks > 0) {
         int32_t st = sched_step_complete(&sched, 1, 0, 0);

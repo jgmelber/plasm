@@ -2,7 +2,7 @@
 ; serving/kernels/k_cb_moe_gu_mxfp4_m32_persist.asm
 ; M_TILE=32 Persistent Active-Only High-BW Grouped MoE MXFP4
 ; Gate+Up+SwiGLU + In-Epilogue OCP MXFP4 Quant Kernel
-; (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64)
+; (2x MXFP4 weight reuse per tile)
 ; Target: gfx1250, Wave32, 2 waves/WG, N_TILE=64, SCALE_MODE=2, STAGES=2
 ; zero Barriers, 100% identical 112B kernarg ABI to k_cb_moe_gu_mxfp4_persist.asm
 ; Launch: block_x = 64, grid_x = 576 * 64, lds_bytes = 53248, vgprs = 128
@@ -72,7 +72,7 @@ bits 64
     ISSUE_TDM_WU %1
 %endmacro
 
-; Fast M0-only prefetch (when valid_rows <= 16: only 3 global loads, 2x less A traffic)
+; Fast M0-only prefetch (when valid_rows <= 16: only 3 global loads)
 %macro PREFETCH_A_KH0_M0 0
     R4_GLOBAL_LOAD_B128  10, 3,  8,  0
     R4_GLOBAL_LOAD_B128  14, 3,  8,  16
@@ -530,7 +530,7 @@ times (256 - 64) db 0
     R4_S_CMP_GE_U32      S_WTAB_OFF, R_IMM(17)
     R4_S_CBRANCH_SCC1    .k_m32_start
 
-    ; --- Fast M0-only path (valid_rows <= 16: zero A1 loads, 2x fewer WMMAs) ---
+    ; --- Fast M0-only path (valid_rows <= 16: no A1 loads or M1 WMMAs) ---
     %assign _r 64
     %rep 32
     R4_V_MOV_B32_E32     _r, R_IMM(0)

@@ -2,7 +2,7 @@
 ; qwen4-dflash2/q4_kernels/k_gemv_q4_0_b8.asm - RDNA4 (gfx1201) 8-Token DP4A Q4_0xQ8_1
 ;
 ; Reads every Q4_0 weight ONCE from GDDR6 for all 8 tokens (two 4-token passes per weight load)
-; Uses <= 48 VGPRs (v0..v44 -> 48 VGPRs, avoids >48 VGPR occupancy cliff on gfx1201).
+; Uses <= 48 VGPRs (v0..v44 -> 48 VGPRs, within the 48-VGPR occupancy limit on gfx1201).
 ; Uses 2 lanes/block -> 512 elems/iter. Requires K % 512 == 0.
 ;
 ; Kernarg (48B):

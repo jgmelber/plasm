@@ -266,7 +266,7 @@ times (256 - 64) db 0
     C4_V_CMP_E64         C4_OP_CMP_EQ_U32, 26, R_IMM(0), R_VSRC(V_J4) ; j == 0
     C4_S_AND_B64         26, 26, 24                                   ; valid & (j == 0)
 %ifndef DF_MINP_HEX
-%define DF_MINP_HEX 0x3ca3d70a                  ; lossless min-p = 0.02 pruning on draft q_c (+2.6% tok/step on SPEED-Bench)
+%define DF_MINP_HEX 0x3ca3d70a                  ; lossless min-p = 0.02 pruning on draft q_c
 %endif
 %if DF_MINP_HEX != 0
     C4_S_MOV_B32_LIT     70, DF_MINP_HEX

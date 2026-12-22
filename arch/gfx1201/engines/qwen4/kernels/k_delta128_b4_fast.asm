@@ -5,7 +5,7 @@
 ;   - 256 WGs (32 heads x 8 V-tiles), block_x = 32 (1 Wave32/WG) -> 100% of
 ;     all 64 CUs active (4 WGs/CU) vs 50% idle GPU in k_delta128_b4 (32 WGs).
 ;   - 0 B LDS & 0 s_barrier (pure Wave32 DPP quad-broadcast + cross-lane sum).
-;   - 16x global_load_b128 + 16x global_store_b128/tok (8x fewer mem ops).
+;   - 16x global_load_b128 + 16x global_store_b128/tok.
 ;   - VOPD dual-issue (v_dual_mul_f32 + v_dual_fmac_f32) in Pass A & Pass B.
 ;   - 96 VGPRs (vs 168 VGPRs -> 2x occupancy), 4 checkpoints S_out[0..3] kept.
 ;
@@ -229,7 +229,7 @@ times (256 - 64) db 0
     R4_V_DUAL_MUL_F32    18, R_VSRC(7), 18, 19, R_VSRC(7), 19
 
     ; 3. Pass A: kv_mem[0..3] (v24..v27) = sum_{r=0..15} S[r, 0..3] * k_norm[i]
-    ; Ping-pong k_i across v8 / v10 to hide DPP-to-VOPD latency
+    ; Ping-pong k_i across v8 / v10 (DPP writes one while the VOPD reads the other)
     R4_V_MOV_B32_E32     24, R_IMM(0)
     R4_V_MOV_B32_E32     25, R_IMM(0)
     R4_V_MOV_B32_E32     26, R_IMM(0)
@@ -262,7 +262,7 @@ times (256 - 64) db 0
     R4_V_DUAL_MUL_F32    22, R_VSRC(6), 22, 23, R_VSRC(6), 23
 
     ; 4. Pass B: S[r] += k_norm[i] * delta; store S_out[t] (b128); out += S[r] * q_norm[i]
-    ; Ping-pong k_i (v8/v10) and q_i (v9/v11) to hide DPP-to-VOPD latency
+    ; Ping-pong k_i (v8/v10) and q_i (v9/v11) (DPP writes one while the VOPD reads the other)
     R4_V_MOV_B32_E32     24, R_IMM(0)
     R4_V_MOV_B32_E32     25, R_IMM(0)
     R4_V_MOV_B32_E32     26, R_IMM(0)

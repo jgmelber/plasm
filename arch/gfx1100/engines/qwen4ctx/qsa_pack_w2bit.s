@@ -1,5 +1,5 @@
 // arch/gfx1151/engines/qwen4ctx/qsa_pack_w2bit.s - Pack Q4_0 output.weight -> 2-bit Lloyd-Max W_2bit (gfx1151/gfx1201).
-// Runs ONCE at engine startup (~0.8 ms on R9700) to build the 135.1 MB 2-bit chunk-transposed head_screen shadow
+// Runs once at engine startup to build the 135.1 MB 2-bit chunk-transposed head_screen shadow
 // directly from g_output_w (Q4_0 [248320 x 2048], 286.1 MB) with zero offline packing tools
 //
 // Exact match to pack_exl3_int8.py:pack_w2bit_row (4-iteration Lloyd-Max per 128-element group):

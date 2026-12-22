@@ -13,7 +13,7 @@
 ; b = tgid / wgs_per_tok
 ; i = (tgid % wgs_per_tok) * 64 + tid
 ; Reads shared gate_w[i] across all B tokens in 1 single dispatch
-; (replaces 8x sequential per-token k_residual_gate_muse launches: -868/step).
+; (one launch for all B tokens instead of one k_residual_gate_muse per token).
 ;
 ; Kernarg (32B):
 ; +0x00: u64 x_io (f32[B, N], updated in-place)

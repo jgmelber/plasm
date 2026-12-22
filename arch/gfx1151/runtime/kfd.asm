@@ -544,7 +544,7 @@ kfd_init:
     mov [gpu_id],eax
     mov [node_idx],r13d
 
-    ; 1b. Read the node properties and derive the queue sizes KFD will check
+    ; 1b. Read the node properties and derive the queue sizes that KFD checks
     mov edi,r13d
     lea rsi,[s_props]
     call build_node_path
@@ -1273,8 +1273,8 @@ kfd_enqueue:
     mov eax,[queued_disps]
     inc eax
     mov [queued_disps],eax
-    ; Auto-kick GPU at dispatch #16 and every 64 dispatches thereafter so GPU
-    ; overlaps execution with CPU PM4 packet emission (~912 disps per verify).
+    ; Auto-kick GPU at dispatch #16 and every 64 dispatches thereafter, so the GPU starts on
+    ; the queued packets while the CPU is still writing the rest of the verify.
     test eax,63
     jz .auto_kick
     cmp eax,16
@@ -1577,11 +1577,11 @@ kfd_fault_check:
 ; cannot hold the engine's stdout/stderr pipes), opens /dev/kfd and the render node, does ACQUIRE_VM and
 ; stops itself (SIGSTOP). Once it is stopped, the parent checks that KFD lists its process
 ; (/sys/class/kfd/kfd/proc/<pid>), kills it, reaps it, and polls until that entry is gone (KFD has torn
-; the process down, ~10 ms). Every poll is non-blocking against one budget of ~2 s. When it runs out
+; the process down). Every poll is non-blocking against one budget of ~2 s. When it runs out
 ; before the child is reaped, the child is killed and reaped with a blocking wait4 (no zombie, and it has
 ; exited before the queue memory is allocated); when it runs out in the teardown poll, the child is
 ; already reaped and nothing is killed. The queue start goes on in both cases. If the entry is not
-; visible (a PID namespace: KFD uses the global pid) or a poll fails, a fixed 20 ms wait replaces the
+; visible (a PID namespace: KFD uses the global pid) or a poll fails, a fixed ts_20ms wait replaces the
 ; teardown poll. Any of these cases prints one "KFD start helper: ..." line on stderr. The helper's first
 ; syscall is prctl(PR_SET_PDEATHSIG, SIGKILL): if the parent dies first, a stopped helper is killed
 ; instead of being left behind. Preserves rbx, r12, r13.
@@ -1600,7 +1600,7 @@ kfd_helper_run:
     jmp .out
 .forked:
     mov ebx,eax                               ; helper pid (namespace-local)
-    mov r12d,2000                             ; poll budget, 1 ms steps
+    mov r12d,2000                             ; poll budget, ts_1ms steps
     lea rsi,[p_kfd_proc]                      ; proc_path = /sys/class/kfd/kfd/proc/<pid>
     lea rdi,[proc_path]
 .cp:

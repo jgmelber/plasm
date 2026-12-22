@@ -191,7 +191,7 @@ static int run_gpu_lmhead_topk16(const float *h_out_7x2048,
     memcpy((void *)g_gpu_xq8_va, tmp_q8, sizeof(tmp_q8));
     __builtin_ia32_sfence();
 
-    /* barrier=2 (acq=SYSTEM) invalidates GL2 once so all 1940 WGs read fresh VRAM x_q8 from L2/MALL! */
+    /* barrier=2 (acq=SYSTEM) invalidates GL2 once so all 1940 WGs read the fresh x_q8 */
     kfd_enqueue(g_gpu_code_va + 0x0000, g_gpu_io_va + 0x800,
                 DF_LMHEAD_N_CHUNKS * 64, 64, 8448, 2);
     kfd_enqueue(g_gpu_code_va + 0x2000, g_gpu_io_va + 0x900,
@@ -311,7 +311,7 @@ int df_cpu_draft_b8(
     }
     if (rc < 0) return rc;
 
-    // 6. Exact CPU CandidateSelector greedy bigram lattice walk (< 1 us)
+    // 6. Exact CPU CandidateSelector greedy bigram lattice walk
     return df_cpu_select_tokens(g_hp_out, g_top16_ids, g_top16_logits,
                                 anchor_tok, draft_out_7);
 }

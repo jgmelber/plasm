@@ -78,7 +78,7 @@ typedef struct {
 
 #define OFL_MAX_DEFER   64      /* requests waiting for their restore */
 #define OFL_RID_WAIT    (-2)    /* planned (pins held), restore_begin not yet called: no ring room */
-#define OFL_FIT_WAIT_NS 20000000ull   /* wait up to 20 ms for copy ring room, then recompute (time: idle ticks spin) */
+#define OFL_FIT_WAIT_NS 20000000ull   /* copy ring room wait limit, then recompute (time: idle ticks spin) */
 #define OFL_WIN_SLOTS   16      /* >= KV_SWA_WINDOW_PAGES (8 at W128) */
 
 typedef struct {

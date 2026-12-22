@@ -9,7 +9,7 @@
 ; 16 rescored candidates, apply exact Muse Spark softcap (20.0 * tanh),
 ; and write (out_val[tok], out_idx[tok]).
 ;
-; 100% bit-exact greedy argmax for M=1..1024 with ~2x faster FP8 WMMA lm_head
+; 100% bit-exact greedy argmax for M=1..1024 over an FP8 WMMA lm_head screen
 ;
 ; Kernarg (64B):
 ; +0x00: u64 out_val (f32[B])

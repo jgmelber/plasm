@@ -85,11 +85,7 @@ SWEEP = [
     (128, 256, 64, 4, 8),
 ]
 
-# production images (M = 448 compiled, M a runtime arg). MI455X 2026-12-17, weights rotated over 40 warmed
-# copies (cold HBM): qkv 23.2 us (floor 6.3), wo 18.3 us (5.0), lmhead 264 us (160). Per 64-wide K step a
-# 128x128 tile costs ~0.30 us from HBM vs ~0.19 us warm (HBM latency, not bandwidth); ~5 us fixed a launch.
-# Tried without gain: 8 warps, 128x256 / 256x128 / 256x256 tiles, BLOCK_K 32/128, 8-12 buffers, L2 prefetch
-# of W 4-16 tiles ahead; split-K past one wave of workgroups (LDS > 160 KB: one workgroup a CU) is slower.
+# production images (M = 448 compiled, M a runtime arg).
 CASES = {
     "ergo_dense_qkv": ("qkv", 128, 128, 64, 6, 4, 3, 1, 0),
     "ergo_dense_wo": ("wo", 128, 128, 64, 6, 4, 1, 1, 0),
@@ -98,9 +94,9 @@ CASES = {
     "ergo_dense_l0up": ("l0up", 64, 128, 128, 3, 4, 1, 1, 0),
     "ergo_dense_l0dn": ("l0dn", 64, 128, 128, 3, 4, 1, 1, 0),
     "ergo_dense_lmhead": ("lmhead", 128, 128, 64, 4, 4, 1, 1, 0),
-    "ergo_dense_router": ("router", 64, 64, 128, 4, 4, 4, 1, 0),  # 8.0 us (k64 s8: 8.95, s16: 15.1, s1: 19.1)
+    "ergo_dense_router": ("router", 64, 64, 128, 4, 4, 4, 1, 0),
     "ergo_dense_draft_gateup": ("dgu", 64, 128, 128, 3, 4, 1, 1, 0),
-    "ergo_dense_draft_down": ("ddn", 128, 128, 64, 6, 4, 1, 1, 0),  # 10.4 us (64x128 s16: 15.7)
+    "ergo_dense_draft_down": ("ddn", 128, 128, 64, 6, 4, 1, 1, 0),
 }
 
 if __name__ == "__main__":

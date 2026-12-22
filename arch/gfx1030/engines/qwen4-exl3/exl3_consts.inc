@@ -108,7 +108,7 @@ struc Exl3Layer
 endstruc
 
 %ifdef EXL3_INT8_B16
-%define ST_N_SLOTS              17      ; 17-slot checkpoint ring (0ms rollback on k=0..15)
+%define ST_N_SLOTS              17      ; 17-slot checkpoint ring (O(1) rollback on k=0..15)
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 1280 MiB state BO) ---
 %define ST_SLOT_STRIDE      0x04000000  ; 64 MiB per state slot (GDN + Conv + PLE)
@@ -165,7 +165,7 @@ endstruc
 %define ACT_EXL3_XH2        0x4AE20000  ; fp16[16 * 2048]     (64 KiB)
 %define ST_TOTAL_SIZE       0x50000000  ; 1280 MiB
 %else
-%define ST_N_SLOTS              9       ; 9-slot checkpoint ring (0ms rollback on k=0..7)
+%define ST_N_SLOTS              9       ; 9-slot checkpoint ring (O(1) rollback on k=0..7)
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 768 MiB state BO) ---
 %define ST_SLOT_STRIDE      0x04000000  ; 64 MiB per state slot (GDN + Conv + PLE)

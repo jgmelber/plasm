@@ -7,7 +7,7 @@
 //     64x128 tile, 8 waves (256 threads = 2x4 wave grid), 18,960 B LDS, and <= 112 VGPRs.
 //   - Identical K-loop to big2d v2 (zero regression on EPI_NONE kernels).
 //   - NEW fast path for kslices == 1 && epi.mode != EPI_NONE:
-//       * zero global y reads/writes/zeroing (saves ~7.56 GB/step HBM4 traffic at M=1024).
+//       * zero global y reads/writes/zeroing.
 //       * zero B_COUNTERS atomics and zero wg_barrier() in epilogue
 //       * Reuses dead double-buffer half s_x_raw[buf ^ 1] (9,216 B) with disjoint per-wave
 //         XOR-swizzled intra-wave LDS transposes (intra-wave s_wait_dscnt 0 only):

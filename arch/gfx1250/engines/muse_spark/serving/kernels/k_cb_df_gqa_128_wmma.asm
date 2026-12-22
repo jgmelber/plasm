@@ -3,7 +3,7 @@
 ; WMMA 16x16x32 BF16 FlashAttention for Batched DFlash2 Non-Causal Block GQA (d=128)
 ; Target: gfx1250, Wave32, 8 Wave32s/WG = 1 req_idx, all 8 Q heads share K/V
 ;
-; - 64x less HBM4 K/V traffic vs k_cb_df_gqa_128.asm (all 8 tokens x 8 Q heads share 1 K/V load)
+; - all 8 tokens x 8 Q heads share 1 K/V load (k_cb_df_gqa_128.asm loads K/V per token and head)
 ; - 16 keys/tile via native v_wmma_f32_16x16x32_bf16 (zero per-key WAVE32_SUM stalls)
 ; - Cuts DFlash2 GQA at c=64 from
 ;

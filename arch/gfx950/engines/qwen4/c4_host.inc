@@ -245,7 +245,7 @@ c4_init_seqs:
 ; the accept of the last verify for all slots, print + free the stopped slots), the
 ; prefill of the next request(s) (_start.mp_next .. c4_slot_end), c4_resume.
 ; Step N is then built without an accept: the host adds K_s / k_last_s of each slot
-; to the patch fields (c4_p0_apply). Host positions = r14 + N, r14 = min P - N, so
+; to its patch fields (c4_p0_apply). Host positions = r14 + N, r14 = min P - N, so
 ; K_s = P_s - min P >= 0.
 
 c4_now:                         ; rax = CLOCK_MONOTONIC ns; keeps the other registers

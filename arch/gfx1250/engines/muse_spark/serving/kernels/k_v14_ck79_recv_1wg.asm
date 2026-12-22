@@ -5,7 +5,7 @@
 ; d3_post_push_n64.asm into own_ag_inbox[slot][p] + reads local rank's 2048-col
 ; shard from local_in, then executes:
 ;   - Single-loop parallel 3-peer AG poll (3x B128_SYS for p != my_rank) with
-;     -0.0 (0x8000) sentinel + MSG_RTN_GET_REALTIME timeout (<= 5 ms = 500,000
+;     -0.0 (0x8000) sentinel + MSG_RTN_GET_REALTIME timeout (<= 500,000
 ;     ticks @ 100 MHz) + finite poll cap + peer-visible SCOPE_SYS sticky
 ;     health/abort word + uniform 8-wave exit around every s_barrier.
 ;   - Immediate same-round B128_SYS self-clear of active rows 0..M-1 (3 remote
@@ -35,7 +35,7 @@
 ;   +0x4C: f32 inv_temp       (1.0 / 0.3 = 3.3333333f)
 ;   +0x50: u32 my_rank        (0..3)
 ;   +0x54: u32 ag_slot_off    (ag_slot << 26)
-;   +0x58: u32 timeout_ticks  (<= 500000 = 5 ms @ 100 MHz; 0 -> 500000)
+;   +0x58: u32 timeout_ticks  (<= 500000 @ 100 MHz; 0 -> 500000)
 ;   +0x5C: u32 max_polls      (finite poll cap; 0 -> 0x00100000)
 ; ============================================================================
 bits 64
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .in_bounds:
 
-    ; Enforce bounded realtime timeout (<= 5 ms = 500,000 ticks) and finite poll cap
+    ; Enforce bounded realtime timeout (<= 500,000 ticks) and finite poll cap
     R4_S_MOV_B32_LIT     28, MAX_TIMEOUT_TICK
     R4_S_CMP_EQ_U32      26, R_IMM(0)
     R4_S_CBRANCH_SCC1    .set_def_to

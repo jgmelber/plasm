@@ -6,7 +6,7 @@
 ; Processes R rows (1..64) in ONE dispatch (1 WG of 256 threads per row):
 ;   Pass 1: Full-vocab scan -> exact (row_max, row_argmax, row_min) via LDS tree.
 ;   Pass 2: 4-ary float-key binary search -> exact threshold tau where
-;           count(val > tau) in [256..511] (or diff <= 1 on massive float tie).
+;           count(val > tau) in [256..511] (or diff <= 1 on a wide float tie).
 ;   Pass 3a: Count per-thread (val > tau) and (val == tau) + race-free
 ;            Hillis-Steele LDS prefix sum -> deterministic output offsets.
 ;   Pass 3b: Coalesced write of all qualifying (val, idx) up to 512 entries
@@ -312,7 +312,7 @@ times (256 - 64) db 0
 
 .bs_fallback:
     ; If lo_moved == 1: count(val > lo_key) >= 512 and hi - lo <= 1 => tau = k2f(hi_key)
-    ; If lo_moved == 0: lo is still row_min (massive tie at row_min) => tau = row_min (s16)
+    ; If lo_moved == 0: lo is still row_min (tie at row_min) => tau = row_min (s16)
     R4_S_CMP_EQ_U32      38, R_IMM(0)
     R4_S_CBRANCH_SCC1    .bs_fb_min
     S_K2F                20, 19

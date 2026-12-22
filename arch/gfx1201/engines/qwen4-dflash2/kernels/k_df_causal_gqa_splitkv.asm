@@ -5,13 +5,13 @@
 ; Replaces single-wave sequential k_df_causal_gqa.asm:
 ;   - GQA-8 Grouped: 1 WG (block_x = 64 = 2 Wave32s) handles ALL 8 Q heads of
 ;     a (tok, kvh) group simultaneously (Wave 0: Q heads kvh*8+0..3,
-;     Wave 1: Q heads kvh*8+4..7), sharing K/V loads in L0/L1 (8x less KV BW).
+;     Wave 1: Q heads kvh*8+4..7), sharing K/V loads in L0/L1.
 ;   - 128-bit coalesced vector loads: each lane (0..31) owns 4 contiguous dims
 ;     (d = lane*4 .. lane*4+3) -> 1 GLOBAL_LOAD_B128 for K and 1 for V
 ;   - zero LDS and zero s_barrier in the entire kernel. Wave32 dot reductions
 ;     use 4 single-cycle DPP ops + 1 ds_bpermute_b32(lane ^ 16).
-;   - Split-KV across n_splits = (1 << split_shift) WGs per (tok, kvh) saturates
-;     all 64 CUs on Navi 48 even at L_ctx = 512..2048
+;   - Split-KV across n_splits = (1 << split_shift) WGs per (tok, kvh) spreads
+;     the work over the 64 CUs of Navi 48 at L_ctx = 512..2048
 ;
 ; Outputs partial (acc[128], m, l) per (tok, h, sp) to feed k_df_gqa_reduce.asm:
 ;   partial_acc[ ((tok*16 + h) * n_splits + sp) * 128 + d ]  (float)

@@ -424,7 +424,7 @@ static void test_mxfp4_repacker(void) {
     run_repack_case("TP4 w1/w3 PRESWAP [2304x5120 -> r3 576x5120]",
                     2304, 5120, 3 * 576, 576, 0, 5120, 5120, DSV41_MXFP4_SCALE_WMMA_PRESWAP);
 
-    /* Backbone & DSpark TP4 row-split w2: [5120, 2304] -> rank 1 slice [5120, 576] (unpadded & 640-padded!) */
+    /* Backbone & DSpark TP4 row-split w2: [5120, 2304] -> rank 1 slice [5120, 576] (unpadded & 640-padded) */
     run_repack_case("TP4 w2 RAW unpadded [5120x2304 -> r1 5120x576]",
                     5120, 2304, 0, 5120, 1 * 576, 576, 576, DSV41_MXFP4_SCALE_RAW);
     run_repack_case("TP4 w2 RAW WMMA-pad [5120x2304 -> r1 5120x640]",
@@ -650,7 +650,7 @@ static void test_header_verification_regressions(void) {
           plan.tensors[0].header_verified, plan.tensors[1].header_verified);
 
     /* (e) Partial second scan IMMEDIATELY after valid first scan on SAME plan:
-     * must clear stale header_verified=1 & hdr_* on absent shard's tensor! */
+     * must clear stale header_verified=1 & hdr_* on absent shard's tensor */
     CHECK(make_dir_checked(dir_partial) == 0, "mkdir partial");
     snprintf(fa, sizeof(fa), "%s/a.safetensors", dir_partial);
     CHECK(write_synth_safetensors(fa, hdr_t0_ok, 10240) == 0, "write partial/a");

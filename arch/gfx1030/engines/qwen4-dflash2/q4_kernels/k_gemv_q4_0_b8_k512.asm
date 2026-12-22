@@ -1,11 +1,11 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q4_0_b8_k512.asm - RDNA4 (gfx1201) 2-Row/Wave B=8 Q4_0 (K=512)
 ;
-; Specifically targets ffn_down_shexp (M=2048, K=512, 40x/step):
+; Specifically targets ffn_down_shexp (M=2048, K=512, 40 calls/step):
 ;   - 1 Wave32 (block_x=32) computes 2 rows in parallel:
 ;       row_in_wave = lane >> 4 (0..1), blk = lane & 15 (0..15) -> 32/32 lanes active
 ;   - Each lane handles 1 full Q4_0 block (32 elems) with b128 loads -> zero K-loop
-;   - 2x fewer WGs (1024 WGs), 0 B LDS, zero barriers, 4-step DPP only (zero ds_bpermute)
+;   - 1024 WGs, 0 B LDS, zero barriers, 4-step DPP only (zero ds_bpermute)
 ;   - 48 VGPRs (max occupancy), single-read W_q4_0 with double-buffered 2-token streaming.
 ;
 ; Kernarg (48B, identical to k_gemv_q4_0_b8.asm):

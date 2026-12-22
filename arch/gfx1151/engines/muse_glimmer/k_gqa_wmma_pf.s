@@ -8,9 +8,9 @@
 //   - Exact ABI & bit-identical numerical match to k_gqa_wmma_pf.asm (gfx1201)
 //   - 8 consecutive Q tokens (8 Wave32s) share ONE KV head & cooperatively load
 //     K[16, 128] (4 KiB XOR-swizzled LDS) + V[16, 128] (4 KiB LDS) in 100% coalesced bursts:
-//       * 8x KV DRAM/L2 bandwidth reuse (2x over BQ=4; massive win at 16K..128K on Halo 256 GB/s)
+//       * each K/V tile load is shared by the 8 Q tokens
 //       * 1 global_load_b128 for K + 1 global_load_b128 for V per thread (half the loads/stores)
-//       * 32B-chunk XOR swizzle on K LDS (4x fewer LDS bank conflicts)
+//       * 32B-chunk XOR swizzle on K LDS
 //       * Boundary-tile OOB V[t] zero mask for exact RDNA3.5 WMMA batch invariance
 //   - Automatic barrier-free fallback path (private 2 KiB LDS/wave = 16 KiB total) for tail/CB WGs
 //

@@ -508,7 +508,7 @@ smp_init:
     mov edi,SMP_BOOT_PDPT_PA
     mov qword [rdi],(SMP_BOOT_PD_PA   | 0x03)
     mov edi,SMP_BOOT_PD_PA
-    mov qword [rdi],0x0000000000000083          ; 2 MiB huge page at 0x0
+    mov qword [rdi],0x0000000000000083          ; 2 MiB page at 0x0
 
     ; 2. Copy 16->32->64 AP trampoline blob to physical 0x8000
     lea rsi,[smp_trampoline_start]
@@ -524,7 +524,7 @@ smp_init:
     mov [rdi+8],rax                             ; SMP_MB_ENTRY64
     mfence
 
-    ; 4. Batched INIT-SIPI-SIPI across r12d target APs (wakes 63 APs in ~11 ms)
+    ; 4. Batched INIT-SIPI-SIPI across r12d target APs
     lea r13,[smp_apic_ids]
 
     ; Phase 4a: Send INIT IPI to all target APs
@@ -538,7 +538,7 @@ smp_init:
     inc ebx
     jmp .init_lp
 .init_wait:
-    mov edi,10000                   ; 10 ms standard INIT-to-SIPI delay
+    mov edi,10000                   ; INIT-to-SIPI delay: 10 milliseconds
     call smp_delay_us
 
     ; Phase 4b: Send first SIPI (vector 0x08 -> 0x8000) to all target APs
@@ -552,7 +552,7 @@ smp_init:
     inc ebx
     jmp .sipi1_lp
 .sipi1_wait:
-    mov edi,200                     ; 200 us SIPI-to-SIPI delay
+    mov edi,200                     ; SIPI-to-SIPI delay: 200 microseconds
     call smp_delay_us
 
     ; Phase 4c: Send second SIPI (vector 0x08 -> 0x8000) to all target APs
@@ -569,9 +569,9 @@ smp_init:
     mov edi,200
     call smp_delay_us
 
-    ; 5. Wait up to 50 ms for all r12d APs to report online (target = r12d + 1)
+    ; 5. Wait (timeout in r15d) for all r12d APs to report online (target = r12d + 1)
     lea r14d,[r12d+1]
-    mov r15d,500                    ; 500 * 100 us = 50 ms timeout
+    mov r15d,500                    ; 500 polls x 100 microseconds
 .wait_online:
     mov eax,[smp_online_cnt]
     cmp eax,r14d

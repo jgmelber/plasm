@@ -23,8 +23,8 @@
 ;      clang -mcpu=gfx1250 memory model codegen).
 ;   5. Skip reloading the winning wave's own slice (s == k_slice) from L2:
 ;      read it directly from wave-private LDS[0..2047] via 4x ds_load_b128
-;      overlapped with peer M8_LOAD4_DEV loads (-25% L2 loads for sk=4,
-;      -12.5% for sk=8) while preserving exact s=0..sk-1 FP32 addition order.
+;      overlapped with peer M8_LOAD4_DEV loads (only the sk-1 peer slices are
+;      read from L2) while preserving exact s=0..sk-1 FP32 addition order.
 ;   6. Short-circuit empty rows (M < 8) via s_cbranch_execz in partial stores,
 ;      scale_A loads, peer M8_LOAD4_DEV loads, and C_out stores.
 ; ============================================================================

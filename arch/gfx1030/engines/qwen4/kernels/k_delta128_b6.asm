@@ -4,7 +4,7 @@
 ; Keeps each thread j's ENTIRE 128-float column S[0..127, j] in VGPRs v32..v159
 ;   - Loads S_in ONCE from VRAM (60 MiB total)
 ;   - Runs n_tok (4, 5, or 6) tokens purely in VGPRs + LDS, storing S_out[t]
-;     once per token for 0.000ms O(1) checkpoint rollback on ANY k in 0..5
+;     once per token for O(1) checkpoint rollback on ANY k in 0..5
 ;
 ; Kernarg (128B):
 ;   +0x00: u64 gdn_out_q8_base (stride 5120B per token)

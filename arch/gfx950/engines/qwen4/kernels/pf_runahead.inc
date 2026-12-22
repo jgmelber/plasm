@@ -1,6 +1,6 @@
 ; ============================================================================
 ; pf_runahead.inc - in-kernel run-ahead weight prefetch (gfx950).
-; The host adds extra WGs (tgid >= n_real) to a latency-bound kernel. They skip
+; The host adds extra WGs (tgid >= n_real) to a kernel. They skip
 ; the body and stream read-only weight ranges of a later layer into the MALL
 ; with coalesced dwordx4 loads (results unused: outputs stay bit-identical).
 ; The real WGs pay 3 instructions. Kernarg +%1 (u64): table pointer, read only

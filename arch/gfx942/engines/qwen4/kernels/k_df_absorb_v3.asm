@@ -163,7 +163,7 @@ times (256 - 64) db 0
 
     ; SK2: N_KC=80, 5 chunks/wave, start_kc = (ksplit*8 + wave_id) * 5
     C4_S_AND_B32         24, 2, R_IMM(1)            ; ksplit
-    C4_S_LSHR_B32        25, 2, R_IMM(1)            ; rb (0..127, optimal striped HBM)
+    C4_S_LSHR_B32        25, 2, R_IMM(1)            ; rb (0..127, striped over HBM)
     C4_S_LSHL_B32        26, 24, R_IMM(3)
     C4_S_ADD_U32         26, 26, 18
     C4_S_MUL_I32         26, 26, R_IMM(5)           ; start_kc (0..75)
@@ -286,7 +286,7 @@ times (256 - 64) db 0
     C4_V_RCP_F32         V_D + 1, R_VSRC(V_DX + 1)
     C4_V_RCP_F32         V_D + 2, R_VSRC(V_DX + 2)
     C4_V_RCP_F32         V_D + 3, R_VSRC(V_DX + 3)
-    C4_V_MUL_F32_LIT     V_T + 0, 0x3C010204, V_DX + 0 ; d_x[0..3] hide trans latency
+    C4_V_MUL_F32_LIT     V_T + 0, 0x3C010204, V_DX + 0 ; d_x[0..3] while the v_rcp_f32 results land
     C4_V_MUL_F32_LIT     V_T + 1, 0x3C010204, V_DX + 1
     C4_V_MUL_F32_LIT     V_T + 2, 0x3C010204, V_DX + 2
     C4_V_MUL_F32_LIT     V_T + 3, 0x3C010204, V_DX + 3

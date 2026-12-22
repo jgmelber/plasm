@@ -3,8 +3,8 @@
 ;
 ; Tap-only variant of 4-WG/Token (4*M WGs) Fused 1-Hop TP4 Post-FFN Tail
 ; (`ck79_4wg_sg_pk` + fused DFlash2 BF16 RNE tap capture for the 5 tap layers
-; {1, 16, 30, 44, 59} only; the 57 ordinary layers keep ck79_4wg_sg_pk with
-; zero overhead).
+; {1, 16, 30, 44, 59} only; the 57 ordinary layers keep ck79_4wg_sg_pk
+; unchanged).
 ;
 ; Exact fusion design (Pair #1, zero new waits, zero VGPR/occupancy regression):
 ;   - Identical to static_gate_4wg_unit/ck79_4wg_sg.asm (INT_PACK=1) on ALL

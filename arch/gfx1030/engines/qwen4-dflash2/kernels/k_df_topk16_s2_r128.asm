@@ -9,7 +9,6 @@
 ; Key optimizations:
 ;   - 1 WG per row, block_x = 256 (8 Wave32s), only 64 B LDS, 36 VGPRs
 ;   - 8x load-batched global reads (8 in-flight loads per s_wait_loadcnt 0)
-;     saturates MALL/L2 bandwidth -> ~5x faster than serial loads
 ;   - 128-bit per-thread skip mask in v16..v19 (zero mutation of input partials,
 ;     100% mathematically exact for any N <= 32768).
 ;   - Fast 5-step Wave32 bpermute + 8-wave LDS exchange (2 barriers/k).

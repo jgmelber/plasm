@@ -1,6 +1,6 @@
 ; ============================================================================
 ; pf_host.inc - run-ahead weight prefetch, host side (kernels/pf_runahead.inc).
-; In the B = 4 verify pass, latency-bound host kernels get extra WGs that stream
+; In the B = 4 verify pass, selected host kernels get extra WGs that stream
 ; read-only weights of a later layer into the MALL. Per (layer, host) a list of
 ; ranges in g_state + ACT_PF_TAB (built once at load). -DPF_CFG=0: off.
 ; 16-prompt bench (round 4): back-half hosts of layer L win over the front hosts
@@ -9,7 +9,7 @@
 ; ============================================================================
 %ifndef PF_CFG
 %ifdef FP8
-%define PF_CFG 0                ; FP8 (BF16 dense): no gain (A/B 505 vs 504 ms decode, PF on vs off)
+%define PF_CFG 0                ; FP8 (BF16 dense): PF off
 %else
 %define PF_CFG 1
 %endif

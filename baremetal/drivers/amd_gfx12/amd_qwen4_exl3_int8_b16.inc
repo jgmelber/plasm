@@ -58,7 +58,7 @@
 %define Q4_MAX_BATCH_DISPS      3072        ; full EXL3 B=16 verify (~1650 disps) fits in 1 kick
 %define Q4_USE_PREBAKED_IB      1           ; 1 = Pre-baked PACKET3_INDIRECT_BUFFER replay
 
-; --- VRAM Layout inside 26 GiB Flat Huge-Page Window (VA = M2_VA_BASE + off) ---
+; --- VRAM Layout inside 26 GiB Flat 2 MiB-Page Window (VA = M2_VA_BASE + off) ---
 %define Q4_VRAM_ARENA_OFF       0x02000000  ; 4 MiB: 55 kernels + host exchange + 2.875 MiB kernarg ring
 %define Q4_VRAM_IB_OFF          0x02400000  ; 17 MiB: 17x pre-baked Verify B=16 IBs (512K PM4 + 512K KA / slot)
 %define Q4_IB_SLOT_STRIDE       0x00100000  ; 1 MiB per slot (17 slots = 17 MiB -> 0x03500000)
@@ -4188,7 +4188,7 @@ q4_bake_verify_ibs:
 ; q4_gdn_sparse_replay(edi = m in 0..14 with (m & 3) != 3)
 ; Replays 1..3 tokens of k_delta128_b8_sparse across all 30 independent GDN
 ; layers from nearest 4-token checkpoint (q4_gdn_cur, slot[3], slot[7], or slot[11]),
-; barrier=0 between layers, ~0.28 ms total, async with 64C CPU draft
+; barrier=0 between layers, async with 64C CPU draft
 ; ----------------------------------------------------------------------------
 q4_gdn_sparse_replay:
     push rbx
@@ -4287,7 +4287,7 @@ q4_gdn_sparse_replay:
     cmp r14d,Q4_N_LAYER
     jb .rep_lyr
 
-    ; Async GPU kick when 64-core CPU drafter is active (~0.28 ms 100% hidden)
+    ; Async GPU kick when 64-core CPU drafter is active
     cmp dword [df_cpu_enabled],0
     je .rep_sync_wait
     lea rdi,[amd_m2_pkt_buf]
@@ -6046,7 +6046,7 @@ q4_run_prompt:
 .m_done:
     mov r15d,[r8+rbx*4]                 ; bonus next anchor token (before freeing stack)
     add rsp,64
-    ; Sparse GDN checkpoint commit: S_out[3,7,11] are 0.000ms; async 1..3-tok replay otherwise
+    ; Sparse GDN checkpoint commit: S_out[3,7,11] need no replay; async 1..3-tok replay otherwise
     mov eax,ebx
     and eax,3
     cmp eax,3

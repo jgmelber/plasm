@@ -7,7 +7,7 @@
 ;
 ; Upgraded for M3-AMD multi-dispatch LLM inference:
 ;   - 64 KiB PM4 compute ring (16,384 dwords) with TYPE-3 NOP wrap-pad guard
-;   - 2 GiB contiguous flat VRAM GPUVM (PDB2->PDB1->2xPDB0 2 MiB huge pages)
+;   - 2 GiB contiguous flat VRAM GPUVM (PDB2->PDB1->2xPDB0 2 MiB pages)
 ;     at VA 0x2000_0200_0000 .. 0x2000_7FFF_FFFF (CPU = BAR0 + (VA - 0x2000_0000_0000))
 ;   - Batched PM4 dispatch helpers (amd_m2_emit_acquire, amd_m2_queue_dispatch,
 ;     amd_m2_fence_kick_wait) for single-kick full-token LLM execution
@@ -118,7 +118,7 @@
 %define M2_VA_CODE                  0x0000200000000000
 %define M2_VA_KERNARG               0x0000200000001000
 %define M2_VA_OUT                   0x0000200000002000
-%define M3_AMD_VRAM_VA_START        0x0000200002000000  ; 2 GiB flat huge-page VRAM arena
+%define M3_AMD_VRAM_VA_START        0x0000200002000000  ; 2 GiB flat 2 MiB-page VRAM arena
 
 ; PM4 SH_REG offsets relative to PACKET3_SET_SH_REG_START (0x2C00, GC base0 = 0x1260)
 %define SH_COMPUTE_START_X          0x0204
@@ -1085,9 +1085,9 @@ amd_m2_activate_hqd:
     ret
 
 ; ----------------------------------------------------------------------------
-; amd_m2_setup_compute_gpuvm() - 4-Level GFXHUB GPUVM with 2 GiB VRAM Huge Pages
+; amd_m2_setup_compute_gpuvm() - 4-Level GFXHUB GPUVM with 2 GiB VRAM in 2 MiB Pages
 ;   - VA 0x2000_0000_0000..+0x2FFF: 4 KiB leaves for k_smoke (PTB[0..2])
-;   - VA 0x2000_0200_0000..0x2000_7FFF_FFFF: 1,008 x 2 MiB VRAM huge pages
+;   - VA 0x2000_0200_0000..0x2000_7FFF_FFFF: 1,008 x 2 MiB VRAM pages
 ;     mapping 0-based VRAM offsets 0x0200_0000 .. 0x7FFF_FFFF directly
 ; ----------------------------------------------------------------------------
 amd_m2_setup_compute_gpuvm:
@@ -1150,11 +1150,11 @@ amd_m2_setup_compute_gpuvm:
 
 %ifdef HAVE_QWEN4
     ; Map 26 GiB of contiguous flat VRAM (0x0200_0000 .. 0x6_7FFF_FFFF) via
-    ; 26 x 4 KiB PDB0 pages at M2_VRAM_PTB_POOL_OFF using 2 MiB huge-page leaves
+    ; 26 x 4 KiB PDB0 pages at M2_VRAM_PTB_POOL_OFF using 2 MiB page leaves
     ; (AMDGPU_PDE_PTE_GFX12 | FRAG(9) | MTYPE_NC(0) | VALID|EXEC|READ|WRITE).
     ;   - PDB0[0][0]       -> M2_VRAM_PTB_OFF (4 KiB leaves for k_smoke)
-    ;   - PDB0[0][16..511] -> 496 x 2 MiB huge pages (0x0200_0000 .. 0x3FFF_FFFF)
-    ;   - PDB0[1..25][0..511] -> 25 * 512 x 2 MiB huge pages (0x4000_0000 .. 0x6_7FFF_FFFF)
+    ;   - PDB0[0][16..511] -> 496 x 2 MiB pages (0x0200_0000 .. 0x3FFF_FFFF)
+    ;   - PDB0[1..25][0..511] -> 25 * 512 x 2 MiB pages (0x4000_0000 .. 0x6_7FFF_FFFF)
     push rdx
     push rsi
     push rdi
@@ -1165,7 +1165,7 @@ amd_m2_setup_compute_gpuvm:
     mov ecx,(26 * 4096) / 8
     rep stosq
 
-    ; r8 = 2 MiB huge-page leaf flags (rbx | FRAG(9))
+    ; r8 = 2 MiB page leaf flags (rbx | FRAG(9))
     mov r8,rbx
     or r8,(9 << AMD_PTE_FRAG_SHIFT)
 
@@ -1187,7 +1187,7 @@ amd_m2_setup_compute_gpuvm:
     ; PDB0[0][0] -> 4 KiB PTB for k_smoke
     mov rax,(M2_VRAM_PTB_OFF | AMD_PTE_VALID)
     mov [rdi],rax
-    mov ecx,16                          ; start huge pages at 32 MiB (0x0200_0000)
+    mov ecx,16                          ; start 2 MiB pages at 32 MiB (0x0200_0000)
 .q4_ent_lp:
     cmp ecx,512
     jae .q4_gib_next

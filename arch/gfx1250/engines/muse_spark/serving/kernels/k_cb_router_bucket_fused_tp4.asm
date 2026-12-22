@@ -7,7 +7,7 @@
 ; - Phase 1 (8 waves in parallel): computes Top-8 router + EP4 remap for tokens
 ;   m = wave_id, wave_id+8, ... < M; writes global topk_ids & topk_weights AND
 ;   stashes local_ids[m, 0..7] in LDS[2048 + m*32].
-; - Intra-WG s_barrier (~10 ns, zero global memory traffic for topk_ids).
+; - Intra-WG s_barrier (Phase 2 reads local_ids from LDS, not global memory).
 ; - Phase 2 (8 waves in parallel): counts all 64 local experts from LDS, prefix-
 ;   sums tile offsets, writes meta_out & tile_local_e (with optional pack_valid),
 ;   and scatters tile_tok_ids & tok_tile_slot in exact deterministic order

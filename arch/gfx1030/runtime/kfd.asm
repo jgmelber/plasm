@@ -1138,8 +1138,8 @@ kfd_enqueue:
     mov eax,[queued_disps]
     inc eax
     mov [queued_disps],eax
-    ; Auto-kick GPU at dispatch #16 and every 64 dispatches thereafter so GPU
-    ; overlaps execution with CPU PM4 packet emission (~912 disps per verify).
+    ; Auto-kick GPU at dispatch #16 and every 64 dispatches thereafter, so the GPU starts on
+    ; the queued packets while the CPU is still writing the rest of the verify.
     test eax,63
     jz .auto_kick
     cmp eax,16
@@ -1256,7 +1256,7 @@ kfd_sync:
     inc r14d
     test r14d,0xFFFF
     jnz .spin_pause
-    ; Every 65,536 iterations (~5-10 ms): check 15s wall-clock timeout
+    ; Every 65,536 iterations: check 15s wall-clock timeout
     mov edi,CLOCK_MONOTONIC
     lea rsi,[rsp+16]            ; &ts_now
     mov eax,SYS_clock_gettime

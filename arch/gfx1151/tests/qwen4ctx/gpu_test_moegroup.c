@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     }
     uint8_t *ka = gpu_kernarg();
     int fails = 0;
-    const char *only = getenv("ONLY");  /* debug: ONLY=0 runs the reference only, ONLY=1 the new kernel only */
+    const char *only = getenv("ONLY");  /* debug: getenv value 0 runs the reference only, 1 the new kernel only */
     for (int ci = 0; ci < nn; ci++) {
         uint32_t C = (uint32_t)atoi(ns[ci]);
         if (C < 1 || C > CMAX) die("bad C");

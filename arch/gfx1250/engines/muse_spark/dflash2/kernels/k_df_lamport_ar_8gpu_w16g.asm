@@ -5,7 +5,7 @@
 ;
 ; Shrinks grid from 128 WGs -> 16 WGs (1-XCC
 ; ) while keeping 100% BIT-EXACT parity with k_lamport_ar_8gpu_b128
-; AND 4x lower inter-package XGMI traffic than 1-hop
+; AND 2-level DPX+XGMI exchange (one reduced half per inter-package push)
 ;
 ; Each WG has 512 threads (16 Wave32s) = 8 sub-blocks of 64 threads (2 waves).
 ; Sub-block parity (tid >> 6) & 1 is 100% uniform across every Wave32 and

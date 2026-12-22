@@ -3,7 +3,7 @@
 ;
 ; Computes y_f32[n] = dot(bf16_to_f32(W_bf16[n, :]), x_f32[:]) for n = 0..N-1.
 ; 4 output rows per Wave32 (n0 = tgid_x * 4 .. n0 + 3):
-;   - Reuses x_f32 across 4 rows (4x less x bandwidth)
+;   - Reuses x_f32 across 4 rows (x loaded once per 4 rows)
 ;   - K >= 256 (multiple of 256): 4 x GLOBAL_LOAD_B128 (8 BF16/lane = 256 K/iter)
 ;     + 2 x GLOBAL_LOAD_B128 for x -> 6 x B128 loads in flight with overlapped
 ;     S_WAIT_LOADCNT 3/2/1/0

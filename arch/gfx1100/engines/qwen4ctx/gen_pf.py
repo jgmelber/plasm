@@ -722,8 +722,8 @@ pf_misc_attn_dense - causal GQA over the dense f32 KV cache for n chunk rows + s
 (Plasm k_gqa_gate_fast math: online softmax in exp2 form, f32 throughout). Positions <= the dense
 cache size only; the QSA chunk attention replaces this kernel for long context.
 
-One wave per (row t, kv head kvh): the 8 q heads h = kvh*8 + r share every K/V row load (8x fewer
-loads than one wave per head). Lane L holds dims 4L..4L+3 and 128+4L..128+4L+3. Row t attends
+One wave per (row t, kv head kvh): the 8 q heads h = kvh*8 + r share every K/V row load (one load
+per kv head, not per q head). Lane L holds dims 4L..4L+3 and 128+4L..128+4L+3. Row t attends
 positions 0 .. pos0 + t. Q_r in v[64+8r..], O_r in v[128+8r..], K v[192..199], V v[200..207],
 m v[208..215], l v[216..223].
 

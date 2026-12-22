@@ -1,8 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_ple_l1_fused_b4.asm - CDNA4 (gfx950) Zero-Atomic Single-
 ; Dispatch Fused Layer-1 PLE (B = 4, MTP_K = 3 FP8 verify):
-;   Replaces ALL 7 Layer-1 PLE dispatches in B=4 FP8 (~21-22 us -> ~9.5-10.5 us,
-;   saving ~11-12 us/step):
+;   One dispatch doing the work of the 7 Layer-1 PLE dispatches in B=4 FP8:
 ;     1. g_ple_key BF16 GEMV [8192][2048] @ ACT_PLE_EMB (32 MB)
 ;     2. g_ple_val BF16 GEMV [2048][2048] @ ACT_PLE_EMB ( 8 MB)
 ;     3-6. 3x HC_NORM + PLE_GATE_FP8

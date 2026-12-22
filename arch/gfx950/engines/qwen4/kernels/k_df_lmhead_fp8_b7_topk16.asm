@@ -5,22 +5,22 @@
 ;
 ; Architecture:
 ;   1. Strided Persistent GEMM (512 WGs x 4 waves/WG = 2 WGs/CU on 256 CUs,
-;      ~6.7-6.9 TB/s HBM3E):
+;      all 8 HBM3E stacks):
 ;      - Strided across 8 HBM3E stacks (rb = tgid*4 + w + iter*2048) for max BW.
 ;      - MFMA-packed W_fp8 (508.56 MB) + BF16 per-128-K W_scale (7.95 MB) built
 ;        once at boot by k_repack_bf16_to_fp8.asm (zero LDS transpose).
 ;      - On-the-fly X_f32[7][2048] -> E4M3FN + F32 scales in 16.5 KiB LDS.
 ;      - Stores <=512 rows x 7 tokens into 14 KiB LDS_OUT (0 global writes)
 ;        while tracking per-lane running (V_WMAX, V_WITER) at zero extra cost.
-;   2. Stage 1 (~0.2 us): Reduce (V_WMAX, V_WITER) -> 7 floats wg_max[t][tgid]
+;   2. Stage 1: Reduce (V_WMAX, V_WITER) -> 7 floats wg_max[t][tgid]
 ;      + 7 u32 wg_key[t][tgid] = (min_iter << 9) | tgid (exact strided order).
-;   3. Stage 2 (~3 us): Single 2-level tgid>>5 grid barrier; last-arriving WG
+;   3. Stage 2: Single 2-level tgid>>5 grid barrier; last-arriving WG
 ;      prefetches both tokens' wg_max via 2x DWORDX4 and runs batched 8-way
 ;      s_bcnt1 binary search with early-exit on cnt==16 -> (thresh[t], cut[t]).
-;   4. Stage 3 (~1.5 us): Wave 0 loads thresh/cut ONCE on 7 lanes -> 7-bit
+;   4. Stage 3: Wave 0 loads thresh/cut ONCE on 7 lanes -> 7-bit
 ;      surv_mask; ~400/512 WGs exit immediately; EXACT 16 surviving WGs/token
 ;      overlap surv_slot atomic + 1-element fast path (zero WAVE64_RED).
-;   5. Stage 4 (~1.0 us): 16th surviving WG per token runs on-demand DWORDX2
+;   5. Stage 4: 16th surviving WG per token runs on-demand DWORDX2
 ;      16->1 merge (4-op ROW16_RED, zero LDS) -> DF_ST_TV[7][16] & DF_ST_TI[7][16]
 ;
 ; Compile-time options:
@@ -242,7 +242,7 @@ times (256 - 64) db 0
     C4_DS_READ_B128      (V_XS + 12), 11, (LDS_XS + 48)
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; ---- Strided Persistent Tile Loop Setup (6.88 TB/s across all 8 HBM3E stacks) ----
+    ; ---- Strided Persistent Tile Loop Setup (strided across all 8 HBM3E stacks) ----
     C4_V_MOV_B32_LIT     V_WMAX, 0xFF800000
     C4_V_MOV_B32         V_WITER, R_IMM(8)          ; 8 = no valid tile yet
     C4_S_LSHR_B32        30, 20, R_IMM(4)           ; s30 = n_tiles (15520)
@@ -289,7 +289,7 @@ times (256 - 64) db 0
 %endif
 
     ; ========================================================================
-    ; Main Strided Tile Loop (16 rows x 2048 K per iter, 6.88 TB/s)
+    ; Main Strided Tile Loop (16 rows x 2048 K per iter)
     ; ========================================================================
 .tile_loop:
     C4_GLOBAL_LOAD_DWORDX2 V_WS, V_L8, 10, 0, CPOL_NT
@@ -1017,7 +1017,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      27, R_IMM(15)
     C4_S_CBRANCH_SCC0    .s3_next
 
-    ; ---- STAGE 4: Ultra-Fast On-Demand DWORDX2 16->1 Merge (zero LDS, 4x fewer SC1 loads) ----
+    ; ---- STAGE 4: On-Demand DWORDX2 16->1 Merge (zero LDS, elem 0 & 1 only) ----
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 48, R_VSRC(V_LANE), R_IMM(16)
     C4_S_LSHL_B32        26, 25, R_IMM(10)
     C4_S_ADD_U32         26, 26, 60
@@ -1026,7 +1026,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         52, 16, 26
     C4_S_ADDC_U32        53, 17, R_IMM(0)
 
-    ; Load only elem 0 & elem 1 per list (256 B total vs 2048 B -> 4x less SC1 traffic)
+    ; Load only elem 0 & elem 1 per list (256 B total)
     C4_V_MOV_B32         40, R_VSRC(10)
     C4_V_MOV_B32         41, R_VSRC(10)
     C4_V_MOV_B32         42, R_VSRC(11)

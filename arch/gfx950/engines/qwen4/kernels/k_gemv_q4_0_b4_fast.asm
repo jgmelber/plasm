@@ -11,7 +11,7 @@
 ;   - 16 partials P[tok*4 + k] -> reduce-scatter (permlane32/16 swaps, bank-
 ;     masked DPP row_ror 8/4, quad allreduce): lane L holds vrow (L >> 2) & 3
 ;     of token L >> 4. K = 4096: odd quads add the even quad (vrow pair = row).
-;   - x is read once per 4 vrows (was once per row): 4x less L2 traffic.
+;   - x is read once per 4 vrows.
 ;   Same per-block math as before (dot4, cvt, fma(dx, -8 sx), * d_w); only the
 ;   cross-lane summation order differs.
 ;

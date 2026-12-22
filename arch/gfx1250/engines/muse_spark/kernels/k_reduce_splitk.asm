@@ -6,7 +6,7 @@
 ;
 ; 1 WG = 64 threads (2 Wave32s), each thread processes 4 F32s via
 ; vectorized GLOBAL_LOAD_B128 (= 256 F32s/WG). 4x-unrolled slice loop keeps
-; 4 GLOBAL_LOAD_B128s in flight to saturate HBM4 bandwidth, with a 1x tail
+; 4 GLOBAL_LOAD_B128s in flight, with a 1x tail
 ; loop for arbitrary split_k >= 1. Per-thread bounds check handles arbitrary
 ; total_elems divisible by 4 (including LM head 8 * 25256 = 202,048).
 ;

@@ -18,7 +18,7 @@
 ;       grid_x = n_tasks_bound * 10 * 256 (10 WGs/task instead of 80 WGs/task)
 ;       Each wave owns 64 output cols (4 x 16x16 WMMA tiles simultaneously):
 ;         n_base = n_grp * 512 + wave_id * 64  (10 * 512 = 5120 EXACT)
-;   - 8x reduction in MID global bandwidth & 8x fewer WGs dispatched:
+;   - MID loaded once per WG:
 ;       All 256 threads cooperatively load ALL 5 K-steps of MID [16, 640] FP8
 ;       (640 x 16B = 10,240 B) + MID_scale [16, 20] UE8M0 (80 dwords = 320 B)
 ;       ONCE into bank-conflict-free padded LDS (stride 144 B/row -> 0/32 bank

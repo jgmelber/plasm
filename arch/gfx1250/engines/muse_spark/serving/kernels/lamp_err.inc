@@ -4,12 +4,12 @@
 ; ============================================================================
 ; serving/kernels/lamp_err.inc - sticky Lamport collective timeout word (gfx1250)
 ;
-; A Lamport poll that hits its 0x04000000-iteration limit used to s_endpgm without
-; writing its output, its AG publication or any report: the peers then timed out in
+; Without it, a Lamport poll that hits its 0x04000000-iteration limit does s_endpgm without
+; writing its output, its AG publication or any report: the peers then time out in
 ; turn on the next collective (cascading across every layer), and a drained queue
-; looked successful with stale output.
+; looks successful with stale output.
 ;
-; The polling kernels take one more kernarg, `u64 lamp_err` (NULL = old behaviour):
+; The polling kernels take one more kernarg, `u64 lamp_err` (NULL = no report):
 ; the VA of one u32 in coherent GTT, mapped to the host and every GPU, zeroed at init
 ; and never cleared by the GPU. On a poll timeout every lane of the wave stores
 ;     code = 0x80000000 | kernel_id << 24 | (rank & 0xFF) << 16 | (tgid & 0xFFFF)

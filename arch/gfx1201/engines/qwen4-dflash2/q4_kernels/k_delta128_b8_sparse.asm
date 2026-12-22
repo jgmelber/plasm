@@ -8,7 +8,7 @@
 ;       * Reads q, k, v from read-only qkv_in_base (+0x40)
 ;       * Writes pre-norm out to qkv_out_base (+0x08, +16384) for k_gdn_norm_gate_q8
 ;       * Writes only S_out_3 (+0x58, at t==3) and S_out_last (+0x78, at t==7)
-;       * Cuts VRAM state writes 4x (480 MiB -> 120 MiB, -0.54 ms/step)
+;       * Writes 2 of the 8 states (120 MiB)
 ;   - Sparse rollback replay (n_tok in {1, 2, 3}):
 ;       * Reads q, k, v from saved qkv_in_base (+0x40) & ba_base (+0x18)
 ;       * Skips qkv_out_base write; writes final state at t == n_tok-1 to S_out_last (+0x78)

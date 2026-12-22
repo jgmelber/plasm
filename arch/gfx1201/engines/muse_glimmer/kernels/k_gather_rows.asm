@@ -1,7 +1,7 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_gather_rows.asm
 ; Row gather: dst[g, :] = src[idx[g], :] for g = 0..n-1 (row_bytes multiple of 16).
-; Used to pack the LM-head rows of a mixed prefill + decode batch so that the
+; Packs the LM-head rows of a mixed prefill + decode batch so that the
 ; multi-row LM head GEMM sees only the output rows.
 ;
 ; Kernarg (32B):

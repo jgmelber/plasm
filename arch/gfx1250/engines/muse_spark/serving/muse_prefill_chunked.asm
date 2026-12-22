@@ -17,11 +17,11 @@
 ; - Zero host syncs across all 62 layers per chunk (1024-token chunks).
 ; - Uses verified Phase 2 k_gqa_chunked_prefill_wmma_bf16.bin reading/writing
 ; directly into MuseLayer.kv_cache_k/v via identity block_table [0..639].
-; - Full 8-GPU XGMI P2P Reduce-Scatter + AllGather collectives (4x less BW).
+; - Full 8-GPU XGMI P2P Reduce-Scatter + AllGather collectives.
 ; - Tile-driven zero-sync Grouped TDM MoE (MXFP4 L1..60, BF16 L0/L61) with
 ; 1-Wave32 atomic-free bucketing + deterministic k=0..7 scatter-accumulate.
 ; - Captures DFlash2 tap layers [1, 16, 30, 44, 59] for last min(count, 8)
-; tokens into df_get_taps_ctx(g) so DFlash2 B=8 decode starts seamlessly.
+; tokens into df_get_taps_ctx(g) so DFlash2 B=8 decode can start from them.
 ; - Writes final-token logits into muse_serve_get_logits_local(g) so both
 ; greedy argmax and in-kernel GPU FSM bitmasking work identically.
 ; ============================================================================

@@ -48,7 +48,7 @@
 %define Q4_RMS_EPS_F32          0x358637BD  ; 1e-6f
 %define Q4_ROPE_LOG2_THETA      0x41BA0727  ; log2(10000000.0) = 23.2534967f
 %define Q4_ATTN_SCALE_F32       0x3D800000  ; 1/sqrt(256) = 0.0625f
-%define Q4_ST_N_SLOTS           9           ; 9-slot checkpoint ring (0ms rollback k=0..7)
+%define Q4_ST_N_SLOTS           9           ; 9-slot checkpoint ring (rollback k=0..7)
 
 %define DF_MASK_TOK_ID          248077
 %define DF_CB_STRIDE_BYTES      127139840   ; 248320 * 256 * 2 (BF16)
@@ -63,7 +63,7 @@
 %define Q4_MAX_BATCH_DISPS      1400        ; full B=8 verify (~912 disps) fits in 1 kick
 %define Q4_USE_PREBAKED_IB      1           ; 1 = Pre-baked PACKET3_INDIRECT_BUFFER replay
 
-; --- VRAM Layout inside 26 GiB Flat Huge-Page Window (VA = M2_VA_BASE + off) ---
+; --- VRAM Layout inside 26 GiB Flat 2 MiB-Page Window (VA = M2_VA_BASE + off) ---
 %define Q4_VRAM_ARENA_OFF       0x02000000  ; 4 MiB: 63 kernels + host exchange + 2 MiB kernarg ring
 %define Q4_VRAM_IB_OFF          0x02400000  ; 4 MiB: 9x pre-baked Verify B=8 IBs (128K PM4 + 256K KA / slot)
 %define Q4_IB_SLOT_STRIDE       0x00060000  ; 384 KiB per slot (9 slots = 3.375 MiB)
@@ -4429,7 +4429,7 @@ q4_bake_verify_ibs:
 ; ----------------------------------------------------------------------------
 ; q4_gdn_sparse_replay(edi = m in {0,1,2,4,5,6})
 ; Replays 1..3 tokens of k_delta128_b8_sparse across all 30 independent GDN
-; layers (barrier=0 between layers, ~0.28 ms total) to populate q4_b8_bases[m]
+; layers (barrier=0 between layers) to populate q4_b8_bases[m]
 ; from either pre-step q4_gdn_cur (m < 3) or checkpoint q4_b8_bases[3] (m > 3).
 ; ----------------------------------------------------------------------------
 q4_gdn_sparse_replay:
@@ -4522,7 +4522,7 @@ q4_gdn_sparse_replay:
 
     ; When 64-core CPU drafter is active, kick GPU GDN replay ASYNCHRONOUSLY
     ; (CS_PARTIAL_FLUSH + ACQUIRE_MEM + doorbell ring, NO CPU wait) so the
-    ; ~0.28 ms GPU replay runs 100% in parallel with the 64-core CPU drafter
+    ; GPU replay runs in parallel with the 64-core CPU drafter
     cmp dword [df_cpu_enabled],0
     je .rep_sync_wait
     lea rdi,[amd_m2_pkt_buf]
@@ -5942,14 +5942,14 @@ q4_run_prompt:
     cmp r12,[rsp+16]
     jae .dec_done
 
-    ; --- Phase A: Hybrid 0.58us Prompt-Lookup -> fallback to DFlash2 B=8 Draft ---
+    ; --- Phase A: Hybrid Prompt-Lookup -> fallback to DFlash2 B=8 Draft ---
     mov eax,[rsp+8]
     call q4_pm_sample
     add [rsp+0],rcx
     mov [rsp+8],eax
 
-    ; When 64-core CPU drafter is active (~0.7 ms), skip n-gram prompt_lookup so
-    ; neural DFlash2 maximizes AL (1 fewer 13 ms verify step >> 0.7 ms draft)
+    ; When 64-core CPU drafter is active, skip n-gram prompt_lookup and use
+    ; the neural DFlash2 draft
     cmp dword [df_cpu_enabled],0
     jne .df_neural_draft
 
@@ -6016,10 +6016,10 @@ q4_run_prompt:
     mov rsi,[df_state_cpu]
     add rsi,DF_ST_TAPS_CTX
     imul edx,edx,10240
-    call df_cpu_bm_blob + 0x28          ; df_bm_copy_taps_wc (~10 us)
+    call df_cpu_bm_blob + 0x28          ; df_bm_copy_taps_wc
 .cpu_no_taps:
-    ; Single-wakeup fused absorb + 5-layer B=8 forward + Q8_1 quant on 64 Zen 5 cores (~0.68 ms)
-    ; (Meanwhile GPU executes async q4_gdn_sparse_replay ~0.28 ms in parallel for FREE)
+    ; Single-wakeup fused absorb + 5-layer B=8 forward + Q8_1 quant on 64 Zen 5 cores
+    ; (Meanwhile GPU executes async q4_gdn_sparse_replay in parallel)
     mov esi,[rsp+32]                    ; arg2: abs_pos0
     mov edx,[rsp+36]                    ; arg3: n_acc
     mov dword [rsp+36],0
@@ -6033,7 +6033,7 @@ q4_run_prompt:
     call df_cpu_bm_blob + 0x30          ; df_bm_absorb_and_forward_b8_q8
     add rsp,16
 
-    ; Upload 17,920 B Q8_1 hidden states -> BAR0 WC DF_ST_X_Q8 + 2560 (< 1 us)
+    ; Upload 17,920 B Q8_1 hidden states -> BAR0 WC DF_ST_X_Q8 + 2560
     mov rdi,[df_state_cpu]
     add rdi,(DF_ST_X_Q8 + 2560)
     lea rsi,[df_cpu_xq8_wb]
@@ -6042,10 +6042,10 @@ q4_run_prompt:
     sfence
     call amd_hdp_flush
 
-    ; 4-dispatch GPU H=16 2-bit LM Head Screen (~0.18 ms) + fence wait
+    ; 4-dispatch GPU H=16 2-bit LM Head Screen + fence wait
     call df_gpu_lmhead_only
 
-    ; Exact CandidateSelector on CPU (< 15 us)
+    ; Exact CandidateSelector on CPU
     lea rdi,[df_cpu_hp_wb]
     mov rsi,[q4_arena_cpu]
     add rsi,DF_SLOT_HOST_TOPK_IDX
@@ -6124,7 +6124,7 @@ q4_run_prompt:
     inc ebx
     jmp .m_chk
 .m_done:
-    ; Sparse GDN checkpoint commit: S_out[3] & S_out[7] are 0.000ms; replay 1..3 toks (~0.28ms) otherwise
+    ; Sparse GDN checkpoint commit: S_out[3] & S_out[7] need no replay; replay 1..3 toks otherwise
     mov eax,ebx
     and eax,3
     cmp eax,3

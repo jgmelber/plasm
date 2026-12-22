@@ -145,9 +145,9 @@ S_T6, S_CXI, S_CYI = 100, 101, 102
 
 WAIT_VA_VDST0 = "    G1250_S_WAIT_ALU 0x0f9f   ; depctr_va_vdst(0)"
 
-# Per-phase realtime profiler (uses unused s70..s89, 100 MHz = 10 ns/tick):
+# Per-phase realtime profiler (uses unused s70..s89, 100 MHz counter):
 # s[70:71]=t_start, s[86:87]=t_prev, s[88:89]=t_cur, s73=tmp_dt
-# Accumulators (u32 ticks @ 10 ns):
+# Accumulators (u32 ticks):
 #   s74: pro, s75: kh012, s76: wt (wait_tensorcnt), s77: wbar (s_barrier),
 #   s78: cbar_tdm, s79: kh3, s80: epi, s81: total
 P_T0, P_PREV, P_CUR, P_DT = 70, 86, 88, 73

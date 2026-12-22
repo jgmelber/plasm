@@ -8,7 +8,7 @@
 ;   out[m] = g * sigmoid(1.702f * g) * u
 ;
 ; High-occupancy 4-Wave32/WG (block_x = 128, 1024 K-elements/iter):
-;   - 4x higher wave occupancy for Shared Expert (M=384 -> 1536 waves)
+;   - 4 waves/WG for Shared Expert (M=384 -> 1536 waves)
 ;   - Hardware native v_cvt_pk_f32_fp8_e32 / _e64 (2x FP8->F32 per op)
 ;   - Reads x ONCE for both gate & up; only 6 iters for K=6144
 ;   - 32-byte LDS epilogue reduction across the 4 waves (zero barrier in K-loop)

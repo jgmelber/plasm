@@ -7,7 +7,7 @@
 ;   - Computes exact Q4_0 x Q8_1 dot over K=2048 (2 blocks/lane, single load wave)
 ;   - Lane 0 stores (logit, row_id) at out_{val,idx}[slot * 1024 + cand]
 ;   - Lanes 1..3 pad out_val[slot * 1024 + cand + lane*256] = -2^99 so the
-;     existing DF_KSLOT_TOPK16_S2 reduces all 7 x 1024 -> exact Top-16 in <8 us
+;     existing DF_KSLOT_TOPK16_S2 reduces all 7 x 1024 -> exact Top-16
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 out_val    (f32[7 * 1024], DF_ST_TOPK_PVAL)

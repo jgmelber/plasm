@@ -1,11 +1,11 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q8_b8_k256.asm - RDNA4 (gfx1201) 4-Row/Wave B=8 Q8_0 (K=256)
 ;
-; Specifically targets hc_up (M=8192, K=256, 81x/step):
+; Specifically targets hc_up (M=8192, K=256, 81 calls/step):
 ;   - 1 Wave32 (block_x=32) computes 4 rows in parallel:
 ;       row_in_wave = lane >> 3 (0..3), blk = lane & 7 (0..7) -> 32/32 lanes active (0% idle)
 ;   - Each lane handles 1 full Q8_0 block (32 elems) with b128 loads -> zero K-loop
-;   - 4x fewer workgroups (2048 WGs instead of 8192 WGs), 0 B LDS, zero barriers
+;   - 2048 WGs, 0 B LDS, zero barriers
 ;   - 3-step DPP reduction only (0x00B1, 0x004E, 0x0164) — zero ds_bpermute
 ;   - Double-buffered 2-token streaming over single-read W_q8_0, 46 VGPRs (<= 48 max occ)
 ;

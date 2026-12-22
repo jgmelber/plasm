@@ -4,7 +4,7 @@
 ; Receives 3 remote peers' 128B-aligned BF16 slices pushed by d3_o_push_n64.asm
 ; into own_rs_inbox + reads local rank's slice from local_in, then executes:
 ;   - Single-loop parallel 3-peer x 4-quarter poll with -0.0 (0x8000) sentinel
-;     + MSG_RTN_GET_REALTIME timeout (<= 5 ms = 500,000 ticks @ 100 MHz)
+;     + MSG_RTN_GET_REALTIME timeout (<= 500,000 ticks @ 100 MHz)
 ;     + finite poll cap + peer-visible SCOPE_SYS sticky health/abort word
 ;   - Immediate same-round B128_SYS self-clear of own_rs_inbox back to 0x80008000
 ;   - Exact deterministic rank 0, 1, 2, 3 FP32 AllReduce sum
@@ -39,7 +39,7 @@
 ;   +0x44: f32 inv_temp       (1.0 / 0.3 = 3.3333333f)
 ;   +0x48: u32 my_rank        (0..3)
 ;   +0x4C: u32 rs_slot_off    (rs_slot << 26)
-;   +0x50: u32 timeout_ticks  (<= 500000 = 5 ms @ 100 MHz; 0 -> 500000)
+;   +0x50: u32 timeout_ticks  (<= 500000 @ 100 MHz; 0 -> 500000)
 ;   +0x54: u32 max_polls      (finite poll cap; 0 -> 0x00100000)
 ;   +0x58..+0x6F: u32 _pad[6]
 ; ============================================================================
@@ -200,7 +200,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .in_bounds:
 
-    ; Enforce bounded realtime timeout (<= 5 ms = 500,000 ticks) and finite poll cap
+    ; Enforce bounded realtime timeout (<= 500,000 ticks) and finite poll cap
     R4_S_MOV_B32_LIT     28, MAX_TIMEOUT_TICK
     R4_S_CMP_EQ_U32      24, R_IMM(0)
     R4_S_CBRANCH_SCC1    .set_def_to

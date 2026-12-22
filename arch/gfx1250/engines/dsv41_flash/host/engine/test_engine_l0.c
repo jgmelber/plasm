@@ -5,7 +5,7 @@
  * Plan launches [3, 11) at MR = 4: wqkv_a GEMM, dual_qkv, wq_b GEMM + QROPE, attention, inv_rope,
  * wo_a GEMM + MXFP8, wo_b GEMM + Lamport push, seam. Inputs put in each rank's arena from the fixture:
  * XQ (x, xs), S1 = R, coef1 = coef_in, pos, swa_pids; the layer-0 window pool, the CSR lists and the
- * weights are bound through Dsv41Bind exactly as the E0 loader / scheduler will.
+ * weights are bound through Dsv41Bind as the E0 loader / scheduler binds them.
  *
  *   test_engine_l0 FIXTURE BLOB_DIR... [--dry]     (--dry needs the fake-kfd build: no GPU)
  */

@@ -14,7 +14,7 @@
 ; 4 dwords (16B = v[4:7]), and pushes into ALL 8 peer inboxes at:
 ; inbox_p[dst_r] + cur_slot_bytes + my_rank * msg_bytes + off
 ; using GLOBAL_STORE_B128 with th:TH_STORE_BYPASS scope:SCOPE_SYS
-; (4x fewer XGMI transactions than B32).
+; (one 16 B store per thread per peer).
 ; 2. Spin-Wait + Gather phase:
 ; Each thread polls its OWN local inbox (inbox_p[my_rank]) for all 8
 ; source ranks src_r = 0..7 using GLOBAL_LOAD_B128 with

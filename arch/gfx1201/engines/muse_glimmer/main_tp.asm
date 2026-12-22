@@ -2191,7 +2191,7 @@ ar_setup:
     cmp dword [cli_ar],2
     je .gtt_inbox
     cmp dword [cli_ar],3
-    jne .done                   ; default: two-shot through GTT (P2P one-shot measured slower at TP4)
+    jne .done                   ; default: two-shot through GTT
     ; P2P needs a link from every rank to every other rank
     xor ebx,ebx
 .from:

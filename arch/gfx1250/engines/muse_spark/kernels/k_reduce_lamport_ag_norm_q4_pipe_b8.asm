@@ -790,7 +790,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_norm
 
-    ; Issue pre_norm_w loads early (v[48:55]) to hide latency behind LDS sum_sq
+    ; Issue pre_norm_w loads (v[48:55]) before the LDS sum_sq
     R4_GLOBAL_LOAD_B128  48, 1, 12, 0               ; w_bf16[0..7]
     R4_GLOBAL_LOAD_B128  52, 1, 12, 16              ; w_bf16[8..15]
 

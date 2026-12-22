@@ -625,7 +625,7 @@ static void verify_wmma_fp8_slice(const uint8_t *packed_w,
 }
 
 /* Independent lane-by-lane WMMA FP8 matvec (simulating dsv41_gemm_mxfp8.cu
- * addressing directly!) for N_check rows vs naive F32 dequantized raw matvec. */
+ * addressing) for N_check rows vs naive F32 dequantized raw matvec. */
 static double wmma_emulate_matvec_rel_l2(const uint8_t *packed_w,
                                          const uint8_t *packed_s,
                                          uint32_t n_len, uint32_t k_len,
@@ -1036,7 +1036,7 @@ static void verify_f6_sh_dn(IndCkptReader *ck, const Dsv41Model *m) {
 }
 
 /* Family 7: W_SH8_W1, W_SH8_W3, W_SH8_W2 (PL_FUSE_SHARED raw row-major FP8) + bit-identical
- * dequant check vs W_SH_GU / W_SH_DN + real dsv41_moe_gu/dn_w4a8_sh_cpu_ref dot check! */
+ * dequant check vs W_SH_GU / W_SH_DN + real dsv41_moe_gu/dn_w4a8_sh_cpu_ref dot check */
 static void verify_f7_sh8(IndCkptReader *ck, const Dsv41Model *m) {
     static const int layers[4] = {0, 2, 40, 42};
     uint64_t w_err = 0, s_err = 0, pad_w_err = 0, pad_s_err = 0, deq_bit_err = 0;
@@ -1161,7 +1161,7 @@ static void verify_f7_sh8(IndCkptReader *ck, const Dsv41Model *m) {
 }
 
 /* Family 8: W_MOE_W1, W_MOE_W3, W_MOE_W2 (L0, L2, L40, L42) — 8 experts/layer x 4 ranks
- * PLUS real dsv41_moe_gu_w4a8_cpu_ref + dsv41_moe_dn_w4a8_cpu_ref vs naive F32 raw matmul! */
+ * PLUS real dsv41_moe_gu_w4a8_cpu_ref + dsv41_moe_dn_w4a8_cpu_ref vs naive F32 raw matmul */
 static void verify_f8_moe(IndCkptReader *ck, const Dsv41Model *m) {
     static const int layers[4] = {0, 2, 40, 42};
     uint64_t nib_err = 0, sc_err = 0, pad_nib_err = 0, pad_sc_err = 0, nan_sc = 0;
@@ -1276,7 +1276,7 @@ static void verify_f8_moe(IndCkptReader *ck, const Dsv41Model *m) {
                 }
 
                 /* 3. Real dsv41_moe_gu_w4a8_cpu_ref + dsv41_moe_dn_w4a8_cpu_ref end-to-end dot check
-                 * vs independent naive F32 dequantized matmul of raw safetensors on e=0 & e=E-1! */
+                 * vs independent naive F32 dequantized matmul of raw safetensors on e=0 & e=E-1 */
                 if ((e == 0 || e == E - 1) && L != 42) {
                     Dsv41MoeTask task;
                     memset(&task, 0, sizeof(task));
@@ -1338,7 +1338,7 @@ static void verify_f8_moe(IndCkptReader *ck, const Dsv41Model *m) {
                         goto cleanup;
                     }
 
-                    /* Independent naive F32 SwiGLU + DN matmul directly from RAW safetensors! */
+                    /* Independent naive F32 SwiGLU + DN matmul from the raw safetensors */
                     float ref_mid_f32[576];
                     for (uint32_t c = 0; c < 576u; ++c) {
                         const uint8_t *w1r = rw1 + (size_t)((uint32_t)r * 576u + c) * 2560u;
@@ -1869,14 +1869,14 @@ static void verify_f12_engram(IndCkptReader *ck, const Dsv41Model *m) {
 
 /* Family 13: Globals & Draft (W_EMBED, W_HEAD, W_FINAL L40 & L43, W_DPROJ, W_DKV,
  * draft_weights[r]: embed, head, main_norm, kv_norm[3], markov_embed [replicated],
- * markov_head [sharded], confidence) + cross-check vs dsv41_kargs_build! */
+ * markov_head [sharded], confidence) + cross-check vs dsv41_kargs_build */
 static void verify_f13_globals_draft(IndCkptReader *ck, const Dsv41Model *m) {
     uint64_t embed_err = 0, head_err = 0, mk_emb_err = 0, mk_head_err = 0;
     uint64_t mk_emb_rep_diff = 0;
     uint64_t norm_err = 0, kvn_err = 0, conf_err = 0;
     WmmaVerifyStats dproj_st = {0}, dkv_st = {0};
 
-    /* 1. Vocab-sharded embed [129280, 5120] & head [129280, 5120] BF16 (read per-rank slice directly!) */
+    /* 1. Vocab-sharded embed [129280, 5120] & head [129280, 5120] BF16 (read the per-rank slice) */
     const size_t shard_vh_bytes = 32320u * 5120u * 2u;
     uint8_t *tmp = (uint8_t *)malloc(shard_vh_bytes);
     if (!tmp) {
@@ -2027,7 +2027,7 @@ static void verify_f13_globals_draft(IndCkptReader *ck, const Dsv41Model *m) {
 }
 
 /* Cross-check EVERY Dsv41WRef & Dsv41DraftWeights field against dsv41_kargs_build()
- * for BOTH flags=7 (separate shared GEMM) and flags=15 (PL_FUSE_SHARED)! */
+ * for BOTH flags=7 (separate shared GEMM) and flags=15 (PL_FUSE_SHARED) */
 static int verify_kargs_contract_closure(const Dsv41Model *m) {
     Dsv41Plan plan;
     Dsv41Arena arena;
@@ -2404,7 +2404,7 @@ int main(int argc, char **argv) {
 
     int kargs_rc = verify_kargs_contract_closure(&model);
 
-    /* 4. Free model & assert ZERO leaked bytes */
+    /* 4. Free model & assert no leaked bytes */
     dsv41_model_free(&model);
     ind_ckpt_free(&ck);
 

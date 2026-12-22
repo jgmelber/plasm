@@ -29,7 +29,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 48, 4096, 56, 0, 0x80
 times (256 - 64) db 0
 
-; Interleaved 4-token DP4A + FMA + scale across v12..v15 (hides 4-cycle DOT4 latency)
+; Interleaved 4-token DP4A + FMA + scale across v12..v15 (4 independent accumulators)
 ; Uses v3 = d_w (f32), v4..v7 = q_lo[0..3], v8..v11 = q_hi[0..3]
 ; Token 0: dx=v16, neg8_sx=v17, qx_lo=v18..v21, qx_hi=v22..v25
 ; Token 1: dx=v26, neg8_sx=v27, qx_lo=v28..v31, qx_hi=v32..v35

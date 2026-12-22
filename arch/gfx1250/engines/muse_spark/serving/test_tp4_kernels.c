@@ -301,7 +301,7 @@ static int test_df_gqa(void) {
         Kb[i] = f32_to_bf16_rne(cosf((float)i * 0.023f) * 0.5f);
         Vb[i] = f32_to_bf16_rne(sinf((float)i * 0.017f) * 0.5f);
     }
-    /* Include >65535 seq_pos (123456) to verify 64-bit req_base_pos ring wrapping! */
+    /* Include >65535 seq_pos (123456) to verify 64-bit req_base_pos ring wrapping */
     uint32_t rbegin[4] = {0, 0, 0, 123456 - 65};
     uint32_t rend[4]   = {20, 48, 0, 123456};
     for (uint32_t r = 0; r < c_act; r++) {
@@ -793,7 +793,7 @@ static int test_lamport_all(void) {
         int errs = 0;
         for (int g = 1; g < NG; g++)
             if (memcmp(dst[0], dst[g], M * 4096 * 2) != 0) errs++;
-        /* Check across 4 GPUs: each token has exactly 8 local hits total across g=0..3! */
+        /* Check across 4 GPUs: each token has exactly 8 local hits total across g=0..3 */
         for (uint32_t m = 0; m < M; m++) {
             int loc_cnt = 0;
             for (int g = 0; g < NG; g++) {
@@ -923,7 +923,7 @@ static int test_lamport_all(void) {
             uint64_t *ka = alloc_ka(g, 128);
             ka[0] = (uint64_t)p2p_a[g]; ka[1] = (uint64_t)extra1[g]; ka[2] = (uint64_t)extra2[g];
             ((uint32_t *)ka)[6] = M64; ((uint32_t *)ka)[7] = N8K; ((uint32_t *)ka)[8] = K;
-            ((uint32_t *)ka)[9] = 1; ((uint32_t *)ka)[10] = 2; /* flags=2 fused RS push! */
+            ((uint32_t *)ka)[9] = 1; ((uint32_t *)ka)[10] = 2; /* flags=2 fused RS push */
             for (int p = 0; p < NG; p++) ka[6 + p] = (uint64_t)rs_in[p];
             ((uint32_t *)ka)[28] = g; ((uint32_t *)ka)[29] = slot;
             kfd_mgpu_enqueue(g, k_gemm64[g], ka, (1u << 13), 64, 27648);
@@ -1550,8 +1550,8 @@ static int test_wave7_kernels(int only) {
             Wu[i] = (uint8_t)(((i * 43) & 0x77) | 0x13);
         }
         for (size_t i = 0; i < (size_t)N * (K / 32); i++) { Wgs[i] = 127; Wus[i] = 127; }
-        el1[0] = 0u | (1u << 8); /* valid_rows = 1 -> singleton fast path! */
-        el2[0] = 0u | (2u << 8); /* valid_rows = 2 -> standard LDS path! */
+        el1[0] = 0u | (1u << 8); /* valid_rows = 1 -> singleton fast path */
+        el2[0] = 0u | (2u << 8); /* valid_rows = 2 -> standard LDS path */
         meta[0] = 1;
         memset(out1, 0, (size_t)M * (N / 2)); memset(sc1, 0, (size_t)M * (N / 32));
         memset(out2, 0, (size_t)M * (N / 2)); memset(sc2, 0, (size_t)M * (N / 32));
@@ -2017,7 +2017,7 @@ static int test_wave7_kernels(int only) {
                 }
             for (int si = 0; si < 4; si++) {
                 uint32_t sk = sks[si];
-                /* Run 2 back-to-back iterations (F32 then BF16) WITHOUT clearing tdone! */
+                /* Run 2 back-to-back iterations (F32 then BF16) WITHOUT clearing tdone */
                 for (int flg = 0; flg < 2; flg++) {
                     reset_ka();
                     uint8_t *ka = (uint8_t *)alloc_ka(0, 64);
@@ -2076,7 +2076,7 @@ static int test_wave7_kernels(int only) {
         for (uint32_t i = 0; i < N; i++) scB[i] = 0.03f + 0.001f * (float)(i & 15);
         __sync_synchronize();
 
-        /* Baseline sk=1 -> C1 (keep immutable host template outside reset_ka arena!) */
+        /* Baseline sk=1 -> C1 (keep immutable host template outside reset_ka arena) */
         uint8_t ka_tmpl[80];
         memset(ka_tmpl, 0, sizeof(ka_tmpl));
         *(uint64_t *)(ka_tmpl + 0x00) = (uint64_t)C1; *(uint64_t *)(ka_tmpl + 0x08) = (uint64_t)A; *(uint64_t *)(ka_tmpl + 0x10) = (uint64_t)B;
@@ -2566,7 +2566,7 @@ static int test_wave7_kernels(int only) {
             uint32_t rs_off = sl << 26;
             for (int g = 0; g < NG; g++) {
                 for (size_t i = 0; i < (size_t)M * H8; i++) {
-                    if ((i & 31) == 0) loc[g][i] = 0x8000u; /* -0.0 sentinel stress test! */
+                    if ((i & 31) == 0) loc[g][i] = 0x8000u; /* -0.0 sentinel stress test */
                     else loc[g][i] = f32_to_bf16_rne(0.2f * sinf((float)(i + g * 29 + ci * 7) * 0.005f));
                 }
             }
@@ -2870,7 +2870,7 @@ static int test_wave7_kernels(int only) {
         *(uint32_t *)(ka1 + 0x5C) = 0; *(uint64_t *)(ka1 + 0x60) = (uint64_t)meta;
         *(uint64_t *)(ka1 + 0x68) = 0;
 
-        /* Direct Indirect-Gather GU (no gather kernel!) */
+        /* Direct Indirect-Gather GU (no gather kernel) */
         uint8_t *ka2 = (uint8_t *)alloc_ka(0, 128);
         memcpy(ka2, ka1, 128);
         *(uint64_t *)(ka2 + 0x00) = (uint64_t)out2;  *(uint64_t *)(ka2 + 0x08) = (uint64_t)sc2;

@@ -107,7 +107,7 @@ def main():
     if a.calibration:
         # Optimistic matrix-only model. For a single prefill chunk assume all
         # 32 experts local to each rank are touched, but read only once. Assume
-        # perfect balance in FLOPs and no activation, KV or collective traffic.
+        # even balance in FLOPs and no activation, KV or collective traffic.
         results["compute_TFLOPs"] = rates
         results["ridge_FLOPs_per_byte"] = {w: v / a.read_tbs for w, v in rates.items()}
         for name, rows, unique in [("greedy", 1, 1), ("median_prefill", median_new, min(median_new, 32))]:

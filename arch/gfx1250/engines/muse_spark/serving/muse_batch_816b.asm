@@ -11,7 +11,7 @@
 ; Architecture:
 ; - Dedicated 4.0 GiB/GPU Paged KV Pool (8,192 pages = 131,072 tokens = full
 ; c=64 at 1k/1k) completely isolated from MuseLayer.kv_cache_k/v so the
-; c=1 fast path retains 100% zero-overhead 128/128 bit-exact CLI parity.
+; c=1 fast path keeps 128/128 bit-exact CLI parity.
 ; - Dedicated 640 MiB/GPU DFlash2 Per-Request KV Rings (64 reqs x 5 layers x
 ; 2048 slots x 128 F32 x 2) for zero cross-request bleed in batched DFlash2
 ; - Single coherent GTT metadata slab (512 KiB) shared by all 8 GPUs.
@@ -4764,7 +4764,7 @@ muse_cb_init:
     mov     ecx, (8 * 1024 / 4)
     rep stosd
 
-    ; Local VRAM kernarg ring (8 MiB — GPU L2/K-cache hits at 15.2 TB/s vs slow PCIe GTT)
+    ; Local VRAM kernarg ring (8 MiB, in VRAM rather than PCIe GTT)
     mov     edi, ebx
     mov     rsi, CB_KA_POOL_SZ
     mov     edx, KFD_ALLOC_VRAM_PUBLIC
@@ -5543,7 +5543,7 @@ cb_v16_enqueue_gtt_check:
 
 ; cb_v16_check_atom_status(void) -> eax = 0 on clean all-zero status+counters, -110 (-ETIMEDOUT) if any nonzero/missing
 ; Called after clean end-of-step kfd_mgpu_sync_all() BEFORE trace/commit/argmax
-; - PLASM_V16_CHECK_MODE=1 (default): reads 4 x 64 B coherent GTT slots (<0.1 us, zero BAR2 reads on clean steps);
+; - PLASM_V16_CHECK_MODE=1 (default): reads 4 x 64 B coherent GTT slots (zero BAR2 reads on clean steps);
 ;   fail-closed on missing/stale (tag, ~tag) publication; falls back to BAR2 scan only on nonzero status/counter
 ; - PLASM_V16_CHECK_MODE=0 (legacy A/B): direct 4-GPU BAR2 scan via atom_v16_check_clean_16l.
 cb_v16_check_atom_status:
@@ -6801,12 +6801,12 @@ cb_disp_gemm_bf16_opt:
 
     ; Select M_TILE=64, N_TILE=64 (CK_GEMM_BF16_M64_N64, 27 KiB LDS -> 2 WGs/CU) for ALL M >= 48
     ; At M=512: qkvg (N=2304) gets 288 WGs at sk=1 (zero k_cb_reduce_splitk),
-    ; B_rtr (N=768) gets 192 WGs at sk=2 (2x less Split-K traffic).
+    ; B_rtr (N=768) gets 192 WGs at sk=2.
     ; M_TILE=32, N_TILE=128 (CK_GEMM_BF16_M32) when M >= 24, else M_TILE=16.
     ; [rsp+24] = tile_mode (0=M16_N128, 1=M32, 2=M64_N128, 3=M64_N64, 4=M64_N64_AB, 5=M16_N64_AB)
     mov     ecx, [rsp + 0]
 %ifdef MS_SPX_TP4
-    ; Empirically optimal 256-CU gfx1250 SPX BF16 tile selection (cold HBM4 rotating B pool):
+    ; 256-CU gfx1250 SPX BF16 tile selection:
     ; - M <= 16 (or rtr_pexp N<=1280 & M<=64) with N%64==0: M16_N64_AB (96 VGPRs, 34.5 KiB LDS, f=0/1)
     ; - M >= 17 with N%64==0 & K>=128 & (out_bf16==0 || (M<=192 && N==8192)): M64_N64_AB (sk>=2 when out_bf16=1)
     ; - Fallback (e.g. N%64!=0 LM head): M16_N128 / M64_N128 / M64_N64
@@ -6926,7 +6926,7 @@ cb_disp_gemm_bf16_opt:
     jnz     .sk_chosen
     mov     ebp, eax                ; ebp = total_elems = M * N
 %ifdef MS_SPX_TP4
-    ; Cold HBM4 optimal target on 256-CU gfx1250 SPX: target >= 512 WGs (capped at sk <= 8)
+    ; 256-CU gfx1250 SPX: target >= 512 WGs (capped at sk <= 8)
     ; For 4-wave BIG_AB (mode 6), target >= 256 WGs (sk=2 at M=512, sk=1 at M>=896)
     mov     r10d, 512
     cmp     dword [rsp + 24], 6
@@ -9024,7 +9024,7 @@ cb_ar_attn_tail_v14_recv:
     mov     [rax + 0x48], ebx       ; my_rank
     mov     edx, [rsp + 0]
     mov     [rax + 0x4C], edx       ; rs_slot_off
-    mov     dword [rax + 0x50], 500000      ; 5 ms @ 100 MHz
+    mov     dword [rax + 0x50], 500000      ; timeout ticks @ 100 MHz
     mov     dword [rax + 0x54], 0x00100000  ; max_polls
     mov     qword [rax + 0x58], 0
     mov     qword [rax + 0x60], 0
@@ -9123,7 +9123,7 @@ cb_ag_postffn_tail_v14_nossq:
     mov     [rax + 0x6C], ebx       ; my_rank
     mov     edx, [rsp + 8]
     mov     [rax + 0x70], edx       ; ag_slot_off
-    mov     dword [rax + 0x74], 500000      ; 5 ms @ 100 MHz
+    mov     dword [rax + 0x74], 500000      ; timeout ticks @ 100 MHz
     mov     dword [rax + 0x78], 0x00100000  ; max_polls
     mov     dword [rax + 0x7C], 0
     mov     qword [rax + 0x80], 0
@@ -9216,7 +9216,7 @@ cb_ag_postffn_tail_v14_recv:
     mov     [rax + 0x50], ebx       ; my_rank
     mov     edx, [rsp + 8]
     mov     [rax + 0x54], edx       ; ag_slot_off
-    mov     dword [rax + 0x58], 500000      ; 5 ms @ 100 MHz
+    mov     dword [rax + 0x58], 500000      ; timeout ticks @ 100 MHz
     mov     dword [rax + 0x5C], 0x00100000  ; max_polls
 
     mov     ecx, r12d
@@ -10463,7 +10463,7 @@ muse_cb_forward_816b:
     mov     [rax + 0x48], edx       ; max_pages_req
     mov     dword [rax + 0x4C], MS_QK_SCALE_F32
 
-    ; grid_x = M * 256 (8-Wave32/token -> 36x fewer WGs: 18432 -> 512)
+    ; grid_x = M * 256 (8 Wave32s/token, 1 WG/token)
     mov     ecx, [rsp + 8]
     shl     ecx, 8
     mov     edi, ebx
@@ -10474,7 +10474,7 @@ muse_cb_forward_816b:
     call    kfd_mgpu_enqueue
     CB_PROF_SUB 1
 
-    ; A4. Adaptive BF16 GQA: k_gqa_paged_wmma_bf16 for n_tiles < 8 (c <= 7), else k_gqa_mixed_batch_wmma_bf16 (8x less KV reads)
+    ; A4. Adaptive BF16 GQA: k_gqa_paged_wmma_bf16 for n_tiles < 8 (c <= 7), else k_gqa_mixed_batch_wmma_bf16
     cmp     dword [rsp + 12], 8
     jae     .gqa_use_mixed
 
@@ -10867,9 +10867,9 @@ muse_cb_forward_816b:
 
 .gqa_fp8_not_atom:
     mov     r8, [rsp + 24]
-    ; Empirically optimal 256-CU SPX Split-KV sizing + zero-merge fused n_splits==1:
-    ; - SWA & short Full-Attn (<8192): cap at r11d=4 (avoids +113us/L merge regression at c=4..16)
-    ;   and target_wgs=256 so base_wgs>=256 uses fused n_splits==1 (-31us/L)
+    ; 256-CU SPX Split-KV sizing + zero-merge fused n_splits==1:
+    ; - SWA & short Full-Attn (<8192): cap at r11d=4
+    ;   and target_wgs=256 so base_wgs>=256 uses fused n_splits==1
     ; - Long Full-Attn (>=8192): target_wgs=1024, r11d=64 (4 WGs/CU even at c=64, 1M ctx scaling)
     mov     eax, [cb_max_seq_pos]
     add     eax, 8                  ; eff_len = max_seq_pos + 8
@@ -10900,7 +10900,7 @@ muse_cb_forward_816b:
     ; base_wgs = n_tiles * MS_KV_PER_GPU (4) -> r8d
     mov     r8d, [rsp + 12]
     shl     r8d, 2
-    ; max_useful = ceil(eff_len / 128) (avoids excess Q-quant & O_part write overhead)
+    ; max_useful = ceil(eff_len / 128) (at most one split per 128 keys)
     lea     r10d, [eax + 127]
     shr     r10d, 7
     ; target_wgs (r9d) & max_cap (r11d):
@@ -11848,7 +11848,7 @@ muse_cb_forward_816b:
 
 .preexp_ag:
     CB_PROF_MARK 2
-    ; Decide M_TILE=32 for MXFP4 layers when M >= 128 (saves ~34% HBM4 weight reads)
+    ; Decide M_TILE=32 for MXFP4 layers when M >= 128
     mov     dword [rsp + 48], 0
     cmp     dword [rsp + 8], 128
     jb      .m32_dec_done
@@ -12987,7 +12987,7 @@ muse_cb_forward_816b:
     jmp     .d2_done
 
 .d2_tp4_m16_legacy:
-    ; M <= 64: M16_N64_AB (n_tiles=32, sk=8 -> 256..1024 WGs, 3.1-4.3us GEMM) -> fused CK_REDUCE_SK_PUSH_AG
+    ; M <= 64: M16_N64_AB (n_tiles=32, sk=8 -> 256..1024 WGs) -> fused CK_REDUCE_SK_PUSH_AG
     mov     r13d, 8
     mov     edi, ebx
     mov     esi, CK_GEMM_BF16_M16_AB
@@ -13046,7 +13046,7 @@ muse_cb_forward_816b:
     add     ecx, 63
     shr     ecx, 6
     shl     ecx, 4                  ; base_wgs = m_tiles * 16
-    mov     r13d, 2                 ; M >= 512 -> base_wgs >= 128 -> sk=2 (256+ WGs, 2x less partials)
+    mov     r13d, 2                 ; M >= 512 -> base_wgs >= 128 -> sk=2 (256+ WGs)
     cmp     ecx, 64
     ja      .d2_sk_ok
     mov     r13d, 4
@@ -15804,7 +15804,7 @@ muse_cb_dflash2_step:
     mov     r9d, 32
     call    kfd_mgpu_enqueue
 
-    ; DFlash2 lm_head: Native FP8 WMMA M64 (2x faster) when FP8 cache ready, else M64 BF16
+    ; DFlash2 lm_head: Native FP8 WMMA M64 when FP8 cache ready, else M64 BF16
     mov     edi, ebx
     call    df_get_lm_fp8
     test    rax, rax

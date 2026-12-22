@@ -1382,7 +1382,7 @@ static void test_py_floats(void) {
         if (d == d && d - d == 0)
             check_float(d);
     }
-    /* speed: 56,000 hard values (17 significant digits, extreme exponents) render in milliseconds */
+    /* speed: 56,000 hard values (17 significant digits, extreme exponents) render under the deadline below */
     for (int k = 0; k < 2; k++) {
         const char *one = k ? "1.7976931348623157e308" : "1.234567890123456e-300";
         PlasmBuf src = {0};
@@ -1402,7 +1402,7 @@ static void test_py_floats(void) {
             plasm_json_write(&out, plasm_json_root(d), 1);
             double ms = now_ms() - t0;
             printf("py_floats: 56000 x %s in %.2f ms\n", one, ms);
-            CHECK(ms < 100.0); /* ~2 ms unsanitized; the old %%.*e search took 300-440 ms */
+            CHECK(ms < 100.0);
             plasm_buf_free(&out);
             plasm_json_free(d);
         }

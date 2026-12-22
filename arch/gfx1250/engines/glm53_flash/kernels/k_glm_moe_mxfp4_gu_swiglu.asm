@@ -6,7 +6,7 @@
 ;   - 16-entry SIGNED E2M1 LUT in LDS[0..60] (zero sign-bit VALU ops)
 ;   - GLOBAL_LOAD_B128 for W_gate and W_up (16 B/lane = 32 FP4 nibbles =
 ;     1 exact MXFP4 scale block per lane = 1024 K-elements/iter -> 4 iters)
-;   - Batched 8 x DS_LOAD_B32 per S_WAIT_DSCNT 0 (4x fewer LDS stalls)
+;   - Batched 8 x DS_LOAD_B32 per S_WAIT_DSCNT 0
 ;
 ; Kernarg (64B, identical ABI):
 ;   +0x00: u64 out_mid     (f32[n_slots, 2048])

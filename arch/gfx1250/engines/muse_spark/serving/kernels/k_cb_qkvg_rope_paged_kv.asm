@@ -2,7 +2,7 @@
 ; serving/kernels/k_cb_qkvg_rope_paged_kv.asm
 ; Single-Dispatch Ragged Continuous-Batching QKVG Split + Per-Head QK-Norm
 ; + Per-Token RoPE/NoPE + Direct BF16 Paged KV Pool Scatter
-; 8-Wave32/Token (block_x=256, 1 WG = 1 token -> 36x fewer WGs: 18432 -> 512)
+; 8-Wave32/Token (block_x=256, 1 WG = 1 token)
 ; Precomputes RoPE cos/sin ONCE per wave instead of 18x per token
 ; 100% bit-exact with previous 1-wave/head version. Zero LDS, zero barriers
 ;

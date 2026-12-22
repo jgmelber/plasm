@@ -3,7 +3,6 @@
 ;
 ; V2 Exact-78-WG 8-Wave Layout (block_x = 256, grid_x = B * 78 * 256):
 ;   - 624 Q8_1 blocks / 8 waves = 78 exact WGs/token (zero empty WGs)
-;   - 13.1x fewer WGs than 1-wave layout (eliminates 872M 1-wave WGs @ 16K)
 ;   - Exact 3-insn division by 78 for all B = 1..512: q = ((tgid >> 1) * 26887) >> 20
 ;
 ; For each token tok = 0..B-1 and block blk = 0..623 (624 * 32 = 19968):

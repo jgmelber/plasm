@@ -14,10 +14,10 @@
 ;       grid_x = n_tasks * n_wgs_per_task * 192 (= n_tasks * 576 for I_local=576)
 ;       Each wave owns 1 N-block of 32 output cols (= 1 full MXFP8 scale group):
 ;         ng = n_group * 6 + wave_id (3 * 6 = 18 = 576 / 32 exactly).
-;   - 6x reduction in scattered X reads & 24x fewer X VMEM instructions:
+;   - X staged once per WG in LDS:
 ;       Cooperative 192-thread load of X[16, 128] FP8 + X_scale[16, 4] per K-step:
 ;         * Waves 0..3 (128 threads): 1x global_load_b128 each (4 tokens/wave,
-;           perfect 128B contiguous cache-line coalescing) -> 1x ds_store_b128.
+;           128B contiguous) -> 1x ds_store_b128.
 ;         * Waves 4..5 (64 threads):  1x global_load_b32 each (rows 0..7 / 8..15),
 ;           pre-apply V_PERM_B32(0x03010200) ONCE -> 1x ds_store_b32.
 ;         * Every wave executes exactly 1 X global load & 1 X DS store -> 100%
@@ -30,8 +30,8 @@
 ;         +2368..2559: harmless duplicate-lane pad for Wave 4 & Wave 5 (never read)
 ;       After K-loop + 1 final barrier, LDS is reused as 6 x 2048 B = 12288 B
 ;       wave-private SwiGLU/MXFP8 transpose buffers.
-;   - Strict 96 VGPRs (6 x 16-VGPR granules; down from 160 VGPRs -> ~1.67x-2x
-;     higher wave occupancy) with overlapped B_s0/B_s1 + X(k+1) prefetching,
+;   - Strict 96 VGPRs (6 x 16-VGPR granules)
+;     with overlapped B_s0/B_s1 + X(k+1) prefetching,
 ;     0 Category-0 WMMA hazards, 0 WMMA->VMEM/DS WAR hazards, 0 XCNT WAR hazards,
 ;     and 0 divergent barriers.
 ;

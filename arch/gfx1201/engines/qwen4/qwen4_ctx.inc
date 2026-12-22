@@ -132,7 +132,7 @@
 %if QSA_SHORT_CELLS + 7 > (4 * QSA_DENSE_NV + 3)
 %error "QSA_SHORT_CELLS: a step that holds a short row must hold no sparse row"
 %endif
-%define QSA_B_MAX           64          ; rows per QSA launch (fills all 64 R9700 CUs on topk, 8x less score IP traffic)
+%define QSA_B_MAX           64          ; rows per QSA launch (64 rows: one per R9700 CU on topk)
 %define QSA_CHUNK           64          ; cells per attention chunk
 %define QSA_NCH             33          ; ceil((4*512 + 3) / 64) chunks per row
 %define QSA_CTX_LAYERS      11          ; 10 trunk QSA layers + MTP blk.40

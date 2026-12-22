@@ -104,7 +104,7 @@ DSV41_ENGRAM_STATIC_ASSERT(offsetof(Dsv41EngramSpec, mult) == 384, engram_spec_m
 DSV41_ENGRAM_STATIC_ASSERT(offsetof(Dsv41EngramSpec, total_rows) == 416, engram_spec_total_rows_off);
 DSV41_ENGRAM_STATIC_ASSERT(offsetof(Dsv41EngramSpec, pad_id) == 428, engram_spec_pad_id_off);
 
-/* ---- Per-Request Speculative Lookback State (zero GPU state!) ---- */
+/* ---- Per-Request Speculative Lookback State (no GPU state) ---- */
 typedef struct Dsv41EngramState {
     int32_t  history[3];    /* chronological [t_{pos-3}, t_{pos-2}, t_{pos-1}]; {-1,-1,-1} at pos=0 */
     int32_t  _pad;

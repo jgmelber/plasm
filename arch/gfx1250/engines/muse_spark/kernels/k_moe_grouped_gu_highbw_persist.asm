@@ -3,13 +3,13 @@
 ; High-BW 8-WG/CU (38 KiB LDS, 2-Stage TDM) Grouped MoE MXFP4 Gate+Up+SwiGLU
 ; + In-Epilogue OCP MXFP4 Quantization Kernel (GFX1250, zero Barriers)
 ;
-; Roofline-derived optimizations over k_moe_grouped_gu_swiglu_n128_tdm_q4:
+; Changes relative to k_moe_grouped_gu_swiglu_n128_tdm_q4:
 ; - Parameterized WAVES_PER_WG (default 2 -> N_TILE=64, block_x=64,
 ; LDS=38,912 B = 38 KiB -> 8 WGs/CU = 16 waves/CU in 320 KiB LDS).
 ; - Also supports -DWAVES_PER_WG=1 (N_TILE=32, block_x=32, LDS=19,456 B ->
 ; 16 WGs/CU) and -DWAVES_PER_WG=4 (N_TILE=128, block_x=128, LDS=77,824 B).
 ; - Doubles/quadruples active WGs at 6/16 experts (384 WGs for w=2, 768 WGs
-; for w=1) to saturate HBM4 memory-level parallelism on both 1-XCC PM4 and
+; for w=1) on both 1-XCC PM4 and
 ; 3-XCC AQL (96 CUs -> up to).
 ; - 100% identical 96B kernarg ABI & bit-exact output vs n128_tdm_q4
 ; ============================================================================

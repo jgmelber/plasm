@@ -173,7 +173,7 @@ static void *heap_alloc_vram(void *vctx, int rank, size_t bytes, uint64_t *out_v
         *out_va = 0;
         return NULL;
     }
-    memset(p, 0xCC, sz); /* poison to catch any unwritten tail bytes! */
+    memset(p, 0xCC, sz); /* poison to catch any unwritten tail bytes */
     h->live_vram_bytes[rank] += (uint64_t)bytes;
     h->live_vram_cnt[rank]++;
     *out_va = (uint64_t)(uintptr_t)p;
@@ -357,7 +357,7 @@ static void test1_full_dry_plan_and_kargs_closure(const char *model_dir) {
                model.idx_score_bytes, model.idx_score_words, b_1m, w_1m);
     }
 
-    /* REAL dsv41_plan_step + dsv41_append_draft + dsv41_index_step + dsv41_kargs_build closure! */
+    /* REAL dsv41_plan_step + dsv41_append_draft + dsv41_index_step + dsv41_kargs_build closure */
     static Dsv41Plan base_plan, exp_plan;
     static Dsv41Arena arena;
     static _Alignas(64) Dsv41IndexBound idx_bound;
@@ -425,7 +425,7 @@ static void test1_full_dry_plan_and_kargs_closure(const char *model_dir) {
                 bd.csr[c].total_tokens   = 4096;
             }
 
-            /* Bind REAL loader outputs directly! */
+            /* Bind the real loader outputs */
             bd.w = model.w[r];
 
             Dsv41DraftInputs din;
@@ -446,7 +446,7 @@ static void test1_full_dry_plan_and_kargs_closure(const char *model_dir) {
             eb.mask       = 0;
             bd.engram = &eb;
 
-            /* Bind index step (runs at ctx = 20000 to exercise ratio-2, source, reindex + candidates!) */
+            /* Bind index step (runs at ctx = 20000 to exercise ratio-2, source, reindex + candidates) */
             Dsv41IndexRun runs[4];
             Dsv41TailState states[4];
             for (uint32_t q = 0; q < test_B; ++q) {
@@ -574,7 +574,7 @@ static void test2_real_shard_streaming_pack(const char *model_dir) {
     cfg.model_dir          = model_dir;
     cfg.layer_mask         = lmask;
     cfg.dry_plan_only      = 0;
-    cfg.skip_engram_tables = 1; /* skip 202.76 GB host tables, still load L1 wkv & gw! */
+    cfg.skip_engram_tables = 1; /* skip 202.76 GB host tables, still load L1 wkv & gw */
     cfg.max_m              = PL_MAX_M;
     cfg.max_ctx            = 65536U;
 
@@ -628,7 +628,7 @@ static void test2_real_shard_streaming_pack(const char *model_dir) {
             const uint8_t *sh8_dn_s = (const uint8_t *)(uintptr_t)model.w[r][L][W_SH8_DN].b;
             check_scale_clean_and_nz(sh8_dn_s, 160U * 20U, "W_SH8_DN.s");
             /* Verify exact match between W_SH_DN unpacked weights/scales and W_SH8_DN active cols,
-             * AND exact 0x00 data pad (cols 576..639) + neutral 127 scale pad (cols 18..19)! */
+             * AND exact 0x00 data pad (cols 576..639) + neutral 127 scale pad (cols 18..19) */
             for (uint32_t row = 0; row < 5120U; ++row) {
                 const uint8_t *dr = sh8_dn_w + (size_t)row * 640U;
                 assert(memcmp(dr, unpack_w + (size_t)row * 576U, 576U) == 0);
@@ -706,7 +706,7 @@ static void test2_real_shard_streaming_pack(const char *model_dir) {
                 assert(has_nonzero_byte((const uint8_t *)(uintptr_t)model.w[r][40][W_DPROJ].a, 5120U * 15360U));
                 check_scale_clean_and_nz((const uint8_t *)(uintptr_t)model.w[r][40][W_DKV].b,
                                          48U * 160U, "W_DKV.s");
-                /* Verify all 3 stacked mtp.{0,1,2}.attn.wkv slices in W_DKV are non-zero! */
+                /* Verify all 3 stacked mtp.{0,1,2}.attn.wkv slices in W_DKV are non-zero */
                 for (uint32_t m = 0; m < 3U; ++m) {
                     assert(has_nonzero_byte(
                         (const uint8_t *)(uintptr_t)model.w[r][40][W_DKV].a + (size_t)m * 512U * 5120U,
@@ -716,7 +716,7 @@ static void test2_real_shard_streaming_pack(const char *model_dir) {
         }
     }
 
-    /* 6. Global weights: embed, head, markov_embed (replicated!), markov_head (sharded!), final norms */
+    /* 6. Global weights: embed, head, markov_embed (replicated), markov_head (sharded), final norms */
     for (int r = 0; r < 4; ++r) {
         assert(has_nonzero_byte((const uint8_t *)model.draft_weights[r].embed, 32320U * 5120U * 2U));
         assert(has_nonzero_byte((const uint8_t *)model.draft_weights[r].head, 32320U * 5120U * 2U));

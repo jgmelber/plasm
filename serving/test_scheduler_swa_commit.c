@@ -117,7 +117,7 @@ static void test_prefill_rollover_prefix_hits(void) {
                 assert(m > 0 && m <= TOKEN_BUDGET);
                 int st = sched_step_complete(scheduler, (uint32_t)slot0, 0, s + 1u == chunks);
                 assert(st == (s + 1u == chunks ? 4 : 2));
-                /* Active slot MUST still drop rolled-over SWA pages outside 2048-tok window */
+                /* Active slot must still drop rolled-over SWA pages outside 2048-tok window */
                 if (s + 1u < chunks) {
                     uint32_t cur_seq = reqs[slot0][6];
                     uint32_t ev_cut = (cur_seq > KV_SWA_WINDOW_DEFAULT)

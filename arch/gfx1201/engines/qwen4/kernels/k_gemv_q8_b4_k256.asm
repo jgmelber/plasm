@@ -6,7 +6,7 @@
 ;   - 32/32 active lanes (0% idle), zero K-loop, 0 B LDS, 48 VGPRs
 ;   - 2x global_load_b128 per Q8_0 block (32 int8s/lane), 4x x reuse per wave
 ;   - 3-step DPP reduction (0x00B1 / 0x004E / 0x0164), NO ds_bpermute
-;   - 2,048 WGs for M=8192 (4x fewer waves than 1-row/wave)
+;   - 2,048 WGs for M=8192 (4 rows/wave)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b4.asm):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base

@@ -190,7 +190,7 @@ static int run_case(
             fails++;
         }
 
-        /* Post-BAR guard region MUST always remain untouched */
+        /* Post-BAR guard region must remain untouched */
         fails += check_poison(name, vram[g], (size_t)lay->vram_size, GUARD_BYTES);
 
         if (expect_bt_in_vram) {
@@ -204,7 +204,7 @@ static int run_case(
                 fails++;
             }
 
-            /* Verify every single entry of FULL and SWA in BAR VRAM (catches any overlap!) */
+            /* Verify every single entry of FULL and SWA in BAR VRAM (catches any overlap) */
             const uint32_t *got_full = (const uint32_t *)(vram[g] + lay->bt_full_off);
             const uint32_t *got_swa  = (const uint32_t *)(vram[g] + lay->bt_swa_off);
             for (uint64_t i = 0; i < total_entries; i++) {

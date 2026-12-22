@@ -6,7 +6,7 @@
 ; for m = 0..M-1, ks = 0..split_k-1, b = 0..7
 ;
 ; With M = 256, K = 8192, split_k = 8:
-; - Launches 256 * 8 = 2,048 Wave32s (saturating all 96 CUs vs 256 waves)
+; - Launches 256 * 8 = 2,048 Wave32s (256 at split_k = 1)
 ; - Each wave processes K_slice = K / split_k = 1024 floats (8 iters of 128 floats)
 ; - Writes partials[ks * (8 * M) + b * M + m] (f32[split_k, 8, M])
 ; - Followed by k_reduce_splitk(N = 8 * M = 2048, split_k = 8) -> router_logits[8, M]

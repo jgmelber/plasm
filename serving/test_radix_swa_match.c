@@ -135,7 +135,7 @@ int main(void) {
     kv_pool_init(&fp, NP, fa); kv_pool_init(&sp, NP, sa);
     assert(radix_init(&t, 1024, 2048, ra, &fp, &sp) == 0);
 
-    /* Request A: 4096-token prefill; the scheduler evicts SWA pages outside the window, then inserts. */
+    /* Request A: 4096-token prefill; evict SWA pages outside the window, then insert. */
     const uint32_t LA = 4096, PA = LA / KV_PAGE_SIZE;
     for (uint32_t i = 0; i < LA; i++) tokA[i] = 10000u + i;
     for (uint32_t p = 0; p < PA; p++) { fullA[p] = (uint32_t)kv_pool_alloc(&fp); swaA[p] = (uint32_t)kv_pool_alloc(&sp); }

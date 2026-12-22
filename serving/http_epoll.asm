@@ -273,7 +273,7 @@ plasm_http_listen_tcp4:
 ; PLASM_HTTP_WRITE_STALL_MS without progress; then it shuts the socket down
 ; (later writes fail at once; epoll reports the hang-up, so the server's normal
 ; cancel path frees the request) and returns -EAGAIN. A reader that stopped
-; reading can no longer stall the single-threaded serve loop indefinitely.
+; reading cannot stall the single-threaded serve loop indefinitely.
 ; Returns total bytes written on success, negative -errno on fatal error.
 ; ============================================================================
 plasm_http_write_all:

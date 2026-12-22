@@ -6,8 +6,8 @@
 ; IDENTICAL 4,352 B LDS, 100% bit-exact 0-byte-diff output on IDX_MASK[0..7]):
 ;   1. Adaptive active WG count: 128 blocks/WG (8 waves x 16 blocks = 1 MFMA/wave)
 ;      -> n_act = (V + 127) >> 7 (5 WGs/tok @ L=2500, 8 @ L=4096, 16 @ L=8184)
-;      WGs with w >= n_act exit IMMEDIATELY before touching atomics (up to 6x
-;      less global_atomic_inc contention vs baseline's fixed 32 WGs/tok),
+;      WGs with w >= n_act exit IMMEDIATELY before touching atomics (the
+;      baseline k_idx_select uses a fixed 32 WGs/tok),
 ;      while keeping full multi-CU HBM parallelism across 40..128 CUs
 ;   2. Interleaved zero-NOP DPP quad reduction in scoring.
 ;   3. 8-wave (512-thread) radix top-512 in the last WG: only 4 scores/thread
@@ -126,7 +126,7 @@ times (256 - 64) db 0
     C4_V_MAX_F32         (24 + _i), R_IMM(0), (24 + _i)
 %assign _i (_i + 1)
 %endrep
-    ; Zero-NOP interleaved quad reductions (saves 8 s_nops vs baseline)
+    ; Zero-NOP interleaved quad reductions (4 independent chains, no s_nop)
 %assign _i 0
 %rep 4
     C4_VOP2_DPP          0x01, (24 + _i), (24 + _i), (24 + _i), DPP_QUAD_PERM(1,0,3,2), 0xF, 0xF, 0

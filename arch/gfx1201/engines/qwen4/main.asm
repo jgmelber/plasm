@@ -2485,7 +2485,7 @@ qwen4_mtp_step:
     ; 64K draft head through its 2-bit screen + exact Q4_0 scores of the candidates (drafts only: run_draft_lmh)
     call run_draft_lmh
 %else
-    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs, 603 GB/s = 98.4% roofline) + Stage-2 Argmax
+    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs) + Stage-2 Argmax
     ALLOC_KA r9
     lea rdx,[rbx+ACT_ARGMAX_VAL]
     mov [r9+0x00],rdx
@@ -2535,7 +2535,7 @@ qwen4_mtp_step:
 ; run_lmhead_2bit(edi = n_tok in 1..8)
 ;   2-bit Lloyd-Max head_screen (135.1 MB) -> top-32 chunk picker -> exact Q4_0
 ;   verify on all 4096 rows of top-32 chunks/tok -> KSLOT_HOST_ARGMAX[0..n_tok-1].
-;   100.0% bit-exact argmax vs full 286.1 MB Q4_0 LM head at ~2x higher speed
+;   100.0% bit-exact argmax vs the full 286.1 MB Q4_0 LM head
 ; ============================================================================
 run_lmhead_2bit:
     push rbx
@@ -9058,7 +9058,7 @@ _start:
     test rax,rax
     js .e_warm
 %ifdef QSA_CTX
-    ; Pack Q4_0 output.weight -> 2-bit Lloyd-Max W_2bit shadow on GPU (~0.8 ms once at startup)
+    ; Pack Q4_0 output.weight -> 2-bit Lloyd-Max W_2bit shadow on GPU (once at startup)
     cmp qword [g_lm_w2bit],0
     je .skip_pack_w2bit
     mov rax,[g_arena]
@@ -9112,7 +9112,7 @@ _start:
     mov [g_ple_cur],rdx
     lea rdx,[rax+ACT_H_MTP]
     mov [g_h_mtp_ptr],rdx
-    ; Fast GPU zero of GDN state + GDN conv + PLE conv (first 64 MiB): ~0.1 ms vs ~50 ms BAR2 rep stosq
+    ; Fast GPU zero of GDN state + GDN conv + PLE conv (first 64 MiB) with a GPU fill instead of BAR2 rep stosq
     mov rdi,rax
     mov rax,[g_arena]
     add rax,KSLOT_KERNARG_BASE
@@ -9543,7 +9543,7 @@ _start:
 .df_acc_done:
     add [g_df_accepts],rbx
 
-    ; Commit checkpoint m (0.000 ms O(1))
+    ; Commit checkpoint m (O(1))
     cmp dword [g_df_b],4
     je .df_comm_b4
     mov eax,[g_b8_slots + rbx*4]
@@ -9813,7 +9813,7 @@ _start:
     ; Bonus token r15d = v_{k+1}
     mov r15d,[r8+rbx*4]
 
-    ; === 0.000 ms O(1) Checkpoint Commit for EVERY k in {0, 1, 2, 3}! ===
+    ; === O(1) Checkpoint Commit for every k in {0, 1, 2, 3} ===
     mov eax,[g_b4_slots+rbx*4]
     mov [g_cur_slot],eax
     mov rax,[g_b4_bases+rbx*8]

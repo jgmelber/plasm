@@ -132,7 +132,7 @@ alignb 8
 g_df_w:         resq 1          ; VRAM blob (df_pack.py layout)
 g_df_st:        resq 1          ; VRAM state (DF_ST_*)
 %ifdef FP8
-g_df_w_mfma:    resq 1          ; 100% lossless MFMA_Q8_128 shadow repack of DFlash2 Q8_0 matrices (boot 0.25 ms)
+g_df_w_mfma:    resq 1          ; 100% lossless MFMA_Q8_128 shadow repack of DFlash2 Q8_0 matrices (built at boot)
 g_df_lm_w_fp8:  resq 1          ; 248K MFMA-packed FP8 E4M3FN draft-only LM head (target g_output_w untouched BF16)
 g_df_lm_w_sc:   resq 1          ; per-128-K BF16 scales [248320][16]
 %endif
@@ -272,7 +272,7 @@ df_init:
     mov qword [r9+0x20],0
     ENQ KSLOT_TOK_EMBED, Q4_N_EMBD, 256, 0, 1
 %ifdef FP8
-    ; Allocate & GPU-repack draft-only 248K FP8 E4M3FN LM head (0.25 ms; target g_output_w stays untouched BF16)
+    ; Allocate & GPU-repack draft-only 248K FP8 E4M3FN LM head (target g_output_w stays untouched BF16)
     mov rdi,0x1ED00000          ; 0x1E500000 (W_fp8) + 0x794000 (W_scale) rounded up
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
     call kfd_alloc
@@ -289,7 +289,7 @@ df_init:
     mov dword [r9+0x18],DF_V
     mov dword [r9+0x1C],Q4_N_EMBD
     ENQ DF_KS_REPACK_FP8, ((DF_V / 4) * 256), 256, 8192, 1
-    ; Allocate & GPU-repack all 33 DFlash2 Q8_0 matrices into 100% lossless MFMA_Q8_128 layout (0.256 ms)
+    ; Allocate & GPU-repack all 33 DFlash2 Q8_0 matrices into 100% lossless MFMA_Q8_128 layout
     mov rdi,[df_stat+48]
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
     call kfd_alloc

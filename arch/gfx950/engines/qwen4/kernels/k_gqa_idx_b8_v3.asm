@@ -2,13 +2,13 @@
 ; qwen4/kernels/k_gqa_idx_b8_v3.asm - CDNA4 (gfx950) True-B8 Ultra-Fast GQA
 ; Rev 3: "256-WG 1-Burst Q+K+V_lo+V_hi Overlapped MFMA-HiLo"
 ;
-; Major Upgrades over k_gqa_idx_b8_v2.asm (128 WGs, 17.37 us @ sparse):
+; Changes from k_gqa_idx_b8_v2.asm (128 WGs):
 ;   1. 256 WGs x 512 threads (MAX_NCH = 16, SP_NCH = 16 -> 2,048 waves, ALL 256 CUs).
 ;   2. XCD-Local WG Mapping (tgid = tk * MAX_NCH + split): all splits of a
 ;      (tok, kh) land on the same XCD, localizing Q, mask, KV, and WS
 ;   3. 1-BURST Q + K + V_lo + V_hi (17 loads in ONE SINGLE HBM ROUND-TRIP):
-;        - Wave w issues 1x Q[w] -> V_O[0..3] (cooperative 8-wave Q load -> 16x
-;          fewer Q loads & 16x less cvt_q), IMMEDIATELY followed by 8x K ->
+;        - Wave w issues 1x Q[w] -> V_O[0..3] (cooperative 8-wave Q load: each
+;          wave loads and cvt_q's 1/16 of Q), IMMEDIATELY followed by 8x K ->
 ;          V_LD0/V_LD1 AND 8x V (V_lo -> V_O[32..47], V_hi -> V_O[48..63])
 ;        - Q returns at vmcnt(16) -> cvt_q + L_Q + s_barrier + 8x ds_read_b128
 ;          runs 100% hidden behind K+V HBM flight

@@ -345,7 +345,7 @@ int64_t plasm_sys_epoll_wait(int epfd, void *events, int maxevents, int timeout)
         }
         if (g_mock.evict_radix_on_preempt) {
             /* Simulate VRAM pressure evicting the preempted request's Radix pages
-             * so resume must recompute KV across multiple prefill chunks! */
+             * so resume must recompute KV across multiple prefill chunks */
             radix_evict_lru(sv_cb_radix, 1000000u, 1000000u);
         }
         g_mock.preempt_done = 1;
@@ -377,7 +377,7 @@ int32_t muse_cb_forward_816b(CbFwdArgs *args) {
         SchedReq *r = &sv_cb_sched_reqs[slot];
         uint32_t got_tok = args->tok_ids[m];
         /* For DFlash2 B=8 verify rows, row 0 (pos == r->seq_len) must match expected_tok(pos);
-         * speculative rows 1..7 may intentionally mismatch to test partial accept! */
+         * speculative rows 1..7 may intentionally mismatch to test partial accept */
         if (r->state == REQ_STATE_PREFILLING || seq_pos == r->seq_len) {
             uint32_t exp = expected_tok(seq_pos);
             if (got_tok != exp) {
@@ -662,7 +662,7 @@ int main(void) {
         RunResult c3 = run_scenario(24, 20, 64, df, 3, 5, 0);
         fails += check_matches_baseline(label, &base_big, &c3, 1, 1);
 
-        /* Case 4: Multi-chunk prefill after resume (prompt=24, N=13 -> target=36, budget=12 -> 3 chunks!) */
+        /* Case 4: Multi-chunk prefill after resume (prompt=24, N=13 -> target=36, budget=12 -> 3 chunks) */
         snprintf(label, sizeof(label), "%s / case4: preempt after N=13 (3-chunk resume crossing prompt_len)", mode);
         RunResult c4 = run_scenario(24, 20, 12, df, 3, 13, 1);
         if (!c4.had_error && c4.resume_prefill_chunks < 3) {

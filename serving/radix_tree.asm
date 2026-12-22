@@ -1216,7 +1216,7 @@ radix_insert_resume:
     shl     rax, 6
     add     rax, [r12 + RadixTree.nodes]
     inc     dword [rax + RadixNode.child_cnt]
-    ; Parent is no longer a leaf -> unlink from LRU if present
+    ; Parent now has a child -> unlink from LRU if present
     mov     rdi, r12
     mov     esi, r14d
     call    radix_lru_unlink

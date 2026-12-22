@@ -10,7 +10,7 @@
 ;     remote peers' ag_inbox[p][slot][my_rank], and keeps local rank's 8 BF16s
 ;     in registers (0 self-inbox traffic).
 ;   - Phase 2: Single-loop parallel 3-peer AG poll (3x B128_SYS for p != my_rank)
-;     with MSG_RTN_GET_REALTIME timeout (<= 5 ms = 500,000 ticks @ 100 MHz) +
+;     with MSG_RTN_GET_REALTIME timeout (<= 500,000 ticks @ 100 MHz) +
 ;     finite poll cap + peer-visible SCOPE_SYS sticky health/abort word +
 ;     same-round B128_SYS self-clear of active rows 0..M-1 (3 remote peers only).
 ;   - Phase 3: post_ffn_norm (ZC_INSCALED: z = ag * (1 + post_ffn_w), exact
@@ -39,7 +39,7 @@
 ;   +0x68: f32 inv_temp              (1.0 / 0.3 = 3.3333333f)
 ;   +0x6C: u32 my_rank               (0..3)
 ;   +0x70: u32 ag_slot_off           (ag_slot << 26)
-;   +0x74: u32 timeout_ticks         (<= 500000 = 5 ms @ 100 MHz; 0 -> 500000)
+;   +0x74: u32 timeout_ticks         (<= 500000 @ 100 MHz; 0 -> 500000)
 ;   +0x78: u32 max_polls             (finite poll cap; 0 -> 0x00100000)
 ;   +0x7C..+0x8F: u32 _pad[5]
 ; ============================================================================
@@ -211,7 +211,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .in_bounds:
 
-    ; Enforce bounded realtime timeout (<= 5 ms = 500,000 ticks) and finite poll cap
+    ; Enforce bounded realtime timeout (<= 500,000 ticks) and finite poll cap
     R4_S_MOV_B32_LIT     28, MAX_TIMEOUT_TICK
     R4_S_CMP_EQ_U32      25, R_IMM(0)
     R4_S_CBRANCH_SCC1    .set_def_to

@@ -2,7 +2,7 @@
 ; glm53_744b/kernels/glm_dev_mem.inc
 ; GFX1250 Device-Scope (3-XCC coherent, scope:SCOPE_DEV = 0x00080000)
 ; global load/store macros for activation buffers so AQL dispatches can use
-; AQL_HDR_DISP_AGENT_NOREL / AQL_HDR_DISP_NOBAR_NOREL without 3-XCC L2 flushes
+; AQL_HDR_DISP_AGENT_NOREL / AQL_HDR_DISP_NOBAR_NOREL (no release)
 ; ============================================================================
 %ifndef GLM_DEV_MEM_INC
 %define GLM_DEV_MEM_INC

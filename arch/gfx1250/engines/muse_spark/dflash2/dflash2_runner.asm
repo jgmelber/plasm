@@ -1871,7 +1871,7 @@ df_allreduce_sk:
 
 .ar8_done:
     xor dword [g_df_ar_slot],1
-    ; Deferred kick: all 8 GPUs are kicked once at .lm_sync (saves 11x8 = 88 MMIO doorbells/draft)
+    ; Deferred kick: all 8 GPUs are kicked once at .lm_sync, not after each AR
     xor eax,eax
     jmp .ret
 
@@ -3658,7 +3658,7 @@ df_draft_block:
 
     ; Convert GPU g's column slice [g*fc_k_pg .. (g+1)*fc_k_pg) for all 8 slots.
     ; Fast fused FP8 path: 1 single k_df_taps_f32_to_fp8 dispatch (nobar=1, signals stage 78)
-    ; replaces 8x k_f32_to_bf16 + 1x k_df_quant_act_bf16_to_fp8 + 1x bar=1
+    ; (f32 -> fp8 in one kernel, no separate bf16 step or barrier)
     mov eax,[g_df_fc_k_pg]
     imul eax,ebx
     shl eax,2                   ; col_off_bytes = g * fc_k_pg * 4
@@ -4530,7 +4530,7 @@ df_draft_block:
 .blk_qkv_done:
 
     ; GQA: Prefer WMMA 16x16x32 BF16 Split-KV GQA (k_df_gqa_128_wmma_splitkv + parallel merge)
-    ; for B=8 TP8 at ctx > 256 (64x less KV traffic across B=8 x n_q=8 sharing 1 KV head).
+    ; for B=8 TP8 at ctx > 256 (one KV load shared by B=8 x n_q=8 sharing 1 KV head).
     cmp dword [rsp+4],256
     jbe .gqa_try_w8g
     cmp dword [rsp+16],DF_BLOCK_SIZE
@@ -4771,7 +4771,7 @@ df_draft_block:
 
 .gqa_legacy:
     ; k_df_gqa_128: 8-way Split-KV (when k_df_gqa_merge_128 loaded) + k_df_gqa_merge_128 -> DF_WS_ATT_BF16
-    ; (Falls back seamlessly to single-pass 1-Wave32 k_df_gqa_128 if merge kernel missing)
+    ; (Falls back to single-pass 1-Wave32 k_df_gqa_128 if merge kernel missing)
     mov edi,ebx
     mov esi,DF_KID_GQA_128
     call df_r_get_kern
@@ -4889,7 +4889,7 @@ df_draft_block:
 .gqa_done:
 
     ; O-proj: [B, q_dim_pg] x [8192, q_dim_pg]^T -> ws.sk_partials (BF16 sk=4, 256 WGs, fused into attn_ar)
-    ; Keeps exact BF16 parity (avg_AL=4.37, 29 steps) while saturating all 256 CUs (vs 64 WGs at sk=1)
+    ; Same BF16 results as sk=1; launches 256 WGs (64 WGs at sk=1)
     cmp dword [g_df_n_gpus],8
     jne .oproj_sk1_fb
     cmp qword [g_df_lamp_inboxes],0

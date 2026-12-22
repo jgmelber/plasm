@@ -345,12 +345,12 @@ k[i] and q[i] reach the FMAs as SGPR operands, two FMAs per VOPD: per token 12 b
 S += k delta: k, o: q). Even batches are scalar loads of the token's [q | k] row, which phase A writes to a
 16 KiB-per-head global scratch, issued one batch early. Odd batches are v_readlane from the 16-lane LDS copies
 (lane r holds elements 8r..8r+7). Per element the FMAs are the DPP form's in the same order (4 partial
-accumulators, i ascending), so the bits are the same (a DPP row_share FMA costs ~2.2 cycles on gfx1151).
+accumulators, i ascending), so the bits are the same.
 Phases per block of 16 tokens: A (conv + SiLU, q/k L2 norms, g/b, v into LDS), B (sequential scan), C (RMSNorm,
 gate, Q8_1). End: S written back in place (the slot decode reads next). The next block's q rows/weights and v
 rows/weights are loaded during the current block's phases B and C (v64..v126; block 0 loads its own), z goes
 through LDS, and the k rows load while q and v are computed. C2's Q8_1 reductions are DPP + permlanex16 (max and
-an integer sum: exact in any order) with byte stores. 1024 tokens on a Strix Halo system: 1.20 -> 0.92 ms, same bits.
+an integer sum: exact in any order) with byte stores.
 Phase A also runs the depthwise conv + SiLU (the former pf_conv_c mode 0) from the raw QKVZ rows; the conv-state
 update (pf_conv_c mode 1) runs after this kernel, which reads the old state.
 
@@ -1402,8 +1402,8 @@ pf_misc_attn_dense - causal GQA over the dense f32 KV cache for n chunk rows + s
 (Plasm k_gqa_gate_fast math: online softmax in exp2 form, f32 throughout). Positions <= the dense
 cache size only; the QSA chunk attention replaces this kernel for long context.
 
-One wave per (row t, kv head kvh): the 8 q heads h = kvh*8 + r share every K/V row load (8x fewer
-loads than one wave per head). Lane L holds dims 4L..4L+3 and 128+4L..128+4L+3. Row t attends
+One wave per (row t, kv head kvh): the 8 q heads h = kvh*8 + r share every K/V row load (one load
+per kv head, not per q head). Lane L holds dims 4L..4L+3 and 128+4L..128+4L+3. Row t attends
 positions 0 .. pos0 + t. Q_r in v[64+8r..], O_r in v[128+8r..], K v[192..199], V v[200..207],
 m v[208..215], l v[216..223].
 

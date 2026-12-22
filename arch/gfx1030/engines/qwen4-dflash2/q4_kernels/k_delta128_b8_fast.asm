@@ -2,7 +2,7 @@
 ; qwen4-dflash2/q4_kernels/k_delta128_b8_fast.asm - RDNA4 (gfx1201) 256-WG B=8 GDN
 ;
 ; 256 WGs (32 heads x 8 V-tiles), block_x = 32, 0 B LDS, 96 VGPRs,
-; reads S_in ONCE and writes all 8 checkpoints S_out[0..7] in one pass for 0.000ms
+; reads S_in ONCE and writes all 8 checkpoints S_out[0..7] in one pass for
 ; O(1) rollback on ANY k in 0..7
 ;
 ; Kernarg (128B):

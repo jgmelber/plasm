@@ -7,7 +7,7 @@
 ; - 1 WG = 1 Wave32 (block_x = 32), 4 contiguous dims/lane (d = 4*tid + 0..3)
 ; - zero LDS (lds_bytes = 0), zero S_BARRIER instructions in entire kernel
 ; - 4-key batched R4_GLOBAL_LOAD_B128 prefetching (8 B128 loads in flight)
-; with staggered S_WAIT_LOADCNT 6/4/2/0 -> hides 4x HBM4/L2 latency
+; with staggered S_WAIT_LOADCNT 6/4/2/0
 ; - Register-only Wave32 DPP dot reduction + R4_V_READFIRSTLANE_B32 broadcast
 ; - Optional fused RNE BF16 packed output (register-only, zero LDS)
 ;

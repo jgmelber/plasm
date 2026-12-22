@@ -87,7 +87,7 @@ times (256 - 64) db 0
     R4_V_FMAC_F32_E32    %2, R_VSRC(3), 25
 %endmacro
 
-; Double-buffered SMEM evaluation of all 8 tokens (hides 100% of SMEM latency)
+; Double-buffered SMEM evaluation of all 8 tokens (next s_load issued before this one is used)
 %macro EVAL_8TOK_BLK 1
     SLOAD_X_BLK          20, %1, 40, 44             ; Bank A: tok 0
     SLOAD_X_BLK          22, %1, 52, 56             ; Bank A: tok 1

@@ -79,7 +79,7 @@ void df_cpu_bridge_set_model_dir(const char *model_dir);
 void df_cpu_bridge_set_hooks(df_bridge_embed_fn embed_fn, df_bridge_lmhead_topk16_fn lmhead_fn);
 void df_cpu_bridge_shutdown(void);
 
-// Run exact CandidateSelector greedy bigram lattice walk on CPU (< 15 us):
+// Run exact CandidateSelector greedy bigram lattice walk on CPU:
 //   hp_7x256:          [7, 256] float32 from df_cpu_draft_b8
 //   top16_ids_7x16:    [7, 16] int32 token IDs from target lm_head top-16
 //   top16_logits_7x16: [7, 16] float32 unary logits from target lm_head top-16

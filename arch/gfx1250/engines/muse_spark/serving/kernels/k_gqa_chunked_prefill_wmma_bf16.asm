@@ -9,7 +9,7 @@
 ; - 8 Wave32s/WG (block_x = 256): wave_id = 0..7 handles Q head kv_h*8 + wave_id
 ; across 8 Q tokens in exact 2-term BF16 WMMA (<= 1 BF16 ULP vs FP64).
 ; - 8x L1 KV cache reuse across the 8 Q heads sharing each 32-token KV tile.
-; - Reads paged K/V via block_table_row[(t >> 4) & page_idx_mask] (seamless
+; - Reads paged K/V via block_table_row[(t >> 4) & page_idx_mask] (covers
 ; RadixAttention prefix cache hits + newly scattered chunk pages).
 ; - Causal early-exit at t_max_end = prefix_len + min(tok_base + 7, M - 1) + 1
 ; (2x FLOP/BW savings on cold prefill) + SWA window=2048 lower-bound clamp.

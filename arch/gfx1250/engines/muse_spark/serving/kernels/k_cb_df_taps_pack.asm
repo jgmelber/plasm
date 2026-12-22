@@ -6,7 +6,7 @@
 ; ctx_taps_bf16[i, 0..40959] (contiguous for batched DFlash2 `fc`!)
 ; Mode 2: Gathers GPU tp_rank's 5120-BF16 TP8 column slice directly:
 ; taps_bf16[src_idx[i], tp_rank*5120 .. +5119] -> dst_bf16[i, 0..5119]
-; (10 chunks of 1024 B/tok, 8x less BW, exact layout for g_df_fc[g])
+; (10 chunks of 1024 B/tok, exact layout for g_df_fc[g])
 ; Target: gfx1250, Wave32
 ;
 ; Kernarg (40B):

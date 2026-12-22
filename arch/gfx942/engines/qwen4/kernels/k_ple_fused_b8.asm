@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_ple_fused_b8.asm - CDNA4 (gfx950) single-dispatch zero-
 ; intermediate-traffic fused Layer 1 PLE (B = 8):
-;   Replaces ALL 5 dispatches (27.0 us -> ~4.5-5.0 us, -22 us/step):
+;   One dispatch doing the work of these 5 kernels:
 ;     1. k_hc_norm_b8   (ACT_XN         <- rmsnorm(ACT_PLE_KEY, g_ple_nk))
 ;     2. k_hc_norm_b8   (ACT_HC_GATE    <- rmsnorm(ACT_RES_HC,  g_ple_nq))
 ;     3. k_ple_gate_b8  (ACT_PLE_GATED  <- ple_gate(XN, HC_GATE, ACT_PLE_VAL))
@@ -18,7 +18,7 @@
 ;     * Barrier 2: dot(kn, qn) -> signed-sqrt-sigmoid gate -> inv_rms_gated
 ;     * Wave 0 lane 0 writes only 8 bytes (gate, inv_rms_gated) to its own
 ;       64-byte-aligned slot @ scratch + (c*8 + tok)*64 (2 KiB total, zero
-;       false sharing, 2048x less SC1 traffic than writing 512 KiB) -> sets
+;       false sharing; not the 512 KiB of GATED/NORMED) -> sets
 ;       32-WG zero-atomic SC1 wg_flag[tgid]
 ;   - Stage 2 (ALL 128 WGs = 8192 ch, 64 ch/WG; c = tgid >> 5 uniform per WG):
 ;     * BEFORE barrier wait (overlapped with Stage 1): Wave 0 prefetches ALL

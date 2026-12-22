@@ -5,8 +5,8 @@
 ; Same BM=64 x BN=128 tile, wave geometry, LDS layout and FP32 accumulation order as
 ; k_q4k_wmma_pf (and therefore bit-identical to k_q4k_wmma_b16 per output element).
 ; Only the load schedule differs. With a single B-tile, the small-N projections
-; (QKVG, O, down: 52-68 WGs on 64 CUs) run one WG per CU and k_q4k_wmma_pf is latency
-; bound: it waits for the next group's W qs once per Q4_K group (4x per superblock).
+; (QKVG, O, down: 52-68 WGs on 64 CUs) run one WG per CU, and k_q4k_wmma_pf
+; waits for the next group's W qs once per Q4_K group (4x per superblock).
 ; Here:
 ;   - The whole next superblock (headers + all 4 groups of qs) is prefetched behind
 ;     sb8=7; groups 1..3 land in v128..v151 and are waited with partial loadcnts.

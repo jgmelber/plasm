@@ -7,9 +7,9 @@
 ; V3 Shape-Optimized 4-Wave Cooperative Design (block_x = 128, 8,192 B LDS, 128 VGPRs):
 ;   - 4 consecutive Q tokens (4 Wave32s) share ONE KV head & cooperatively load
 ;     K[16, 128] (4 KiB LDS) + V[16, 128] (4 KiB LDS) in 100% coalesced 128B bursts:
-;       * 4x KV VRAM/L2 bandwidth reuse (huge win at 16K..128K context)
-;       * 16x fewer memory transactions (8 threads/pos -> 2 b128/thread for K + 2 for V)
-;       * 3x higher occupancy (24 waves/CU vs 8 waves/CU in 64 KiB LDS)
+;       * each K/V tile load is shared by the 4 Q tokens
+;       * 8 threads/pos -> 2 b128/thread for K + 2 for V
+;       * 8 KiB LDS/WG -> up to 24 waves/CU in 64 KiB LDS
 ;       * V global loads 100% overlapped with S=K@Q^T WMMAs + softmax + O*=alpha
 ;       * Only 2 workgroup barriers per 16-pos KV tile (0 barriers in epilogue).
 ;   - Automatic barrier-free fallback path (using private 2 KiB LDS/wave) for the

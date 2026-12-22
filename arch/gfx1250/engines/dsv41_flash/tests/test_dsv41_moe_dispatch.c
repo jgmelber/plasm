@@ -184,7 +184,7 @@ static void verify_task_compaction(uint32_t M, uint32_t top_k, uint32_t E, uint3
             uint32_t pk = r * top_k + k;
             int32_t e;
             if (hot_mode && k == 0) {
-                e = 7; /* force hot expert with M picks (up to 96 -> 6 chunks!) */
+                e = 7; /* force hot expert with M picks (up to 96 -> 6 chunks) */
             } else if (hot_mode && k == 1 && (r % 2 == 0)) {
                 e = 42; /* second hot expert */
             } else {
@@ -335,7 +335,7 @@ static void test_k576_vs_k640_bit_identity_and_clamp(void) {
         }
     }
 
-    int32_t ids[12] = { 0, 2,  0, 3,  2, 3,  0, 2,  3, 0,  2, 0 }; /* expert 1 idle! */
+    int32_t ids[12] = { 0, 2,  0, 3,  2, 3,  0, 2,  3, 0,  2, 0 }; /* expert 1 idle */
     float   wts[12] = { 0.8f, 0.7f,  0.6f, 0.9f,  0.5f, 1.0f,  0.4f, 1.1f,  0.75f, 0.75f,  0.9f, 0.6f };
     Dsv41MoeTask tasks[16];
     uint32_t active_e = 0U;
@@ -455,7 +455,7 @@ static void test_k576_vs_k640_bit_identity_and_clamp(void) {
         CHECK(mid_fp8_ov && mid_sc_ov && o576_ptr_f32 && o640_ptr_f32 && o576_ptr_bf16 && o576_ptr_atom,
               "alloc n_tasks_ptr test buffers");
 
-        /* Case B: n_tasks_ptr != 0 with grid_tasks > *n_tasks_ptr (extra slots stay 0xCD!) */
+        /* Case B: n_tasks_ptr != 0 with grid_tasks > *n_tasks_ptr (extra slots stay 0xCD) */
         uint32_t dev_ntasks = (uint32_t)n_tasks;
         memset(mid_fp8_ov, 0xCD, sz_mid_f_ov);
         memset(mid_sc_ov,  0xCD, sz_mid_s_ov);
@@ -480,7 +480,7 @@ static void test_k576_vs_k640_bit_identity_and_clamp(void) {
                 for (uint32_t c = 0; c < 20U; c++)  CHECK(mid_sc_ov[row * 20U + c] == 0xCDU, "inactive sc untouched");
             }
         }
-        /* Extra task slots [n_tasks .. grid_tasks - 1] MUST remain 100% 0xCD untouched! */
+        /* Extra task slots [n_tasks .. grid_tasks - 1] must remain 0xCD */
         for (size_t i = sz_mid_f_act; i < sz_mid_f_ov; i++) {
             CHECK(mid_fp8_ov[i] == 0xCDU, "GU extra WG mid_fp8 slot untouched");
         }
@@ -523,7 +523,7 @@ static void test_k576_vs_k640_bit_identity_and_clamp(void) {
         CHECK(memcmp(o576_ptr_atom, out576_atom, (size_t)M * H * sizeof(float)) == 0,
               "DN K576 n_tasks_ptr ATOMIC_F32 bit-identical");
 
-        /* Case C: router overflow sentinel 0xFFFFFFFF -> ZERO output writes! */
+        /* Case C: router overflow sentinel 0xFFFFFFFF -> no output writes */
         uint32_t sentinels[2] = { DSV41_MOE_TASKS_OVERFLOW, 0U };
         for (int si = 0; si < 2; si++) {
             dev_ntasks = sentinels[si];
@@ -705,7 +705,7 @@ static void test_k576_vs_k640_bit_identity_and_clamp(void) {
             }
         }
 
-        /* Test 2C: Mode 3 overflow (0xFFFFFFFF) & zero-task (0) error-guard fallback! */
+        /* Test 2C: Mode 3 overflow (0xFFFFFFFF) & zero-task (0) error-guard fallback */
         uint32_t ovf_vals[2] = { 0U, DSV41_MOE_TASKS_OVERFLOW };
         for (int si = 0; si < 2; si++) {
             uint32_t dev_nt = ovf_vals[si];
@@ -872,7 +872,7 @@ static void test_implicit_shared_fp8_fusion(void) {
           tasks_ex[nt_routed + 1].tok_weights[3] == 1.0f && tasks_ex[nt_routed + 1].tok_weights[4] == 0.0f,
           "shared task 1 covers tail 4 tokens (16..19)");
 
-    /* Now test IMPLICIT sh_M contract (tasks_routed ONLY, ZERO shared entries in tasks[]!) */
+    /* Now test IMPLICIT sh_M contract (tasks_routed only, no shared entries in tasks[]) */
     uint32_t grid_tasks = (uint32_t)nt_routed + n_sh + 3U;
     size_t sz_mid_f = (size_t)grid_tasks * 16U * 640U;
     size_t sz_mid_s = (size_t)grid_tasks * 16U * 20U;
@@ -942,7 +942,7 @@ static void test_implicit_shared_fp8_fusion(void) {
         CHECK(mid_fp8_fused[i] == 0xCDU, "GU extra slots past total_tasks untouched");
     }
 
-    /* 3. DN Mode 2 (routed+shared) & Mode 3 (push_add2_ptr=0, 1-shot push of routed+shared!) */
+    /* 3. DN Mode 2 (routed+shared) & Mode 3 (push_add2_ptr=0, 1-shot push of routed+shared) */
     float *out_routed = (float *)calloc((size_t)M * H, sizeof(float));
     float *out_fused  = (float *)calloc((size_t)M * H, sizeof(float));
     float *out_m3     = (float *)calloc((size_t)M * H, sizeof(float));
@@ -1001,7 +1001,7 @@ static void test_implicit_shared_fp8_fusion(void) {
         }
     }
 
-    /* Run DN Mode 3 with push_add2_ptr == 0 (routed+shared in ONE shot!) */
+    /* Run DN Mode 3 with push_add2_ptr == 0 (routed+shared in one shot) */
     for (int r = 0; r < 4; r++) {
         for (size_t i = 0; i < dw_n; i++) inboxes[r][i] = 0x80008000U;
         dn_sh.base.push_dst[r] = (uint64_t)(uintptr_t)inboxes[r];
@@ -1024,7 +1024,7 @@ static void test_implicit_shared_fp8_fusion(void) {
               "DN_sh Mode 3 (add2=0) pushes bit-exact routed+shared BF16");
     }
 
-    /* 4. Error-guard fallback: n_tasks == 0 & 0xFFFFFFFF even when sh_M > 0! */
+    /* 4. Error-guard fallback: n_tasks == 0 & 0xFFFFFFFF even when sh_M > 0 */
     uint32_t sentinels[2] = { 0U, DSV41_MOE_TASKS_OVERFLOW };
     for (int si = 0; si < 2; si++) {
         dev_nt = sentinels[si];

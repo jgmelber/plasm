@@ -9,15 +9,15 @@
 ; Target: 8x gfx1250, Wave32, 4 Dual-Die Packages
 ;
 ; Why 32-WG Single-Kernel Wins:
-; - 4 WGs/token (32 WGs at B=8, 64 WGs at B=16) unlocks UALoE inter-pkg
-; push bandwidth (312-vs 16-at 8 WGs) without adding ANY
+; - 4 WGs/token (32 WGs at B=8, 64 WGs at B=16) spreads the UALoE inter-pkg
+; pushes over more WGs (312 vs 16 at 8 WGs) without adding any
 ; extra ACQUIRE_MEM(BAR) inter-kernel barriers
 ; - Each WG (b, q) owns 1 contiguous 2048-element quarter of token b's 8192 dims
 ; (8 floats/thread instead of 32 -> 4x smaller register footprint, 64 VGPRs).
 ; - WG-parity split ((q ^ my_rank) & 1 == 0 -> OWNER, != 0 -> NON-OWNER):
 ; zero wave divergence, zero intra-WG half-splitting, 1x B128_SYS per peer
 ; - Zero-atomic 4-float Lamport sum_sq exchange in local VRAM ssq_scratch
-; (1x B32_SYS write + 1x B128_SYS spin-read on local L2 ~50 ns).
+; (1x B32_SYS write + 1x B128_SYS spin-read on local L2).
 ;
 ; Deadlock Freedom (8x gfx1250):
 ; - Grid is 4*B WGs (32 WGs at B=8, 64 WGs at B=16; 256-512 Wave32s/GPU at

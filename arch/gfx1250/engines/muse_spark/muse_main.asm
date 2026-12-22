@@ -245,7 +245,7 @@ extern cb_swa_radix_commit_first_cfg, sched_swa_radix_commit_first, sched_swa_tr
 %define KID_COUNT                       125
 
 ; Replicated pre_expert_proj ([4352, 8192]) & post_expert_proj ([8192, 4096]) Split-K factors
-; Cold-HBM4 optimal on gfx1250: #7 n128 sk=4
+; gfx1250 (cold HBM4): #7 n128 sk=4
 %define MS_ROUTER_PREEXP_SK     4
 %define MS_POST_EXP_SK          4
 
@@ -3883,7 +3883,7 @@ muse_forward_token:
     mov dword [rax + 0x40],(MS_MOE_INTER / 32)
     mov dword [rax + 0x44],(MS_MOE_HIDDEN * (MS_MOE_INTER / 2))
     mov dword [rax + 0x48],(MS_MOE_HIDDEN * (MS_MOE_INTER / 32))
-    mov dword [rax + 0x4C],0    ; w_table_off=0 faster on dn
+    mov dword [rax + 0x4C],0    ; w_table_off=0: store all M rows on dn
 
     mov edi,ebx
     mov rsi,[rsp+8]
@@ -4468,7 +4468,7 @@ m_dispatch_bf16_gemm_m_gpu:
     test r12,r12
     jz .done
 
-    ; All 4 dense BF16 projections use N64 TDM3 (27 KiB LDS -> 8 WGs/CU; proven faster live E2E)
+    ; All 4 dense BF16 projections use N64 TDM3 (27 KiB LDS -> 8 WGs/CU)
     mov edi,[rsp+0]
     mov esi,KID_GEMM_BF16_WMMA_N64_TDM3
     call m_get_kern
@@ -7443,7 +7443,7 @@ muse_forward_b8:
     ; --- 1f. Fused 3-in-1 Zero-Barrier Lamport MoE Finalize (post_expert_norm + scatter + B128 AR + f32_to_bf16) ---
     ; ALL 62 layers (L0, L1..60, L61) now output BF16 b8_exp_dn (bit 31 = 0x80000000)
     mov esi,[rsp+68]            ; num_slots (16 for B=8, 24 for B=16)
-    or esi,0x80000000           ; BF16 b8_exp_dn input (2x less HBM4 read traffic)
+    or esi,0x80000000           ; BF16 b8_exp_dn input
 .b8_exp_ar_go:
     mov edi,r14d
     call m_dispatch_lamport_moe_finalize_all
@@ -8636,7 +8636,7 @@ _start:
     mov dword [g_dump_l01],0
     mov dword [g_use_ib_replay],0
     mov dword [g_use_csbar],0
-    mov dword [g_oproj_sk],2    ; N64 TDM3 optimal: sk=2 (proven faster live E2E)
+    mov dword [g_oproj_sk],2    ; N64 TDM3 default: sk=2
     mov dword [g_use_gqa_1pass],0
     mov dword [g_use_gu_highbw],2 ; Default: static HighBW GU
     mov dword [g_use_pipe],0

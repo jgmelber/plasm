@@ -4,7 +4,7 @@
 ;
 ; Shape-optimized BM=64 x BN=128 prefill tile (block_x=256, 2M x 4N = 8 waves/WG):
 ;   - 2M x 4N wave grid: my = wave_id >> 2 (32 tok), nx = wave_id & 3 (32 rows)
-;   - 2x L1$ W_q4k sharing inside every WG + 2x fewer L2/IC W fetches across B-tiles
+;   - each W_q4k load is shared by the WG's 2 M-waves (BM=64 tokens per W fetch)
 ;   - 21,504 B LDS/WG + 128 VGPRs -> 3 WGs/CU x 8 waves = 24 waves/CU (12 w/SIMD)
 ;   - 100% zero LDS bank conflicts (XOR-swizzled q_x + 160 B/sb padded dx/sx)
 ;   - zero WMMA->VALU RAW stalls (8 back-to-back m0+m1 WMMAs before VOPD)

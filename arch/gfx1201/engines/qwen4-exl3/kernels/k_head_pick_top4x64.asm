@@ -6,7 +6,7 @@
 ;   - zero LDS, zero barriers, ONE single pass over partials_val[t * n_chunks]
 ;   - Each of 64 lanes scans its strided slice (idx = tid, tid+64, ..., < n_chunks),
 ;     maintaining its local top-4 (val, row_id) in 8 VGPRs, then writes
-;     hot_rows[t * 256 + tid*4 + 0..3] (256 candidate rows/token) in < 3 us
+;     hot_rows[t * 256 + tid*4 + 0..3] (256 candidate rows/token)
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 partials_val  (f32[B * n_chunks])

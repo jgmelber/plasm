@@ -545,7 +545,7 @@ def time_build(n_acc=8, ring=512, reps=20):
         if r == 2:
             c.mark = True
         n0 = c.n
-        if not os.environ.get("DF_IL"):  # DF_IL=1: absorb interleaved with the layer-0 prefix (no gain: 516 vs 517 us)
+        if not os.environ.get("DF_IL"):  # DF_IL=1: absorb interleaved with the layer-0 prefix
             enq_absorb(c, S, Wb, o, ring - n_acc, n_acc)
             enq_draft(c, S, Wb, o, ring, V, Hd, PCB, SCB)
         else:

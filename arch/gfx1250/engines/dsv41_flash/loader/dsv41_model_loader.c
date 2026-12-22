@@ -334,7 +334,7 @@ typedef struct LoadCtx {
     BufHandle engram_ts[DSV41_MODEL_ENGRAM_LAYERS];
     BufHandle engram_gw[DSV41_MODEL_TP_RANKS][DSV41_MODEL_ENGRAM_LAYERS];
 
-    /* Completion accounting (verifies 100% of allocated slots populated!) */
+    /* Completion accounting (verifies 100% of allocated slots populated) */
     uint32_t exp_wref_parts[DSV41_MODEL_LAYERS][W_COUNT];
     uint32_t got_wref_parts[DSV41_MODEL_LAYERS][W_COUNT];
     uint32_t exp_draft_parts[DRAFT_SLOT_COUNT];
@@ -795,7 +795,7 @@ static int stream_contiguous_tensor(LoadCtx *ctx, int fd, uint64_t data_off,
 }
 
 /* Stream host-pinned Engram table (98 GB weight or 3 GB scale) in 64 MB chunks directly into host RAM.
- * Validates ZERO 0xFF bytes in every scale chunk. */
+ * Checks for no 0xFF bytes in every scale chunk. */
 static int stream_engram_host_table(LoadCtx *ctx, int fd, uint64_t data_off,
                                     const dsv41_tensor_plan_t *tp,
                                     const BufHandle *dst, int is_scale) {
@@ -859,7 +859,7 @@ static int load_dense_fp8_pair(LoadCtx *ctx, int fd, uint64_t data_off,
         return rc;
     }
 
-    /* Validate ZERO 0xFF E8M0 scales across the entire source scale tensor */
+    /* Check for no 0xFF E8M0 scales across the entire source scale tensor */
     size_t bad_idx = SIZE_MAX;
     if (dsv41_validate_no_nan_e8m0_ex(ctx->io_buf_b, s_src_bytes, &bad_idx) != 0) {
         set_err(ctx->err_buf, ctx->err_cap,
@@ -1365,14 +1365,14 @@ static int process_tensor(LoadCtx *ctx,
         case DSV41_TK_MTP_MARKOV_EMBED:
             if (!dry) {
                 for (int r = 0; r < 4; ++r) dst4[r] = ctx->draft_buf[r][DRAFT_SLOT_MARKOV_EMBED];
-                rc = stream_contiguous_tensor(ctx, fd, data_off, tp, dst4, 0); /* REPLICATED! */
+                rc = stream_contiguous_tensor(ctx, fd, data_off, tp, dst4, 0); /* replicated */
             }
             if (rc == 0) ctx->got_draft_parts[DRAFT_SLOT_MARKOV_EMBED]++;
             break;
         case DSV41_TK_MTP_MARKOV_HEAD:
             if (!dry) {
                 for (int r = 0; r < 4; ++r) dst4[r] = ctx->draft_buf[r][DRAFT_SLOT_MARKOV_HEAD];
-                rc = stream_contiguous_tensor(ctx, fd, data_off, tp, dst4, 1); /* TP4 COL-SHARDED! */
+                rc = stream_contiguous_tensor(ctx, fd, data_off, tp, dst4, 1); /* TP4 column-sharded */
             }
             if (rc == 0) ctx->got_draft_parts[DRAFT_SLOT_MARKOV_HEAD]++;
             break;

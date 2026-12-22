@@ -2,7 +2,7 @@
 ; serving/kernels/k_cb_gemm_bf16_m16_n64_ab.asm
 ; Small-M (M <= 16) High-Occupancy Triple-Buffered TDM A+B BF16 GEMM
 ; One Wave32 owns a 16 x 64 tile, with three wave-private 11.25 KiB LDS stages
-; (34,560 B LDS, 96 VGPRs -> 2-4x higher CU occupancy than M64_N64_AB).
+; (34,560 B LDS, 96 VGPRs per wave).
 ; Same 48-byte ABI as k_cb_gemm_bf16_m64_n64_ab.
 ; Supports flags = 0 (F32) and flags = 1 (RNE BF16 when split_k == 1).
 ; N % 64 == 0, M > 0, K % (64 * split_k) == 0, split_k power of 2.

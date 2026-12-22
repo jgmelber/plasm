@@ -34,7 +34,7 @@ enum {
     ATOM_V16_V_OFFSET_B     = ATOM_V16_KV_HEADS * ATOM_V16_KV_HEAD_BYTES,    /* 65536 B */
     ATOM_V16_CHUNK_STRIDE_B = ATOM_V16_CHUNK_TOKS * ATOM_V16_HEAD_DIM,       /* 4096 B */
     ATOM_V16_Q8_WAVES       = 8,
-    ATOM_V16_Q8_BLOCK_X     = 32 * ATOM_V16_Q8_WAVES,                        /* 256 (Wave32!) */
+    ATOM_V16_Q8_BLOCK_X     = 32 * ATOM_V16_Q8_WAVES,                        /* 256 (Wave32) */
     ATOM_V16_Q8_SLOTS       = 6,
     ATOM_V16_Q8_LDS_BYTES   = ATOM_V16_Q8_SLOTS * 2 * ATOM_V16_CHUNK_TOKS *
                               (ATOM_V16_KV_HEADS * ATOM_V16_HEAD_DIM + 16),  /* 208896 B */
@@ -44,7 +44,7 @@ enum {
     ATOM_V16_INFO_WORDS     = 32,
     ATOM_V16_COUNTER_BYTES  = 64,
     ATOM_V16_STATUS_WORDS   = 4,
-    ATOM_V16_TIMEOUT_TICKS  = 2000 * 100,                                    /* 2000 us @ 100 MHz */
+    ATOM_V16_TIMEOUT_TICKS  = 2000 * 100,                                    /* 2000 microseconds @ 100 MHz */
     ATOM_V16_N_FULL_LAYERS  = 16,
     ATOM_V16_MAX_REQS       = 64,
     ATOM_V16_MAX_PAGES_REQ  = 4160,                                          /* 4160 * 256 = 1,064,960 */
@@ -110,7 +110,7 @@ typedef struct {
     uint64_t counters;             /* 0xD0 64 B per request (per full layer) */
     uint64_t sinks;                /* 0xD8 0 */
     uint32_t mode;                 /* 0xE0 1 = wait mode */
-    uint32_t timeout;              /* 0xE4 200000 (2000 us) */
+    uint32_t timeout;              /* 0xE4 200000 ticks @ 100 MHz */
     uint64_t status;               /* 0xE8 uint32 [4] status words (per full layer) */
     uint64_t gate;                 /* 0xF0 bf16 [M, 32, 64] */
     uint32_t gate_stride;          /* 0xF8 4096 */

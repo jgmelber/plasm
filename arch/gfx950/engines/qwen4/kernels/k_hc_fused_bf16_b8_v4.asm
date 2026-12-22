@@ -11,7 +11,7 @@
 ;        ((g&1)<<2)|c, verified 256/256 via HW_REG_XCC_ID). Changing W_down from
 ;        CPOL_NT (2) -> L2-cached (0) turns 4x cold HBM reads (17.0 MB) into 4x
 ;        XCD L2 hits (4.26 MB HBM), while WU_CPOL = 2 keeps once-read W_up
-;        (4.19 MB) out of MALL (-0.36 us/call = -29 us/step).
+;        (4.19 MB) out of MALL.
 ;     2. True SPX XCC_ID==(tgid&7) isolated wg_flag layout (BAR_MODE=0, default):
 ;        +576 + (tgid&7)*256 + (tgid>>3)*4 puts all 32 WGs of each physical XCD
 ;        into their own dedicated 256B-isolated region (zero cross-XCD cache-line
@@ -102,7 +102,7 @@ bits 64
 %define BAR_SLEEP 0             ; 0: tight spin [default]; 1: s_sleep 1
 %endif
 %ifndef WD_CPOL
-%define WD_CPOL 0               ; 0: XCD-L2 cached 4x-reused W_down (-0.36 us/call vs NT)
+%define WD_CPOL 0               ; 0: XCD-L2 cached 4x-reused W_down
 %endif
 %ifndef WU_CPOL
 %define WU_CPOL 2               ; 2: CPOL_NT once-read W_up (keeps MALL clean)
@@ -525,7 +525,7 @@ times (256 - 64) db 0
 %endrep
 
 .save_cr_chunk:
-    ; Save 1024-byte coalesced res_new chunk on wave == (g >> 1) -> V_CR (v108..v111), V_CROFF (v112), s[58:59]
+    ; Stash the 1024-byte coalesced res_new chunk on wave == (g >> 1) -> V_CR (v108..v111), V_CROFF (v112), s[58:59]
     C4_S_LSHR_B32        31, 30, R_IMM(1)
     C4_S_CMP_EQ_U32      26, 31
     C4_S_CBRANCH_SCC0    .sum_sq_reduce

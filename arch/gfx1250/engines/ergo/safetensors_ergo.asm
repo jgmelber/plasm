@@ -247,7 +247,7 @@ str_startswith:
     ret
 
 ; --- Helper: memcpy_fast(rdi=dst, rsi=src, rdx=bytes) ---
-; 64-byte unrolled SSE2 movdqu loop (4x fewer PCIe WC BAR transactions than movsq)
+; 64-byte unrolled SSE2 movdqu loop (64 B per iteration)
 memcpy_fast:
     push    rcx
     mov     rcx, rdx

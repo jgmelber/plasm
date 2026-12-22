@@ -9,7 +9,7 @@
 #endif
 
 // No FMA contraction: S and xb then match the reference rounding bit for bit
-// on the GPU too (the kernel is memory bound, the cost is nil).
+// on the GPU too.
 #ifdef __clang__
 #pragma clang fp contract(off)
 #endif
@@ -43,7 +43,7 @@ int lamport_unfilled;
 #define HC_P2PASS 0
 #endif
 // HC_P2PASS: phases 1..2 run in 2 passes of 8 tokens (S tile, red, mixes and rq per pass),
-// LDS 100932 -> ~51 KB, so LDS no longer caps the workgroups per WGP (VGPRs do). Every sum is per token in the
+// LDS 100932 -> ~51 KB, so the workgroups per WGP are VGPR-limited, not LDS-limited. Every sum is per token in the
 // same order: bit-identical to v2c.
 #if HC_P2PASS
 #define HC_PT 8
@@ -287,7 +287,7 @@ DEV void fn_load(const Dsv41HcSeamArgs& a, int m0, int d, float (&f)[4][HC_MULT]
 
 DEV void phase1(const Dsv41HcSeamArgs& a, int g, int ch, int tid, ThreadState& T, Shared& sh) {
     const int d = ch * HC_CHUNK + 2 * tid;
-    // fn batch 0 first: fn depends on nothing, and the compiler cannot move these loads
+    // fn batch 0 first: fn depends on nothing, and these loads cannot be hoisted
     // above the S / xb stores below (no alias information), so they are issued here in program order
 #ifndef HC_FN_DEPTH
 #define HC_FN_DEPTH 2   // fn batches in flight
@@ -683,8 +683,7 @@ DEV float max16(float v, int) {
 
 // Phase 4 (last workgroup): RMSNorm + MXFP8 quant. A 32-column group is one half wave: lane j of
 // the half owns columns 2j, 2j+1 (4-byte loads and stores, coalesced), the group amax is a 16-lane
-// max. Each thread first issues all its 40 xb / norm_w loads (one memory round trip; GPU 10:44: the
-// pass-by-pass version spent 26 us waiting on 40 dependent L2 loads), then computes. The GPU encodes
+// max. Each thread first issues all its 40 xb / norm_w loads, then computes. The GPU encodes
 // e4m3 with v_cvt_pk_fp8_f32 (RNE; the input is clamped to +-448, so no saturation case), the CPU
 // model with f2e4m3 (HC_SW_FP8=1 selects it on the GPU too).
 #define HC_P4_PASSES (HC_TG * (HC_DIM / 32) / (HC_THREADS / 16))   // 40 groups per half wave
@@ -855,8 +854,7 @@ DEV void lamport_finish4(const Dsv41HcSeamArgs& a, int t0, int d, uint32_t w[4][
 #endif
 
 // HC_P1PRE: phase 1 issues the next 4 tokens' Lamport words and R words before the
-// current 4 tokens' poll and arithmetic (GPU 15:2x: phase 1 of the big build 92 us, 4 dependent rounds of
-// 2 round trips each). R is taken as 32-bit pairs; the arithmetic and every output are unchanged.
+// current 4 tokens' poll and arithmetic. R is taken as 32-bit pairs; the arithmetic and every output are unchanged.
 #if HC_P1PRE
 struct P1Pre { uint32_t lw[4][HC_MAX_SRC]; uint32_t rw[4][HC_MULT]; };
 DEV void p1_issue(const Dsv41HcSeamArgs& a, int t0, int d, bool lam, P1Pre& q) {
@@ -979,8 +977,8 @@ DEV void phase1_big(const Dsv41HcSeamArgs& a, int g, int ch, int tid, Shared& sh
     }
 }
 
-// HC_P1WIDE: phase 1 with 16-byte accesses. GPU 17:11: big5 phase 1 = 58 of 102 us at
-// M1024 (~170 MB, ~2.9 TB/s) with 4-byte accesses per lane. Here lane = 8 columns (one 16-byte access per source /
+// HC_P1WIDE: phase 1 with 16-byte accesses (4-byte accesses per lane without it).
+// Here lane = 8 columns (one 16-byte access per source /
 // stream), a wave pair = one token, the workgroup = 4 tokens per step, 4 steps. Lamport words use buffer loads /
 // stores with scope SYS. Per 2-column pair the arithmetic is the v9 code, and each pair's ssq / xsq goes to the
 // red row of the thread that owned the pair before (col / 2): red, st and every later sum are unchanged, so the
@@ -1290,7 +1288,7 @@ template<int NT> DEV void phase4_t(const Dsv41HcSeamArgs& a, int t0, int tid, co
 }
 
 // HC_SPLIT4: every chunk normalizes and quantizes its own 512 columns instead of the tail
-// doing all 16 tokens x 5120 (GPU 15:2x: the tail's phase 4 was 52 us, 8 dependent 2-token rounds). The tail
+// doing all 16 tokens x 5120. The tail
 // publishes rms per token into its own part column, which push mode leaves unused: slot (t, HC_NCH - 1, c) for
 // chunk c < HC_NCH - 1. Chunk c loads its own xb words (it wrote them; the loads go out before the poll), polls
 // its 16 slots (bounded), re-arms them, then runs phase 4 on its columns. Outputs are bit-identical (same

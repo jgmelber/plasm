@@ -16,7 +16,7 @@
 ;
 ; Launch: block_x = 256 (4 wave64/WG), grid_x = (n_draft + 1) * 256, lds = 33792
 ;
-; Key speedups vs k_sample_bv.bin (1 wave64/WG, 15.60 us):
+; Differences from k_sample_bv.bin (1 wave64/WG):
 ;   1. 4-wave parallel Step A (cmax): each wave loads <= 8 chunks/lane (vs 31),
 ;      runs 4-SIMD parallel BITONIC_KEY64 for a tighter LB = max_w(LB_w), and
 ;      compacts into 4 contention-free wave LDS slices.
@@ -26,9 +26,9 @@
 ;   3. Step D: fast 15-stage BITONIC_KV32 exit when nc <= 32 (skips 6 stages
 ;      + permlane32_swap); 21-stage BITONIC_KV64 when 32 < nc <= 64.
 ;   4. Step E & Stage 2 (.bv_sy1/.bv_sy2): 5-step 32-lane DPP prefix sum
-;      replacing K-iter scalar V_READLANE loops (~20x faster).
+;      instead of K-iter scalar V_READLANE loops.
 ;   5. Stage 2: 1-pass 3-lane VALU Philox4x32-10 (all 9 uniforms overlapped
-;      behind p/q SC1 loads = 0 us cost) + fully unrolled hazard-interleaved
+;      behind p/q SC1 loads) + fully unrolled hazard-interleaved
 ;      .bv_qsub (0 redundant C4_HAZ_READLANE).
 ; ============================================================================
 bits 64

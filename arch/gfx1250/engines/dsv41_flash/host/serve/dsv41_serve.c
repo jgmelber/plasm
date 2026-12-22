@@ -105,8 +105,8 @@ int dsv41_serve_init2(Dsv41Serve *s, Dsv41Engine *e, Dsv41EngineText *x, const D
         (uint64_t)(uintptr_t)s->reqs, (uint64_t)(uintptr_t)bt_full, (uint64_t)(uintptr_t)bt_swa,
         (uint64_t)(uintptr_t)s->full_pool, (uint64_t)(uintptr_t)s->swa_pool, (uint64_t)(uintptr_t)s->tree,
         ((uint64_t)max_pages_req << 32) | max_reqs, ((uint64_t)(s->plain ? 1 : SV_DRAFT_B) << 32) | budget};
-    /* O(prompt) radix admission instead of the stock rescan: same hits and refs, 117 -> 0.9 ms CPU for a
-     * 131072-token cold prompt; configure before the first admission */
+    /* O(prompt) radix admission instead of the stock rescan (same hits and refs);
+     * configure before the first admission */
     sched_fast_radix = 1;
     /* Keep the last 4K prompt tokens eligible for SWA reuse, including the
      * 128 tokens needed before a branch. Pool pressure can still evict them. */
@@ -324,9 +324,8 @@ static int run_group(Dsv41Serve *s, const Item *it, uint32_t n, uint32_t verifie
         uint32_t ell[CS_MAX_R];
         /* expected prefill rows of the next step: this step's (long prompts keep chunking); they read experts too */
         const uint32_t base = s->x->t.rows > s->x->t.verify_rows ? s->x->t.rows - s->x->t.verify_rows : 0;
-        /* a lone request (no other verify, no prefill rows) keeps the full width: the c16 cost model charges it
-         * for distinct experts, but at B = 1 the step is latency bound and narrower verifies lost speed on GPU
-         * */
+        /* a lone request (no other verify, no prefill rows) keeps the full width, which the c16 cost model would
+         * charge for distinct experts */
         if (g_conf_lone && cs_n == 1 && base == 0) { ell[0] = CS_GAMMA; s->conf_lone++; }
         else if (cs_schedule(cs_z, cs_n, base, g_conf_has_t ? g_conf_t : NULL, g_conf_sps, CS_SPS_N, ell)) { *why = "confidence schedule"; return -1; }
         for (uint32_t i = 0; i < cs_n; ++i) {

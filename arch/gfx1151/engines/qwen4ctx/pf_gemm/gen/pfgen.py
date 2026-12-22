@@ -3163,7 +3163,7 @@ def build_dot():
 # f16 in the same pass, and v_wmma_f32_16x16x16_f16 accumulates over all K in f32 with no epilogue.
 #
 # k order: inside every 4 consecutive k the LDS rows hold k0, k2, k1, k3 ("sigma"), the order the byte
-# split (bytes 0,2 | bytes 1,3 of a dword) produces for free; A and B use the same order, so the dot
+# split (bytes 0,2 | bytes 1,3 of a dword) produces; A and B use the same order, so the dot
 # products are unchanged. The H tensor (gu output, dn input) is stored in the same order: H[slot][p] holds
 # column sigma(p) (sigma is its own inverse).
 #
@@ -3985,7 +3985,7 @@ def build_dense16(cfg):
     c.s16th = s_const(k, H16_SIXTEENTH)
     lend = k.new("end")
     # WG -> (tile, M-group) in bands of GM M-groups (cfg "gm", default H16_GM): inside a band the tile is the
-    # slower index, so the band's A rows (GM * BM rows) are read by every tile while they are cache-resident and
+    # outer index, so the band's A rows (GM * BM rows) are read by every tile while they are cache-resident and
     # the weights stream through once per band. WG = (band * NT + tile) * GM + mg_in_band. GM = nMG is the former
     # order (M-group fastest: the nMG WGs of one weight tile adjacent, A re-read per tile).
     sMg, sTile = k.sa(1, "mg"), k.sa(1, "tile")

@@ -9,8 +9,8 @@
 ; Architecture:
 ; - 8 Wave32s/WG (block_x = 256, grid_x = 256, lds_bytes = 1024):
 ; * Each wave w (0..7) scans a contiguous eighth of tokens [m_start..m_end)
-; with 4-token batched R4_S_LOAD_B256 prefetching (8x fewer KMCNT stalls).
-; * Parallel -1 fills across all 256 threads (2x faster).
+; with 4-token batched R4_S_LOAD_B256 prefetching.
+; * Parallel -1 fills across all 256 threads.
 ; * Exact same deterministic per-expert token order as 1-wave and 4-wave versions
 ;
 ; Kernarg (64B):

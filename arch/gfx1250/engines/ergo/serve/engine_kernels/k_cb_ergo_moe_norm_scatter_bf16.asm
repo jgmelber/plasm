@@ -5,15 +5,15 @@
 ; k_cb_ergo_moe_norm_scatter_bf16.asm
 ; Tuned & hazard-fixed gfx1250 Ergo per-expert RMSNorm + weighted MoE combine -> BF16
 ;
-; Changes from baseline (static analysis):
-;   - CRITICAL FIX: Added 16 KB s_nop instruction-prefetch guard at end of image.
-;   - CRITICAL FIX: Added gfx1250 s_wait_alu depctr_va_vdst(0) before VMEM/DS ops.
-;   - PERF: Replaced 16x11 = 176 VALU manual BF16 packing ops with 16x G1250_V_CVT_PK_BF16_F32.
-;   - PERF: Replaced 16x GLOBAL_STORE_B32 with 8x G1250_GLOBAL_STORE_B64.
-;   - PERF: Double-buffered 32B LDS reduction slot (64B LDS, slot = (k & 1) * 32)
-;     eliminating the 2nd s_barrier per expert (up to 8 barriers saved).
+; Implementation notes:
+;   - 16 KB s_nop instruction-prefetch guard at end of image.
+;   - gfx1250 s_wait_alu depctr_va_vdst(0) before VMEM/DS ops.
+;   - BF16 packing with 16x G1250_V_CVT_PK_BF16_F32.
+;   - 8x G1250_GLOBAL_STORE_B64 stores.
+;   - Double-buffered 32B LDS reduction slot (64B LDS, slot = (k & 1) * 32):
+;     one s_barrier per expert.
 ;
-; Kernarg (64B, unchanged ABI):
+; Kernarg (64B):
 ;   +0x00: u64 out_bf16      (bf16[M, 8192])
 ;   +0x08: u64 tile_dn_f32   (f32[max_tiles*16, 8192])
 ;   +0x10: u64 tok_tile_slot (i32[M, 8])

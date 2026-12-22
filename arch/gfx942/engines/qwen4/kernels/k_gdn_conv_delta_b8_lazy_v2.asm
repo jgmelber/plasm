@@ -116,7 +116,7 @@ bits 64
 %define LATE_D_LD 1         ; 1: issue u_prev+k_prev AFTER DS_WRITE L_QK
 %endif
 %ifndef EP_DEFER_ALL
-%define EP_DEFER_ALL 0      ; 0: optimal (gates computed under V conv latency before Bar 1; L_V/L_CV/w_z after Bar 1)
+%define EP_DEFER_ALL 0      ; 0: default (gates computed under V conv latency before Bar 1; L_V/L_CV/w_z after Bar 1)
 %endif
 %ifndef COMPACT_VO
 %define COMPACT_VO 1        ; 1: 128 KiB contiguous XCD-local qkv_conv scratch (0 +0x2A000000 page jump)
@@ -603,7 +603,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32_LIT     49, 49, D_OFF_G
     C4_S_ADD_U32         68, 52, 49
     C4_S_ADDC_U32        69, 53, R_IMM(0)
-    C4_S_LOAD_DWORDX8    72, 68, 0                  ; s[72:79] = g_prev[0..7] (waited at Bar 1 for FREE)
+    C4_S_LOAD_DWORDX8    72, 68, 0                  ; s[72:79] = g_prev[0..7] (waited at Bar 1)
     C4_S_LSHL_B32        49, 59, R_IMM(12)
     C4_S_LSHL_B32        96, 45, R_IMM(10)
     C4_S_ADD_U32         49, 49, 96

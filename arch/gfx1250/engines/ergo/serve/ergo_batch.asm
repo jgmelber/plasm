@@ -1373,8 +1373,8 @@ cb_load_kern_one:
 ; ergo_kstamp_period = N > 0 and ergo_kstamp_path set before ergo_cb_init: every N-th
 ; ergo_cb_forward arms stamps after validation; after its final successful sync the
 ; per-dispatch durations of every GPU are appended to the file. Stamping serializes
-; each GPU queue (every stamp has the AQL barrier bit), so a stamped step runs slower
-; than an unstamped one; durations include the kernel's launch and the stamp's launch.
+; each GPU queue (every stamp has the AQL barrier bit), so a stamped step
+; runs its dispatches one at a time; durations include the kernel's launch and the stamp's launch.
 ;
 ; File (little-endian):
 ;   header (64 B): 'KSTAMP01', u32 version 1, u32 n_gpus, u64 ticks_per_s, u32 n_kernels,
@@ -1455,7 +1455,7 @@ cb_ks_calib_stamp:
     ret
 
 ; cb_kstamp_init: called at the end of ergo_cb_init. Opens the file, allocates the stamp
-; arrays, points the runtime at k_cb_ergo_tstamp, calibrates ticks/s over 200 ms and
+; arrays, points the runtime at k_cb_ergo_tstamp, calibrates ticks/s and
 ; writes the header. On any failure stamping stays off (ergo_kstamp_period = 0).
 cb_kstamp_init:
     cmp     dword [ergo_kstamp_period], 0
@@ -2407,12 +2407,12 @@ cb_disp_gemm_bf16_opt:
 
     ; Select M_TILE=64, N_TILE=64 (CK_GEMM_BF16_M64_N64, 27 KiB LDS -> 2 WGs/CU) for ALL M >= 48
     ; At M=512: qkvg (N=2304) gets 288 WGs at sk=1 (zero k_cb_reduce_splitk),
-    ; B_rtr (N=768) gets 192 WGs at sk=2 (2x less Split-K traffic).
+    ; B_rtr (N=768) gets 192 WGs at sk=2.
     ; M_TILE=32, N_TILE=128 (CK_GEMM_BF16_M32) when M >= 24, else M_TILE=16.
     ; [rsp+24] = tile_mode (0=M16_N128, 1=M32, 2=M64_N128, 3=M64_N64, 4=M64_N64_AB, 5=M16_N64_AB)
     mov     ecx, [rsp + 0]
 %ifdef MS_SPX_TP4
-    ; Empirically optimal 256-CU gfx1250 SPX BF16 tile selection (cold HBM4 rotating B pool):
+    ; 256-CU gfx1250 SPX BF16 tile selection (tuned with a cold HBM4 rotating B pool):
     ; - M <= 16 (or rtr_pexp N<=1280 & M<=64) with N%64==0: M16_N64_AB (96 VGPRs, 34.5 KiB LDS, f=0/1)
     ; - M >= 17 with N%64==0 & K>=128 & (out_bf16==0 || (M<=192 && N==8192)): M64_N64_AB (sk>=2 when out_bf16=1)
     ; - Fallback (e.g. N%64!=0 LM head): M16_N128 / M64_N128 / M64_N64
@@ -2512,9 +2512,9 @@ cb_disp_gemm_bf16_opt:
     jnz     .sk_chosen
     mov     ebp, eax                ; ebp = total_elems = M * N
 %ifdef MS_SPX_TP4
-    ; Cold HBM4 optimal target on 256-CU gfx1250 SPX: target >= 512 WGs (capped at sk <= 8)
-    ; Saturates all 256 CUs at M=8..256 (4.1x faster cold qkvg, 2.5x o_proj/rtr_pexp)
-    ; while large-M (M>=512) naturally stays sk=1 with zero reduce overhead
+    ; 256-CU gfx1250 SPX: target >= 512 WGs (capped at sk <= 8)
+    ; so M=8..256 gets split-K,
+    ; while large-M (M>=512) stays sk=1 with no reduce pass
     mov     r10d, 512
 %else
     mov     r10d, 96
@@ -6854,7 +6854,7 @@ cb_forward_inner:
     jmp     .sp_tgt_ok
 .sp_mixed:
     mov     edx, [cb_n_dec_tiles]   ; k_cb_gqa_pf step with decode tiles: size the splits for them
-    test    edx, edx                ; (decodev is 1 wave a WG; 4 splits left it at 1 ms a layer, 12-20),
+    test    edx, edx                ; (decodev is 1 wave a WG),
     jz      .sp_tgt_ok              ; the prefill kernel takes the same n_splits
     lea     r8d, [edx * 2]
     mov     r9d, 4096

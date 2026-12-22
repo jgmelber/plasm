@@ -36,7 +36,7 @@ times (256 - 64) db 0
 %endrep
     R4_V_MOV_B32_LIT     24, 0xFFFFFFFF             ; v24 = -1 (inactive)
 
-    ; Scan all 8 tokens x 8 top-k slots using scalar L0/L1 broadcasts
+    ; Scan all 8 tokens x 8 top-k slots with scalar loads
 %assign _b 0
 %rep 8
     R4_S_LOAD_B256       16, 8,  (_b * 32)          ; s[16:23] = local_ids[b, 0..7]

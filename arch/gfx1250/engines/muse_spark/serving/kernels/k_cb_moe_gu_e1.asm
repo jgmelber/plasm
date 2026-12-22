@@ -11,7 +11,7 @@
 ;   TDM3           : 0 (baseline max 4 queued TDMs)
 ;                    1 (staggered Wg/Wu TDM schedule: STRICTLY <= 3 queued TDMs everywhere)
 ;   DSWAIT         : 0 (baseline 2 B-bufs, 128 x s_wait_dscnt across K=4096)
-;                    1 (4 B-bufs v[18:25,26:33,96:103,104:111], 64 x s_wait_dscnt [-50%], 112 VGPRs)
+;                    1 (4 B-bufs v[18:25,26:33,96:103,104:111], 64 x s_wait_dscnt, 112 VGPRs)
 ;   HOIST_PROLOGUE : 0 (baseline prologue & paired carry-adds)
 ;                    1 (hoist first 3 TDMs + SC[0] before tile_tok_ids wait + s_add_nc_u64;
 ;                       requires DEDUP_SC=1 and TDM3=1)
@@ -547,7 +547,7 @@ bits 64
 %endmacro
 
 %elif DEDUP_SC == 0 && DSWAIT != 0
-; --- Case C: 4-buffer batched DS (64 x s_wait_dscnt, -50%) + baseline dup b64 scales ---
+; --- Case C: 4-buffer batched DS (64 x s_wait_dscnt) + baseline dup b64 scales ---
 ;   B0=v[18:25] (Wg_sub0), B2=v[96:103] (Wg_sub1)
 ;   B1=v[26:33] (Wu_sub0), B3=v[104:111] (Wu_sub1)
 %macro CONSUME_TDM_STAGE_DS4 4 ; stage_idx, wu_wait_cnt, reissue_flag, prefetch_next_sc

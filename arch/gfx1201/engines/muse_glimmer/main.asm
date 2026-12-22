@@ -2306,7 +2306,7 @@ dflash_draft_block:
     test rax,rax
     js fatal_sync
 
-    ; 8. CPU 15-step greedy selector walk (~6 us) -> df_draft_ids[0..14]
+    ; 8. CPU 15-step greedy selector walk -> df_draft_ids[0..14]
     mov edi,r12d
     mov rbx,[g_arena]
     lea rsi,[rbx + ARENA_DF_CAND]

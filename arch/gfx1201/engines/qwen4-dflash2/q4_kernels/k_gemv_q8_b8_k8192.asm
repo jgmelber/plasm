@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q8_b8_k8192.asm - RDNA4 (gfx1201) 8-Wave b128 B=8 Q8_0 (K=8192)
 ;
-; Specifically targets hc_dn (M=260 or 256, K=8192, 81x/step):
+; Specifically targets hc_dn (M=260 or 256, K=8192, 81 calls/step):
 ;   - block_x = 256 (8 Wave32s): 256 lanes x 1 Q8_0 block (32 elems) = ALL K=8192 in ONE PASS
 ;   - zero K-loop 260 WGs x 8 waves = 2080 waves = 32.5 waves/CU on 64 CUs
 ;   - Reads W_q8_0 ONCE from GDDR6 for all 8 tokens (double-buffered 2-token streaming)

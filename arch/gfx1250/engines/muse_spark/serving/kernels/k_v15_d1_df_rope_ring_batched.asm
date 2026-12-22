@@ -241,7 +241,7 @@ _code_start:
 .do_store:
 %ifdef MS_SPX_TP4
     ; Under MS_SPX_TP4: Q (h_local < n_q) stored as F32 (512B/head);
-    ; K and V (both Mode 0 rings & Mode 1 K_blk/V_blk) stored as RNE BF16 (256B/head, 2x less HBM4)
+    ; K and V (both Mode 0 rings & Mode 1 K_blk/V_blk) stored as RNE BF16 (256B/head)
     R4_S_CMP_LT_U32      25, 19
     R4_S_CBRANCH_SCC1    .st_q_f32
 

@@ -583,7 +583,7 @@ _gu_code_start:
     R4_S_CMP_LT_U32      34, 76                     ; task_id < total_tasks?
     R4_S_CBRANCH_SCC0    .early_exit
 %if DSV41_MOE_SH_FIRST != 0
-    ; Schedule slower FP8 shared chunks at the FRONT of the grid (0..n_sh-1) to eliminate tail stragglers
+    ; FP8 shared chunks take the front of the grid (0..n_sh-1)
     R4_S_CMP_LT_U32      34, 75                     ; task_id < n_sh?
     R4_S_CBRANCH_SCC1    .gu_sh_entry               ; 0 <= task_id < n_sh -> implicit shared
     R4_S_SUB_CO_U32      34, 34, 75                 ; routed task_id = wg_task - n_sh (0..n_tasks-1)

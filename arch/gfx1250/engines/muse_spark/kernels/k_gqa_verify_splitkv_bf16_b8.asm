@@ -5,15 +5,14 @@
 ;
 ; Key optimizations over k_gqa_verify_splitkv_bf16.asm :
 ; 1. 8-token KV chunks with ALL 8 waves prefetching in parallel (Wave w loads
-; K[t+w], V[t+w] -> 2x MLP, 2x fewer R4_S_BARRIERs: 1 barrier per 8 tokens,
+; K[t+w], V[t+w]; 1 R4_S_BARRIER per 8 tokens,
 ; double-buffered 4096B LDS).
 ; 2. Batch-4 Online Softmax (KV_BATCH4):
 ; - Batch-loads K0..K3 from LDS (1 S_WAIT_DSCNT instead of 4)
 ; - Interleaved 4-way DPP XOR + 4x back-to-back DS_BPERMUTE (1 S_WAIT_DSCNT
-; instead of 4, hides 4-cycle VALU pipeline latency)
+; instead of 4)
 ; - Issues V0..V3 DS_LOADs BEFORE S_WAIT_DSCNT so V loads overlap all 5 V_EXP_F32s
-; - Rescales (o0, o1, l_i) ONCE per 4 tokens instead of 4x (5 V_EXP_F32 vs 8,
-; 38% fewer transcendental ops, 4x fewer rescalings)
+; - Rescales (o0, o1, l_i) ONCE per 4 tokens instead of 4x (5 V_EXP_F32 vs 8)
 ; 3. Optional kernarg +0x38: u64 done_flag_ptr (0 = disabled, bar=1 compatible;
 ; non-zero = SCOPE_DEV partial stores + Wave 0 atomic +1 for bar=0 pipelining).
 ;

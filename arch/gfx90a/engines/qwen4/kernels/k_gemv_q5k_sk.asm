@@ -3,7 +3,7 @@
 ; for K = 8192 (perf pass bw: blk.40 HC down projection, M = 256 / 260).
 ;
 ; k_gemv_q5k gives 1 wave64 per row and walks the 32 super-blocks of a
-; K = 8192 row in 16 load -> wait -> compute round trips (~8.7 us). Here one
+; K = 8192 row in 16 load -> wait -> compute round trips. Here one
 ; WG of 4 waves computes one row: wave w takes super-blocks 8w .. 8w+7
 ; (4 pairs; half h of the wave takes super-block 2p + h, the k_gemv_q5k lane
 ; layout). All 28 loads of a wave are issued at once; pair p is computed after

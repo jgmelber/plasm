@@ -12,7 +12,7 @@
 ;   - Phase 0:
 ;       * Shared CONV_LOADS8 + shared CONV_COMPUTE8_INT across all 6 waves
 ;       * Waves 0..3: coalesced Q (w=0..1) / K (w=2..3) conv4 + S_in (CPOL_NT)
-;         issued AFTER conv loads -> vmcnt(8) hides cold-HBM S_in latency
+;         issued AFTER conv loads, waited with vmcnt(8)
 ;       * Waves 4..5: coalesced V conv4 (8 lanes/wave) -> L_V + L_CV.
 ;       * 1-pass parallel 8-token gate compute (v_writelane_b32, 5 trans vs 40).
 ;   - Phase 1 (100% OVERLAPPED):

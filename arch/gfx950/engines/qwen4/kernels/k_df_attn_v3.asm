@@ -2,8 +2,8 @@
 ; qwen4/kernels/k_df_attn_v3.asm - CDNA4 (gfx950) Ultra-Fast Hybrid DFlash2 Attn
 ; Rev 4:
 ;   - Short ring (Lr <= SHORT_LIM = 640): 128-WG 1-Pass Online SCORE4 fast path
-;     (zero split-K, zero L_Q barrier, zero L_V transpose -> 5.19 us @ Lr=154,
-;     7.49 us @ Lr=512, bit-exact 0.00e+00 match to k_df_attn_v2).
+;     (zero split-K, zero L_Q barrier, zero L_V transpose,
+;     bit-exact 0.00e+00 match to k_df_attn_v2).
 ;   - Long ring (Lr > 640, e.g. 1024..2048): 256-WG XCD-Local 1-Burst K+V
 ;     Overlapped MFMA-HiLo (ALL 256 CUs, 8x L2 reduction, 128 VGPRs + 80 KiB LDS
 ;     = 2 WGs/CU occupancy):
@@ -643,7 +643,7 @@ times (256 - 64) db 0
 %endrep
 
     ; split == 0 only: fast 4-way interleaved BATCH4 exact f32 block-key attention
-    ; Runs 100% hidden behind K_ring + V_ring HBM flight (~0.20 us vs ~1.0 us HBM)
+    ; Runs while the K_ring + V_ring loads are in flight
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .pro_done
     C4_V_LSHLREV_B32     V_T4, R_IMM(2), V_LANE     ; lane * 4

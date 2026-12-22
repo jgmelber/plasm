@@ -656,7 +656,7 @@ times (256 - 64) db 0
   %if PAR_ATOM
     ; ========================================================================
     ; SK2=1, PAR_ATOM=1: ALL 4 waves reduce & atomic-add 1 component (c=wave)
-    ; in parallel (4x less LDS read + all 4 atomics fired across 4 SIMDs)
+    ; in parallel (each wave reads 1 component; 4 atomics from 4 SIMDs)
     ; ========================================================================
     C4_S_LSHL_B32        52, 28, R_IMM(2)           ; c * 4
     C4_S_ADD_U32_LIT     52, 52, LDS_EPI

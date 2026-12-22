@@ -73,11 +73,10 @@
 %endif
 %define MG_DEC_ML_OFF       0x4C00000
 ; Split-K (log2 parts) of the 6656-row target GEMMs (O-proj K=4096, FFN down K=19968), which
-; have too few waves to saturate memory; parts land in ACT_FFN_GU and are summed in part
+; run few waves; parts land in ACT_FFN_GU and are summed in part
 ; order by k_postnorm_res_prenorm_q8. Fixed per shape, so results are batch-invariant.
-; Prefill (B = 512) with 4 parts uses 54.5 MB of the 78 MB ACT_FFN_GU. Default off: with
-; k_q4k_wmma_sk's whole-superblock prefetch the unsplit GEMMs are faster at B = 16
-; (O 31 + down 128 us vs 2 x 84.5 us split), and unsplit stays bit-exact with b16/pf.
+; Prefill (B = 512) with 4 parts uses 54.5 MB of the 78 MB ACT_FFN_GU. Default off (unsplit
+; stays bit-exact with b16/pf).
 %ifndef MG_O_LOG2_KSPLIT
 %define MG_O_LOG2_KSPLIT    0
 %endif

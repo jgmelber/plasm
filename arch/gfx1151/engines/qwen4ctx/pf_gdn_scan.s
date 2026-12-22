@@ -13,12 +13,12 @@
 // S += k delta: k, o: q). Even batches are scalar loads of the token's [q | k] row, which phase A writes to a
 // 16 KiB-per-head global scratch, issued one batch early. Odd batches are v_readlane from the 16-lane LDS copies
 // (lane r holds elements 8r..8r+7). Per element the FMAs are the DPP form's in the same order (4 partial
-// accumulators, i ascending), so the bits are the same (a DPP row_share FMA costs ~2.2 cycles on gfx1151).
+// accumulators, i ascending), so the bits are the same.
 // Phases per block of 16 tokens: A (conv + SiLU, q/k L2 norms, g/b, v into LDS), B (sequential scan), C (RMSNorm,
 // gate, Q8_1). End: S written back in place (the slot decode reads next). The next block's q rows/weights and v
 // rows/weights are loaded during the current block's phases B and C (v64..v126; block 0 loads its own), z goes
 // through LDS, and the k rows load while q and v are computed. C2's Q8_1 reductions are DPP + permlanex16 (max and
-// an integer sum: exact in any order) with byte stores. 1024 tokens on a Strix Halo system: 1.20 -> 0.92 ms, same bits.
+// an integer sum: exact in any order) with byte stores.
 // Phase A also runs the depthwise conv + SiLU (the former pf_conv_c mode 0) from the raw QKVZ rows; the conv-state
 // update (pf_conv_c mode 1) runs after this kernel, which reads the old state.
 //

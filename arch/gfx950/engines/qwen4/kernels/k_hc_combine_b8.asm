@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_hc_combine_b8.asm - CDNA4 (gfx950) True-B8 vectorized HC Combine
-; Replaces 2x B=4 k_hc_combine at Layer 0 post-FFN (8.6 us -> ~2.5-3.0 us, -5.5 us):
+; One B=8 dispatch for the two B=4 k_hc_combine calls at Layer 0 post-FFN:
 ;   res_hc[t, c, i] += (block_out[t, i] + [sigmoid(shexp_gate[t]) * shexp_out[t, i]])
 ;                      * (2.0 * sigmoid(inject[t, c] * 0.25))
 ; Vectorized dwordx4 (4 contiguous f32/thread):

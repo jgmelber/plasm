@@ -424,7 +424,7 @@ times (256 - 64) db 0
 
 %assign _e 0
 %rep 7
-    ; Read 16 dot products from LDS[_e*1088 + p_idx*64 + lane*4] (10 ns)
+    ; Read 16 dot products from LDS[_e*1088 + p_idx*64 + lane*4]
     C4_S_LSHL_B32        28, 31, R_IMM(6)
     C4_V_ADD_U32         V_WTMP, 28, V_LANE4
     C4_DS_READ_B32       V_DOT, V_WTMP, (_e * SCR_SLOT)

@@ -2,7 +2,7 @@
 ; qwen4/kernels/k_tok_ple_b8.asm - CDNA4 (gfx950) single-dispatch fused B = 8
 ; FP8 Token Embedding (BF16) + Engram PLE Lookup (FP8 e4m3fn) + Host Draft Copy
 ;
-; Replaces ALL 4 startup dispatches (18.0 us -> ~3.0-3.5 us, -14.5 us/step):
+; One dispatch for ALL 4 startup dispatches:
 ;   1. k_tok_embed (half 0, 4 tokens)
 ;   2. k_ple_lookup (half 0, 4 tokens)
 ;   3. k_tok_embed (half 1, 4 tokens, +ACT_H1_OFF)

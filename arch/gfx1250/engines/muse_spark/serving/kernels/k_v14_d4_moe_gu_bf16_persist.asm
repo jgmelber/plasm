@@ -17,12 +17,12 @@
 ;   2. N_TILE=32 (128 tasks/slot): exact 5.0 WGs/CU at L61 (S=10) and
 ;      8.0 WGs/CU at L0 (S=16) -> zero wave quantization imbalance
 ;   3. TILE_K=128 BF16 (256 B/row TDM via 0x07500000, W_LDS_ROW_STRIDE=272 B,
-;      0 LDS bank conflicts): 2x wider TDM transfers, 2x fewer K-stages (32
-;      vs 64), 34,816 B LDS/WG (34 KiB <= 64 KiB -> 9 WGs/CU = 2,304 resident).
+;      0 LDS bank conflicts): 2x wider TDM transfers, 32 K-stages (64
+;      at TILE_K=64), 34,816 B LDS/WG (34 KiB <= 64 KiB -> 9 WGs/CU = 2,304 resident).
 ;   4. Hoisted initial TDM loads (Wg0+Wu0+Wg1 before lane offset setup, Wu1
 ;      before acc zeroing) + native gfx1250 s_add_nc_u64 pointer advances.
 ;   5. Optional direct indirect-gather (tile_tok_ids != 0) eliminating
-;      k_cb_moe_gather_persist (~10.9 us + 2 barriers across L0+L61).
+;      k_cb_moe_gather_persist and its 2 barriers across L0+L61.
 ;   6. Active-row-trimmed zero-LDS SwiGLU + RNE BF16 epilogue (EXEC=0xFFFF
 ;      fast path for S_VALID_M <= 8 with immediate early break at _i==S_VALID_M,
 ;      plus packed valid_rows support in local_ids[slot] bits [15:8]).

@@ -14,7 +14,7 @@
 ;       * ACC0 = v[80:87] (subtile t0), ACC1 = v[88:95] (subtile t1)
 ;       * Interleaved (kstep, t0) / (kstep, t1) across 3-panel TDM ring (6912B/wave)
 ;       * Each A strip (k=0..7) loaded ONCE into 3-stage A ring v[16:63] and reused
-;         across BOTH t0 and t1 (2x fewer A global loads)
+;         across BOTH t0 and t1
 ;   - After K-loop + s_barrier, dead TDM scratch LDS[0..16383] is reused to stage
 ;     8 rows x 8 splits x 64 cols x 4B = 16,384 B (total LDS = 110,592 B).
 ;   - Waves 0..M-1 (lanes 0..7 = 8 x 16B = 128B full cache line) load all 8 splits

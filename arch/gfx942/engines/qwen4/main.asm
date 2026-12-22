@@ -815,7 +815,7 @@ section .text
 %endif
 
 ; run_bfx_b1: args of run_gemv_q5k (B = 1: rdi = y, rsi = W, rdx = x f32, ecx = M, r8d = K, r9d = barrier).
-; Runs the B = 4 kernel (row 0 used; same weight bytes; faster than a B = 1 variant at all shapes)
+; Runs the B = 4 kernel (row 0 used; same weight bytes)
 ; with y / x token strides M*4 / K*4 (rows 1..3 of the scratch buffers get unused values).
 run_bfx_b1:
     lea eax,[rcx*4]
@@ -1047,7 +1047,7 @@ run_gemv_q8:
 %ifdef NS_MF
     cmp r8d,256
     je run_gemv_q8_mf           ; hc_up: k_gemv_q8_0_mf (ns_host.inc)
-%if N_SEQ >= 32                  ; hc_dn: B4 is faster at N = 16
+%if N_SEQ >= 32                  ; hc_dn: B4 at N = 16
     cmp r8d,8192
     je run_gemv_q8_mf           ; hc_dn
 %endif
@@ -1192,9 +1192,9 @@ run_gemv_q5k:
 ; Helper: call GEMV BF16 B=1 (rdi=y, rsi=W, rdx=x, ecx=M, r8d=K, r9d=barrier)
 run_gemv_bf16:
 %ifdef N_SEQ
-%ifdef NS_BF16                  ; opt-in: k_ns_gemv_bf16 is 5-8x slower with cold W in the engine (scalar-load latency)
+%ifdef NS_BF16                  ; opt-in: k_ns_gemv_bf16 (scalar W loads)
     cmp ecx,1024                ; M >= 1024, K = 2048 (PLE): all sequences, W once (ns_host.inc);
-    jb .b4                      ; the router (M = 256) is faster as B = 4 groups
+    jb .b4                      ; the router (M = 256) runs as B = 4 groups
     cmp r8d,2048
     je run_ns_bf16
 .b4:
@@ -3106,7 +3106,7 @@ qwen4_mtp_step:
     call run_hc_mix_q5k
 %endif
 
-    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs, 603 GB/s = 98.4% roofline) + Stage-2 Argmax
+    ; B3: Chunked R=128 64K Q4_0 Draft LM Head (512 WGs) + Stage-2 Argmax
 %ifdef FP8_B4
     ; Single-dispatch coalesced Q4_0 x Q8_1 B=1 Draft LM Head + Atomic-Last Argmax
     ALLOC_KA r9
@@ -5409,7 +5409,7 @@ qwen4_forward_batch4:
     call run_hc_mix_b4_after_norm
 %endif  ; B=4: the final output HC mix ran after L39 (run_hc_fused_b4); ACT_RES_HC was final there
 
-    ; 5. B3: Chunked R=128 248K Q4_0 LM Head (1940 WGs, 577 GB/s) + 1-dispatch Stage-2 Argmax
+    ; 5. B3: Chunked R=128 248K Q4_0 LM Head (1940 WGs) + 1-dispatch Stage-2 Argmax
 %if B_VERIFY == 4
 %ifdef FP8
 %ifdef B8_HALVES
@@ -5464,7 +5464,7 @@ qwen4_forward_batch4:
     mov dword [r9+0x34],0
     mov dword [r9+0x38],0
     mov dword [r9+0x3C],(1940 * 4)
-    mov dword [r9+0x40],512     ; persistent 512 WGs (2 WGs/CU, 153.6 us)
+    mov dword [r9+0x40],512     ; persistent 512 WGs (2 WGs/CU)
     mov dword [r9+0x44],0
     ENQ KSLOT_BF16_B4_LM, (512 * 256), 256, 10240, 0
     mov edi,MTP_K
@@ -5752,8 +5752,8 @@ _start:
     mov [g_ka_base],rax         ; GTT kernarg ring (fallback)
     cmp qword [kfd_hdp_ptr],0
     je .ka_gtt
-    ; Kernargs in VRAM: per-WG s_load from uncached GTT costs 6..20 us per
-    ; dispatch on MI355X (PCIe read queueing); VRAM costs ~0.
+    ; Kernargs in VRAM: the per-WG s_loads read VRAM, not
+    ; uncached GTT over PCIe.
     mov rdi,(KSLOT_ARENA_SIZE - KSLOT_KERNARG_BASE)
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
     call kfd_alloc

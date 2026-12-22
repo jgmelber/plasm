@@ -1467,7 +1467,6 @@ pf_hc_mix:
 ; (tests/qwen4ctx/run_pfhc_tests.sh); PFA_XN, PFA_HC_GATE and the 2048-byte LO_INJ rows are not written.
 ; The four kernels run on row pieces of PF_HC_PIECE rows in turn, so a piece's res_hc rows (16 MB at
 ; 512 rows) are read back by its up + pre-mix while still in the 32 MB MALL, at any PF_C.
-; (Overlapping the pieces' kernels without the barrier bit measured slower.)
 ; The FFN combine (pf_hc_mix2 edx bit 1) forms the MoE output itself from the 8 Ypair slot rows of each
 ; token (pf_gemm_moe_combine's j-order f32 sum), so MOE_OUT is neither written nor read.
 ; ----------------------------------------------------------------------------
@@ -2047,7 +2046,7 @@ qwen4_prefill_chunk:
 %ifdef PF_GDN_PIPE
     jmp .p_end
     ; GDN layer, pieces in a software pipeline: piece p+1's head (attn HC mix) is issued before
-    ; scan(p), and its gdn_in right after scan(p) without a barrier, so the GEMM runs beside the latency-bound
+    ; scan(p), and its gdn_in right after scan(p) without a barrier, so the GEMM runs beside the
     ; scan (32 WGs). Piece p+1 only depends on scan(p) through the GDN and conv state, which scan(p+1) reads
     ; after conv_c(p) (barrier). Every kernel and its rows are the same as in the plain loop.
 .p_layer:

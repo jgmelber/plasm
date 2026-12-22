@@ -506,7 +506,7 @@ def time_case(a, rng, ctx, chunk, decodes, sweep):
     sp.buf("vs", nbytes=b.n_pool * NKV * 16 * 4, fill=0x3C23D70A)
     sp.buf("q", (rng.standard_normal((M, NQ, HD)) * 3).astype(F32))
     sp.buf("bt", b.bt)
-    # prefill-only tile lists (the chunk request) and the full mixed list (old kernel)
+    # prefill-only tile lists (the chunk request) and the full mixed list (tiles8_all)
     pf_tiles = b.tiles_arr[b.tiles_arr[:, 2] == 0]
     pf_tiles8 = b.tiles8_arr[b.tiles8_arr[:, 2] == 0]
     sp.buf("tiles_new", pf_tiles)
@@ -616,7 +616,7 @@ def time_case(a, rng, ctx, chunk, decodes, sweep):
         if ns > 1:
             sp.dispatch(a, kt.MRG_K, 32, M * NQ, 0, 48, kt.merge_args("out", "O", "ml", M * NQ, ns))
             labels.append("  merge")
-    # roofline numbers for the chunk
+    # FLOP count and mean keys a tile for the chunk
     keys = sum(min(p0 + m, maxpos) for _, p0, _, m in pf_tiles.tolist()) / len(pf_tiles)
     flops = 4 * chunk * NQ * HD * (ctx + chunk / 2)
     print(

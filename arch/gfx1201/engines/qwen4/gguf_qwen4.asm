@@ -808,7 +808,7 @@ qwen4_load_models:
     js .ple_file
     add rax,0xc0                ; same data_start in the copy
     mov [g_ple_table_host],rax
-    mov rdi,[s2_base]           ; the file mapping is no longer read (a failed munmap only leaves it mapped)
+    mov rdi,[s2_base]           ; nothing reads the file mapping after this (a failed munmap only leaves it mapped)
     mov rsi,[s2_size]
     mov eax,SYS_munmap
     syscall
@@ -1018,8 +1018,8 @@ qwen4_load_models:
     ; 6. Repack heavy Q8_0 trunk projections + full 248K output.weight -> Q4_0 IN-PLACE inside
     ;    [g_vram_weights] (reading Q8_0 source from host mmap [s1_data]). Because Q4_0 (18 B/32)
     ;    is strictly smaller than Q8_0 (34 B/32), each tensor fits within its own original GGUF
-    ;    VRAM slice (32 B aligned), saving 1,104 MiB vs a separate BO.
-    ;    Keep hc_* at Q8_0 for peak MTP=3 draft acceptance
+    ;    VRAM slice (32 B aligned), so no separate BO is allocated.
+    ;    Keep hc_* at Q8_0 for MTP=3 draft acceptance
     xor r13d,r13d               ; il = 0..39
     lea rbx,[g_layers]
 .rp_lp:
@@ -1058,7 +1058,7 @@ qwen4_load_models:
     jb .rp_lp
 
     ; Repack full 248K output.weight -> Q4_0 in-place inside [g_vram_weights], and alias the
-    ; 64K draft head g_draft_output_q4 to its first 65,536 rows (identical bytes, saves 72 MiB)
+    ; 64K draft head g_draft_output_q4 to its first 65,536 rows (identical bytes, no separate copy)
     mov rdi,[g_output_w]
     mov rsi,rdi
     sub rsi,[g_vram_weights]
@@ -1083,7 +1083,7 @@ qwen4_load_models:
 %endif
 
     ; 7. Convert all 41 MoE routers (blk.0..40.ffn_gate_inp.weight: 256x2048 F32 -> BF16) IN-PLACE
-    ;    inside [g_vram_weights] (BF16 is half the size of F32, saves 41 MiB).
+    ;    inside [g_vram_weights] (BF16 is half the size of F32).
     xor r13d,r13d               ; il = 0..40
     lea rbx,[g_layers]
 .rtr_lp:

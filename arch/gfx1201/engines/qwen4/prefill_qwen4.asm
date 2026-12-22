@@ -902,8 +902,8 @@ pf_qsa_groups:
     ENQM KSLOT_QSA_TOPK, 1024, 17920, 1
 %ifdef PF_QSA_SPLITK
 .splitk_attn:
-    ; Row-major split-K gathered attention + combine per 64-row group (optimal on gfx1151 APU GTT/4KB pages:
-    ; keeps both interleaved KV heads g=0,1 of 1..2 adjacent rows hot together in L2/MALL without TLB thrashing).
+    ; Row-major split-K gathered attention + combine per 64-row group (for gfx1151 APU GTT/4KB pages:
+    ; both interleaved KV heads g=0,1 of 1..2 adjacent rows are read together).
     mov r10d,[rsp+8]
     lea r11d,[r13d+r10d]
     PF_KA r9
@@ -1293,7 +1293,7 @@ pf_hc_mix_body:
     ENQM KSLOT_HC_COMBINE, 256, 0, 1
 %endmacro
 
-; Fused HC combine + next RMSNorm + Q8_1 (1-barrier k_hc_comb_norm, kills 78x 16 MB roundtrips)
+; Fused HC combine + next RMSNorm + Q8_1 (1-barrier k_hc_comb_norm, no 16 MB intermediate per layer)
 %macro HC_COMB_NORM 3                   ; block_out offset, with_shexp, next_norm_w operand
     PF_KA r9
     lea rdx,[rbx+PFA_RES_HC]

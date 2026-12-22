@@ -31,7 +31,7 @@ def test_poll_budget(rows):
     counts = [words[i + 1] for i, op in enumerate(words) if op == 0xBEA700FF]
     assert counts
     for count in counts:
-        # Design envelope at 150 to 400 ns/poll. The host wait is a spin
+        # Design envelope per poll: the 150 and 400 below (ns). The host wait is a spin
         # count too, so these are estimates, not a wall-clock guarantee.
         assert count * 150 >= 12_000_000
         assert 120 * count * 400 <= 5_600_000_000

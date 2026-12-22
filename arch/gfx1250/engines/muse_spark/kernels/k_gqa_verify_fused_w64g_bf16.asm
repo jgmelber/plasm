@@ -6,8 +6,8 @@
 ;
 ; Key optimizations:
 ; 1. 64-WG 2Q-per-Wave register-shared KV (B=8 TP8 -> 64 WGs, B=16 TP8 -> 128 WGs):
-; - Each Wave32 holds 2 Q heads sharing 1 kv_h -> 2x fewer KV global loads
-; and 2x fewer BF16 unpacks, balancing L2/TCP bandwidth and CU compute
+; - Each Wave32 holds 2 Q heads sharing 1 kv_h -> one KV global load
+; and one BF16 unpack per kv_h for both heads
 ; - zero inner-loop S_BARRIERs; 2-bank software-pipelined 4-token KV prefetch
 ; - Overlaps Head 0 DS_BPERMUTE latency with Head 1 dot+DPP compute
 ; 2. 1-Pass Fused 2-Stage Parallel LDS Tree Merge (4.5 KiB @ sp8, 8.75 KiB @ sp16):
@@ -127,7 +127,7 @@ bits 64
     R4_DS_BPERMUTE_B32   49, 18, 45
     R4_DS_BPERMUTE_B32   50, 18, 46
 
-    ; 3. Head 1 dot + 4-way DPP -> v[51:54] (completely hides Head 0 DS_BPERMUTE latency)
+    ; 3. Head 1 dot + 4-way DPP -> v[51:54] (issued while Head 0 DS_BPERMUTEs are in flight)
     R4_V_MUL_F32_E32     51, R_VSRC(8), 35
     R4_V_FMAC_F32_E32    51, R_VSRC(9), 36
     R4_V_MUL_F32_E32     52, R_VSRC(8), 37
@@ -172,7 +172,7 @@ bits 64
     R4_DS_BPERMUTE_B32   50, 18, 54
 
     ; 4. Head 0 m_new + 5x V_SUB + 5x V_EXP_F32 INTERLEAVED with V0..V3 unpack
-    ; (Simultaneously hides Head 1 DS_BPERMUTE latency AND Head 0 V_EXP_F32 trans latency)
+    ; (issued while Head 1 DS_BPERMUTEs and Head 0 V_EXP_F32s are in flight)
     R4_V_MAX_NUM_F32_E32 43, 40, 6
     R4_V_MAX_NUM_F32_E32 43, 41, 43
     R4_V_MAX_NUM_F32_E32 43, 42, 43

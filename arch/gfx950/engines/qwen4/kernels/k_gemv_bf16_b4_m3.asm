@@ -3,7 +3,7 @@
 ; Resident-X PIPE=3 v_dot2c BF16 GEMV for ssm_out (X_BF16=1) & Attn O (X_BF16=0),
 ; M = 2048, K = 4096, B = 1..4
 ;
-; Native B=4 upgrade (replaces BFX_B4 6.28 us AND beats MFMA 4.78 us):
+; Native B=4 kernel (used instead of BFX_B4 and the MFMA GEMV):
 ;   1. Register-resident B=4 X fits in only 16 VGPRs (v32..v47): zero W-LDS
 ;      staging, zero K-loop barriers, 100% compute utilization on B=4
 ;   2. SK2=1 (default, fused residual Y += W@X via same-XCD global_atomic_add_f32):

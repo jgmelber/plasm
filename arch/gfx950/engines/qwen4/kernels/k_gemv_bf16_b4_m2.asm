@@ -8,7 +8,7 @@
 ;   2. PIPE=3 double/triple-buffered RG=4 W prefetch (12 dwordx4 W loads in
 ;      flight, cold-HBM g=0..2 overlapped with X preload), NVGPR=96 (5 WGs/CU),
 ;      LDS = 4,096 B (17x smaller than MFMA's 70,656 B).
-;   3. Zero-overhead single-barrier M2 (ssm_ba, 64 rows) fusion: 64 XCD-
+;   3. Single-barrier M2 (ssm_ba, 64 rows) fusion: 64 XCD-
 ;      balanced WGs ((tgid & 3) == 0 -> 8 WGs/XCD) each compute 1 row of W2
 ;      overlapped with M1's final reduction and sharing M1's SINGLE s_barrier
 ;      General persistent fallback handles arbitrary M1, M2, n_wg, n_tok=1..4.

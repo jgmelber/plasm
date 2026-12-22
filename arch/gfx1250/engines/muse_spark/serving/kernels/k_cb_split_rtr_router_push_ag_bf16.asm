@@ -6,8 +6,8 @@
 ; - Wave 2 (tid 64..95): 100% IN PARALLEL computes exact Muse Spark 256-Expert
 ; Top-8 Router + Optional Profile-Guided EP8 Remap directly from rp_in[m, 0..255]
 ; -> topk_ids[m, 0..7] + topk_weights[m, 0..7]
-; Eliminates standalone B6 (k_moe_router_muse_remap, -62 dispatches/step),
-; eliminates router_logits HBM4 round-trip (-124 MiB/step), and lets B7+B8
+; Fuses B6 (k_moe_router_muse_remap) into this kernel, so router_logits is
+; never written to memory, and lets B7+B8
 ; start immediately after B5
 ;
 ; Kernarg (144B, 16B-aligned):
@@ -523,7 +523,7 @@ times (256 - 64) db 0
     %endrep
 
     ; Broadcast single winning ID (s20) and fetch its unbiased weight (v6) from lane (s20 & 31)
-    ; BEFORE deleting from candidates (prevents deleting 2 tied experts + saves 32 bpermutes/tok)
+    ; BEFORE deleting from candidates (prevents deleting 2 tied experts)
     R4_V_READFIRSTLANE_B32 20, 5
     R4_S_AND_B32         24, 20, R_IMM(31)
     R4_S_LSHL_B32        24, 24, R_IMM(2)

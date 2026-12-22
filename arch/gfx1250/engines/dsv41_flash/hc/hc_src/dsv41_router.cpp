@@ -157,7 +157,7 @@ DEV void rt_mma_unit(const Dsv41RouterArgs& a, int et, int mb, int tid, RtShared
 }
 #else
 // CPU model of the same lanes: gather each lane's fragments from its own addresses, multiply as
-// the hardware does (per k-step a 32-term dot, added to the accumulator), scatter by the D layout.
+// the WMMA (per k-step a 32-term dot, added to the accumulator), scatter by the D layout.
 static void rt_mma_unit_cpu(const Dsv41RouterArgs& a, int et, int mb, RtShared& sh) {
     const bool two = mb * 32 + 16 < a.M;
     for (int wave = 0; wave < 8; ++wave) {
@@ -208,8 +208,7 @@ DEV void rt_mma_reduce(const Dsv41RouterArgs& a, int et, int mb, int tid, RtShar
 }
 
 // Tail start (last workgroup): the scores into LDS; clear the pick masks. 16-byte loads (E % 32 == 0,
-// part and rows 16-byte aligned), 12 in flight per thread before their LDS stores (GPU 10:54: the
-// element loop waited one L2 round trip per element, 22 us for 147 KB at M = 96).
+// part and rows 16-byte aligned), 12 in flight per thread before their LDS stores.
 #define RT_CP_BATCH 12
 DEV void rt_phase4_scores(const Dsv41RouterArgs& a, RtRows R, int tid, RtShared& sh) {
     const int q = a.E / 4, n4 = R.n * q;                  // float4 per row, float4 total
@@ -560,7 +559,7 @@ extern "C" __global__ __launch_bounds__(RT_THREADS) void dsv41_router(Dsv41Route
     // two levels over 32-row tiles. The last of a tile's E/16 units selects for the
     // tile's rows (scores from part, picks to topk_ids / topk_w); the last tile gathers all picks and
     // builds the task list (one tile: the tile tail builds it directly). M = 96: 3 tile tails at once instead of one workgroup
-    // for all rows (GPU 11:57: 27 us copy + 15 us top-k in that one workgroup). counter: [0] tiles
+    // for all rows. counter: [0] tiles
     // finished, [1 + t] units of tile t finished (<= 3 tiles: the engine's 4 router words).
     if (u >= rt_units(a)) return;              // spare workgroups (uniform): no counter, no write
     const int et = u % (a.E / 16), tile = u / (a.E / 16), nt = rt_tiles<RT_TILE>(a);

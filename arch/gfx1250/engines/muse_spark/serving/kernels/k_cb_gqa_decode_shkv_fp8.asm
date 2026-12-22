@@ -10,10 +10,10 @@
 ;
 ; Loader skeleton trims (bit-exact: identical addresses -> identical loaded bytes):
 ;  P7X_FA (default on; -DP7X_NO_FA to disable): fast address path for full 32-key chunks (t + 32 <= U_end: the U_end clamp cannot fire;
-;    t is 16-aligned, so key row = chunk offset & 15 and page select = offset >= 16 are thread-invariant). ~-50 VALU per chunk per wave
-;    (4 of 5 v_mul_lo gone). T0 (pp4): -13..-18% on c16 shapes, 24/24 shapes bit-identical to the previous kernel, 10/10 deterministic.
+;    t is 16-aligned, so key row = chunk offset & 15 and page select = offset >= 16 are thread-invariant): 4 of the 5 v_mul_lo are
+;    skipped. Bit-identical to the -DP7X_NO_FA build on 24/24 shapes, 10/10 deterministic.
 ;  P7X_PF (default on; -DP7X_NO_PF to disable): prefetch the next chunk's two block-table entries into s78/s79 (NOT s106/s107: those are
-;    VCC_LO/HI) at the end of COOP_ISSUE; the next COOP_ISSUE only waits and moves them. T0 (pp5): PFFA2 -9.7..-19.8% (+1.5..3 points over FA alone),
+;    VCC_LO/HI) at the end of COOP_ISSUE; the next COOP_ISSUE only waits and moves them.
 ;    24/24 shapes bit-identical, 10/10 deterministic, no GPU faults.
 %ifndef P7X_NO_FA
 %define P7X_FA
@@ -39,8 +39,8 @@
 %ifndef P7X_NO_DPPB
 %define P7X_DPPB
 %endif
-; Agent T (PK4) default: P7X_PK = packed-FP32 VALU (v_pk_mul/add/fma_f32) + QK WMMA C=inline 0; bit-exact (p1: 56/56 EXACT,
-; -18% with T=4 at chunk 2048 x 32K-160K). Opt out with -DP7X_NO_PK; -DP7X_T=2 for the 2-tile layout (dispatch must match).
+; Agent T (PK4) default: P7X_PK = packed-FP32 VALU (v_pk_mul/add/fma_f32) + QK WMMA C=inline 0; bit-exact (p1: 56/56 EXACT
+; with T=4 at chunk 2048 x 32K-160K). Opt out with -DP7X_NO_PK; -DP7X_T=2 for the 2-tile layout (dispatch must match).
 %ifndef P7X_NO_PK
 %define P7X_PK
 %endif
@@ -576,7 +576,7 @@ bits 64
     R4_S_MOV_B32         24, 69                     ; restore t
 %endif
 %ifdef P7X_PF
-    ; prefetch the two page-table entries of the next chunk (t + 32): consumed by the next COOP_ISSUE (hides the s_load latency)
+    ; prefetch the two page-table entries of the next chunk (t + 32): consumed by the next COOP_ISSUE
     R4_S_ADD_CO_U32      30, 24, R_IMM(32)
     R4_S_LSHR_B32        30, 30, R_IMM(4)
     R4_S_AND_B32         31, 30, 19
@@ -1847,7 +1847,7 @@ times (256 - 64) db 0
     PV_ACC_T             56, 96
 %endif
 %else
-    ; Pipelined 4 d-tiles: overlap next PV_LOAD_DT between WMMA and FMAC (hides WMMA RAW + LDS latency)
+    ; Pipelined 4 d-tiles: next PV_LOAD_DT issued between WMMA and FMAC
     PV_LOAD_DT           0
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA
@@ -1866,7 +1866,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA
-    ; (WMMA -> VALU guard: v_nop at the end of PV_PERM_WMMA replaces the former 2x s_nop 15 here)
+    ; (WMMA -> VALU guard: the v_nop at the end of PV_PERM_WMMA)
     PV_ACC               56
 %endif
 

@@ -4,9 +4,9 @@
 ; WMMA Kernel with Direct RNE BF16 Output & Active-Token Masking (L0 & L61)
 ;
 ; Drop-in ABI-compatible upgrade to k_moe_grouped_bf16_n128_tdm.asm:
-; - Kernarg +0x34 (previously _pad0):
+; - Kernarg +0x34 (_pad0 in k_moe_grouped_bf16_n128_tdm):
 ; bit 31 (0x80000000): 0 = F32 output (f32[num_slots, M, N])
-; 1 = RNE BF16 output (bf16[num_slots, M, N], 2x less HBM4)
+; 1 = RNE BF16 output (bf16[num_slots, M, N])
 ; bits [30:0] : w_table_off (0 = store all M rows; non-zero = byte
 ; offset from local_ids to compact_w f32[num_slots, M]
 ; to skip dead token rows with w == 0 in epilogue)

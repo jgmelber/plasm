@@ -20,7 +20,7 @@ static int ix_common(const Dsv41Engine *e) {
 }
 
 /* copy only the rows in use. The plan and compression arrays are sized by DSV41_BATCH_ROWS (1024
- * for big steps); full-struct copies cost ~1 MB per step on 4 ranks even for small steps. */
+ * for big steps); a full-struct copy would move every row even for small steps. */
 static void ix_copy_plan_head(Dsv41IndexPlan *d, const Dsv41IndexPlan *a) {
     const unsigned rows = a->size.rows, app = a->size.appends;
     d->size = a->size; d->phase = a->phase; d->score_count = a->score_count; d->score_groups = a->score_groups;

@@ -87,8 +87,8 @@ def _ergo_moe_combine(
     # Branch-free over the TOPK picks: one load of the slots, masked [TOPK, CH] loads of the local picks'
     # rows (remote picks are masked off: no traffic), one reduction for all TOPK norms, in two passes over
     # H in CH-column chunks (pass 2 rereads x from L2) to stay in registers. A per-pick loop with
-    # `if slot >= 0` serialized TOPK chains of dependent loads and a block reduction each (MI455X
-    # 2026-12-17: 16-17 us at S = 448). Each thread holds all TOPK picks of its columns.
+    # `if slot >= 0` would run TOPK chains of dependent loads and a block reduction each.
+    # Each thread holds all TOPK picks of its columns.
     CH: gl.constexpr = 2048
     L2: gl.constexpr = gl.BlockedLayout([TOPK, CH // (32 * num_warps)], [1, 32], [1, num_warps], [1, 0])
     LK: gl.constexpr = gl.SliceLayout(1, L2)

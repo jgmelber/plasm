@@ -4,7 +4,7 @@
 ;   High-AI Wide-M/N (M_TILE=64, N_TILE=128, K_TILE=128 FP8 = 128 B/row)
 ;   Split-K GEMM Kernel (4-Wave/WG, 54 KiB LDS, 128 VGPRs, zero Barriers)
 ;
-;   Used by Target & DFlash2 LM Head at M=1..1024 (2x less HBM4 + 2x WMMA K).
+;   Used by Target & DFlash2 LM Head at M=1..1024 (FP8 operands, K=64 per WMMA).
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 C_out         (f32[split_k, M, N])

@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
         ok &= expect_reject("fuse-shared: GU grid misses a shared task", &A, "MoE grid does not match the task bound");
         dsv41_plan_step(&Q, 16, F | PL_FUSE_SHARED);
         i = find(&Q, K_MOE_DN_SH, 9);
-        Q.l[i].lamport_slot = 0xFFFF; Q.l[i].n_wr = 1;           /* DN_SH M<=16 no longer pushes */
+        Q.l[i].lamport_slot = 0xFFFF; Q.l[i].n_wr = 1;           /* DN_SH M<=16 does not push */
         ok &= expect_reject("fuse-shared: DN_SH without its push", &A, NULL);
     }
     /* PL_SEED_HEAD: K_SEED_HEAD (grid 2020) + compact exchange for M > 16; the dense head16 at M <= 16 */

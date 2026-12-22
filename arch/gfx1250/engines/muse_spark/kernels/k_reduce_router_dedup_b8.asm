@@ -9,7 +9,7 @@
 ; + k_moe_router_muse (scaled sigmoid + optional bias + Top-8 + EP filter + renorm)
 ; + k_moe_dedup_compact_b8 (B=8 dedup + 5-step Wave32 prefix compaction)
 ;
-; Eliminates HBM4 round-trips for ws.router_logits, ws.topk_ids, and
+; Does not write ws.router_logits, ws.topk_ids, or
 ; ws.topk_weights completely — all inter-stage communication stays in 512B LDS
 ;
 ; Architecture (1 WG = 256 threads = 8 Wave32s, 1 Wave32 per token b = 0..7):

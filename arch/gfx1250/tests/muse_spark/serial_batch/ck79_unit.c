@@ -204,7 +204,7 @@ static void fill_data(void) {
         for (int i = 0; i < MAX_M * LOCAL_K; i++)
             loc[i] = ((i % 257) == 0) ? 0x8000u : rand_bf16();
 
-        /* sk_partials: f32[MAX_SK, MAX_M, LOCAL_K] — vary magnitudes across splits to catch FP32 order drift! */
+        /* sk_partials: f32[MAX_SK, MAX_M, LOCAL_K] — vary magnitudes across splits to catch FP32 order drift */
         float *sk = (float *)rk[g].sk_partials.p;
         for (int s = 0; s < MAX_SK; s++) {
             for (int m = 0; m < MAX_M; m++) {

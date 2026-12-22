@@ -11,10 +11,10 @@
 ; act_out[slot, m, n] = silu(gate[slot, m, n]) * up[slot, m, n]
 ; where silu(x) = x * rcp(1.0 + exp2(-x * log2(e)))
 ;
-; Savings vs separate gate_proj + up_proj + k_swiglu_muse:
-; - Eliminates 256 KiB HBM4 write+read round-trip of expert_gu_out
+; Fused replacement for separate gate_proj + up_proj + k_swiglu_muse:
+; - expert_gu_out (256 KiB) is never written to or read back from memory
 ; - Eliminates 2 PM4 dispatches + 2 barrier waits per MoE layer (120 across 60 layers)
-; - Cuts A + As global memory loads in HALF (shared across gate and up WMMAs)
+; - A + As are loaded once and shared across gate and up WMMAs
 ;
 ; Preserves verified gfx1250 MXFP4 WMMA layouts:
 ; - [blk0, blk2, blk1, blk3] byte-1 <-> byte-2 swap via single-op V_PERM_B32
