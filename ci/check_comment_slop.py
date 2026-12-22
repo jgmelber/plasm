@@ -48,7 +48,9 @@ VENDORED_RE = re.compile(r"(^|/)opus_src/inc/")
 # A licence notice is legal text: it cannot be reworded ("substantial portions of the Software").
 LICENSE_RE = re.compile(
     r"Permission is hereby granted|THE SOFTWARE IS PROVIDED|portions of the Software|copyright notice|"
-    r"Licensed under the Apache", re.IGNORECASE)
+    r"Licensed under the Apache",
+    re.IGNORECASE,
+)
 
 TEST_PATH_RE = re.compile(r"(^|/)tests?(/|_|\.)|(^|/)testing(/|_)|_tests?\.|(^|/)test_")
 # The same kernel ported to several arch/<gfx>/ trees carries the same header in each port.
@@ -147,7 +149,7 @@ CLAIM_RULES = [
 
 # A claim that points at its evidence is not slop: the reader can go and check it.
 CITATION_RE = re.compile(
-    r"\bsee\s+\S|https?://|\b(?:PR|pull|issue)\s*#?\d+|(?<![\w&])#\d{1,6}\b|§|"
+    r"\bsee\s+\S|https?://|\b(?:PR|pull|issue)\s*#?\d+|\(#\d{1,6}\)|§|"
     r"\b(?:section|table|figure)\s+\d|\bISA\b[^.;]{0,30}\d+\.\d+",
     re.IGNORECASE,
 )
@@ -160,6 +162,16 @@ class Block:
     lines: list = field(default_factory=list)
     trailing: bool = False  # a comment after code on the same line
     header: bool = False  # the first comment of a file the diff creates
+    removed: list = field(default_factory=list)  # lines the same hunk removed
+
+    @property
+    def edited(self):
+        """A rewording of a comment the hunk removed, no longer than it: the shape it has (its size,
+        a concept it repeats elsewhere) was already there, so only its claims are this change's."""
+        if self.trailing or len(self.lines) > len(self.removed):
+            return False
+        old = Block(self.path, 0, self.removed).terms
+        return 2 * len(self.terms & old) >= len(self.terms)
 
     @property
     def text(self):
@@ -401,13 +413,14 @@ HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 def added_lines(diff):
-    """Yield (path, lineno, text, new_file) for every added line.
+    """Yield (path, lineno, text, new_file, removed) for every added line; `removed` holds the lines
+    its hunk removed so far (a unified diff lists a hunk's removals before its additions).
 
     The @@ header declares how many lines the hunk body holds, and exactly that many are
     consumed: telling body from header by prefix cannot be correct, since an added `++i;`
     arrives as `+++i;` and a removed `-- x` as `--- x`.
     """
-    path, new_file, lineno, old_left, new_left = None, False, 0, 0, 0
+    path, new_file, lineno, old_left, new_left, removed = None, False, 0, 0, 0, []
     for raw in diff.splitlines():
         # A bare @@ or `diff --git` can only be a header; resyncing on one confines a hunk whose
         # counts do not match its body to that hunk.
@@ -424,15 +437,17 @@ def added_lines(diff):
                 old_left = int(m.group(1) or 1)
                 lineno = int(m.group(2))
                 new_left = int(m.group(3) or 1)
+                removed = []
             continue
         if raw.startswith("\\"):  # "\ No newline at end of file"
             continue
         if raw.startswith("+"):
             if path:
-                yield path, lineno, raw[1:], new_file
+                yield path, lineno, raw[1:], new_file, removed
             lineno += 1
             new_left -= 1
         elif raw.startswith("-"):
+            removed.append(raw[1:])
             old_left -= 1
         else:
             lineno += 1
@@ -444,17 +459,17 @@ def collect(diff):
     """Group added full-line comments into contiguous blocks; trailing comments become one-line
     blocks of their own. Returns (blocks, number of added code lines)."""
     by_file = {}
-    for path, lineno, text, new_file in added_lines(diff):
+    for path, lineno, text, new_file, removed in added_lines(diff):
         if dialect_of(path) and not VENDORED_RE.search(path):
-            by_file.setdefault(path, []).append((lineno, text, new_file))
+            by_file.setdefault(path, []).append((lineno, text, new_file, removed))
 
     blocks, code = [], 0
     for path, rows in by_file.items():
         dialect = dialect_of(path)
         if dialect == "inc":
-            dialect = inc_dialect([t for _, t, _ in rows])
+            dialect = inc_dialect([r[1] for r in rows])
         current, in_block, expected, seen_comment, seen_code = None, False, None, False, False
-        for lineno, text, new_file in rows:
+        for lineno, text, new_file, removed in rows:
             # Whether a line sits inside /* */ depends on the lines before it, which is only
             # known across contiguous added lines; over a gap the comment may have closed.
             if expected != lineno:
@@ -475,7 +490,7 @@ def collect(diff):
                     current.lines.append(stripped)
                 else:
                     header = new_file and not seen_comment and not seen_code
-                    current = Block(path, lineno, [stripped], header=header)
+                    current = Block(path, lineno, [stripped], header=header, removed=removed)
                     blocks.append(current)
                 seen_comment = True
                 continue
@@ -518,6 +533,7 @@ def find_duplicates(blocks):
         # A family of new kernels shares its file headers' vocabulary (engine, layout, grid).
         if not b.trailing
         and not b.header
+        and not b.edited
         and len(b.terms) >= SHARED_TERMS_THRESHOLD
         and not TEST_PATH_RE.search(b.path)
         and not re.search(r"\bsee\s+\S", b.text, re.IGNORECASE)
@@ -578,7 +594,7 @@ def check(diff, out=None, shape=True):
 
     for b in blocks if shape else ():
         limit = MAX_HEADER_LINES if b.header else MAX_BLOCK_LINES
-        if len(b.lines) > limit:
+        if len(b.lines) > limit and not b.edited:
             problems += 1
             print(f"{b.path}:{b.line}: {len(b.lines)}-line comment block (limit {limit}).", file=out)
             print("    Design notes belong in the PR description or docs/, not the source.", file=out)
@@ -589,7 +605,7 @@ def check(diff, out=None, shape=True):
             print(f'{b.path}:{line}: {category}: "{snippet[:60]}"', file=out)
             print(f"    {advice}.", file=out)
 
-    comment_lines = sum(len(b.lines) for b in blocks if not b.trailing)
+    comment_lines = sum(len(b.lines) for b in blocks if not b.trailing and not b.edited)
     if shape and code and comment_lines:
         density = comment_lines * 100 // (comment_lines + code)
         if density > DENSITY_WARN_PCT:

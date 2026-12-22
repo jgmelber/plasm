@@ -149,6 +149,10 @@ class Claims(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(claims("a/k.asm", text), [])
 
+    def test_bare_hash_number_is_not_a_citation(self):
+        self.assertIn("performance claim", categories("a/k.asm", "; Pair #1: 2x fewer loads"))
+        self.assertEqual(claims("a/k.asm", "; 2x fewer loads (#125)"), [])
+
     def test_claim_across_lines(self):
         blocks, _ = slop.collect(diff_of("a/k.asm", ["; issue all loads first to", "; hide the", "; latency"]))
         found = slop.find_claims(blocks[0])
@@ -212,6 +216,15 @@ class Shape(unittest.TestCase):
         self.assertEqual(
             slop.check(diff_of("tools/new.py", ["x = 1", *body], start=1, new_file=True), io.StringIO()), 1
         )
+
+    def test_rewording_an_existing_block_is_not_a_shape_change(self):
+        old = ["; line %d of a long design note" % i for i in range(20)]
+        new = ["; line %d of a long design note." % i for i in range(20)]
+        hunk = "diff --git a/k.asm b/k.asm\n--- a/k.asm\n+++ b/k.asm\n@@ -1,20 +1,20 @@\n"
+        diff = hunk + "".join("-%s\n" % x for x in old) + "".join("+%s\n" % x for x in new)
+        self.assertEqual(slop.check(diff, io.StringIO()), 0)
+        grown = diff.replace("@@ -1,20 +1,20 @@", "@@ -1,20 +1,21 @@") + "+; and one more line\n"
+        self.assertEqual(slop.check(grown, io.StringIO()), 1)
 
     def test_plus_prefixed_code_is_not_a_header(self):
         # an added `++i;` arrives as `+++i;`; the hunk count, not the prefix, says it is body
