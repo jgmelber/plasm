@@ -56,4 +56,35 @@ for s in "${SRCS[@]}"; do
       "$OUT/$k.bin" | tail -n 1
   fi
 done
+# Also assemble the hosted WMMA QSA prefill attention kernels:
+#   - k_qsa_attn_pf_i8.bin      (Arm 2: direct FP16 WMMA on FP16/F32 KV)
+#   - k_qsa_attn_pf_f16_kv8.bin (Arm 3/6: direct FP16 WMMA on 8.5-bit affine KV8)
+#   - k_qsa_attn_pf_i8_kv8.bin  (Arm 4: direct zero-requant INT8 WMMA on 8.5-bit affine KV8)
+if [ $# -eq 0 ]; then
+  PF_I8_SRC="k_qsa_attn_pf_i8.${MCPU}.s"
+  [ "$QSA_KV_F16" = 1 ] && PF_I8_SRC="k_qsa_attn_pf_i8_kv16.${MCPU}.s"
+  for asm_pair in \
+    "${PF_I8_SRC}:k_qsa_attn_pf_i8" \
+    "k_qsa_attn_pf_f16_kv8.${MCPU}.s:k_qsa_attn_pf_f16_kv8" \
+    "k_qsa_attn_pf_i8_kv8.${MCPU}.s:k_qsa_attn_pf_i8_kv8"; do
+    IFS=: read -r asm_file kname <<< "$asm_pair"
+    src_s="$HERE/$asm_file"
+    [ -f "$src_s" ] || { echo "missing hosted QSA asm $src_s" >&2; exit 1; }
+    "$LLVM/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu="$MCPU" -mattr=+wavefrontsize32 -filetype=obj \
+      "$src_s" -o "$OUT/$kname.o"
+    if [ "${NOLINK:-0}" = 1 ]; then
+      cp "$OUT/$kname.o" "$OUT/$kname.so"
+    else
+      "$LLVM/ld.lld" -shared "$OUT/$kname.o" -o "$OUT/$kname.so" 2>/dev/null || cp "$OUT/$kname.o" "$OUT/$kname.so"
+    fi
+    "$LLVM/llvm-objdump" -d --mcpu="$MCPU" "$OUT/$kname.so" > "$OUT/$kname.dis"
+    if grep -qiE 'invalid|<unknown>' "$OUT/$kname.dis"; then echo "BAD DECODE in $kname" >&2; exit 1; fi
+    python3 -I "$PORT/arch/gfx1151/tools/mkblob.py" "$OUT/$kname.so" "$kname" "$OUT/$kname.bin"
+    python3 -I "$HERE/../../tests/qwen4ctx/kd_check.py" "$OUT/$kname.bin" 0x4000
+    if [ "$MCPU" = "gfx1201" ]; then
+      python3 -I "$PORT/toolchain/verify/amdgpu.py" --objdump "$LLVM/llvm-objdump" --skip-desc 256 \
+        "$OUT/$kname.bin" | tail -n 1
+    fi
+  done
+fi
 echo QSA BUILD OK "$MCPU" "$OUT"

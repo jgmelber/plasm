@@ -156,6 +156,18 @@
 %define CTX_SCORES_OFF      (QSA_CTX_LAYERS * CTX_LAYER_STRIDE)
 %define CTX_TOTAL_RAW       (CTX_SCORES_OFF + QSA_B_MAX * QSA_NPOOL_CAP * 4)
 %define CTX_TOTAL           ((CTX_TOTAL_RAW + 0xFFFF) & ~0xFFFF)
+; Sushi-style 8.5-bit affine KV8 layout (bits=8, group_size=64; active at runtime when g_wmma_i8 == 1):
+;   q_u8[256] = 512 B/pos (2 KV heads) + sb_f16[4] = 32 B/pos (2 KV heads) = 544 B/pos per K and V;
+;   + 256 B IK + 64 B IP = 1,408 B/pos/layer (1.68x smaller than FP16 2,368 B/pos/layer; 15.13 GiB at 1M ctx)
+%define CTX_KV8_K_OFF           0
+%define CTX_KV8_SB_OFF          (Q4_MAX_SEQ * 512)
+%define CTX_KV8_V_OFF           (Q4_MAX_SEQ * 544)
+%define CTX_KV8_IK_OFF          (Q4_MAX_SEQ * 1088)
+%define CTX_KV8_IP_OFF          (Q4_MAX_SEQ * 1344)
+%define CTX_KV8_LAYER_STRIDE    (Q4_MAX_SEQ * 1408)
+%define CTX_KV8_SCORES_OFF      (QSA_CTX_LAYERS * CTX_KV8_LAYER_STRIDE)
+%define CTX_KV8_TOTAL_RAW       (CTX_KV8_SCORES_OFF + QSA_B_MAX * QSA_NPOOL_CAP * 4)
+%define CTX_KV8_TOTAL           ((CTX_KV8_TOTAL_RAW + 0xFFFF) & ~0xFFFF)
 %define CTX_CHUNK           0x40000000  ; allocated as contiguous 1 GiB BOs (the last one smaller)
 
 ; --- Per-launch scratch in the state BO (former ST_KV_K / ST_KV_V region 0x1C000000..0x22000000) ---

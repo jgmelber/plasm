@@ -54,8 +54,19 @@
 %endif
 ; Split-KV decode attention: positions per KV chunk (fixed -> batch-invariant partition)
 ; and the ml_part offset inside the ACT_FFN_GU scratch (O_part uses the space below it).
+; Auto-scales log2_chunk above 64K so 128K..1M context fits in ACT_FFN_GU without extra flags.
 %ifndef MG_DEC_LOG2_CHUNK
+%if MG_MAX_SEQ <= 65536
 %define MG_DEC_LOG2_CHUNK   9
+%elif MG_MAX_SEQ <= 131072
+%define MG_DEC_LOG2_CHUNK   10
+%elif MG_MAX_SEQ <= 262144
+%define MG_DEC_LOG2_CHUNK   11
+%elif MG_MAX_SEQ <= 524288
+%define MG_DEC_LOG2_CHUNK   12
+%else
+%define MG_DEC_LOG2_CHUNK   13
+%endif
 %endif
 %if MG_DEC_LOG2_CHUNK < 4
 %fatal "MG_DEC_LOG2_CHUNK must be >= 4 (k_gqa_dec_sk_s1 reads the KV range in 16-position tiles)"
@@ -87,6 +98,13 @@
 %define MG_KV_POS_BYTES     512             ; 2 KV heads * 128 * 2 B (FP16)
 %define MG_SWA_SLOT_BYTES   (MG_SWA_RING * MG_KV_POS_BYTES)     ; 2 MiB (4096-entry ring)
 %define MG_FULL_SLOT_BYTES  (MG_MAX_SEQ * MG_KV_POS_BYTES)      ; 16 MiB at 32K
+
+; Sushi 8.5-bit affine KV (bits=8, group_size=64; --wmma-i8 / PLASM_WMMA_I8=1):
+;   Per pos (2 KV heads, HD=128): 256 B q_u8 + 16 B sb_f16 = 272 B/pos (17/32 of FP16)
+;   Split-array per slot: [0 .. n_pos*256 - 1] = q_u8, [n_pos*256 .. n_pos*272 - 1] = sb_f16
+%define MG_KV_POS_BYTES_KV8    272
+%define MG_SWA_SLOT_BYTES_KV8  (MG_SWA_RING * MG_KV_POS_BYTES_KV8)  ; 1,114,112 B (1.0625 MiB)
+%define MG_FULL_SLOT_BYTES_KV8 (MG_MAX_SEQ * MG_KV_POS_BYTES_KV8)   ; 8.5 MiB at 32K, 272 MiB at 1M
 
 ; Special tokens (Muse Glimmer 1.5 GGUF)
 %define MG_TOK_BOS          200000

@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1151/engines/qwen4/prefill_qwen4.asm - chunked prompt prefill (gfx1151 port, build_qwen4.sh PF=1)
 ; Overlay: arch/gfx1151/tools/build_qwen4.sh copies this file and prefill_qwen4.inc over the shared
@@ -101,9 +105,10 @@ extern g_gdn_cur
 extern g_conv_cur
 extern g_ple_cur
 %ifdef PF_QSA
-extern g_ctx
+extern g_ctx, g_ctx_v_off, g_ctx_ik_off, g_ctx_ip_off, g_ctx_layer_stride, g_ctx_scores_off
 %endif
 extern g_samp_active
+extern g_wmma_i8, g_kv8
 
 global qwen4_prefill_chunk
 
@@ -175,7 +180,23 @@ PF_INCBIN_PG pfb_g_mtp_hc_up, "pf_gemm_mtp_hc_up"
 PF_INCBIN_PG pfb_g_mtp_kv,    "pf_gemm_mtp_kv"
 PF_INCBIN_PG pfb_g_hc_upmix,  "pf_gemm_hc_upmix"
 PF_INCBIN_PG pfb_g_ba,        "pf_gemm_ba"
+PF_INCBIN    pfb_gdn_scan_i8, "build/pf_gdn_scan.bin"
+PF_INCBIN_PG pfb_g_gdn_in_i8, "pf_gemm_gdn_in"
+PF_INCBIN_PG pfb_g_qsa_in_i8, "pf_gemm_qsa_in"
+PF_INCBIN_PG pfb_g_out_i8,    "pf_gemm_out"
+PF_INCBIN_PG pfb_g_shexp_gu_i8,"pf_gemm_shexp_gu"
+PF_INCBIN_PG pfb_g_shexp_dn_i8,"pf_gemm_shexp_dn"
+PF_INCBIN_PG pfb_g_router_i8, "pf_gemm_i8_router"
+PF_INCBIN_PG pfb_g_ple_i8,    "pf_gemm_i8_ple"
+PF_INCBIN_PG pfb_g_indexer_i8,"pf_gemm_i8_indexer"
+PF_INCBIN_PG pfb_g_gu_q4k_i8, "pf_gemm_moe_gu_q4k"
+PF_INCBIN_PG pfb_g_gu_q5k_i8, "pf_gemm_moe_gu_q5k"
+PF_INCBIN_PG pfb_g_gu_iq4xs_i8,"pf_gemm_moe_gu_iq4xs"
+PF_INCBIN_PG pfb_g_dn_q5k_i8, "pf_gemm_moe_dn_q5k"
+PF_INCBIN_PG pfb_g_dn_q6k_i8, "pf_gemm_moe_dn_q6k"
+PF_INCBIN    pfb_g_combine_i8,"build/pf_gemm_moe_combine.bin"
 %endif
+PF_INCBIN    pfb_qsa_f16_kv8, "build/k_qsa_attn_pf_f16_kv8.bin"
 ; blob table in PFK_* order: {start, end}; a fallback build has no pf_gemm entries (end = start = 0)
 align 8
 pf_blob_tab:
@@ -204,6 +225,18 @@ pf_blob_tab:
 %endif
     dq pfb_moe_topk, pfb_moe_topk_end
     dq pfb_moe_group, pfb_moe_group_end
+%ifndef PF_GEMV_FALLBACK
+    dq pfb_gdn_scan_i8, pfb_gdn_scan_i8_end
+    dq pfb_g_gdn_in_i8, pfb_g_gdn_in_i8_end, pfb_g_qsa_in_i8, pfb_g_qsa_in_i8_end, pfb_g_out_i8, pfb_g_out_i8_end
+    dq pfb_g_shexp_gu_i8, pfb_g_shexp_gu_i8_end, pfb_g_shexp_dn_i8, pfb_g_shexp_dn_i8_end
+    dq pfb_g_router_i8, pfb_g_router_i8_end, pfb_g_ple_i8, pfb_g_ple_i8_end, pfb_g_indexer_i8, pfb_g_indexer_i8_end
+    dq pfb_g_gu_q4k_i8, pfb_g_gu_q4k_i8_end, pfb_g_gu_q5k_i8, pfb_g_gu_q5k_i8_end, pfb_g_gu_iq4xs_i8, pfb_g_gu_iq4xs_i8_end
+    dq pfb_g_dn_q5k_i8, pfb_g_dn_q5k_i8_end, pfb_g_dn_q6k_i8, pfb_g_dn_q6k_i8_end
+    dq pfb_g_combine_i8, pfb_g_combine_i8_end
+%else
+    times (2 * 15) dq 0
+%endif
+    dq pfb_qsa_f16_kv8, pfb_qsa_f16_kv8_end
 %if ($ - pf_blob_tab) != PF_NKERN * 16
 %error "pf_blob_tab does not match PF_NKERN"
 %endif
@@ -788,10 +821,10 @@ pf_moe_experts:
 ; ----------------------------------------------------------------------------
 pf_kv_base:
 %ifdef PF_QSA
-    mov rdx,CTX_LAYER_STRIDE                ; QSA: g_ctx + layer * CTX_LAYER_STRIDE (+ CTX_K_OFF / CTX_V_OFF)
+    mov rdx,[g_ctx_layer_stride]            ; QSA: g_ctx + layer * stride (+ CTX_K_OFF / g_ctx_v_off)
     imul rax,rdx
     add rax,[g_ctx]
-    mov rdx,CTX_V_OFF                       ; 64-bit: CTX_*_OFF exceed 2^31 at large Q4_MAX_SEQ
+    mov rdx,[g_ctx_v_off]
     add rdx,rax
     mov rcx,CTX_K_OFF
     add rax,rcx
@@ -880,7 +913,7 @@ pf_qsa_groups:
     cmovb eax,ecx
     mov [rsp+4],eax                         ; ncols
     mov eax,[r15+Q4Layer.state_idx]
-    mov rdx,CTX_LAYER_STRIDE
+    mov rdx,[g_ctx_layer_stride]
     imul rax,rdx
     add rax,[g_ctx]
     mov r14,rax                             ; layer context store
@@ -899,10 +932,10 @@ pf_qsa_groups:
     mov [r9+KA_IP_IQK],rdx
     lea rdx,[rbp+PFA_QSA_IQ]
     mov [r9+KA_IP_IQ_OUT],rdx
-    mov rdx,CTX_IK_OFF
+    mov rdx,[g_ctx_ik_off]
     add rdx,r14
     mov [r9+KA_IP_IK],rdx
-    mov rdx,CTX_IP_OFF
+    mov rdx,[g_ctx_ip_off]
     add rdx,r14
     mov [r9+KA_IP_IP],rdx
     mov rdx,[r15+Q4Layer.idx_q_norm]
@@ -943,10 +976,10 @@ pf_qsa_groups:
     shl eax,11                              ; * PFS_QSA_IQ
     lea rdx,[rbp+PFA_QSA_IQ+rax]
     mov [r9+KA_IP_IQ_OUT],rdx
-    mov rdx,CTX_IK_OFF
+    mov rdx,[g_ctx_ik_off]
     add rdx,r14
     mov [r9+KA_IP_IK],rdx
-    mov rdx,CTX_IP_OFF
+    mov rdx,[g_ctx_ip_off]
     add rdx,r14
     mov [r9+KA_IP_IP],rdx
     mov rdx,[r15+Q4Layer.idx_q_norm]
@@ -1009,7 +1042,7 @@ pf_qsa_groups:
     shl ecx,11
     lea rcx,[rbp+PFA_QSA_IQ+rcx]
     mov [r9+KA_SC_IQ],rcx
-    mov rcx,CTX_IP_OFF
+    mov rcx,[g_ctx_ip_off]
     add rcx,r14
     mov [r9+KA_SC_IP],rcx
     lea rcx,[rbp+PFA_QSA_SC]
@@ -1071,6 +1104,51 @@ pf_qsa_groups:
     add [rsp+8],eax
     jmp .grp
 .attn:
+    ; 3x2 orthogonal prefill QSA attention dispatch (g_wmma_i8 x g_kv8):
+    ;   (0/2,0): default pf_qsa_fattn (FP16 hi/lo split)
+    ;   (1,0):   k_qsa_attn_pf_i8     (direct FP16 WMMA + 2-row union on FP16 KV)
+    ;   (0/2,1): k_qsa_attn_pf_f16_kv8 (FP16 WMMA + 2-row union on 8.5-bit affine KV8)
+    ;   (1,1):   k_qsa_attn_pf_i8_kv8 (direct zero-requant INT8 WMMA + 2-row union on KV8)
+    cmp dword [g_wmma_i8],1
+    je .attn_use_kernel
+    cmp dword [g_kv8],0
+    je .attn_f16
+.attn_use_kernel:
+    PF_KA r9
+    lea rdx,[rbp+PFA_ATTN_OUT]
+    mov [r9+KA_APF_OUT],rdx
+    lea rdx,[rbp+PFA_ATTN_Q]
+    mov [r9+KA_APF_Q],rdx
+    mov rdx,CTX_K_OFF
+    add rdx,r14
+    mov [r9+KA_APF_K_CACHE],rdx
+    mov rdx,[g_ctx_v_off]
+    add rdx,r14
+    mov [r9+KA_APF_V_CACHE],rdx
+    lea rdx,[rbp+PFA_ATTN_GATE]
+    mov [r9+KA_APF_GATE],rdx
+    lea rdx,[rbp+PFA_QSA_SEL]
+    mov [r9+KA_APF_SEL],rdx
+    mov [r9+KA_APF_POS0],r13d
+    mov [r9+KA_APF_NROWS],r12d
+    mov dword [r9+KA_APF_SCALE],Q4_ATTN_SCALE_F32
+    mov dword [r9+KA_APF_SCALE+4],0
+    lea edx,[r12+1]
+    shr edx,1
+    shl edx,8                               ; ceil(rows/2) * 2 * 128
+    cmp dword [g_wmma_i8],1
+    je .attn_i8
+    ENQP PFK_QSA_F16_KV8, 128, 14352, 1
+    jmp .done
+.attn_i8:
+    cmp dword [g_kv8],0
+    jne .attn_i8_kv8
+    ENQM KSLOT_QSA_ATTN_PF_I8, 128, 14352, 1
+    jmp .done
+.attn_i8_kv8:
+    ENQM KSLOT_QSA_ATTN_PF_I8_KV8, 128, 14352, 1
+    jmp .done
+.attn_f16:
     ; e. K/V blocks this chunk appends -> f16 hi/lo pairs (pf_kvs, layer slot): from min(high-water, pos0/4) to the
     ;    block of the last position; the partial last block is reconverted by the next chunk
 %if PF_KVS_LAYERS > 1
@@ -1111,7 +1189,7 @@ pf_qsa_groups:
     mov rax,CTX_K_OFF
     add rax,r14
     mov [r9+KA_AT_K_CACHE],rax
-    mov rax,CTX_V_OFF
+    mov rax,[g_ctx_v_off]
     add rax,r14
     mov [r9+KA_AT_V_CACHE],rax
     mov [r9+KA_AT_POS0],ecx                 ; first block
@@ -1161,6 +1239,7 @@ pf_qsa_groups:
 pf_qsa_index_gemv:
 %ifndef PF_GEMV_FALLBACK
     ; pf_gemm bf16 indexer: q [rows][512] and k [rows][128], packed into the [rows][640] IQK rows
+    ; Keep exact BF16_INDEXER under g_wmma_i8=1 to avoid sparse top-512 block flips (see PR #172)
     mov rcx,[r15+Q4Layer.idx_qk]
     add rcx,(512 * Q4_N_EMBD * 2)           ; BF16 rows 512..639 = index_k_proj
     lea r8,[rbx+PFA_CUR]
@@ -1247,6 +1326,7 @@ pf_rowcopy:
     jmp pf_enq
 
 ; pf_gemm MoE kernel entry by GGML type: eax = type, ecx = 0 gate/up, 1 down -> edi = PFK entry
+; Keep PF_H16 MOE_HGU / MOE_HDN_Y16 on gfx1151 under g_wmma_i8=1 (see PR #172)
 pf_pg_moe_kernel:
     test ecx,ecx
     jnz .dn
@@ -1768,10 +1848,11 @@ phc_up:
     DENSE PFA_ATTN_K, [r15+Q4Layer.attn_k], PFA_CUR_Q8, 512, Q4_N_EMBD, PFS_ATTN_K, PFS_CUR_Q8, PF_WT_Q4_0, 0
     DENSE PFA_ATTN_V, [r15+Q4Layer.attn_v], PFA_CUR_Q8, 512, Q4_N_EMBD, PFS_ATTN_V, PFS_CUR_Q8, PF_WT_Q4_0, 0
 %else
-    mov edi,PFK_G_QSA_IN
 %ifdef PF_H16
+    mov edi,PFK_G_QSA_IN
     mov esi,PGGRID(H16_QSA_IN)
 %else
+    mov edi,PFK_G_QSA_IN
     mov esi,PGGRID(QSA_IN)
 %endif
     call pf_pg_qkv
@@ -2285,7 +2366,12 @@ pf_qk_rope:
     mov [r9+KA_QR_POS0],r13d
     mov [r9+KA_QR_NROWS],r12d
     GRID_ROWS (18*32)
+    cmp dword [g_kv8],0
+    jne .pf_qr_kv8
     ENQM KSLOT_QSA_QK_ROPE, 32, 0, 1
+    ret
+.pf_qr_kv8:
+    ENQM KSLOT_QSA_QK_ROPE_KV8, 32, 0, 1
     ret
 %endif
     mov [r9+0x28],rax
@@ -2348,6 +2434,7 @@ pf_ple_block:
     call pf_dense
 %else
     ; key (BF16 8192 x 2048) and val (BF16 2048 x 2048) in one launch on the f32 PLE rows
+    ; Keep exact BF16_PLE under g_wmma_i8=1 to preserve PLE precision (see PR #172)
     mov r8,[pf_host]
     add r8,PFH_PLE
     lea r10,[rbx+PFA_PLE_KEY]
@@ -2476,6 +2563,7 @@ pf_ffn_block:
 %else
     call pf_maybe_sync
     ; router logits (BF16 256 x 2048 on f32 rows), shexp gate input dot, shexp gate/up + SwiGLU -> Q8_1
+    ; Keep exact BF16_ROUTER under g_wmma_i8=1 to avoid expert routing flips (see PR #172)
     lea r8,[rbx+PFA_CUR]
     lea r10,[rbx+PFA_ROUTER]
     PGSET r8, [r15+Q4Layer.ffn_gate_inp], r10
@@ -2769,7 +2857,8 @@ pf_moe_all:
     mov ecx,128
     xor r8d,r8d
     mov r9d,1
-    jmp pf_enq
+    call pf_enq
+    ret
 %endif
 
 ; pf_pg_out: attn_out / ssm_out (Q4_0 2048 x 4096) on the MIX_Q8 rows -> BLOCK_OUT

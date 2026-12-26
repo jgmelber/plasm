@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT (see LICENSE)
+
 ; ============================================================================
 ; arch/gfx1201/engines/qwen4/tokenizer_qwen4.asm - Zero-Libc GGUF BPE Tokenizer
 ;
@@ -336,6 +339,7 @@ w_heap_cap:     resq 1
 section .text
 global tok_init
 global tok_encode_chat_prompt
+global tok_encode_raw
 global tok_print
 
 tok_fatal:
@@ -1404,13 +1408,19 @@ encode_raw:
 
 ; ============================================================================
 ; tok_encode_chat_prompt(rdi = user_prompt_zstr, rsi = out_ids_u32) -> rax = n_tokens
+; tok_encode_raw(rdi = raw_zstr, rsi = out_ids_u32) -> rax = n_tokens (no chat wrapper, for --tf KLD)
 ; Encodes the GGUF template's text for one user message (reasoning effort off):
 ;   <|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n
 ;   <|im_start|>assistant\n<think></think>
 ; as llama.cpp tokenizes the rendered string (add_special: no BOS for this vocab; parse_special = true).
 ; out_ids_u32 must hold TOK_MAX_IDS (= Q4_MAX_SEQ) ids; a longer prompt is fatal.
 ; ============================================================================
+tok_encode_raw:
+    xor edx,edx
+    jmp tok_encode_common
 tok_encode_chat_prompt:
+    mov edx,1
+tok_encode_common:
     push rbx
     push rbp
     push r12
@@ -1418,6 +1428,7 @@ tok_encode_chat_prompt:
     push r14
     push r15
     sub rsp,8
+    mov ebp,edx                 ; 1 = chat template, 0 = raw text
     mov [tk_out],rsi
     mov qword [tk_cnt],0
     mov r12,rdi
@@ -1429,7 +1440,11 @@ tok_encode_chat_prompt:
     jmp .len
 .len_ok:
     mov r13,rcx                 ; L
-    lea r14,[rcx + s_pre_len + s_suf_len]       ; N
+    mov r14,rcx                 ; N = L (raw)
+    test ebp,ebp
+    jz .n_ok
+    lea r14,[rcx + s_pre_len + s_suf_len]       ; N = L + pre + suf
+.n_ok:
 
     ; layout (bytes): text N | cp 4(N+1) | cls N+1 | wb WB | gb 2WB | sid,sn,sprev,snext 4WB each | heap 48WB
     ; with WB = 3N + 4 (U+FFFD re-encodes one bad byte as 3); each part rounded up to 16.
@@ -1492,17 +1507,23 @@ tok_encode_chat_prompt:
     W_FIX w_snext
     W_FIX w_heap
 
-    ; render: prefix + prompt + suffix
+    ; render: [prefix +] prompt [+ suffix]
     mov rdi,[w_text]
+    test ebp,ebp
+    jz .cp_raw
     lea rsi,[s_pre]
     mov ecx,s_pre_len
     rep movsb
+.cp_raw:
     mov rsi,r12
     mov rcx,r13
     rep movsb
+    test ebp,ebp
+    jz .cp_done
     lea rsi,[s_suf]
     mov ecx,s_suf_len
     rep movsb
+.cp_done:
 
     mov rsi,[w_text]
     mov rdx,r14

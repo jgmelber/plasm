@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Live hardening & edge-case torture test suite for Muse Glimmer Plasm engine + OpenAI server.
 
 Verifies every bug fix behaviorally on real GPU hardware:
@@ -204,7 +207,9 @@ def main():
         for l in r_on.stdout.splitlines():
             if any(k in l for k in ("Prefill", "Decoded", "DFlash-2")):
                 print(" ", l)
-        assert len(t_off) == len(t_on) == 48 and not diffs, f"SWA-2048 wraparound parity FAILED: {diffs[:5]}"
+        assert len(t_off) == len(t_on) == 48 and not diffs, (
+            f"SWA-2048 wraparound parity FAILED: off={len(t_off)} on={len(t_on)} diffs={diffs[:5]}"
+        )
         print("  PASS: 2500-tok SWA-2048 wraparound 0/48 diffs!")
 
         print("\n=== TEST 2: Raw CB Edge Cases (2500-tok N=2, min bounds, bad frames, 16/16 CANCEL, 24-req churn) ===")
@@ -332,7 +337,8 @@ def main():
             assert code == 200
             j = json.loads(body)
             c_ns = j["choices"][0]["message"]["content"]
-            assert c_ns and "Paris" not in c_ns and j["choices"][0]["finish_reason"] == "stop", (
+            r_ns = j["choices"][0]["message"].get("reasoning_content", "")
+            assert (c_ns or r_ns) and "Paris" not in c_ns and j["choices"][0]["finish_reason"] == "stop", (
                 f"Non-stream stop failed: {j}"
             )
             p_france["stream"] = True

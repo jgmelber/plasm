@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1201/engines/qwen4/prefill_qwen4.inc - chunked prefill (gfx1151 port): sizes and layouts
 ;
@@ -158,8 +162,12 @@
 %define PFK_G_MTP_HC_UP (27*8)
 %define PFK_G_MTP_QSA_IN (28*8)
 %define PFK_G_GDN_BA    (29*8)
-%define PF_NKERN        30
-%define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
+%define PFK_G_ROUTER_I8 (30*8)
+%define PFK_G_PLE_I8    (31*8)
+%define PFK_G_INDEXER_I8 (32*8)
+%define PFK_QSA_F16_KV8 (33*8)
+%define PF_NKERN        34
+%define PF_CODE_SIZE    0x90000     ; 576 KiB (pf_gemm blobs + i8 router/ple/indexer + qsa f16 kv8)
 
 %define PF_GDN_LDS      20736       ; pf_gdn_scan 64-WG group segment (gen_pf.py GDN_LDS = 0x5100)
 

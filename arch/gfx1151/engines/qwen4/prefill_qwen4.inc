@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1151/engines/qwen4/prefill_qwen4.inc - chunked prefill (gfx1151 port): sizes and layouts
 ; (overlay: build_qwen4.sh copies it over the shared arch/gfx1201/engines/qwen4/prefill_qwen4.inc)
@@ -99,8 +103,8 @@
 %define PFS_IQ_Q        2048        ; pf_gemm indexer q output [C][512]
 %define PFS_IQ_K        512         ; pf_gemm indexer k output [C][128]
 %define PFS_SLOT        32          ; pf_gemm MoE: slot_tok / slot_w / tok_slot, 8 x 4 B per token
-%define PFS_H_MOE       8192        ; pf_gemm MoE gate/up H: 8 slots x f16[512] (1024 B) per token
-%define PFS_YPAIR       32768       ; pf_gemm MoE down Ypair: 8 slots x f16[2048] per token (moe_hdn_*_y16)
+%define PFS_H_MOE       8192        ; pf_gemm MoE gate/up H: 8 slots x f16[512] (1024 B) or Q8_1 (640 B) per token
+%define PFS_YPAIR       65536       ; pf_gemm MoE down Ypair: 8 slots x f16[2048] (32768 B) or f32[2048] (65536 B)
 
 ; --- offsets in the prefill activation BO (each region PF_C rows, 64 KiB aligned) ---
 %define PF_ALIGN(x)     (((x) + 0xFFFF) & ~0xFFFF)
@@ -232,7 +236,8 @@
 %define PFO_EINFO       (PFO_TOK_SLOT    + PF_ALIGN(PF_MOE_C * PFS_SLOT))
 %define PFO_H_MOE       (PFO_EINFO       + 0x10000)
 %define PFO_YPAIR       (PFO_H_MOE       + PF_ALIGN(PF_MOE_C * PFS_H_MOE))
-%define PF_OBO_SIZE     (PFO_YPAIR       + PF_ALIGN(PF_MOE_C * PFS_YPAIR))
+%define PFO_MOE_OUT     (PFO_YPAIR       + PF_ALIGN(PF_MOE_C * PFS_YPAIR))
+%define PF_OBO_SIZE     (PFO_MOE_OUT     + PF_ALIGN(PF_MOE_C * PFS_MOE_OUT))
 
 ; --- host-written rows (GTT coherent): embeddings (PF_MOE_C + 1 rows: row n = next token for MTP), PLE ---
 %define PFH_EMB         0
@@ -275,6 +280,23 @@
 %define PFK_G_BA        (30*8)      ; pf_gemm_ba: gdn_in's Q8_0 beta/alpha rows alone (PF_H16 builds)
 %define PFK_MOE_TOPK    (31*8)      ; pf_moe_topk: router softmax + top-8, one wave per row (k_moe_router's bits)
 %define PFK_MOE_GROUP   (32*8)      ; pf_moe_group: moe_group with per-word popcount prefixes, any C <= 16384 (same outputs)
+; Opt-in INT8 WMMA prefill kernels (--wmma-i8 / PLASM_WMMA_I8=1): zero f16/bf16 WMMA
+%define PFK_GDN_SCAN_I8 (33*8)
+%define PFK_G_GDN_IN_I8 (34*8)
+%define PFK_G_QSA_IN_I8 (35*8)
+%define PFK_G_OUT_I8    (36*8)
+%define PFK_G_SHEXP_GU_I8 (37*8)
+%define PFK_G_SHEXP_DN_I8 (38*8)
+%define PFK_G_ROUTER_I8 (39*8)
+%define PFK_G_PLE_I8    (40*8)
+%define PFK_G_INDEXER_I8 (41*8)
+%define PFK_G_GU_Q4K_I8 (42*8)
+%define PFK_G_GU_Q5K_I8 (43*8)
+%define PFK_G_GU_IQ4XS_I8 (44*8)
+%define PFK_G_DN_Q5K_I8 (45*8)
+%define PFK_G_DN_Q6K_I8 (46*8)
+%define PFK_G_COMBINE_I8 (47*8)
+%define PFK_QSA_F16_KV8 (48*8)
 ; pf_moe_group kernarg (56 B; gen_pf_route.py), independent of C
 %define PFMG_TOPK_IDS   0x00        ; u64 topk_ids u32 [C][8]
 %define PFMG_TOPK_W     0x08        ; u64 topk_w f32 [C][8]
@@ -283,8 +305,8 @@
 %define PFMG_SLOT_TOK   0x20        ; u64 slot_tok u32 [C * 8]
 %define PFMG_SLOT_W     0x28        ; u64 slot_w f32 [C * 8]
 %define PFMG_TOK_SLOT   0x30        ; u64 tok_slot u32 [C][8]
-%define PF_NKERN        33
-%define PF_CODE_SIZE    0x80000     ; 512 KiB (pf_gemm blobs ~400 KiB at one PF_C)
+%define PF_NKERN        49
+%define PF_CODE_SIZE    0x100000    ; 1 MiB (f16 + opt-in iu8 pf_gemm blobs at one PF_C)
 
 %define PF_GDN_LDS      41472       ; pf_gdn_scan group segment (gen_pf.py GDN_LDS)
 

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/gguf_muse.asm
 ; Zero-Libc GGUF v3 Loader + Contiguous VRAM Upload + Host Embedding Dequant
@@ -18,6 +21,7 @@ default rel
 extern kfd_alloc
 extern kfd_print_str
 extern kfd_print_hex64
+extern g_kv8
 
 %define MAX_TENSORS     1024
 
@@ -459,14 +463,16 @@ muse_load_model:
     add rax,r12
     mov [g_output_norm],rax
 
-    ; Allocate F16 KV cache for MG_MAX_SLOTS concurrent slots:
-    ;   Per layer per slot: K = kv_cap * 512 B, V = kv_cap * 512 B (1 KiB K+V/pos)
-    ;   39 SWA layers  : 39 * MG_MAX_SLOTS * MG_SWA_SLOT_BYTES * 2
-    ;   13 Global layers: 13 * MG_MAX_SLOTS * MG_FULL_SLOT_BYTES * 2
+    ; Allocate KV cache for MG_MAX_SLOTS concurrent slots:
+    ;   g_kv8 == 0 (FP16): 512 B/pos per K/V (1 KiB/pos/layer), 1 GiB chunks
+    ;   g_kv8 == 1 (KV8) : 272 B/pos per K/V (544 B/pos/layer, 17/32 of FP16),
+    ;                      1 GiB chunks + exact 64 KiB-aligned tail chunk
+    cmp dword [g_kv8],0
+    jne .kv_size_kv8
     mov rax,MG_N_SWA_LAYERS * MG_MAX_SLOTS * MG_SWA_SLOT_BYTES * 2
     mov rdx,MG_N_FULL_LAYERS * MG_MAX_SLOTS * MG_FULL_SLOT_BYTES * 2
     add rax,rdx
-    mov r14,rax                 ; total KV bytes (7.75 GiB at 16 slots x 32K)
+    mov r14,rax                 ; total FP16 KV bytes
     mov r15,r14
     add r15,0x3FFFFFFF
     shr r15,30                  ; 1 GiB chunks
@@ -484,6 +490,37 @@ muse_load_model:
     inc ebx
     cmp rbx,r15
     jb .alloc_kv
+    jmp .alloc_kv_done
+
+.kv_size_kv8:
+    mov rax,MG_N_SWA_LAYERS * MG_MAX_SLOTS * MG_SWA_SLOT_BYTES_KV8 * 2
+    mov rdx,MG_N_FULL_LAYERS * MG_MAX_SLOTS * MG_FULL_SLOT_BYTES_KV8 * 2
+    add rax,rdx
+    mov r14,rax                 ; remaining KV8 bytes
+    xor ebx,ebx                 ; chunk index
+.alloc_kv8:
+    test r14,r14
+    jz .alloc_kv_done
+    mov rdi,0x40000000
+    cmp r14,rdi
+    jae .kv8_chunk_ok
+    mov rdi,r14
+    add rdi,0xFFFF
+    and rdi,-0x10000            ; 64 KiB aligned tail chunk (contiguous in kfd_alloc VA)
+.kv8_chunk_ok:
+    mov r15,rdi
+    mov rsi,KFD_ALLOC_VRAM_PUBLIC
+    call kfd_alloc
+    test rax,rax
+    jz .bad_kv
+    test ebx,ebx
+    jnz .kv8_not_first
+    mov [g_kv_base],rax
+.kv8_not_first:
+    inc ebx
+    sub r14,r15
+    ja .alloc_kv8
+.alloc_kv_done:
 
     ; Resolve all 52 layers + assign KV cache slices + verify contiguity
     xor ebx,ebx                 ; layer idx = 0..51
@@ -578,18 +615,28 @@ muse_load_model:
     je .is_global
     mov dword [rbp+MGLayer.is_swa],1
     mov dword [rbp+MGLayer.kv_cap],MG_SWA_RING
+    mov rax,MG_MAX_SLOTS * MG_SWA_SLOT_BYTES
+    cmp dword [g_kv8],0
+    je .swa_stride_ok
+    mov rax,MG_MAX_SLOTS * MG_SWA_SLOT_BYTES_KV8
+.swa_stride_ok:
     mov [rbp+MGLayer.k_cache],r14
-    add r14,MG_MAX_SLOTS * MG_SWA_SLOT_BYTES
+    add r14,rax
     mov [rbp+MGLayer.v_cache],r14
-    add r14,MG_MAX_SLOTS * MG_SWA_SLOT_BYTES
+    add r14,rax
     jmp .next_l
 .is_global:
     mov dword [rbp+MGLayer.is_swa],0
     mov dword [rbp+MGLayer.kv_cap],MG_MAX_SEQ
+    mov rax,MG_MAX_SLOTS * MG_FULL_SLOT_BYTES
+    cmp dword [g_kv8],0
+    je .full_stride_ok
+    mov rax,MG_MAX_SLOTS * MG_FULL_SLOT_BYTES_KV8
+.full_stride_ok:
     mov [rbp+MGLayer.k_cache],r14
-    add r14,MG_MAX_SLOTS * MG_FULL_SLOT_BYTES
+    add r14,rax
     mov [rbp+MGLayer.v_cache],r14
-    add r14,MG_MAX_SLOTS * MG_FULL_SLOT_BYTES
+    add r14,rax
 .next_l:
     add rbp,MGLayer_size
     inc ebx

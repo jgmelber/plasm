@@ -388,7 +388,16 @@ endstruc
 %define KSLOT_LMH_SCREEN_B1     0xBC000     ; 8 KiB
 %define KSLOT_LMH_PICK          0xBE000     ; 4 KiB
 %endif
-%define KSLOT_CODE_SIZE         0xC0000     ; 768 KiB code arena
+; Opt-in INT8 WMMA kernels (--wmma-i8 / PLASM_WMMA_I8=1)
+%define KSLOT_DF_Q8_WMMA_I8     0xC0000     ; 4 KiB (Q8_0 x Q8_1 B=1..16 INT8 WMMA)
+%define KSLOT_Q4_0_WMMA_B16_I8  0xC1000     ; 4 KiB (Q4_0 x Q8_1 B=1..16 INT8 WMMA)
+%define KSLOT_QSA_ATTN_PF_I8    0xC2000     ; 16 KiB (QSA prefill attention INT8 WMMA on FP16 KV)
+%define KSLOT_HEAD_SCREEN_2BIT_I8 0xC6000   ; 8 KiB (2-bit LM head screen INT8 WMMA)
+%define KSLOT_QSA_QK_ROPE_KV8   0xC8000     ; 8 KiB (QSA QK RoPE + 8.5-bit affine KV8 writer)
+%define KSLOT_QSA_ATTN_KV8      0xCA000     ; 8 KiB (QSA split-K decode attention on KV8)
+%define KSLOT_QSA_ATTN_PF_KV8   0xCC000     ; 8 KiB (QSA prefill + short-decode F32 attention on KV8)
+%define KSLOT_QSA_ATTN_PF_I8_KV8 0xCE000    ; 16 KiB (QSA prefill attention direct INT8 WMMA on KV8)
+%define KSLOT_CODE_SIZE         0xD2000     ; 840 KiB code arena
 ; DFlash2 host exchange & state BO layout (optional, allocated only when --dflash2 enabled)
 %define HOST_DF_TOPK_VAL        0x20100     ; float[15 * 16] (960 B <= 1 KiB: 0x20100..0x204FF)
 %define HOST_DF_TOPK_IDX        0x20900     ; u32[15 * 16]   (960 B <= 1 KiB: 0x20900..0x20CFF, clear of 0x20800 & 0x21000)

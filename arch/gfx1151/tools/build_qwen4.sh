@@ -1,4 +1,8 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root.
+
 # arch/gfx1151/tools/build_qwen4.sh - build Plasm's qwen4 /dev/kfd engine (and its unit test) for gfx1151:
 # the arch/gfx1201/engines/qwen4 engine sources built with -DQSA_CTX + the host runtime (arch/gfx1151/runtime) + kernels from
 # the ISA translator (arch/gfx1151/translate) and the gfx1151 kernels in arch/gfx1151/engines/qwen4ctx (QSA, prefill,
@@ -63,7 +67,8 @@ PF_KBIN="${PF_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/build-prefill}"  # pf_*.
 PF_GEMM_KBIN="${PF_GEMM_KBIN:-$PORT/arch/gfx1151/engines/qwen4ctx/pf_gemm/build/bin}"  # pf_gemm_*.bin (pf_gemm/build_pf.sh)
 PF_GEMV="${PF_GEMV:-0}"                          # 1: Plasm's one-row GEMV kernels instead of the pf_gemm GEMMs (A/B, PF_C any;
                                                  # f32 QKVZ rows, PF_MOE_C = PF_C). Otherwise the prefill GEMMs are the
-                                                 # f16 WMMA pf_gemm kernels (-DPF_H16, always with pf_gemm).
+                                                 # f16 WMMA pf_gemm kernels (-DPF_H16). Runtime --wmma-i8 / PLASM_WMMA_I8=1
+                                                 # is always built in for QSA prefill attention + Q8_0/Q4_0 B=4..16 WMMA.
 PF_QSA_SPLITK="${PF_QSA_SPLITK:-1}"              # 1: -DPF_QSA_SPLITK, the row-major split-K QSA prefill attention of the shared
                                                  # arch/gfx1201 prefill_qwen4.asm; the gfx1151 prefill copied below does not read it
                                                  # (its attention is pf_qsa_fattn)
@@ -85,14 +90,27 @@ cp "$PORT"/arch/gfx1201/engines/qwen4/*.asm "$PORT"/arch/gfx1201/engines/qwen4/*
 cp "$PORT"/arch/gfx1151/engines/qwen4/prefill_qwen4.asm "$PORT"/arch/gfx1151/engines/qwen4/prefill_qwen4.inc "$B/qwen4/"
 cd "$B/qwen4"
 KERNELS=$(sed -n '/^KERNELS :=/,/^KERNEL_BINS/p' "$PORT/arch/gfx1201/engines/qwen4/Makefile" | grep -o 'k_[a-z0-9_]*')
-QSA_KERNELS="k_qsa_qk_rope k_qsa_iprep k_qsa_score k_qsa_topk k_qsa_attn k_qsa_combine k_qsa_attn_pf k_qsa_pack_w2bit k_qsa_samp_topk"
+QSA_KERNELS="k_qsa_qk_rope k_qsa_qk_rope_kv8 k_qsa_iprep k_qsa_score k_qsa_topk k_qsa_attn k_qsa_attn_kv8 k_qsa_combine k_qsa_attn_pf k_qsa_attn_pf_kv8 k_qsa_attn_pf_f16_kv8 k_qsa_attn_pf_i8 k_qsa_attn_pf_i8_kv8 k_qsa_pack_w2bit k_qsa_samp_topk"
 LMH_KERNELS=""
 [ "$LMH" = 1 ] && LMH_KERNELS="k_lmh_screen_b1 k_lmh_pick"
-if [ "$QSA_KV_F16" = 1 ] && [ "$PLACEHOLDER" != 1 ] && [ ! -f "$KBIN_QSA/k_qsa_attn.bin" ]; then
-  QSA_KV_F16=1 OUT="$KBIN_QSA" bash "$PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh"
+LLVM="${LLVM:-/opt/rocm/llvm/bin}"
+if [ "$QSA_KV_F16" = 1 ] && [ "$PLACEHOLDER" != 1 ] && { [ ! -f "$KBIN_QSA/k_qsa_attn.bin" ] || [ ! -f "$KBIN_QSA/k_qsa_attn_pf_i8.bin" ] || [ ! -f "$KBIN_QSA/k_qsa_attn_pf_f16_kv8.bin" ] || [ ! -f "$KBIN_QSA/k_qsa_attn_pf_i8_kv8.bin" ] || [ ! -f "$KBIN_QSA/k_qsa_attn_pf_kv8.bin" ] || [ ! -f "$KBIN_QSA/k_qsa_qk_rope_kv8.bin" ] || [ ! -f "$KBIN_QSA/k_qsa_attn_kv8.bin" ]; }; then
+  QSA_KV_F16=1 LLVM="$LLVM" OUT="$KBIN_QSA" bash "$PORT/arch/gfx1151/engines/qwen4ctx/build_qsa.sh"
 fi
+# Assemble native gfx1151 INT8 WMMA B=1..16 kernels (k_df_q8_wmma_i8, k_q4_0_wmma_b16_i8)
+NATIVE_I8_DIR="$B/qwen4/native_i8"
+mkdir -p "$NATIVE_I8_DIR"
+for nk in k_df_q8_wmma_i8 k_q4_0_wmma_b16_i8 k_head_screen_2bit_b8_i8; do
+  if [ "$PLACEHOLDER" != 1 ]; then
+    "$LLVM/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1151 -mattr=+wavefrontsize32 -filetype=obj \
+      "$PORT/arch/gfx1151/engines/qwen4ctx/$nk.s" -o "$NATIVE_I8_DIR/$nk.o"
+    "$LLVM/llvm-objdump" -d --mcpu=gfx1151 "$NATIVE_I8_DIR/$nk.o" > "$NATIVE_I8_DIR/$nk.dis"
+    if grep -qiE 'invalid|<unknown>' "$NATIVE_I8_DIR/$nk.dis"; then echo "BAD DECODE in $nk" >&2; exit 1; fi
+    python3 -I "$PORT/arch/gfx1151/tools/mkblob.py" "$NATIVE_I8_DIR/$nk.o" "$nk" "$NATIVE_I8_DIR/$nk.bin"
+  fi
+done
 for k in $KERNELS $QSA_KERNELS $LMH_KERNELS; do
-  src="$KBIN/$k.bin"; case "$k" in k_qsa_*) src="$KBIN_QSA/$k.bin" ;; k_lmh_*) src="$KBIN_LMH/$k.bin" ;; esac
+  src="$KBIN/$k.bin"; case "$k" in k_qsa_*) src="$KBIN_QSA/$k.bin" ;; k_lmh_*) src="$KBIN_LMH/$k.bin" ;; k_df_q8_wmma_i8|k_q4_0_wmma_b16_i8|k_head_screen_2bit_b8_i8) src="$NATIVE_I8_DIR/$k.bin" ;; esac
   case " $GEMV_KERNELS " in *" $k "*) src="$KBIN_GEMV/$k.bin" ;; esac   # main.asm's KSLOT_CHECK checks it fits
   [ "$k" = k_gemv_q4_0_b4_fast ] && [ "$Q4GEMV_LEGACY" != 1 ] && src="$KBIN_Q4GEMV/$k.bin"
   if [ -f "$src" ]; then cp "$src" build/
@@ -129,12 +147,16 @@ if [ "$PF" = 1 ]; then
     fi
     # the pf_gemm kernels of the gfx1151 prefill (arch/gfx1151/engines/qwen4/prefill_qwen4.asm)
     for k in gdn_in qsa_in out hc_dn shexp_gu shexp_dn bf16_router bf16_ple bf16_indexer \
+             i8_router i8_ple i8_indexer \
+             moe_gu_q4k moe_gu_q5k moe_gu_iq4xs moe_dn_q5k moe_dn_q6k \
              moe_hgu_q4k moe_hgu_q5k moe_hgu_iq4xs moe_hdn_q5k_y16 moe_hdn_q6k_y16 mtp_eh mtp_hc_dn mtp_hc_up mtp_kv hc_upmix \
              ba h16_gdn_in h16o_gdn_in h16_qsa_in h16_out h16_shexp_dn h16_shexp_gu h16a_shexp_dn; do
       f="pf_gemm_${k}_c$PF_C.bin"
       [ -f "$PF_GEMM_KBIN/$f" ] || { echo "missing pf_gemm kernel $f in $PF_GEMM_KBIN (run pf_gemm/build_pf.sh; PF_C 128|256|512|1024|2048|4096)" >&2; exit 1; }
       cp "$PF_GEMM_KBIN/$f" build/
     done
+    [ -f "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" ] || { echo "missing pf_gemm_moe_combine.bin in $PF_GEMM_KBIN" >&2; exit 1; }
+    cp "$PF_GEMM_KBIN/pf_gemm_moe_combine.bin" build/
   fi
 fi
 W="-Wall -Werror -w-unknown-warning -w-reloc-rel -w-reloc-abs -DQSA_CTX -DKFD_START_RC -DPLE_RESIDENT -DPLE_B4 -DHC_UP_MIX -DQ4_MAX_SEQ=$MAX_SEQ"
@@ -170,7 +192,11 @@ if [ "$PF" = 1 ]; then
   PDEFS+=(-DPF_CHUNK "-DPF_C=$PF_C")
   [ "$PF_MOE_C" != "$PF_C" ] && PDEFS+=("-DPF_MOE_C=$PF_MOE_C")
   [ "$PF_MOE_C" != "$PF_C" ] && PDEFS+=(-DPF_GDN_PIPE)  # GDN layers pipeline their trunk pieces
-  [ "$PF_GEMV" = 1 ] && PDEFS+=(-DPF_GEMV_FALLBACK) || PDEFS+=(-DPF_H16)  # GEMV fallback (f32 rows) or f16 pf_gemm
+  if [ "$PF_GEMV" = 1 ]; then
+    PDEFS+=(-DPF_GEMV_FALLBACK)
+  else
+    PDEFS+=(-DPF_H16)
+  fi
   PDEFS+=(-DPF_QSA)                               # K/V + indexer keys go through the context store (qwen4_ctx.inc)
   [ "$PF_QSA_SPLITK" = 1 ] && PDEFS+=(-DPF_QSA_SPLITK)
   "$NASM" $W -DMTP_K=$MTP_K "${SDEFS[@]}" "${PDEFS[@]}" -I.. -I. -f elf64 prefill_qwen4.asm -o build/prefill_qwen4.o

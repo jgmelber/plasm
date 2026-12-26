@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="820" fill="url(#bg)"/>
+  <text x="32" y="42" fill="#f8fafc" font-size="22" font-weight="800">Muse-Glimmer-1.5-30B — Opt-in INT8 WMMA (--wmma-i8) vs Default FP16 WMMA</text>
+  <text x="32" y="64" fill="#94a3b8" font-size="12.5">16K coding workload (prompts_16k_16.json, 512 tok/req, origin/main base) · Q4_K GEMMs natively INT8; --wmma-i8 adds INT8 GQA + DF2 drafter</text>
+  <rect x="32.0" y="80" width="295.0" height="74" rx="9" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <rect x="32.0" y="80" width="4" height="74" rx="2" fill="#34d399"/>
+  <text x="48.0" y="101" fill="#94a3b8" font-size="10.5" font-weight="600">Halo DFlash-2 Drafter GEMM</text>
+  <text x="48.0" y="126" fill="#34d399" font-size="19" font-weight="800">1.90× faster</text>
+  <text x="48.0" y="144" fill="#cbd5e1" font-size="10.2">k_df_bf16_mm_i8 vs BF16 fallback</text>
+  <rect x="339.0" y="80" width="295.0" height="74" rx="9" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <rect x="339.0" y="80" width="4" height="74" rx="2" fill="#f59e0b"/>
+  <text x="355.0" y="101" fill="#94a3b8" font-size="10.5" font-weight="600">R9700 N=1 Decode (Online KV)</text>
+  <text x="355.0" y="126" fill="#f59e0b" font-size="19" font-weight="800">251.1 tok/s</text>
+  <text x="355.0" y="144" fill="#cbd5e1" font-size="10.2">vs 335.0 FP16 (-25% from FP16→I8 KV)</text>
+  <rect x="646.0" y="80" width="295.0" height="74" rx="9" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <rect x="646.0" y="80" width="4" height="74" rx="2" fill="#f59e0b"/>
+  <text x="662.0" y="101" fill="#94a3b8" font-size="10.5" font-weight="600">Strix Halo N=1 Decode</text>
+  <text x="662.0" y="126" fill="#f59e0b" font-size="19" font-weight="800">153.3 tok/s</text>
+  <text x="662.0" y="144" fill="#cbd5e1" font-size="10.2">vs 159.2 FP16 (-3.7%); TTFT 32.8→34.3s</text>
+  <rect x="953.0" y="80" width="295.0" height="74" rx="9" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <rect x="953.0" y="80" width="4" height="74" rx="2" fill="#a78bfa"/>
+  <text x="969.0" y="101" fill="#94a3b8" font-size="10.5" font-weight="600">Disassembly &amp; Reliability</text>
+  <text x="969.0" y="126" fill="#a78bfa" font-size="19" font-weight="800">0 FP16 WMMA</text>
+  <text x="969.0" y="144" fill="#cbd5e1" font-size="10.2">0 errors · 0 loopers across all batches</text>
+  <rect x="32" y="170" width="600" height="292" rx="10" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="50" y="194" fill="#f8fafc" font-size="13.5" font-weight="700">R9700 (gfx1201) — Aggregate Decode (N × dec_mean)</text>
+  <text x="614" y="194" text-anchor="end" fill="#64748b" font-size="10.5">higher is better · tok/s</text>
+  <line x1="50" y1="214" x2="72" y2="214" stroke="#22d3ee" stroke-width="2.8"/>
+  <circle cx="61" cy="214" r="3" fill="#22d3ee"/>
+  <text x="78" y="218" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Greedy)</text>
+  <line x1="320" y1="214" x2="342" y2="214" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4"/>
+  <circle cx="331" cy="214" r="3" fill="#a78bfa"/>
+  <text x="348" y="218" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Card)</text>
+  <line x1="50" y1="231" x2="72" y2="231" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="61" cy="231" r="3" fill="#f59e0b"/>
+  <text x="78" y="235" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Greedy)</text>
+  <line x1="320" y1="231" x2="342" y2="231" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4"/>
+  <circle cx="331" cy="231" r="3" fill="#94a3b8"/>
+  <text x="348" y="235" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Card)</text>
+  <line x1="92" y1="428.0" x2="610" y2="428.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="432.0" text-anchor="end" fill="#64748b" font-size="10">0</text>
+  <line x1="92" y1="384.5" x2="610" y2="384.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="388.5" text-anchor="end" fill="#64748b" font-size="10">100</text>
+  <line x1="92" y1="341.0" x2="610" y2="341.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="345.0" text-anchor="end" fill="#64748b" font-size="10">200</text>
+  <line x1="92" y1="297.5" x2="610" y2="297.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="301.5" text-anchor="end" fill="#64748b" font-size="10">300</text>
+  <line x1="92" y1="254.0" x2="610" y2="254.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="258.0" text-anchor="end" fill="#64748b" font-size="10">400</text>
+  <line x1="120.0" y1="254" x2="120.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="120.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=1</text>
+  <line x1="235.5" y1="254" x2="235.5" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="235.5" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=2</text>
+  <line x1="351.0" y1="254" x2="351.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="351.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=4</text>
+  <line x1="466.5" y1="254" x2="466.5" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="466.5" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=8</text>
+  <line x1="582.0" y1="254" x2="582.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="582.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=16</text>
+  <polyline fill="none" stroke="#22d3ee" stroke-width="2.8" points="120.0,318.7 235.5,407.0 351.0,399.6 466.5,389.7 582.0,374.3"/>
+  <circle cx="120.0" cy="318.7" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="407.0" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="399.6" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="389.7" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="374.3" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4" points="120.0,321.1 235.5,407.4 351.0,400.1 466.5,390.2 582.0,374.8"/>
+  <circle cx="120.0" cy="321.1" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="407.4" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="400.1" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="390.2" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="374.8" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#f59e0b" stroke-width="2.4" points="120.0,282.3 235.5,402.7 351.0,394.2 466.5,382.4 582.0,365.0"/>
+  <circle cx="120.0" cy="282.3" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="402.7" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="394.2" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="382.4" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="365.0" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4" points="120.0,281.1 235.5,403.3 351.0,394.7 466.5,383.2 582.0,365.8"/>
+  <circle cx="120.0" cy="281.1" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="403.3" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="394.7" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="383.2" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="365.8" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <text x="120.0" y="334.2" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">251</text>
+  <text x="235.5" y="422.5" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">48</text>
+  <text x="351.0" y="415.1" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">65</text>
+  <text x="466.5" y="405.2" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">88</text>
+  <text x="582.0" y="389.8" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">124</text>
+  <text x="120.0" y="271.8" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">335</text>
+  <text x="235.5" y="392.2" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">58</text>
+  <text x="351.0" y="383.7" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">78</text>
+  <text x="466.5" y="371.9" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">105</text>
+  <text x="582.0" y="354.5" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">145</text>
+  <rect x="648" y="170" width="600" height="292" rx="10" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="666" y="194" fill="#f8fafc" font-size="13.5" font-weight="700">Strix Halo (gfx1151) — Aggregate Decode (N × dec_mean)</text>
+  <text x="1230" y="194" text-anchor="end" fill="#64748b" font-size="10.5">higher is better · tok/s</text>
+  <line x1="666" y1="214" x2="688" y2="214" stroke="#22d3ee" stroke-width="2.8"/>
+  <circle cx="677" cy="214" r="3" fill="#22d3ee"/>
+  <text x="694" y="218" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Greedy)</text>
+  <line x1="936" y1="214" x2="958" y2="214" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4"/>
+  <circle cx="947" cy="214" r="3" fill="#a78bfa"/>
+  <text x="964" y="218" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Card)</text>
+  <line x1="666" y1="231" x2="688" y2="231" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="677" cy="231" r="3" fill="#f59e0b"/>
+  <text x="694" y="235" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Greedy)</text>
+  <line x1="936" y1="231" x2="958" y2="231" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4"/>
+  <circle cx="947" cy="231" r="3" fill="#94a3b8"/>
+  <text x="964" y="235" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Card)</text>
+  <line x1="708" y1="428.0" x2="1226" y2="428.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="432.0" text-anchor="end" fill="#64748b" font-size="10">0</text>
+  <line x1="708" y1="384.5" x2="1226" y2="384.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="388.5" text-anchor="end" fill="#64748b" font-size="10">50</text>
+  <line x1="708" y1="341.0" x2="1226" y2="341.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="345.0" text-anchor="end" fill="#64748b" font-size="10">100</text>
+  <line x1="708" y1="297.5" x2="1226" y2="297.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="301.5" text-anchor="end" fill="#64748b" font-size="10">150</text>
+  <line x1="708" y1="254.0" x2="1226" y2="254.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="258.0" text-anchor="end" fill="#64748b" font-size="10">200</text>
+  <line x1="736.0" y1="254" x2="736.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="736.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=1</text>
+  <line x1="890.0" y1="254" x2="890.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="890.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=2</text>
+  <line x1="1044.0" y1="254" x2="1044.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="1044.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=4</text>
+  <line x1="1198.0" y1="254" x2="1198.0" y2="428" stroke="#192234" stroke-width="1"/>
+  <text x="1198.0" y="446" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=8</text>
+  <polyline fill="none" stroke="#22d3ee" stroke-width="2.8" points="736.0,294.7 890.0,295.4 1044.0,408.8 1198.0,390.5"/>
+  <circle cx="736.0" cy="294.7" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="295.4" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="408.8" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="390.5" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4" points="736.0,293.4 890.0,296.7 1044.0,409.0 1198.0,390.8"/>
+  <circle cx="736.0" cy="293.4" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="296.7" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="409.0" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="390.8" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#f59e0b" stroke-width="2.4" points="736.0,289.5 890.0,286.1 1044.0,409.0 1198.0,390.8"/>
+  <circle cx="736.0" cy="289.5" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="286.1" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="409.0" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="390.8" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4" points="736.0,286.5 890.0,289.7 1044.0,409.0 1198.0,391.0"/>
+  <circle cx="736.0" cy="286.5" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="289.7" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="409.0" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="391.0" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <text x="736.0" y="310.2" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">153</text>
+  <text x="890.0" y="310.9" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">152</text>
+  <text x="1044.0" y="398.3" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">22</text>
+  <text x="1198.0" y="380.0" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">43</text>
+  <text x="736.0" y="279.0" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">159</text>
+  <text x="890.0" y="275.6" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">163</text>
+  <text x="1044.0" y="424.5" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">22</text>
+  <text x="1198.0" y="406.3" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">43</text>
+  <rect x="32" y="476" width="600" height="292" rx="10" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="50" y="500" fill="#f8fafc" font-size="13.5" font-weight="700">R9700 (gfx1201) — Total Wall Time</text>
+  <text x="614" y="500" text-anchor="end" fill="#64748b" font-size="10.5">lower is better · N=1 TTFT 11.00s → 12.24s</text>
+  <line x1="50" y1="520" x2="72" y2="520" stroke="#22d3ee" stroke-width="2.8"/>
+  <circle cx="61" cy="520" r="3" fill="#22d3ee"/>
+  <text x="78" y="524" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Greedy)</text>
+  <line x1="320" y1="520" x2="342" y2="520" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4"/>
+  <circle cx="331" cy="520" r="3" fill="#a78bfa"/>
+  <text x="348" y="524" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Card)</text>
+  <line x1="50" y1="537" x2="72" y2="537" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="61" cy="537" r="3" fill="#f59e0b"/>
+  <text x="78" y="541" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Greedy)</text>
+  <line x1="320" y1="537" x2="342" y2="537" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4"/>
+  <circle cx="331" cy="537" r="3" fill="#94a3b8"/>
+  <text x="348" y="541" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Card)</text>
+  <line x1="92" y1="734.0" x2="610" y2="734.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="738.0" text-anchor="end" fill="#64748b" font-size="10">0.0s</text>
+  <line x1="92" y1="690.5" x2="610" y2="690.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="694.5" text-anchor="end" fill="#64748b" font-size="10">75.0s</text>
+  <line x1="92" y1="647.0" x2="610" y2="647.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="651.0" text-anchor="end" fill="#64748b" font-size="10">150.0s</text>
+  <line x1="92" y1="603.5" x2="610" y2="603.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="607.5" text-anchor="end" fill="#64748b" font-size="10">225.0s</text>
+  <line x1="92" y1="560.0" x2="610" y2="560.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="84" y="564.0" text-anchor="end" fill="#64748b" font-size="10">300.0s</text>
+  <line x1="120.0" y1="560" x2="120.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="120.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=1</text>
+  <line x1="235.5" y1="560" x2="235.5" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="235.5" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=2</text>
+  <line x1="351.0" y1="560" x2="351.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="351.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=4</text>
+  <line x1="466.5" y1="560" x2="466.5" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="466.5" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=8</text>
+  <line x1="582.0" y1="560" x2="582.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="582.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=16</text>
+  <polyline fill="none" stroke="#22d3ee" stroke-width="2.8" points="120.0,725.7 235.5,708.8 351.0,690.5 466.5,656.0 582.0,587.3"/>
+  <circle cx="120.0" cy="725.7" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="708.8" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="690.5" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="656.0" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="587.3" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4" points="120.0,725.7 235.5,708.6 351.0,690.2 466.5,655.6 582.0,586.6"/>
+  <circle cx="120.0" cy="725.7" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="708.6" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="690.2" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="655.6" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="586.6" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#f59e0b" stroke-width="2.4" points="120.0,726.7 235.5,712.2 351.0,696.2 466.5,665.8 582.0,605.3"/>
+  <circle cx="120.0" cy="726.7" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="712.2" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="696.2" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="665.8" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="605.3" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4" points="120.0,726.7 235.5,712.0 351.0,695.8 466.5,665.4 582.0,604.6"/>
+  <circle cx="120.0" cy="726.7" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="235.5" cy="712.0" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="351.0" cy="695.8" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="466.5" cy="665.4" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="582.0" cy="604.6" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <text x="120.0" y="715.2" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">14.3s</text>
+  <text x="235.5" y="698.3" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">43.4s</text>
+  <text x="351.0" y="680.0" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">75.0s</text>
+  <text x="466.5" y="645.5" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">134.6s</text>
+  <text x="582.0" y="576.8" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">253.0s</text>
+  <text x="142.0" y="730.7" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">12.5s</text>
+  <text x="235.5" y="727.8" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">37.5s</text>
+  <text x="351.0" y="711.7" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">65.2s</text>
+  <text x="466.5" y="681.3" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">117.5s</text>
+  <text x="582.0" y="620.8" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">221.8s</text>
+  <rect x="648" y="476" width="600" height="292" rx="10" fill="#141c2c" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="666" y="500" fill="#f8fafc" font-size="13.5" font-weight="700">Strix Halo (gfx1151) — Total Wall Time</text>
+  <text x="1230" y="500" text-anchor="end" fill="#64748b" font-size="10.5">lower is better · N=1 TTFT 32.82s → 34.27s</text>
+  <line x1="666" y1="520" x2="688" y2="520" stroke="#22d3ee" stroke-width="2.8"/>
+  <circle cx="677" cy="520" r="3" fill="#22d3ee"/>
+  <text x="694" y="524" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Greedy)</text>
+  <line x1="936" y1="520" x2="958" y2="520" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4"/>
+  <circle cx="947" cy="520" r="3" fill="#a78bfa"/>
+  <text x="964" y="524" fill="#cbd5e1" font-size="10.8" font-weight="600">--wmma-i8 (Card)</text>
+  <line x1="666" y1="537" x2="688" y2="537" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="677" cy="537" r="3" fill="#f59e0b"/>
+  <text x="694" y="541" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Greedy)</text>
+  <line x1="936" y1="537" x2="958" y2="537" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4"/>
+  <circle cx="947" cy="537" r="3" fill="#94a3b8"/>
+  <text x="964" y="541" fill="#cbd5e1" font-size="10.8" font-weight="600">Default FP16 (Card)</text>
+  <line x1="708" y1="734.0" x2="1226" y2="734.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="738.0" text-anchor="end" fill="#64748b" font-size="10">0.0s</text>
+  <line x1="708" y1="690.5" x2="1226" y2="690.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="694.5" text-anchor="end" fill="#64748b" font-size="10">125.0s</text>
+  <line x1="708" y1="647.0" x2="1226" y2="647.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="651.0" text-anchor="end" fill="#64748b" font-size="10">250.0s</text>
+  <line x1="708" y1="603.5" x2="1226" y2="603.5" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="607.5" text-anchor="end" fill="#64748b" font-size="10">375.0s</text>
+  <line x1="708" y1="560.0" x2="1226" y2="560.0" stroke="#1f2937" stroke-width="1"/>
+  <text x="700" y="564.0" text-anchor="end" fill="#64748b" font-size="10">500.0s</text>
+  <line x1="736.0" y1="560" x2="736.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="736.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=1</text>
+  <line x1="890.0" y1="560" x2="890.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="890.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=2</text>
+  <line x1="1044.0" y1="560" x2="1044.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="1044.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=4</text>
+  <line x1="1198.0" y1="560" x2="1198.0" y2="734" stroke="#192234" stroke-width="1"/>
+  <text x="1198.0" y="752" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">N=8</text>
+  <polyline fill="none" stroke="#22d3ee" stroke-width="2.8" points="736.0,720.9 890.0,707.4 1044.0,653.2 1198.0,605.7"/>
+  <circle cx="736.0" cy="720.9" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="707.4" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="653.2" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="605.7" r="4.2" fill="#22d3ee" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5,4" points="736.0,721.5 890.0,707.7 1044.0,652.8 1198.0,605.1"/>
+  <circle cx="736.0" cy="721.5" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="707.7" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="652.8" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="605.1" r="3.4" fill="#a78bfa" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#f59e0b" stroke-width="2.4" points="736.0,721.5 890.0,708.3 1044.0,654.8 1198.0,607.9"/>
+  <circle cx="736.0" cy="721.5" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="708.3" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="654.8" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="607.9" r="3.8" fill="#f59e0b" stroke="#0b1020" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#94a3b8" stroke-width="2.0" stroke-dasharray="5,4" points="736.0,722.1 890.0,708.7 1044.0,654.5 1198.0,608.9"/>
+  <circle cx="736.0" cy="722.1" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="890.0" cy="708.7" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1044.0" cy="654.5" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <circle cx="1198.0" cy="608.9" r="3.2" fill="#94a3b8" stroke="#0b1020" stroke-width="1.2"/>
+  <text x="736.0" y="710.4" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">37.6s</text>
+  <text x="890.0" y="696.9" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">76.6s</text>
+  <text x="1044.0" y="642.7" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">232.1s</text>
+  <text x="1198.0" y="595.2" text-anchor="middle" fill="#22d3ee" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">368.7s</text>
+  <text x="758.0" y="725.5" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">36.0s</text>
+  <text x="890.0" y="723.8" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">73.8s</text>
+  <text x="1044.0" y="670.3" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">227.6s</text>
+  <text x="1198.0" y="623.4" text-anchor="middle" fill="#f59e0b" stroke="#141c2c" stroke-width="3.2" paint-order="stroke" font-size="10" font-weight="700">362.3s</text>
+  <text x="32" y="802" fill="#64748b" font-size="11">PR #172 · Muse Q4_K matmuls already use v_wmma_i32_16x16x16_iu8 natively. Online FP16→INT8 KV attention in full --wmma-i8 trades speed for zero-FP16 coverage; stacked --wmma-i8-decode keeps FP16 GQA.</text>
+</svg>

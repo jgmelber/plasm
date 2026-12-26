@@ -3,7 +3,9 @@ muse_glimmer	muse_glimmer/kernels/k_rmsnorm_q8.asm
 muse_glimmer	muse_glimmer/kernels/k_embed_q4k.asm
 muse_glimmer	muse_glimmer/kernels/k_postnorm_res_prenorm_q8.asm
 muse_glimmer	muse_glimmer/kernels/k_qk_norm_rope_kv.asm
+muse_glimmer	muse_glimmer/kernels/k_qk_norm_rope_kv_kv8.asm
 muse_glimmer	muse_glimmer/kernels/k_gqa_gate_q8.asm
+muse_glimmer	muse_glimmer/kernels/k_gqa_gate_q8_kv8.asm
 muse_glimmer	muse_glimmer/kernels/k_gqa_splitkv_s2.asm
 muse_glimmer	muse_glimmer/kernels/k_swiglu_q8.asm
 muse_glimmer	muse_glimmer/kernels/k_lmhead_q4k_argmax.asm
@@ -16,3 +18,4 @@ muse_glimmer	muse_glimmer/kernels/k_df_noncausal_gqa_q8.asm
 muse_glimmer	muse_glimmer/kernels/k_df_topk16_s1.asm
 muse_glimmer	muse_glimmer/kernels/k_df_topk16_s2.asm
 muse_glimmer	muse_glimmer/kernels/k_logit_sample.asm
+muse_glimmer	muse_glimmer/kernels/k_row_nll.asm

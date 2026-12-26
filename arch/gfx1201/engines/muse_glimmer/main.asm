@@ -54,12 +54,24 @@ default rel
 %define KSLOT_Q4K_WMMA_SK       0x60000
 %define KSLOT_GATHER_ROWS       0x64000
 %define KSLOT_ROW_NLL           0x68000
-%define KSLOT_CODE_SIZE         0x6C000         ; 432 KiB (27 slots x 16 KiB)
+%define KSLOT_GQA_WMMA_PF_I8    0x6C000
+%define KSLOT_DF_BF16_MM_I8     0x70000
+%define KSLOT_GQA_SPLITKV_S1_I8 0x74000
+%define KSLOT_GQA_DEC_S1_I8       0x78000
+%define KSLOT_QK_NORM_ROPE_KV_KV8 0x7C000
+%define KSLOT_GQA_GATE_Q8_KV8     0x80000
+%define KSLOT_GQA_WMMA_PF_KV8     0x84000
+%define KSLOT_GQA_WMMA_PF_I8_KV8  0x88000
+%define KSLOT_GQA_SPLITKV_S1_KV8  0x8C000
+%define KSLOT_GQA_SPLITKV_S1_I8_KV8 0x90000
+%define KSLOT_GQA_DEC_S1_KV8      0x94000
+%define KSLOT_GQA_DEC_S1_I8_KV8   0x98000
+%define KSLOT_CODE_SIZE           0x9C000       ; 624 KiB (39 slots x 16 KiB)
 ; -DGFX1151 (arch/gfx1151/tools/build_muse_glimmer.sh): gfx1151 has no k_q4k_wmma_sk,
-; k_gqa_dec_sk_s1/_s2, k_gather_rows or k_row_nll (their slots stay empty). It keeps the forward
+; k_gqa_dec_sk_s1/_s2 or k_gather_rows (their slots stay empty). It keeps the forward
 ; of its own kernels: b16 GEMM + k_swiglu_q8 up to MG_MAX_B rows and pf above, k_gqa_gate_q8
 ; decode attention, coop Split-KV verify from pos0 512, the unpacked LM head and, with it,
-; unmixed CB batches (a mixed step packs its LM rows with k_gather_rows). --tf is not built.
+; unmixed CB batches (a mixed step packs its LM rows with k_gather_rows).
 %ifdef GFX1151
 %ifndef MG_B16_MAX_B
 %define MG_B16_MAX_B            MG_MAX_B
@@ -140,6 +152,19 @@ rel_gguf:       db 'muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf',0
 rel_df_gguf:    db 'muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf',0
 opt_ids_file:   db '--ids-file',0
 opt_no_dflash:  db '--no-dflash',0
+opt_wmma_i8:     db '--wmma-i8',0
+opt_wmma_i8_dec: db '--wmma-i8-decode',0
+opt_kv8:         db '--kv8',0
+env_wmma_i8_1:   db 'PLASM_WMMA_I8=1',0
+env_wmma_i8_2:   db 'PLASM_WMMA_I8=2',0
+env_wmma_i8_dec: db 'PLASM_WMMA_I8_DECODE=1',0
+env_wmma_i8_0:   db 'PLASM_WMMA_I8=0',0
+env_kv8_1:       db 'PLASM_KV8=1',0
+env_kv8_0:       db 'PLASM_KV8=0',0
+env_kld_dump:    db 'PLASM_KLD_DUMP=',0
+m_wmma_i8_on:     db '[WMMA-I8] Enabled (INT8 WMMA attention + DFlash-2 BF16->INT8 GEMM)',10,0
+m_wmma_i8_dec_on: db '[WMMA-I8] Decode-only mode (INT8 WMMA DFlash-2 GEMM; FP16 attention)',10,0
+m_kv8_on:         db '[KV8] Enabled (8.5-bit affine KV cache: bits=8, group_size=64, 272 B/pos)',10,0
 opt_tf:         db '--tf',0
 m_tf:           db 'F:',0
 m_banner:       db '=== MUSE-GLIMMER-1.5-30B PURE-NASM ZERO-LIBC /dev/kfd ENGINE ===',10,0
@@ -185,21 +210,30 @@ align 64
 INCBIN_K bk_rmsnorm_q8,       "build/k_rmsnorm_q8.bin"
 INCBIN_K bk_postnorm_res,     "build/k_postnorm_res_prenorm_q8.bin"
 INCBIN_K bk_q4k_wmma_b16,     "build/k_q4k_wmma_b16.bin"
-INCBIN_K bk_qk_norm_rope_kv,  "build/k_qk_norm_rope_kv.bin"
-INCBIN_K bk_gqa_gate_q8,      "build/k_gqa_gate_q8.bin"
+INCBIN_K bk_qk_norm_rope_kv,     "build/k_qk_norm_rope_kv.bin"
+INCBIN_K bk_qk_norm_rope_kv_kv8, "build/k_qk_norm_rope_kv_kv8.bin"
+INCBIN_K bk_gqa_gate_q8,         "build/k_gqa_gate_q8.bin"
+INCBIN_K bk_gqa_gate_q8_kv8,     "build/k_gqa_gate_q8_kv8.bin"
 INCBIN_K bk_swiglu_q8,        "build/k_swiglu_q8.bin"
 INCBIN_K bk_lmhead_argmax,    "build/k_lmhead_q4k_argmax.bin"
 INCBIN_K bk_argmax_partials,  "build/k_argmax_partials.bin"
 INCBIN_K bk_df_concat_q8,     "build/k_df_concat_q8.bin"
 INCBIN_K bk_df_bf16_mm,       "build/k_df_bf16_mm.bin"
+INCBIN_K bk_df_bf16_mm_i8,    "build/k_df_bf16_mm_i8.bin"
 INCBIN_K bk_df_dyn_conv_q8,   "build/k_df_dyn_conv_q8.bin"
 INCBIN_K bk_df_qk_rope_kv,    "build/k_df_qk_rope_kv.bin"
 INCBIN_K bk_df_gqa_q8,        "build/k_df_noncausal_gqa_q8.bin"
 INCBIN_K bk_df_topk16_s1,     "build/k_df_topk16_s1.bin"
 INCBIN_K bk_df_topk16_s2,     "build/k_df_topk16_s2.bin"
 INCBIN_K bk_q4k_wmma_pf,      "build/k_q4k_wmma_pf.bin"
-INCBIN_K bk_gqa_wmma_pf,      "build/k_gqa_wmma_pf.bin"
-INCBIN_K bk_gqa_splitkv_s1,   "build/k_gqa_splitkv_s1.bin"
+INCBIN_K bk_gqa_wmma_pf,        "build/k_gqa_wmma_pf.bin"
+INCBIN_K bk_gqa_wmma_pf_i8,     "build/k_gqa_wmma_pf_i8.bin"
+INCBIN_K bk_gqa_wmma_pf_kv8,    "build/k_gqa_wmma_pf_kv8.bin"
+INCBIN_K bk_gqa_wmma_pf_i8_kv8, "build/k_gqa_wmma_pf_i8_kv8.bin"
+INCBIN_K bk_gqa_splitkv_s1,        "build/k_gqa_splitkv_s1.bin"
+INCBIN_K bk_gqa_splitkv_s1_i8,     "build/k_gqa_splitkv_s1_i8.bin"
+INCBIN_K bk_gqa_splitkv_s1_kv8,    "build/k_gqa_splitkv_s1_kv8.bin"
+INCBIN_K bk_gqa_splitkv_s1_i8_kv8, "build/k_gqa_splitkv_s1_i8_kv8.bin"
 INCBIN_K bk_gqa_splitkv_s2,   "build/k_gqa_splitkv_s2.bin"
 INCBIN_K bk_q4k_wmma_pf_gu,   "build/k_q4k_wmma_pf_gu.bin"
 INCBIN_K bk_embed_q4k,        "build/k_embed_q4k.bin"
@@ -208,11 +242,14 @@ INCBIN_K bk_q4k_wmma_sk,      "build/k_q4k_wmma_sk.bin"
 %endif
 INCBIN_K bk_logit_sample,     "build/k_logit_sample.bin"
 %ifndef GFX1151
-INCBIN_K bk_gqa_dec_s1,       "build/k_gqa_dec_sk_s1.bin"
+INCBIN_K bk_gqa_dec_s1,        "build/k_gqa_dec_sk_s1.bin"
+INCBIN_K bk_gqa_dec_s1_i8,     "build/k_gqa_dec_sk_s1_i8.bin"
+INCBIN_K bk_gqa_dec_s1_kv8,    "build/k_gqa_dec_sk_s1_kv8.bin"
+INCBIN_K bk_gqa_dec_s1_i8_kv8, "build/k_gqa_dec_sk_s1_i8_kv8.bin"
 INCBIN_K bk_gqa_dec_s2,       "build/k_gqa_dec_sk_s2.bin"
 INCBIN_K bk_gather_rows,      "build/k_gather_rows.bin"
-INCBIN_K bk_row_nll,          "build/k_row_nll.bin"
 %endif
+INCBIN_K bk_row_nll,          "build/k_row_nll.bin"
 
 align 8
 samp_zero:      dq 0x0000000000000000       ; 0.0
@@ -261,6 +298,10 @@ g_lm_mode:      resd 1          ; CB LM head: 0 legacy, 1 rows 0..n-1, 2 gathere
 b_lm_g:         resd MG_PF_CHUNK ; CB gathered LM head: packed index of each output row
 g_sampled_inline: resd 1        ; 1 => muse_forward_cb already sampled multi-row B>64 into ARENA_OUT_IDS
 cli_no_dflash:  resd 1          ; 1 if --no-dflash passed
+global g_wmma_i8
+global g_kv8
+g_wmma_i8:      resd 1          ; 1 if --wmma-i8 or PLASM_WMMA_I8=1
+g_kv8:          resd 1          ; 1 if --kv8 or PLASM_KV8=1 (orthogonal 8.5-bit KV cache)
 df_inp_ids:     resd DF_BLOCK_SIZE
 df_draft_ids:   resd DF_N_DRAFT
 df_tot_acc:     resq 1
@@ -307,7 +348,12 @@ next_tok_buf:   resd 1
 cli_ids_path:   resq 1
 cli_max_new:    resd 1
 cli_tf_n:       resd 1          ; --tf N: last N ids of --ids-file are teacher-forced
-_pad_bss:       resd 1
+g_kld_dump_fd:  resd 1          ; fd for PLASM_KLD_DUMP (-1 if disabled)
+g_kld_dump_path: resq 1         ; path from PLASM_KLD_DUMP=<path> env var
+%ifndef SERVE_CB
+alignb 16
+kld_copy_buf:   resb 65536      ; 64 KiB host staging buffer for VRAM->file logit dump
+%endif
 
 %include "model_paths.inc"
 
@@ -620,17 +666,31 @@ dispatch_dec_attn:
     mov [r9+0x20],r10
     mov eax,[rbp + MGLayer.is_swa]
     mov [r9+0x28],eax
+    cmp dword [g_kv8],0
+    jne .sb_kv8_gate
     mov edx,MG_FULL_SLOT_BYTES
     test eax,eax
     jz .sb_set_gate
     mov edx,MG_SWA_SLOT_BYTES
+    jmp .sb_set_gate
+.sb_kv8_gate:
+    mov edx,MG_FULL_SLOT_BYTES_KV8
+    test eax,eax
+    jz .sb_set_gate
+    mov edx,MG_SWA_SLOT_BYTES_KV8
 .sb_set_gate:
     mov [r9+0x2C],edx
     mov [r9+0x30],r12d
     mov dword [r9+0x34],0
     mov eax,r12d
     shl eax,10                  ; rows * 32 Q heads * 32 lanes
+    cmp dword [g_kv8],0
+    jne .enq_gate_kv8
     ENQ_REG KSLOT_GQA_GATE_Q8, eax, 32, 0, 1
+    jmp .g11_ret
+.enq_gate_kv8:
+    ENQ_REG KSLOT_GQA_GATE_Q8_KV8, eax, 32, 0, 1
+.g11_ret:
     add rsp,8
     pop r14
     pop r13
@@ -659,10 +719,18 @@ dispatch_dec_attn:
     mov [r9+0x20],r10           ; row_meta + row0
     mov eax,[rbp + MGLayer.is_swa]
     mov [r9+0x28],eax
+    cmp dword [g_kv8],0
+    jne .g11_sb_skv_kv8
     mov edx,MG_FULL_SLOT_BYTES
     test eax,eax
     jz .g11_sb_skv
     mov edx,MG_SWA_SLOT_BYTES
+    jmp .g11_sb_skv
+.g11_sb_skv_kv8:
+    mov edx,MG_FULL_SLOT_BYTES_KV8
+    test eax,eax
+    jz .g11_sb_skv
+    mov edx,MG_SWA_SLOT_BYTES_KV8
 .g11_sb_skv:
     mov [r9+0x2C],edx
     mov [r9+0x30],r12d          ; B
@@ -675,7 +743,23 @@ dispatch_dec_attn:
     shl eax,9                   ; n_rtiles * 2 * 256
     mov ecx,r13d
     shl eax,cl                  ; * n_splits
+    cmp dword [g_kv8],0
+    jne .g11_skv_kv8_sel
+    cmp dword [g_wmma_i8],1
+    je .g11_skv_i8
     ENQ_REG KSLOT_GQA_SPLITKV_S1, eax, 256, 16384, 1
+    jmp .g11_skv_s2
+.g11_skv_i8:
+    ENQ_REG KSLOT_GQA_SPLITKV_S1_I8, eax, 256, 16384, 1
+    jmp .g11_skv_s2
+.g11_skv_kv8_sel:
+    cmp dword [g_wmma_i8],1
+    je .g11_skv_i8_kv8
+    ENQ_REG KSLOT_GQA_SPLITKV_S1_KV8, eax, 256, 16384, 1
+    jmp .g11_skv_s2
+.g11_skv_i8_kv8:
+    ENQ_REG KSLOT_GQA_SPLITKV_S1_I8_KV8, eax, 256, 16384, 1
+.g11_skv_s2:
 
     mov ecx,r13d
     mov edx,1
@@ -696,12 +780,7 @@ dispatch_dec_attn:
     mov eax,r12d
     shl eax,12                  ; B * 32 * 128
     ENQ_REG KSLOT_GQA_SPLITKV_S2, eax, 128, 0, 1
-    add rsp,8
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
-    ret
+    jmp .g11_ret
 %else
     push rbx
     push r13
@@ -760,10 +839,18 @@ dispatch_dec_attn:
     mov [r9+0x18],rax
     mov [r9+0x20],r10           ; row_meta + row0
     mov [r9+0x28],r11d
+    cmp dword [g_kv8],0
+    jne .sb_kv8_dec
     mov edx,MG_FULL_SLOT_BYTES
     test r11d,r11d
     jz .sb_set
     mov edx,MG_SWA_SLOT_BYTES
+    jmp .sb_set
+.sb_kv8_dec:
+    mov edx,MG_FULL_SLOT_BYTES_KV8
+    test r11d,r11d
+    jz .sb_set
+    mov edx,MG_SWA_SLOT_BYTES_KV8
 .sb_set:
     mov [r9+0x2C],edx
     mov [r9+0x30],r12d
@@ -781,7 +868,23 @@ dispatch_dec_attn:
     lea ecx,[ebx + 6]
     mov eax,r13d
     shl eax,cl                  ; n_splits * (1 << log2_rows) * 2 * 32
+    cmp dword [g_kv8],0
+    jne .dec_s1_kv8_sel
+    cmp dword [g_wmma_i8],1
+    je .dec_s1_i8
     ENQ_REG KSLOT_GQA_DEC_S1, eax, 32, 4096, 1
+    jmp .dec_s1_done
+.dec_s1_i8:
+    ENQ_REG KSLOT_GQA_DEC_S1_I8, eax, 32, 4096, 1
+    jmp .dec_s1_done
+.dec_s1_kv8_sel:
+    cmp dword [g_wmma_i8],1
+    je .dec_s1_i8_kv8
+    ENQ_REG KSLOT_GQA_DEC_S1_KV8, eax, 32, 4096, 1
+    jmp .dec_s1_done
+.dec_s1_i8_kv8:
+    ENQ_REG KSLOT_GQA_DEC_S1_I8_KV8, eax, 32, 4096, 1
+.dec_s1_done:
     cmp r13d,1
     je .done
 
@@ -909,15 +1012,29 @@ muse_forward_cb:
     mov [r9+0x30],rax
     mov eax,[rbp + MGLayer.is_swa]
     mov [r9+0x38],eax
+    cmp dword [g_kv8],0
+    jne .sb_kv8_1
     mov edx,MG_FULL_SLOT_BYTES
     test eax,eax
     jz .sb_set1
     mov edx,MG_SWA_SLOT_BYTES
+    jmp .sb_set1
+.sb_kv8_1:
+    mov edx,MG_FULL_SLOT_BYTES_KV8
+    test eax,eax
+    jz .sb_set1
+    mov edx,MG_SWA_SLOT_BYTES_KV8
 .sb_set1:
     mov [r9+0x3C],edx
     mov eax,r12d
     shl eax,11                  ; B * 64 * 32
+    cmp dword [g_kv8],0
+    jne .enq_qkr_kv8
     ENQ_REG KSLOT_QK_NORM_ROPE_KV, eax, 32, 0, 1
+    jmp .qkr_done
+.enq_qkr_kv8:
+    ENQ_REG KSLOT_QK_NORM_ROPE_KV_KV8, eax, 32, 0, 1
+.qkr_done:
 
     ; 3c. Multi-Slot GQA SDPA (F16 KV) + Sigmoid Gate + inline Q8_1
     ;   - Single-slot B=16 DFlash-2 verify (g_is_df_verify != 0): Split-KV BQ=8 Flash-GQA!
@@ -1002,10 +1119,18 @@ muse_forward_cb:
     mov [r9+0x20],rax
     mov eax,[rbp + MGLayer.is_swa]
     mov [r9+0x28],eax
+    cmp dword [g_kv8],0
+    jne .sb_kv8_skv
     mov edx,MG_FULL_SLOT_BYTES
     test eax,eax
     jz .sb_set_skv
     mov edx,MG_SWA_SLOT_BYTES
+    jmp .sb_set_skv
+.sb_kv8_skv:
+    mov edx,MG_FULL_SLOT_BYTES_KV8
+    test eax,eax
+    jz .sb_set_skv
+    mov edx,MG_SWA_SLOT_BYTES_KV8
 .sb_set_skv:
     mov [r9+0x2C],edx
     mov [r9+0x30],r12d          ; B
@@ -1017,7 +1142,22 @@ muse_forward_cb:
     shr eax,3                   ; n_rtiles = ceil(B / 8)
     shl eax,9                   ; n_rtiles * 2 * 256
     shl eax,cl                  ; * n_splits
+    cmp dword [g_kv8],0
+    jne .gqa_skv_kv8_sel
+    cmp dword [g_wmma_i8],1
+    je .gqa_skv_i8
     ENQ_REG KSLOT_GQA_SPLITKV_S1, eax, 256, 16384, 1
+    jmp .gqa_do_splitkv_s2
+.gqa_skv_i8:
+    ENQ_REG KSLOT_GQA_SPLITKV_S1_I8, eax, 256, 16384, 1
+    jmp .gqa_do_splitkv_s2
+.gqa_skv_kv8_sel:
+    cmp dword [g_wmma_i8],1
+    je .gqa_skv_i8_kv8
+    ENQ_REG KSLOT_GQA_SPLITKV_S1_KV8, eax, 256, 16384, 1
+    jmp .gqa_do_splitkv_s2
+.gqa_skv_i8_kv8:
+    ENQ_REG KSLOT_GQA_SPLITKV_S1_I8_KV8, eax, 256, 16384, 1
 
 .gqa_do_splitkv_s2:
     pop rcx
@@ -1054,10 +1194,18 @@ muse_forward_cb:
     mov [r9+0x20],rax
     mov eax,[rbp + MGLayer.is_swa]
     mov [r9+0x28],eax
+    cmp dword [g_kv8],0
+    jne .sb_kv8_pf
     mov edx,MG_FULL_SLOT_BYTES
     test eax,eax
     jz .sb_set_pf
     mov edx,MG_SWA_SLOT_BYTES
+    jmp .sb_set_pf
+.sb_kv8_pf:
+    mov edx,MG_FULL_SLOT_BYTES_KV8
+    test eax,eax
+    jz .sb_set_pf
+    mov edx,MG_SWA_SLOT_BYTES_KV8
 .sb_set_pf:
     mov [r9+0x2C],edx
     mov [r9+0x30],r12d
@@ -1066,7 +1214,22 @@ muse_forward_cb:
     add eax,7
     shr eax,3                   ; n_rtiles = ceil(B / 8)
     shl eax,9                   ; n_rtiles * 2 * 256 (8-wave BQ=8 cooperative Flash-GQA!)
+    cmp dword [g_kv8],0
+    jne .gqa_pf_kv8_sel
+    cmp dword [g_wmma_i8],1
+    je .gqa_enq_i8
     ENQ_REG KSLOT_GQA_WMMA_PF, eax, 256, 16384, 1
+    jmp .gqa_done
+.gqa_enq_i8:
+    ENQ_REG KSLOT_GQA_WMMA_PF_I8, eax, 256, 16384, 1
+    jmp .gqa_done
+.gqa_pf_kv8_sel:
+    cmp dword [g_wmma_i8],1
+    je .gqa_enq_i8_kv8
+    ENQ_REG KSLOT_GQA_WMMA_PF_KV8, eax, 256, 16384, 1
+    jmp .gqa_done
+.gqa_enq_i8_kv8:
+    ENQ_REG KSLOT_GQA_WMMA_PF_I8_KV8, eax, 256, 16384, 1
 .gqa_done:
     cmp dword [g_fwd_b_save],0
     je .gqa_mix_done
@@ -1843,8 +2006,15 @@ dflash_draft_block:
     mov [r9+0x10],rax
     mov dword [r9+0x18],DF_CONV_PROJ_DIM
     mov dword [r9+0x1C],DF_BLOCK_SIZE
+    cmp dword [g_wmma_i8],0
+    jne .df_attn_conv_i8
     mov eax,(DF_CONV_PROJ_DIM / 8) * ((DF_BLOCK_SIZE + 7) >> 3) * 32
     ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+    jmp .df_attn_conv_done
+.df_attn_conv_i8:
+    mov eax,(DF_CONV_PROJ_DIM / 32) * ((DF_BLOCK_SIZE + 31) >> 5) * 64
+    ENQ_REG KSLOT_DF_BF16_MM_I8, eax, 64, 2304, 1
+.df_attn_conv_done:
 
     ; 3c. attn_conv side=0 + inline Q8_1 -> ACT_X_Q8
     ALLOC_KA r9
@@ -1983,8 +2153,15 @@ dflash_draft_block:
     mov [r9+0x10],rax
     mov dword [r9+0x18],DF_CONV_PROJ_DIM
     mov dword [r9+0x1C],DF_BLOCK_SIZE
+    cmp dword [g_wmma_i8],0
+    jne .df_ffn_conv_i8
     mov eax,(DF_CONV_PROJ_DIM / 8) * ((DF_BLOCK_SIZE + 7) >> 3) * 32
     ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+    jmp .df_ffn_conv_done
+.df_ffn_conv_i8:
+    mov eax,(DF_CONV_PROJ_DIM / 32) * ((DF_BLOCK_SIZE + 31) >> 5) * 64
+    ENQ_REG KSLOT_DF_BF16_MM_I8, eax, 64, 2304, 1
+.df_ffn_conv_done:
 
     ; 3k. ffn_conv side=0 + inline Q8_1 -> ACT_X_Q8
     ALLOC_KA r9
@@ -2079,8 +2256,15 @@ dflash_draft_block:
     mov [r9+0x10],rax
     mov dword [r9+0x18],DF_SEL_RANK
     mov dword [r9+0x1C],DF_N_DRAFT
+    cmp dword [g_wmma_i8],0
+    jne .df_sel_i8
     mov eax,(DF_SEL_RANK / 8) * ((DF_N_DRAFT + 7) >> 3) * 32
     ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+    jmp .df_sel_done
+.df_sel_i8:
+    mov eax,(DF_SEL_RANK / 32) * ((DF_N_DRAFT + 31) >> 5) * 64
+    ENQ_REG KSLOT_DF_BF16_MM_I8, eax, 64, 2304, 1
+.df_sel_done:
 
     ; 6. Shared target LM head (202048 x 6656 Q4_K via WMMA) -> ACT_DF_LOGITS
     lea rdi,[r15 + ACT_DF_LOGITS]
@@ -2246,10 +2430,19 @@ dflash_draft_batch:
     mov [r9+0x10],rax
     mov dword [r9+0x18],DF_CONV_PROJ_DIM
     mov [r9+0x1C],r14d
+    cmp dword [g_wmma_i8],0
+    jne .bd_attn_conv_i8
     lea eax,[r14d + 7]
     shr eax,3
     imul eax,eax,(DF_CONV_PROJ_DIM / 8) * 32
     ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+    jmp .bd_attn_conv_done
+.bd_attn_conv_i8:
+    lea eax,[r14d + 31]
+    shr eax,5
+    imul eax,eax,(DF_CONV_PROJ_DIM / 32) * 64
+    ENQ_REG KSLOT_DF_BF16_MM_I8, eax, 64, 2304, 1
+.bd_attn_conv_done:
 
     ; 3c. attn_conv side=0 (block_k = K) + inline Q8_1 -> ACT_X_Q8
     ALLOC_KA r9
@@ -2398,10 +2591,19 @@ dflash_draft_batch:
     mov [r9+0x10],rax
     mov dword [r9+0x18],DF_CONV_PROJ_DIM
     mov [r9+0x1C],r14d
+    cmp dword [g_wmma_i8],0
+    jne .bd_ffn_conv_i8
     lea eax,[r14d + 7]
     shr eax,3
     imul eax,eax,(DF_CONV_PROJ_DIM / 8) * 32
     ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+    jmp .bd_ffn_conv_done
+.bd_ffn_conv_i8:
+    lea eax,[r14d + 31]
+    shr eax,5
+    imul eax,eax,(DF_CONV_PROJ_DIM / 32) * 64
+    ENQ_REG KSLOT_DF_BF16_MM_I8, eax, 64, 2304, 1
+.bd_ffn_conv_done:
 
     ; 3k. ffn_conv side=0 (block_k = K) + inline Q8_1 -> ACT_X_Q8
     ALLOC_KA r9
@@ -2523,10 +2725,19 @@ dflash_draft_batch:
     mov [r9+0x10],rax
     mov dword [r9+0x18],DF_SEL_RANK
     mov [r9+0x1C],r14d
+    cmp dword [g_wmma_i8],0
+    jne .bd_sel_i8
     lea eax,[r14d + 7]
     shr eax,3
     imul eax,eax,(DF_SEL_RANK / 8) * 32
     ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+    jmp .bd_sel_done
+.bd_sel_i8:
+    lea eax,[r14d + 31]
+    shr eax,5
+    imul eax,eax,(DF_SEL_RANK / 32) * 64
+    ENQ_REG KSLOT_DF_BF16_MM_I8, eax, 64, 2304, 1
+.bd_sel_done:
 
     ; 6. Shared target LM head on all B rows -> ACT_DF_LOGITS
     lea rdi,[r15 + ACT_DF_LOGITS]
@@ -4212,10 +4423,8 @@ run_cli_request:
 .pf_done_inj:
     mov dword [g_save_taps],0
     mov ebx,r12d
-%ifndef GFX1151
     cmp dword [cli_tf_n],0
     jne .tf_run
-%endif
 
     mov edi,CLOCK_MONOTONIC
     lea rsi,[ts_t1]
@@ -4476,7 +4685,6 @@ run_cli_request:
     call kfd_print_str
     jmp .cli_ret
 
-%ifndef GFX1151                 ; needs k_row_nll
     ; Teacher forcing (--tf N): run the forced ids through the DFlash-2 verify forward in
     ; blocks of MG_MAX_B rows (the last block holds the N % MG_MAX_B remainder); per row print
     ; "F:<argmax>:<top1 logit f32>:<top2 logit f32>:<lse f32>:<logit of the next forced id f32>"
@@ -4484,6 +4692,46 @@ run_cli_request:
     ; id i. The last forced id has no next id: its row ends after the top-2 logit, like the
     ; first line (the prefill argmax).
 .tf_run:
+    mov dword [g_kld_dump_fd],-1
+    mov rsi,[g_kld_dump_path]
+    test rsi,rsi
+    jz .tf_no_kld_open
+    mov edi,AT_FDCWD
+    mov edx,0x241               ; O_WRONLY | O_CREAT | O_TRUNC
+    mov r10d,0x1A4              ; 0644
+    mov eax,SYS_openat
+    syscall
+    test rax,rax
+    js .tf_no_kld_open
+    mov [g_kld_dump_fd],eax
+    ; Write 16-byte MSLGT001 binary logit record header: "MSLGT001" + u32 rows + u32 vocab
+    mov dword [kld_copy_buf + 0], 0x474C534D    ; "MSLG"
+    mov dword [kld_copy_buf + 4], 0x31303054    ; "T001"
+    mov ecx, [cli_tf_n]
+    mov [kld_copy_buf + 8], ecx
+    mov dword [kld_copy_buf + 12], MG_VOCAB
+    lea r12, [kld_copy_buf]
+    mov r13d, 16
+.kld_hdr_wr:
+    mov edi, [g_kld_dump_fd]
+    mov rsi, r12
+    mov edx, r13d
+    mov eax, SYS_write
+    syscall
+    cmp rax, -4
+    je .kld_hdr_wr
+    test rax, rax
+    jle .kld_hdr_err
+    add r12, rax
+    sub r13d, eax
+    jnz .kld_hdr_wr
+    jmp .tf_no_kld_open
+.kld_hdr_err:
+    mov edi, [g_kld_dump_fd]
+    mov eax, SYS_close
+    syscall
+    mov dword [g_kld_dump_fd], -1
+.tf_no_kld_open:
     lea rdi,[m_tf]
     call kfd_print_str
     mov edi,r14d
@@ -4502,7 +4750,7 @@ run_cli_request:
 .tf_lp:
     mov r12d,[cli_tf_n]
     sub r12d,r15d               ; forced ids left
-    jbe .cli_ret
+    jbe .tf_done
     lea r14d,[r12 - 1]          ; r14d = rows with a next forced id (all but the last forced id)
     cmp r12d,MG_MAX_B
     jbe .tf_rows_set
@@ -4566,6 +4814,63 @@ run_cli_request:
     test rax,rax
     js fatal_sync
 .tf_nll_done:
+    ; Optional full-vocab F32 logit dump (PLASM_KLD_DUMP=<path>) for exact KLD
+    mov eax,[g_kld_dump_fd]
+    test eax,eax
+    js .tf_skip_kld_dump
+    push rbx
+    push r13
+    push r14
+    mov rsi,[g_act]
+    add rsi,ACT_DF_LOGITS       ; VRAM src pointer
+    mov ebx,r12d
+    imul rbx,rbx,MG_VOCAB * 4   ; total bytes to write for this block
+.kld_blk_lp:
+    test rbx,rbx
+    jz .kld_blk_done
+    mov r13,65536
+    cmp rbx,r13
+    jae .kld_chunk_ok
+    mov r13,rbx
+.kld_chunk_ok:
+    lea rdi,[kld_copy_buf]
+    mov rcx,r13
+    shr rcx,3
+    rep movsq                   ; advances rsi by r13 bytes
+    xor r14,r14                 ; bytes written from kld_copy_buf
+.kld_wr_lp:
+    cmp r14,r13
+    jae .kld_wr_done
+    mov edi,[g_kld_dump_fd]
+    lea rax,[kld_copy_buf]
+    add rax,r14
+    push rsi
+    mov rsi,rax
+    mov rdx,r13
+    sub rdx,r14
+    mov eax,SYS_write
+    syscall
+    pop rsi
+    cmp rax,-4
+    je .kld_wr_lp
+    test rax,rax
+    jle .kld_wr_err
+    add r14,rax
+    jmp .kld_wr_lp
+.kld_wr_err:
+    mov edi,[g_kld_dump_fd]
+    mov eax,SYS_close
+    syscall
+    mov dword [g_kld_dump_fd],-1
+    jmp .kld_blk_done
+.kld_wr_done:
+    sub rbx,r13
+    jmp .kld_blk_lp
+.kld_blk_done:
+    pop r14
+    pop r13
+    pop rbx
+.tf_skip_kld_dump:
     xor r13d,r13d
 .tf_pr:
     cmp r13d,r12d
@@ -4609,7 +4914,13 @@ run_cli_request:
 .tf_next:
     add r15d,r12d
     jmp .tf_lp
-%endif
+.tf_done:
+    mov edi,[g_kld_dump_fd]
+    test edi,edi
+    js .cli_ret
+    mov eax,SYS_close
+    syscall
+    mov dword [g_kld_dump_fd],-1
 .cli_ret:
 
     pop r15
@@ -4630,8 +4941,93 @@ _start:
     mov qword [cli_ids_path],0
     mov dword [cli_max_new],64
     mov dword [cli_no_dflash],0
+    mov dword [g_wmma_i8],0
+    mov dword [g_kv8],0
     mov dword [cli_tf_n],0
     mov dword [g_save_taps],0
+    mov qword [g_kld_dump_path],0
+    mov dword [g_kld_dump_fd],-1
+
+    ; Check PLASM_WMMA_I8=0/1/2 (explicit), PLASM_WMMA_I8_DECODE=1 (fallback),
+    ; PLASM_KV8, and PLASM_KLD_DUMP in envp
+    lea r14,[r13 + r12*8 + 8]
+    xor r15d,r15d
+.env_lp:
+    mov rdi,[r14]
+    test rdi,rdi
+    jz .env_done
+    lea rsi,[env_wmma_i8_1]
+    call mp_str_eq
+    test eax,eax
+    jz .env_chk2
+    mov dword [g_wmma_i8],1
+    mov r15d,1
+    jmp .env_next
+.env_chk2:
+    mov rdi,[r14]
+    lea rsi,[env_wmma_i8_2]
+    call mp_str_eq
+    test eax,eax
+    jz .env_chk_dec
+    mov dword [g_wmma_i8],2
+    mov r15d,1
+    jmp .env_next
+.env_chk_dec:
+    mov rdi,[r14]
+    lea rsi,[env_wmma_i8_dec]
+    call mp_str_eq
+    test eax,eax
+    jz .env_chk0
+    test r15d,r15d
+    jnz .env_next
+    mov dword [g_wmma_i8],2
+    jmp .env_next
+.env_chk0:
+    mov rdi,[r14]
+    lea rsi,[env_wmma_i8_0]
+    call mp_str_eq
+    test eax,eax
+    jz .env_chk_kv8_1
+    mov dword [g_wmma_i8],0
+    mov r15d,1
+    jmp .env_next
+.env_chk_kv8_1:
+    mov rdi,[r14]
+    lea rsi,[env_kv8_1]
+    call mp_str_eq
+    test eax,eax
+    jz .env_chk_kv8_0
+    mov dword [g_kv8],1
+    jmp .env_next
+.env_chk_kv8_0:
+    mov rdi,[r14]
+    lea rsi,[env_kv8_0]
+    call mp_str_eq
+    test eax,eax
+    jz .env_chk_kld
+    mov dword [g_kv8],0
+    jmp .env_next
+.env_chk_kld:
+    mov rdi,[r14]
+    lea rsi,[env_kld_dump]
+    xor ecx,ecx
+.kld_pfx_lp:
+    mov al,[rsi+rcx]
+    test al,al
+    jz .kld_pfx_hit
+    cmp al,[rdi+rcx]
+    jne .env_next
+    inc rcx
+    jmp .kld_pfx_lp
+.kld_pfx_hit:
+    lea rax,[rdi+rcx]
+    cmp byte [rax],0
+    je .env_next
+    mov [g_kld_dump_path],rax
+.env_next:
+    add r14,8
+    jmp .env_lp
+.env_done:
 
     mov rbx,1
 .arg_lp:
@@ -4654,8 +5050,35 @@ _start:
     lea rsi,[opt_no_dflash]
     call mp_str_eq
     test eax,eax
-    jz .chk_ids
+    jz .chk_wmma_i8
     mov dword [cli_no_dflash],1
+    inc rbx
+    jmp .arg_lp
+.chk_wmma_i8:
+    mov rdi,[r13 + rbx*8]
+    lea rsi,[opt_wmma_i8]
+    call mp_str_eq
+    test eax,eax
+    jz .chk_wmma_i8_dec
+    mov dword [g_wmma_i8],1
+    inc rbx
+    jmp .arg_lp
+.chk_wmma_i8_dec:
+    mov rdi,[r13 + rbx*8]
+    lea rsi,[opt_wmma_i8_dec]
+    call mp_str_eq
+    test eax,eax
+    jz .chk_kv8
+    mov dword [g_wmma_i8],2
+    inc rbx
+    jmp .arg_lp
+.chk_kv8:
+    mov rdi,[r13 + rbx*8]
+    lea rsi,[opt_kv8]
+    call mp_str_eq
+    test eax,eax
+    jz .chk_ids
+    mov dword [g_kv8],1
     inc rbx
     jmp .arg_lp
 .chk_ids:
@@ -4672,7 +5095,6 @@ _start:
     inc rbx
     jmp .arg_lp
 .chk_num:
-%ifndef GFX1151                 ; --tf needs k_row_nll
     mov rdi,[r13 + rbx*8]
     lea rsi,[opt_tf]
     call mp_str_eq
@@ -4687,7 +5109,6 @@ _start:
     inc rbx
     jmp .arg_lp
 .chk_num2:
-%endif
     mov rdi,[r13 + rbx*8]
     call parse_u32_zstr
     test eax,eax
@@ -4701,6 +5122,20 @@ _start:
 %ifndef SERVE_CB
     lea rdi,[m_banner]
     call kfd_print_str
+    cmp dword [g_wmma_i8],0
+    je .no_i8_msg
+    lea rdi,[m_wmma_i8_on]
+    cmp dword [g_wmma_i8],2
+    jne .print_i8_msg
+    lea rdi,[m_wmma_i8_dec_on]
+.print_i8_msg:
+    call kfd_print_str
+.no_i8_msg:
+    cmp dword [g_kv8],0
+    je .no_kv8_msg
+    lea rdi,[m_kv8_on]
+    call kfd_print_str
+.no_kv8_msg:
 %endif
 
     call kfd_init
@@ -4734,32 +5169,44 @@ _start:
     COPY_K KSLOT_RMSNORM_Q8,        bk_rmsnorm_q8
     COPY_K KSLOT_POSTNORM_RES,      bk_postnorm_res
     COPY_K KSLOT_Q4K_WMMA_B16,      bk_q4k_wmma_b16
-    COPY_K KSLOT_QK_NORM_ROPE_KV,   bk_qk_norm_rope_kv
-    COPY_K KSLOT_GQA_GATE_Q8,       bk_gqa_gate_q8
+    COPY_K KSLOT_QK_NORM_ROPE_KV,     bk_qk_norm_rope_kv
+    COPY_K KSLOT_QK_NORM_ROPE_KV_KV8, bk_qk_norm_rope_kv_kv8
+    COPY_K KSLOT_GQA_GATE_Q8,         bk_gqa_gate_q8
+    COPY_K KSLOT_GQA_GATE_Q8_KV8,     bk_gqa_gate_q8_kv8
     COPY_K KSLOT_SWIGLU_Q8,         bk_swiglu_q8
     COPY_K KSLOT_LMHEAD_ARGMAX,     bk_lmhead_argmax
     COPY_K KSLOT_ARGMAX_PARTIALS,   bk_argmax_partials
     COPY_K KSLOT_DF_CONCAT_Q8,      bk_df_concat_q8
     COPY_K KSLOT_DF_BF16_MM,        bk_df_bf16_mm
+    COPY_K KSLOT_DF_BF16_MM_I8,     bk_df_bf16_mm_i8
     COPY_K KSLOT_DF_DYN_CONV_Q8,    bk_df_dyn_conv_q8
     COPY_K KSLOT_DF_QK_ROPE_KV,     bk_df_qk_rope_kv
     COPY_K KSLOT_DF_GQA_Q8,         bk_df_gqa_q8
     COPY_K KSLOT_DF_TOPK16_S1,      bk_df_topk16_s1
     COPY_K KSLOT_DF_TOPK16_S2,      bk_df_topk16_s2
     COPY_K KSLOT_Q4K_WMMA_PF,       bk_q4k_wmma_pf
-    COPY_K KSLOT_GQA_WMMA_PF,       bk_gqa_wmma_pf
-    COPY_K KSLOT_GQA_SPLITKV_S1,    bk_gqa_splitkv_s1
+    COPY_K KSLOT_GQA_WMMA_PF,          bk_gqa_wmma_pf
+    COPY_K KSLOT_GQA_WMMA_PF_I8,       bk_gqa_wmma_pf_i8
+    COPY_K KSLOT_GQA_WMMA_PF_KV8,      bk_gqa_wmma_pf_kv8
+    COPY_K KSLOT_GQA_WMMA_PF_I8_KV8,   bk_gqa_wmma_pf_i8_kv8
+    COPY_K KSLOT_GQA_SPLITKV_S1,       bk_gqa_splitkv_s1
+    COPY_K KSLOT_GQA_SPLITKV_S1_I8,    bk_gqa_splitkv_s1_i8
+    COPY_K KSLOT_GQA_SPLITKV_S1_KV8,   bk_gqa_splitkv_s1_kv8
+    COPY_K KSLOT_GQA_SPLITKV_S1_I8_KV8,bk_gqa_splitkv_s1_i8_kv8
     COPY_K KSLOT_GQA_SPLITKV_S2,    bk_gqa_splitkv_s2
     COPY_K KSLOT_Q4K_WMMA_PF_GU,    bk_q4k_wmma_pf_gu
     COPY_K KSLOT_EMBED_Q4K,         bk_embed_q4k
     COPY_K KSLOT_LOGIT_SAMPLE,      bk_logit_sample
 %ifndef GFX1151
     COPY_K KSLOT_GQA_DEC_S1,        bk_gqa_dec_s1
+    COPY_K KSLOT_GQA_DEC_S1_I8,     bk_gqa_dec_s1_i8
+    COPY_K KSLOT_GQA_DEC_S1_KV8,    bk_gqa_dec_s1_kv8
+    COPY_K KSLOT_GQA_DEC_S1_I8_KV8, bk_gqa_dec_s1_i8_kv8
     COPY_K KSLOT_GQA_DEC_S2,        bk_gqa_dec_s2
     COPY_K KSLOT_Q4K_WMMA_SK,       bk_q4k_wmma_sk
     COPY_K KSLOT_GATHER_ROWS,       bk_gather_rows
-    COPY_K KSLOT_ROW_NLL,           bk_row_nll
 %endif
+    COPY_K KSLOT_ROW_NLL,           bk_row_nll
 
     mov rdi,ACT_TOTAL_BYTES
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
