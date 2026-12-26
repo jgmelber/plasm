@@ -15,18 +15,18 @@
 ;
 ; Algorithm (slice_dim = 1024, full dim = 8192, 1 WG of 256 threads per token):
 ; Phase 1 (Split-K Reduce + 2-Level Lamport B128 Push — Waves 0..3 / tid < 128 only):
-; 128 threads x 8 floats = 1024 = slice_dim (wave-uniform, zero divergence!).
+; 128 threads x 8 floats = 1024 = slice_dim (wave-uniform, zero divergence).
 ; Each thread tid = 0..127 reduces split_k (e.g. 8) slices of 8 F32s from
 ; sk_partials[k, b, tid*8 .. +7] (2x-unrolled, 4 B128 loads in flight),
 ; RNE-packs to 4 sanitized BF16 dwords (v[16:19], -0.0 -> +0.0), and pushes
-; 16B to ONLY the 3 same-parity remote-package peers ((my_rank+2,+4,+6)&7)
+; 16B to only the 3 same-parity remote-package peers ((my_rank+2,+4,+6)&7)
 ; + self (inbox[my_rank]) via G1250_GLOBAL_STORE_B128_SYS .
 ; Phase 2 (Spin-Wait + Intra-Package DPX Forward + AllGather — ALL 256 threads):
 ; Each thread tid = 0..255 owns 4 contiguous 8-float chunks of dim=8192:
 ; - Chunk c (c = 0..3): elements [c*2048 + tid*8 .. +7]
-; - Comes from inbox rank r = 2*c + (tid >> 7), local off (tid & 127)*16!
+; - Comes from inbox rank r = 2*c + (tid >> 7), local off (tid & 127)*16
 ; (Proof: for tid<128, r=2c -> elem = 2c*1024 + tid*8 = c*2048 + tid*8;
-; for tid>=128, r=2c+1 -> elem = (2c+1)*1024 + (tid-128)*8 = c*2048 + tid*8!)
+; for tid>=128, r=2c+1 -> elem = (2c+1)*1024 + (tid-128)*8 = c*2048 + tid*8)
 ; Spins on my_inbox for its 4 ranks with 4x R4_S_NOP 15 backoff + 0x04000000
 ; timeout guard, unpacking directly into v[32:63].
 ; Same-parity waves ((my_rank ^ wave_half) & 1 == 0) immediately forward each
@@ -223,7 +223,7 @@ bits 64
 %endmacro
 
 %if LAMP_INTER_FP8
-; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS!).
+; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS).
 %macro G1250_WAVE32_MAX_F32 4           ; v_val, v_lane, v_t0, v_t1
     %assign _xor 1
     %rep 5
@@ -546,12 +546,12 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     14, 0x39000000             ; v14 = 1.0f / 8192.0f (exact 2^-13)
     R4_V_MOV_B32_E32     15, R_IMM(0)               ; v15 = 0 (LDS load base)
 
-    ; Determine wave_half: s52 = (tid >= 128) ? 1 : 0 (uniform per Wave32!)
+    ; Determine wave_half: s52 = (tid >= 128) ? 1 : 0 (uniform per Wave32)
     R4_V_LSHRREV_B32_E32 2, R_IMM(7), 0
     R4_V_READFIRSTLANE_B32 52, 2                    ; s52 = 0 (Waves 0..3) or 1 (Waves 4..7)
 
     ; ========================================================================
-    ; Phase 1: Split-K Reduce (sk) + Lamport B128 AG Push (Waves 0..3 only!)
+    ; Phase 1: Split-K Reduce (sk) + Lamport B128 AG Push (Waves 0..3 only)
     ; ========================================================================
     R4_S_CMP_EQ_U32      52, R_IMM(0)
     R4_S_CBRANCH_SCC0    .phase2
@@ -614,7 +614,7 @@ times (256 - 64) db 0
     ; into s[32:37] overlapped with BF16 packing ALU
     R4_S_MOV_B32_LIT     24, 0x50
     R4_S_ADD_CO_U32      38, 0, 24
-    R4_S_ADD_CO_CI_U32   39, 1, R_IMM(0)            ; s[38:39] = &kernarg.inbox_p0 (preserves s[46:47]!)
+    R4_S_ADD_CO_CI_U32   39, 1, R_IMM(0)            ; s[38:39] = &kernarg.inbox_p0 (preserves s[46:47])
     %assign _k 0
     %rep 3
     R4_S_ADD_CO_U32      24, 18, R_IMM((_k + 1) * 2)
@@ -627,7 +627,7 @@ times (256 - 64) db 0
     %endrep
 
 %if LAMP_INTER_FP8
-    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction!)
+    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction)
     ; 1) Local max_abs across 8 reduced F32s v[32:39] -> v2, then 5-step Wave32 ds_bpermute max
     R4_V_AND_B32_E32     2, 59, 32
     %assign _j 1
@@ -645,18 +645,18 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .p1_exp_ok
     R4_S_MOV_B32         71, R_IMM(8)
 .p1_exp_ok:
-    R4_S_SUB_CO_U32      71, 71, R_IMM(7)           ; s71 = e8m0 (1..248, never 0x80008000!)
+    R4_S_SUB_CO_U32      71, 71, R_IMM(7)           ; s71 = e8m0 (1..248, never 0x80008000)
     R4_S_MOV_B32_LIT     72, 254
     R4_S_SUB_CO_U32      72, 72, 71
     R4_S_LSHL_B32        72, 72, R_IMM(23)          ; s72 = inv_S = 2^(127 - e8m0)
 
-    ; 3) Pack 8 reduced F32s -> 2 sanitized FP8 dwords in v[16:17] (8B = 1x B64_SYS, RESERVED!)
+    ; 3) Pack 8 reduced F32s -> 2 sanitized FP8 dwords in v[16:17] (8B = 1x B64_SYS, RESERVED)
     G1250_PACK_4F32_TO_FP8_RO 16, 32, 33, 34, 35
     G1250_PACK_4F32_TO_FP8_RO 17, 36, 37, 38, 39
-    R4_V_MOV_B32_E32     18, 71                     ; v18 = {e8m0, 0, 0, 0} (RESERVED!)
+    R4_V_MOV_B32_E32     18, 71                     ; v18 = {e8m0, 0, 0, 0} (RESERVED)
 
-    ; Push offsets: payload at cur_slot + my_rank*msg_bytes + b*2048 + tid*8 (v3 RESERVED!)
-    ; scale at cur_slot + my_rank*msg_bytes + b*2048 + 1024 + wave_id*4 (v19 RESERVED!)
+    ; Push offsets: payload at cur_slot + my_rank*msg_bytes + b*2048 + tid*8 (v3 RESERVED)
+    ; scale at cur_slot + my_rank*msg_bytes + b*2048 + 1024 + wave_id*4 (v19 RESERVED)
     R4_S_MUL_I32         24, 18, 50                 ; s24 = my_rank * msg_bytes
     R4_S_ADD_CO_U32      24, 19, 24                 ; s24 = cur_slot_bytes + my_rank * msg_bytes
     R4_S_LSHL_B32        25, 2, R_IMM(11)           ; s25 = b * 2048
@@ -715,8 +715,8 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0                          ; ensure s[48:49] = my_inbox & s[46:47] = twin_inbox valid
 
 %if LAMP_INTER_FP8
-    ; v10 = wave_half * msg_bytes + b * 2048 + (tid & 127) * 8 (FP8 payload base, reused in Phase 3d!)
-    ; v28 = wave_half * msg_bytes + b * 2048 + ((tid & 127) >> 5) * 4 (FP8 scale base, reused in Phase 3d!)
+    ; v10 = wave_half * msg_bytes + b * 2048 + (tid & 127) * 8 (FP8 payload base, reused in Phase 3d)
+    ; v28 = wave_half * msg_bytes + b * 2048 + ((tid & 127) >> 5) * 4 (FP8 scale base, reused in Phase 3d)
     R4_S_MOV_B32_LIT     25, 127
     R4_V_AND_B32_E32     5, 25, 0                   ; v5 = tid & 127
     R4_V_LSHRREV_B32_E32 6, R_IMM(5), 5             ; v6 = w_in_half (0..3)
@@ -728,7 +728,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off (FP8 payload)
     R4_V_ADD_NC_U32_E32  28, 24, 6                  ; v28 = base_scale_off (FP8 scale)
 
-    ; Disjoint vaddr regs v[24:27] (payload) & v[76:79] (scale) for async DPX forwards!
+    ; Disjoint vaddr regs v[24:27] (payload) & v[76:79] (scale) for async DPX forwards
     R4_V_ADD_NC_U32_E32  24, 19, 10                 ; v24 = chunk 0 payload off
     R4_V_ADD_NC_U32_E32  25, 56, 24                 ; v25 = chunk 1 payload off (+2 * msg_bytes)
     R4_V_ADD_NC_U32_E32  26, 56, 25                 ; v26 = chunk 2 payload off (+4 * msg_bytes)
@@ -739,7 +739,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  78, 56, 77                 ; v78 = chunk 2 scale off
     R4_V_ADD_NC_U32_E32  79, 56, 78                 ; v79 = chunk 3 scale off
 
-    ; Uniform wave check: s58 == 0 iff (my_rank & 1) == wave_half (same-parity -> DPX forward!)
+    ; Uniform wave check: s58 == 0 iff (my_rank & 1) == wave_half (same-parity -> DPX forward)
     R4_S_XOR_B32         58, 18, 52
     R4_S_AND_B32         58, 58, R_IMM(1)
     R4_S_MOV_B32_LIT     51, 0x04000000             ; s51 = spin-timeout guard (~1-2s)
@@ -756,15 +756,15 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        24, 2, R_IMM(11)           ; s24 = b * 2048
     R4_S_MUL_I32         25, 52, 50                 ; s25 = wave_half * msg_bytes
     R4_S_ADD_CO_U32      24, 24, 25                 ; s24 = wave_half * msg_bytes + b * 2048
-    R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off (reused in Phase 3d!)
+    R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off (reused in Phase 3d)
 
-    ; Disjoint vaddr regs v[24:27] & disjoint vdata regs v[64:79] for async DPX forwards!
+    ; Disjoint vaddr regs v[24:27] & disjoint vdata regs v[64:79] for async DPX forwards
     R4_V_ADD_NC_U32_E32  24, 19, 10                 ; v24 = chunk 0 off (cur_slot + base_rank_off)
     R4_V_ADD_NC_U32_E32  25, 56, 24                 ; v25 = chunk 1 off (+2 * msg_bytes)
     R4_V_ADD_NC_U32_E32  26, 56, 25                 ; v26 = chunk 2 off (+4 * msg_bytes)
     R4_V_ADD_NC_U32_E32  27, 56, 26                 ; v27 = chunk 3 off (+6 * msg_bytes)
 
-    ; Uniform wave check: s58 == 0 iff (my_rank & 1) == wave_half (same-parity -> DPX forward!)
+    ; Uniform wave check: s58 == 0 iff (my_rank & 1) == wave_half (same-parity -> DPX forward)
     R4_S_XOR_B32         58, 18, 52
     R4_S_AND_B32         58, 58, R_IMM(1)
     R4_S_MOV_B32_LIT     51, 0x04000000             ; s51 = spin-timeout guard (~1-2s)

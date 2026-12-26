@@ -2,11 +2,11 @@
 ; muse_spark/dflash2/kernels/k_df_reduce_splitk_w8g.asm
 ; GFX1250 Small-Grid (8 WGs) Split-K F32 Reduction
 ;
-; Shrinks grid from ceil(total_elems/256) WGs (64-256 WGs) -> 8 WGs!
+; Shrinks grid from ceil(total_elems/256) WGs (64-256 WGs) -> 8 WGs
 ; 1 WG = 512 threads (16 Wave32s), 4 F32s/thread (GLOBAL_LOAD_B128),
 ; 8 WGs = 16384 F32s/iter (64 KiB/iter). Grid-stride loop handles arbitrary
 ; total_elems divisible by 4. 4x-unrolled tree reduction matches k_reduce_splitk
-; bit-for-bit!
+; bit-for-bit
 ;
 ; Kernarg (32B, exact same ABI as k_reduce_splitk.asm):
 ; +0x00: u64 C_out (f32[total_elems])

@@ -11,7 +11,7 @@
 ;   - PERF: Replaced 16x11 = 176 VALU manual BF16 packing ops with 16x G1250_V_CVT_PK_BF16_F32.
 ;   - PERF: Replaced 16x GLOBAL_STORE_B32 with 8x G1250_GLOBAL_STORE_B64.
 ;   - PERF: Double-buffered 32B LDS reduction slot (64B LDS, slot = (k & 1) * 32)
-;     eliminating the 2nd s_barrier per expert (up to 8 barriers saved!).
+;     eliminating the 2nd s_barrier per expert (up to 8 barriers saved).
 ;
 ; Kernarg (64B, unchanged ABI):
 ;   +0x00: u64 out_bf16      (bf16[M, 8192])
@@ -30,7 +30,7 @@ bits 64
 
 %define WAIT_VA_VDST    G1250_S_WAIT_ALU 0x0f9f
 
-; Proper gfx1250 16-VGPR granularity: 112 VGPRs -> (7-1)=6 -> rsrc1=0xc00f0006 (4 WGs/CU!)
+; Proper gfx1250 16-VGPR granularity: 112 VGPRs -> (7-1)=6 -> rsrc1=0xc00f0006 (4 WGs/CU)
 G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x0000
 
     R4_S_MOV_B32         2, S_TTMP9
@@ -65,7 +65,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
 
     R4_S_MOV_B32_LIT     46, 0x39000000             ; 1.0f / 8192.0f
 
-    ; Pre-issue ALL valid tile_local_e[slot >> 4] loads into s[48:55] before the k=0..7 loop!
+    ; Pre-issue ALL valid tile_local_e[slot >> 4] loads into s[48:55] before the k=0..7 loop
     %assign _p 0
     %rep 8
     R4_S_LSHR_B32        36, (20 + _p), R_IMM(31)
@@ -86,7 +86,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     %assign _a _a + 1
     %endrep
     WAIT_VA_VDST                                    ; gfx1250 hazard fix: v1/v2/v12/v13 -> VMEM/DS
-    R4_S_WAIT_KMCNT      0                          ; all tile_local_e[] arrived!
+    R4_S_WAIT_KMCNT      0                          ; all tile_local_e[] arrived
 
     %assign _k 0
     %rep 8
@@ -115,7 +115,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     R4_GLOBAL_LOAD_B128  (48 + 4*_i), 1, 40, (4096 * _i)
     %assign _i _i + 1
     %endrep
-    ; Wait for x (8 exp_norm loads stay in flight during sum_sq reduction!)
+    ; Wait for x (8 exp_norm loads stay in flight during sum_sq reduction)
     R4_S_WAIT_LOADCNT    8
 
     R4_V_MOV_B32_E32     4, R_IMM(0)
@@ -171,7 +171,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     %assign _k _k + 1
     %endrep
 
-    ; Hardware RNE BF16 pack (16 instructions instead of 176!)
+    ; Hardware RNE BF16 pack (16 instructions instead of 176)
     %assign _j 0
     %rep 16
     G1250_V_CVT_PK_BF16_F32 (16 + _j), R_VSRC(80 + 2*_j), R_VSRC(81 + 2*_j)
@@ -179,7 +179,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     %endrep
     WAIT_VA_VDST                                    ; gfx1250 hazard fix: VALU v[16:31] -> VMEM store
 
-    ; 8x B64 coalesced stores (instead of 16x B32!)
+    ; 8x B64 coalesced stores (instead of 16x B32)
     %assign _i 0
     %rep 8
     G1250_GLOBAL_STORE_B64 2, (16 + 2*_i), 4, (2048 * _i)

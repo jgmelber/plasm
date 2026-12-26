@@ -6,7 +6,7 @@
 ; Optimizations vs k_lamport_ag_postffn_tail_1hop_b8.asm:
 ; 1. Hide SCOPE_SYS clr_slot clears (4x B128_SYS) BEFORE .ag_spin_all so they
 ; drain 100% in parallel with the 8-GPU XGMI RTT (Waves 4..7 clear even
-; during Waves 0..3's Phase 1!).
+; during Waves 0..3's Phase 1).
 ; 2. Prefetch post_ffn_w (v[80:95]) & res_gate_w (v[96:111]) before Phase 3a.
 ; 3. 4-way interleaved res_gate transcendental pipeline (4x V_EXP_F32,
 ; 4x V_RCP_F32, 4x V_RSQ_F32) + double-buffered x_hidden B128 loads.
@@ -338,7 +338,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 48, 0
 
     ; ========================================================================
-    ; Phase 2: Issue clr_slot clears + prefetch post_ffn_w/res_gate_w BEFORE spin!
+    ; Phase 2: Issue clr_slot clears + prefetch post_ffn_w/res_gate_w BEFORE spin
     ; ========================================================================
 .phase2:
     R4_S_WAIT_KMCNT      0
@@ -351,7 +351,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      24, 24, 25
     R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off
 
-    ; OPT 1: Issue 4x clr_slot B128_SYS clears NOW so they overlap XGMI RTT!
+    ; OPT 1: Issue 4x clr_slot B128_SYS clears NOW so they overlap XGMI RTT
     R4_V_ADD_NC_U32_E32  9, 20, 10
     R4_V_MOV_B32_LIT     20, 0x80008000
     R4_V_MOV_B32_LIT     21, 0x80008000
@@ -366,7 +366,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  9, 56, 9
     G1250_GLOBAL_STORE_B128_SYS 9, 20, 48, 0
 
-    ; OPT 2: Prefetch post_ffn_w (v[80:95]) & res_gate_w (v[96:111]) during XGMI RTT!
+    ; OPT 2: Prefetch post_ffn_w (v[80:95]) & res_gate_w (v[96:111]) during XGMI RTT
     R4_GLOBAL_LOAD_B128  80, 11, 10, 0
     R4_GLOBAL_LOAD_B128  84, 11, 10, 4096
     R4_GLOBAL_LOAD_B128  88, 11, 10, 8192
@@ -416,8 +416,8 @@ times (256 - 64) db 0
 
 .ag_got_all:
     ; ========================================================================
-    ; Phase 3a: post_ffn_norm (post_ffn_w ALREADY in v[80:95], zero load wait!)
-    ; Also prefetch x_hidden chunk 0 (v[64:71]) right away!
+    ; Phase 3a: post_ffn_norm (post_ffn_w ALREADY in v[80:95], zero load wait)
+    ; Also prefetch x_hidden chunk 0 (v[64:71]) right away
     ; ========================================================================
     R4_GLOBAL_LOAD_B128  64, 1, 4, 0
     R4_GLOBAL_LOAD_B128  68, 1, 4, 16
@@ -475,7 +475,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3b: Double-Buffered x_hidden + 4-Way Interleaved res_gate_ffn
-    ; (res_gate_w ALREADY in v[96:111]!)
+    ; (res_gate_w ALREADY in v[96:111])
     ; ========================================================================
     R4_V_MOV_B32_E32     2, R_IMM(0)
 
@@ -515,7 +515,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3c: Optional Next-Layer input_layernorm -> out_bf16[b, :]
-    ; Overlap next_inorm_w loads with LDS barrier; NO mid-kernel S_WAIT_STORECNT!
+    ; Overlap next_inorm_w loads with LDS barrier; NO mid-kernel S_WAIT_STORECNT
     ; ========================================================================
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done
@@ -558,7 +558,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; Non-destructive compute + RNE pack -> v[64:79] (does NOT touch v[32:63]!)
+    ; Non-destructive compute + RNE pack -> v[64:79] (does NOT touch v[32:63])
     %assign _d 0
     %rep 16
     R4_V_LSHLREV_B32_E32 112, R_IMM(16), (80 + _d)

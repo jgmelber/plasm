@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q6k.asm - RDNA4 (gfx1201) Deduplicated B=4 MoE Down Q6_K
-; Same 64-byte kernarg ABI as k_moe_dn_q5k.asm (K=512 = 2 super-blocks!).
+; Same 64-byte kernarg ABI as k_moe_dn_q5k.asm (K=512 = 2 super-blocks).
 ; ============================================================================
 bits 64
 %include "rdna4_gfx12.inc"
@@ -69,7 +69,7 @@ times (256 - 64) db 0
     R4_V_CVT_F32_I32_E32 7, R_VSRC(7)
     R4_V_MUL_F32_E32     7, R_VSRC(4), 7            ; v7 = d * sc
 
-    ; Unpack q6_i8x4 into v10 ONCE for all active tokens!
+    ; Unpack q6_i8x4 into v10 ONCE for all active tokens
     R4_V_LSHRREV_B32_E32 10, R_VSRC(24), 5
     R4_V_AND_B32_E32     10, 50, 10
     R4_V_LSHRREV_B32_E32 11, R_VSRC(25), 6

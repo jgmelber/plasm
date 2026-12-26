@@ -91,7 +91,7 @@ times (256 - 64) db 0
 ;
 ; Groups 8 rows x Top-4 local routed experts (from k_router_topk4_prefill)
 ; into a compact, deterministic active-expert plan in rank-local VRAM with
-; ZERO host synchronization, ZERO LDS, ZERO barriers, and ZERO atomics.
+; zero host synchronization, zero LDS, zero barriers, and zero atomics.
 ;
 ; Input (from k_router_topk4_prefill, MM_ROUTE_BYTES = 64B stride per row):
 ;   local_ids[row * 16 + slot] : i32 in [0..31] if local to EP4 rank, else -1
@@ -190,7 +190,7 @@ times (256 - 64) db 0
     R4_V_READFIRSTLANE_B32 13, 19                   ; s13 = w[k]
     R4_S_LSHR_B32        15, 10, R_IMM(2)           ; s15 = row = k >> 2 (0..7)
 
-    ; Activate ONLY expert lane e == s12
+    ; Activate only expert lane e == s12
     R4_V_CMP_EQ_U32_E32  12, 0
     R4_S_AND_SAVEEXEC_B32 14, S_VCC_LO
     R4_V_READFIRSTLANE_B32 16, 4                    ; s16 = cur cnt (0..7)

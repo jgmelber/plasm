@@ -9,19 +9,19 @@
 ; double-buffered 2-slot per-wave LDS V-transpose, fast 9-op RTN 2-term
 ; BF16 packing, interleaved V_EXP + O-rescale, software-pipelined K/V loads).
 ; - Splits [t_start .. t_end) across `n_splits` workgroups per (tok, kv_h)
-; (e.g. n_splits=6 -> 96 WGs = 1x CUs, n_splits=12 -> 192 WGs = 2x CUs!),
+; (e.g. n_splits=6 -> 96 WGs = 1x CUs, n_splits=12 -> 192 WGs = 2x CUs),
 ; and within each WG across WAVES Wave32s (default WAVES=8 -> block_x=256,
 ; lds_bytes=18432; optional -DWAVES=4 -> block_x=128, lds_bytes=9216).
 ; - Merges internal WG waves in LDS and writes partial (o[0..63], m_log2, l)
 ; into ws.sk_partials at (q_idx * n_splits + split_id) * 320 bytes.
-; Note: m_log2 is in base-2 (log2) units for direct V_EXP_F32 in Pass 2!
+; Note: m_log2 is in base-2 (log2) units for direct V_EXP_F32 in Pass 2
 ;
 ; 64B Kernarg ABI (100% identical to k_gqa_verify_splitkv_bf16_b8.asm):
 ; +0x00: u64 partials (ws.sk_partials, stride 320B per (q_idx, split_id))
 ; +0x08: u64 qkv_in (ws.q_rot, f32[B, q_heads_pg, 64])
 ; +0x10: u64 k_cache (bf16[max_seq, kv_heads_pg, 64])
 ; +0x18: u64 v_cache (bf16[max_seq, kv_heads_pg, 64])
-; +0x20: u32 base_pos (IB-patchable!)
+; +0x20: u32 base_pos (IB-patchable)
 ; +0x24: u32 B
 ; +0x28: u32 is_full_attn (0 = SWA window=2048, 1 = Full)
 ; +0x2C: u32 q_heads_pg (16)
@@ -65,7 +65,7 @@ bits 64
     dd (0x02000000 | (((128 + (%3)) & 0x1FF) << 9) | ((256 + (%2)) & 0x1FF))
 %endmacro
 
-; Fast 9-op RTN 2-Term BF16 Pack (<= 1 BF16 ULP exact parity!):
+; Fast 9-op RTN 2-Term BF16 Pack (<= 1 BF16 ULP exact parity):
 ; Expects: vcc = (lane_row >= 8), s26 = 0x00007FFF, s27 = 0xFFFF0000, s28 = 0x07060302
 ; Clobbers: v13, v14, v15
 %macro PACK_2TERM_BF16_PAIR 3 ; vdst, v_even, v_odd
@@ -203,7 +203,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      24, 23
     R4_S_CBRANCH_SCC1    .wg_nonempty
 
-    ; Empty WG fast path (ZERO barriers!): wave 0 writes (m=-inf, l=0) for all 8 Q heads
+    ; Empty WG fast path (zero barriers): wave 0 writes (m=-inf, l=0) for all 8 Q heads
     R4_S_CMP_EQ_U32      3, R_IMM(0)
     R4_S_CBRANCH_SCC1    .empty_wg_w0
     R4_S_ENDPGM

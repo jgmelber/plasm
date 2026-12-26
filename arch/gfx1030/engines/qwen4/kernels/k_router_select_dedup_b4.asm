@@ -1,8 +1,8 @@
 ; ============================================================================
 ; qwen4/kernels/k_router_select_dedup_b4.asm - RDNA4 (gfx1201) Fused B=4 Router
-;   Softmax + Top-8 + Expert Deduplication in ONE 256-thread workgroup!
+;   Softmax + Top-8 + Expert Deduplication in ONE 256-thread workgroup
 ;
-; Eliminates 40 serial dispatches & 40 serial barriers/step!
+; Eliminates 40 serial dispatches & 40 serial barriers/step
 ; LDS (3584 bytes):
 ;   +0x000: prob[256]     (1024B)
 ;   +0x400: red_val[256]  (1024B)
@@ -76,7 +76,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     4, R_IMM(0)
     R4_DS_LOAD_B32       5, 4, 0x400
     R4_S_WAIT_DSCNT      0
-    R4_S_BARRIER                                    ; all waves read LDS[0x400] before wave 0 overwrites it!
+    R4_S_BARRIER                                    ; all waves read LDS[0x400] before wave 0 overwrites it
 
     ; 2. exp(logit - max) & sum reduction
     R4_V_SUB_F32_E32     2, R_VSRC(2), 5
@@ -108,14 +108,14 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     4, R_IMM(0)
     R4_DS_LOAD_B32       5, 4, 0x400
     R4_S_WAIT_DSCNT      0
-    R4_S_BARRIER                                    ; all waves read LDS[0x400] before wave 0 overwrites it!
+    R4_S_BARRIER                                    ; all waves read LDS[0x400] before wave 0 overwrites it
     R4_V_RCP_F32_E32     5, R_VSRC(5)
     R4_V_MUL_F32_E32     2, R_VSRC(2), 5
     R4_DS_STORE_B32      1, 2, 0x000
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; 3. Select top-8 -> write topk_ids, topk_w AND LDS[0xC00 + tok*32 + k*4]!
+    ; 3. Select top-8 -> write topk_ids, topk_w AND LDS[0xC00 + tok*32 + k*4]
     R4_V_MOV_B32_E32     10, R_IMM(0)
     R4_S_MOV_B32         14, R_IMM(0)
 .topk_lp:
@@ -211,7 +211,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      20, R_IMM(4)
     R4_S_CBRANCH_SCC1    .tok_lp
 
-    ; === 5. Fused Expert Deduplication on LDS[0xC00..0xC7F] (thread 0)! ===
+    ; === 5. Fused Expert Deduplication on LDS[0xC00..0xC7F] (thread 0) ===
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 0
     R4_S_AND_SAVEEXEC_B32 13, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .dedup_out

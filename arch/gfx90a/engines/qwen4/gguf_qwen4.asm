@@ -703,7 +703,7 @@ qwen4_load_models:
     RESOLVE_BLK s_hc_fdi,    Q4Layer.hc_ffn_down_inject
     RESOLVE_BLK s_hc_fu,     Q4Layer.hc_ffn_up
 
-    ; Check if full attention: (il & 3) == 3 OR il == 40 (MTP layer!)
+    ; Check if full attention: (il & 3) == 3 OR il == 40 (MTP layer)
     cmp r13d,40
     je .is_full
     mov eax,r13d
@@ -800,7 +800,7 @@ qwen4_load_models:
     jb .layer_lp
 
     ; 6. Build compact 64K Q4_0 draft head (75.5 MB) in VRAM from host mmap output.weight
-    mov rdi,0x4800000           ; 75,497,472 bytes (exact!)
+    mov rdi,0x4800000           ; 75,497,472 bytes (exact)
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
     call kfd_alloc
     test rax,rax
@@ -815,8 +815,8 @@ qwen4_load_models:
     mov rcx,(65536 * 64)
     call repack_q8_to_q4
 
-    ; 6b. Repack heavy Q8_0 trunk projections + output.weight -> Q4_0 (-956.5 MB/step DRAM!)
-    ;     Keep hc_* at Q8_0 for peak MTP=3 draft acceptance!
+    ; 6b. Repack heavy Q8_0 trunk projections + output.weight -> Q4_0 (-956.5 MB/step DRAM)
+    ;     Keep hc_* at Q8_0 for peak MTP=3 draft acceptance
     ;     Attn/GDN/Shexp (790.5 MB) + output.weight (286.1 MB) = 1,076.6 MB
     mov rdi,0x45000000          ; 1104 MiB VRAM buffer
     mov rsi,KFD_ALLOC_VRAM_PUBLIC
@@ -911,9 +911,9 @@ qwen4_load_models:
 .rtr_lp:
     mov rsi,[rbx+Q4Layer.ffn_gate_inp]
     sub rsi,[g_vram_weights]
-    add rsi,[s1_data]           ; src F32 in host RAM!
+    add rsi,[s1_data]           ; src F32 in host RAM
     mov rdi,r14
-    mov [rbx+Q4Layer.ffn_gate_inp],rdi  ; replace with BF16 GPU VA!
+    mov [rbx+Q4Layer.ffn_gate_inp],rdi  ; replace with BF16 GPU VA
     mov ecx,(256 * 2048)
 .rtr_cvt:
     mov eax,[rsi]

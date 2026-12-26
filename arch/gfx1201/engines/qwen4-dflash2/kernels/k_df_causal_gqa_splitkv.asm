@@ -5,13 +5,13 @@
 ; Replaces single-wave sequential k_df_causal_gqa.asm:
 ;   - GQA-8 Grouped: 1 WG (block_x = 64 = 2 Wave32s) handles ALL 8 Q heads of
 ;     a (tok, kvh) group simultaneously (Wave 0: Q heads kvh*8+0..3,
-;     Wave 1: Q heads kvh*8+4..7), sharing K/V loads in L0/L1 (8x less KV BW!).
+;     Wave 1: Q heads kvh*8+4..7), sharing K/V loads in L0/L1 (8x less KV BW).
 ;   - 128-bit coalesced vector loads: each lane (0..31) owns 4 contiguous dims
-;     (d = lane*4 .. lane*4+3) -> 1 GLOBAL_LOAD_B128 for K and 1 for V!
-;   - ZERO LDS and ZERO s_barrier in the entire kernel! Wave32 dot reductions
+;     (d = lane*4 .. lane*4+3) -> 1 GLOBAL_LOAD_B128 for K and 1 for V
+;   - zero LDS and zero s_barrier in the entire kernel. Wave32 dot reductions
 ;     use 4 single-cycle DPP ops + 1 ds_bpermute_b32(lane ^ 16).
 ;   - Split-KV across n_splits = (1 << split_shift) WGs per (tok, kvh) saturates
-;     all 64 CUs on Navi 48 even at L_ctx = 512..2048!
+;     all 64 CUs on Navi 48 even at L_ctx = 512..2048
 ;
 ; Outputs partial (acc[128], m, l) per (tok, h, sp) to feed k_df_gqa_reduce.asm:
 ;   partial_acc[ ((tok*16 + h) * n_splits + sp) * 128 + d ]  (float)
@@ -39,8 +39,8 @@ bits 64
 RDNA4_KERNEL_DESC 256, 80, 0, 60, 0, 0x80
 times (256 - 64) db 0
 
-; 4-way interleaved Wave32 sum reduction (v50..v53) -> ALL 32 lanes hold exact full sum!
-; Uses v54 = (lane ^ 16) * 4, clobbers v55..v58. ZERO LDS, ZERO barriers!
+; 4-way interleaved Wave32 sum reduction (v50..v53) -> ALL 32 lanes hold exact full sum
+; Uses v54 = (lane ^ 16) * 4, clobbers v55..v58. zero LDS, zero barriers
 %macro WAVE32_RED4_ALL 0
     R4_V_ADD_F32_DPP     50, 50, 50, 0x00B1
     R4_V_ADD_F32_DPP     51, 51, 51, 0x00B1
@@ -147,7 +147,7 @@ times (256 - 64) db 0
 .kend_ok:
 
     ; Precompute lane offsets:
-    ; v1  = (tid & 31) * 16  (byte offset for 128-bit load/store of 4 contiguous dims!)
+    ; v1  = (tid & 31) * 16  (byte offset for 128-bit load/store of 4 contiguous dims)
     ; v54 = ((tid & 31) ^ 16) * 4  (bpermute peer addr for Wave32 sum)
     ; v59 = (tid >> 5)       (wave_id: 0 or 1)
     R4_V_AND_B32_E32     1,  R_IMM(31), 0
@@ -202,7 +202,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     33, 2047                   ; ring mask
 
     ; ========================================================================
-    ; Main Split-KV Loop: k_idx = s31 .. s32-1 (ZERO BARRIERS, 128-bit K/V!)
+    ; Main Split-KV Loop: k_idx = s31 .. s32-1 (zero barriers, 128-bit K/V)
     ; ========================================================================
 .kv_loop:
     R4_S_CMP_LT_U32      31, 28                     ; k_idx < n_ctx?
@@ -251,7 +251,7 @@ times (256 - 64) db 0
     R4_V_FMAC_F32_E32    52, R_VSRC(13), 45
     R4_V_FMAC_F32_E32    53, R_VSRC(17), 45
 
-    ; Wave32 DPP + bpermute reduction (ZERO BARRIERS!)
+    ; Wave32 DPP + bpermute reduction (zero barriers)
     WAVE32_RED4_ALL
 
     ; Online softmax update for all 4 heads in this wave

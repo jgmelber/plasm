@@ -259,7 +259,7 @@ def test_dspark_rope_ring_ctx_and_query():
         b_kr.write_array(np.full((ring_slots, n_kv, d), 0xDEAD, dtype=np.uint16))
         b_vr.write_array(np.full((ring_slots, n_kv, d), 0xDEAD, dtype=np.uint16))
 
-        # Mode 0: context KV ring update (pos 16 wraps to slot 0, overwriting pos 0!)
+        # Mode 0: context KV ring update (pos 16 wraps to slot 0, overwriting pos 0)
         ka0 = struct.pack(
             "<11Q6I",
             0,

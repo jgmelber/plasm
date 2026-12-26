@@ -1,10 +1,10 @@
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ag_bf16_8gpu.asm
-; Zero-Barrier Lamport 8-GPU BF16 AllGather (512 -> 4096) + Self-Clear!
+; Zero-Barrier Lamport 8-GPU BF16 AllGather (512 -> 4096) + Self-Clear
 ;
 ; For peer == my_rank: copies local_in[m] -> dst_out[m, peer*512]
 ; For peer != my_rank: polls own_ag_inbox[ag_slot][peer][m], stores to dst_out,
-; and clears own_ag_inbox[ag_slot][peer][m] to 0x80008000!
+; and clears own_ag_inbox[ag_slot][peer][m] to 0x80008000
 ;
 ; Kernarg (48B):
 ; +0x00: u64 own_ag_inbox (ag_inbox[my_rank])

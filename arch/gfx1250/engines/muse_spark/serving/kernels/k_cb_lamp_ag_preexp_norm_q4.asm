@@ -457,7 +457,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     (60 + _c), R_VSRC(14)      ; keep the q4 dword for the tile row(s)
 %endif
 
-    ; Coalesce 4 scale bytes (lanes +0, +4, +8, +12) -> 1x B32 store on lanes 0 and 16!
+    ; Coalesce 4 scale bytes (lanes +0, +4, +8, +12) -> 1x B32 store on lanes 0 and 16
     R4_DS_BPERMUTE_B32   45, 57, 12
     R4_DS_BPERMUTE_B32   46, 58, 12
     R4_DS_BPERMUTE_B32   47, 59, 12

@@ -18,14 +18,14 @@
 //         * 2x ds_store_b128 (0 bank conflicts) to dump 16x16 partial accumulators per wave
 //         * 1 single uniform wg_barrier() in the entire kernel
 //         * Strided-by-8 row assignment (r = wave, wave + 8 < active_r): for M <= 8
-//           (M=6, M=5), every active row executes on its own dedicated wave in parallel!
+//           (M=6, M=5), every active row executes on its own dedicated wave in parallel
 //         * Lanes 0..15 read k=0..3 at r_phys=r, lanes 16..31 read k=4..7 at r_phys=r^1:
 //           ALL 32 LDS banks hit once per load -> 2x bank-conflict-free ds_load_2addr_stride64_b32
-//           followed by 1x v_permlane_xor_b32(16) + f32 add for deterministic 8-way tree sum!
+//           followed by 1x v_permlane_xor_b32(16) + f32 add for deterministic 8-way tree sum
 //   - Coalesced 16-col epilogue (EPI_NONE f32/bf16 + EPI_PUSH 4-peer Lamport push):
 //       * EPI_NONE : coalesced 64 B f32 or 32 B bf16 store directly to a.y (planar & shared-X)
 //       * EPI_PUSH : optional add2 (+ zero_after on add2 only) -> canonical bf16 -> DPP xor:1
-//                    -> 8-lane 32 B coalesced SCOPE_SYS stores per peer (ZERO global y touch!)
+//                    -> 8-lane 32 B coalesced SCOPE_SYS stores per peer (zero global y touch)
 #include <hip/hip_runtime.h>
 #include <stdint.h>
 #include "dsv41_gemm_epi.h"
@@ -76,7 +76,7 @@ static __device__ inline __attribute__((always_inline)) float wave_xor_f32(float
 }
 
 // 16-col Lamport push epilogue (all 32 lanes enter uniformly; lanes 0..15 hold cols n0..n0+15).
-// Bit-exact with dsv41_gemm_epilogue() for EPI_PUSH; NEVER touches a.y!
+// Bit-exact with dsv41_gemm_epilogue() for EPI_PUSH; never touches a.y
 static __device__ inline __attribute__((always_inline)) void epi_push_row_16cols(
     const dsv41_gemm_kargs& a, float val, int g, int n0, int m, int lane) {
     EPI_NO_CONTRACT
@@ -185,7 +185,7 @@ void dsv41_gemm_mxfp8_m16x16_k8(dsv41_gemm_kargs a) {
         int    sx = *reinterpret_cast<const int*>(xs_p + xs_off);
         asm volatile("" : "+v"(sw) :: "memory");
 
-        // Software-pipelined 8-way split-K loop (0 barriers!):
+        // Software-pipelined 8-way split-K loop (0 barriers):
         // Prefetch next-step HBM weights (sw_next, bw_next) BEFORE WMMA so WMMA overlaps
         // all 4 NT weight loads; load L2-hot (ax, sx) after WMMA frees ax.
 #pragma nounroll
@@ -223,7 +223,7 @@ void dsv41_gemm_mxfp8_m16x16_k8(dsv41_gemm_kargs a) {
 
     // Cooperative 8-wave reduction + coalesced 16-col epilogue:
     // Lanes 0..15 read k=0..3 (r_phys=r), lanes 16..31 read k=4..7 (r_phys=r^1) -> 0 bank conflicts,
-    // only 2x ds_load_2addr_stride64_b32 per row, then 1x permlane_xor(16) finishes 8-way sum!
+    // only 2x ds_load_2addr_stride64_b32 per row, then 1x permlane_xor(16) finishes 8-way sum
     const int k_half = lane >> 4;
     const int col    = lane & 15;
     const int k_base = k_half << 2;

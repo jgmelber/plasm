@@ -125,7 +125,7 @@ def refine_coact_swaps(remap_init, b8_active, n_passes=2):
                     if ga == gb:
                         continue
                     sb = set(exp_steps[eb])
-                    # Only steps in sa ^ sb change!
+                    # Only steps in sa ^ sb change
                     a_only = sa - sb
                     b_only = sb - sa
                     if not a_only and not b_only:

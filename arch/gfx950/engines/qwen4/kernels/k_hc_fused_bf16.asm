@@ -295,7 +295,7 @@ times (256 - 64) db 0
 .norm_only_sum:
     C4_S_WAITCNT_VMCNT   16
 .after_comb:
-    ; V_B (v16..v23) and V_S (v24..v31) are now dead! Issue V_W5 into v16..v31 for g == 15!
+    ; V_B (v16..v23) and V_S (v24..v31) are now dead. Issue V_W5 into v16..v31 for g == 15
     C4_S_CMP_EQ_U32      50, R_IMM(0)
     C4_S_CBRANCH_SCC1    .sum_sq
     C4_GLOBAL_LOAD_DWORDX4 V_W5,      V_L64, 48, 0, 0
@@ -359,7 +359,7 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
     ; --- phase B: lane l = elements 32l .. 32l+31 of stream c, 4 (+1) rows ---
-    ; Note: V_W (v32..v39) is now dead -> V_F uses v32..v35, V_F5 uses v36!
+    ; Note: V_W (v32..v39) is now dead -> V_F uses v32..v35, V_F5 uses v36
     C4_V_AND_B32         V_T, R_IMM(63), 0
     C4_V_LSHLREV_B32     V_T, R_IMM(6), V_T
 %assign _k 0
@@ -529,7 +529,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         H8_PA + 1, 38, H8_PA
     C4_V_ADD_U32         H8_PA + 2, 38, H8_PA + 1
     C4_V_ADD_U32         H8_PA + 3, 38, H8_PA + 2
-    C4_V_LSHLREV_B32     H8_C4, R_IMM(2), 10        ; v14 = col * 4 (kept for cur store!)
+    C4_V_LSHLREV_B32     H8_C4, R_IMM(2), 10        ; v14 = col * 4 (kept for cur store)
     C4_V_MOV_B32         H8_XNA + 0, R_VSRC(H8_C4)
     C4_S_MOV_B32_LIT     38, 32768
     C4_V_ADD_U32         H8_XNA + 1, 38, H8_XNA + 0
@@ -619,7 +619,7 @@ times (256 - 64) db 0
     ; Wait for W_up, res_copy, inject, and P (leaving 16 xn loads pending)
     C4_S_WAITCNT_VMCNT   16
 
-    ; Store res_copy & inject BEFORE H8_XB (v64..v127) clobbers v68..v75!
+    ; Store res_copy & inject BEFORE H8_XB (v64..v127) clobbers v68..v75
     C4_S_OR_B32          41, 14, 15
     C4_S_CMP_EQ_U32      41, R_IMM(0)
     C4_S_CBRANCH_SCC1    .h8_no_copy_store
@@ -727,7 +727,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Fast exit when cur_q8 == 0 (88/91 calls in FP8!)
+    ; Fast exit when cur_q8 == 0 (88/91 calls in FP8)
     C4_S_OR_B32          41, 6, 7
     C4_S_CMP_EQ_U32      41, R_IMM(0)
     C4_S_CBRANCH_SCC0    .cur_with_q8

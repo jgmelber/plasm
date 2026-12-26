@@ -8,10 +8,10 @@
 ;   - Phase 1 (GU): 2048 waves = 1024 (u, rg) tiles x 2 K-halves (1024 K/wave).
 ;     Consumes pre-quantized x_fp8/x_s from k_router_select_dedup_b4 -DFP8X.
 ;     Skips all u >= U. Issues all 16 GLD_X4 per 512-K quarter in one burst
-;     (only 4 C4_HAZ_MFMA_F8 total!). K-half 1 writes 2 KiB partials to LDS;
+;     (only 4 C4_HAZ_MFMA_F8 total). K-half 1 writes 2 KiB partials to LDS;
 ;     K-half 0 sums, computes SiLU*up -> bf16 RNE, stores h_bf16 with CPOL_SC1.
 ;   - SINGLE 2-level SC1 grid barrier (bar_ctr + 0xC00 / + 0xE00).
-;     Waves 1..7 prefetch W_down (both pairs k=0,1 if active) BEFORE waiting!
+;     Waves 1..7 prefetch W_down (both pairs k=0,1 if active) BEFORE waiting
 ;   - Phase 2 (DN): all 8 waves load h_bf16 (SC1) -> LDS_HQ/HS (8 rounds, skipping
 ;     redundant bf16_rne), overlap with W_down, skip inactive u >= U pairs,
 ;     read h_fp8 from LDS, and batch all 16 DS_READ_B32 in .final (1 lgkmcnt).
@@ -136,7 +136,7 @@ bits 64
 
 ; ----------------------------------------------------------------------------
 ; Phase 2 helper: quantize unpacked bf16->f32 item %1 (0..7) in v[96 + 4*%1 ..]
-; (already exact bf16 -> skip bf16_rne!) into LDS_HQ / LDS_HS.
+; (already exact bf16 -> skip bf16_rne) into LDS_HQ / LDS_HS.
 ; s[64..70] = FP8_QX_CONST, v12 = lds_hq_off (+= 2048), v13 = lds_hs_off (+= 64),
 ; s[78:79] = (tid & 31 == 0) mask, s[74:75] = exec save. Temps v8..v11.
 ; ----------------------------------------------------------------------------
@@ -230,7 +230,7 @@ bits 64
 %assign _j (_j + 1)
 %endrep
     C4_HAZ_MFMA_F8
-    ; Now v[96:111] is dead: issue h_fp8 blocks 2, 3 from LDS while accumulating 0, 1!
+    ; Now v[96:111] is dead: issue h_fp8 blocks 2, 3 from LDS while accumulating 0, 1
     C4_DS_READ_B128      96,  14, (LDS_HQ + 256)
     C4_DS_READ_B128      100, 14, (LDS_HQ + 320)
     C4_DS_READ_B128      104, 14, (LDS_HQ + 384)
@@ -274,7 +274,7 @@ times (256 - 64) db 0
     ; XCC-balanced swizzle: u = rg_loc * 8 + (tgid & 7), rg = tgid >> 3
     C4_S_AND_B32         25, 2, R_IMM(7)
     C4_S_LSHL_B32        26, 22, R_IMM(3)
-    C4_S_ADD_U32         25, 25, 26                 ; s25 = u (0..31), balanced across all 8 XCCs!
+    C4_S_ADD_U32         25, 25, 26                 ; s25 = u (0..31), balanced across all 8 XCCs
     C4_S_LSHR_B32        26, 2, R_IMM(3)            ; s26 = rg (0..31)
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_LOAD_DWORD      24, 12, 188                ; s24 = U = uniq_ids[47] (permanent)
@@ -296,7 +296,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        65, 17, R_IMM(0)
     C4_S_LOAD_DWORD      29, 64, 0                  ; s29 = slots
 
-    ; Lane geometry (preserve v0 = tid!)
+    ; Lane geometry (preserve v0 = tid)
     C4_V_AND_B32         1, R_IMM(63), 0            ; lane
     C4_V_AND_B32         2, R_IMM(15), 1            ; n = lane & 15
     C4_V_LSHRREV_B32     3, R_IMM(4), 1             ; c = lane >> 4 (0..3)
@@ -374,7 +374,7 @@ times (256 - 64) db 0
     C4_V_MUL_F32         26, 35, 19                 ; gs3 * xs3
     C4_V_MUL_F32         27, 43, 19                 ; us3 * xs3
     C4_HAZ_MFMA_F8
-    ; Quarter 1 loads (all 16 W + x[4..5]) overlapped with blocks 2..3 FMACs!
+    ; Quarter 1 loads (all 16 W + x[4..5]) overlapped with blocks 2..3 FMACs
     P1_LOAD_Q            1
 %assign _i 0
 %rep 4
@@ -427,7 +427,7 @@ times (256 - 64) db 0
 %assign _i (_i + 1)
 %endrep
 
-    ; kh == 1 writes q2 (v8..15) and q3 (v28..35) separately -> exact ((q0+q1)+q2)+q3!
+    ; kh == 1 writes q2 (v8..15) and q3 (v28..35) separately -> exact ((q0+q1)+q2)+q3
     C4_S_CMP_EQ_U32      23, R_IMM(1)
     C4_S_CBRANCH_SCC0    .p1_kh0_add
     C4_V_LSHLREV_B32     18, R_IMM(6), 2            ; n * 64
@@ -506,7 +506,7 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; PHASE 2 SETUP + SINGLE 2-LEVEL SC1 GRID BARRIER (with W_down prefetch!)
+; PHASE 2 SETUP + SINGLE 2-LEVEL SC1 GRID BARRIER (with W_down prefetch)
 ; ============================================================================
     C4_S_LOAD_DWORDX2    4, 0, 0                    ; s[4:5]   = out (+0x00)
     C4_S_LOAD_DWORDX2    6, 0, 24                   ; s[6:7]   = W_down (+0x18)
@@ -536,7 +536,7 @@ times (256 - 64) db 0
     C4_S_LSHL_B32        25, 25, R_IMM(4)           ; s25 = (tgid >> 4) * 16
     C4_S_WAITCNT_LGKMCNT 0
     ; Remap s[12:15] from DWORDX8(+40): s[8:9]=h_bf16, s[10:11]=topk_w, s[12:13]=u_ids, s[14:15]=u_mask
-    ; Move u_mask -> s[16:17], u_ids -> s[14:15] to match P2_LOAD_PAIR!
+    ; Move u_mask -> s[16:17], u_ids -> s[14:15] to match P2_LOAD_PAIR
     C4_S_MOV_B64         16, 14                     ; s[16:17] = u_mask
     C4_S_MOV_B64         14, 12                     ; s[14:15] = u_ids
     C4_S_LSHL_B32        74, 2, R_IMM(12)           ; tgid * 4096
@@ -583,7 +583,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .b1_join
 
 .b1_other_waves:
-    ; Waves 1..7 prefetch W_down pair 0 during the grid barrier (pair 1 issued after h_bf16!)
+    ; Waves 1..7 prefetch W_down pair 0 during the grid barrier (pair 1 issued after h_bf16)
     P2_LOAD_PAIR         0, 32, 0
 .b1_join:
     C4_S_BARRIER
@@ -607,7 +607,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     15, R_IMM(2), 0
     C4_GLOBAL_LOAD_DWORD 7, 15, 10, 0, 0            ; topk_w
     C4_S_MOV_B64         S_EXEC, 74
-    ; Issue remaining W_down loads AFTER h_bf16 so FP8_QH_FAST overlaps with W_down pair 1!
+    ; Issue remaining W_down loads AFTER h_bf16 so FP8_QH_FAST overlaps with W_down pair 1
     ; Wave 0: issues pair 0 + pair 1 (wait VMCNT 8 or 16); Waves 1..7: issue pair 1 (wait VMCNT 0 or 8)
     C4_S_CMP_EQ_U32      3, R_IMM(0)
     C4_S_CBRANCH_SCC0    .p2_w17_p1
@@ -651,7 +651,7 @@ times (256 - 64) db 0
     FP8_QH_FAST          _k
 %assign _k (_k + 1)
 %endrep
-    C4_S_WAITCNT         0, 0                       ; wait LDS writes + all W_down loads + down_s s_loads!
+    C4_S_WAITCNT         0, 0                       ; wait LDS writes + all W_down loads + down_s s_loads
     C4_S_BARRIER
 
     ; Init acc[0..3] = 0 and compute active expert pairs k = 0, 1
@@ -674,7 +674,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 .p2_final:
-    ; Wave 0, lanes 0..31: batch ALL 16 DS_READ_B32 (8 waves x a, b) -> 1 lgkmcnt(0)!
+    ; Wave 0, lanes 0..31: batch ALL 16 DS_READ_B32 (8 waves x a, b) -> 1 lgkmcnt(0)
     C4_V_LSHRREV_B32     14, R_IMM(3), 1            ; t
     C4_V_AND_B32         15, R_IMM(7), 1            ; r
     C4_V_LSHRREV_B32     16, R_IMM(2), 15
@@ -693,7 +693,7 @@ times (256 - 64) db 0
     C4_V_ADD3_U32        14, R_VSRC(14), 74, R_VSRC(15)
     C4_V_LSHLREV_B32     14, R_IMM(2), 14
     C4_S_WAITCNT_LGKMCNT 0
-    ; Sum in exact wave order (w = 0..7, a + b) -> bit-identical to original k_moe_dn_fp8!
+    ; Sum in exact wave order (w = 0..7, a + b) -> bit-identical to original k_moe_dn_fp8
     C4_V_ADD_F32         16, R_VSRC(16), 17
 %assign _w 1
 %rep 7

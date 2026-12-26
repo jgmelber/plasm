@@ -1,7 +1,7 @@
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_dn_n64_tdm3.asm
 ; GFX1250 TDM Async DMA 4-Wave N_TILE=64 3-Stage Ring Grouped MoE
-; MXFP4 down_proj WMMA Kernel (ZERO Barriers, F32 or RNE BF16 Output!)
+; MXFP4 down_proj WMMA Kernel (zero Barriers, F32 or RNE BF16 Output)
 ;
 ; Computes ALL active local routed experts (slot = 0..31) in a SINGLE PM4
 ; dispatch:
@@ -15,7 +15,7 @@
 ; cold MoE weights.
 ; - Per-wave independent 3-stage GFX1250 TDM (tensor_load_to_lds) async DMA
 ; pipeline with 2-stage lookahead (s_wait_tensorcnt 4 in main loop) and
-; ZERO workgroup barriers in the entire kernel! Uses TH_LOAD_NT (0x10) so
+; zero workgroup barriers in the entire kernel. Uses TH_LOAD_NT (0x10) so
 ; weights do not thrash L2, while keeping A/As L2-cached.
 ; Per stage per wave (2432 B):
 ; W tile: 16 rows x 144 B = 2304 B (128 B data + 16 B HW pad)
@@ -24,7 +24,7 @@
 ; on 320 KiB LDS).
 ; - Double-buffered L1 A/As loads (v[10:17]/v9 and v[44:51]/v52, 64 VGPRs/wave):
 ; A[kh=0] loads in parallel with s_wait_tensorcnt, and A[kh=1] loads in
-; parallel with kh=0 WMMA — zero A-load stalls!
+; parallel with kh=0 WMMA — zero A-load stalls
 ; - Active-expert early exit: reads e_local = local_ids[slot]; if < 0,
 ; all waves immediately R4_S_ENDPGM.
 ; - Dual output mode via bit 31 of w_table_off (+0x4C):
@@ -130,9 +130,9 @@ bits 64
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=256 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0!)
+; Consume 1 K_TILE=256 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0)
 ; Double-buffers A[kh=1] into A-Bank 1 (v[44:51], v52) during kh=0 WMMA.
-; If %2 != 0, reissues TDM stage %1 immediately after R4_S_WAIT_DSCNT 0 (before kh=1 WMMA!).
+; If %2 != 0, reissues TDM stage %1 immediately after R4_S_WAIT_DSCNT 0 (before kh=1 WMMA).
 ; Accumulators: C=v[36:43] (16 cols/wave = 1x 16x16 subtile).
 %macro CONSUME_TDM_STAGE 2 ; stage_idx, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (56 + (%1)), 5          ; v7 = stage_W_base + v_W_lds_base
@@ -143,7 +143,7 @@ bits 64
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, 0
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[44:51], v52) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[44:51], v52) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  44, 3, 6, 0
     R4_GLOBAL_LOAD_B128  48, 3, 6, 16
     R4_GLOBAL_LOAD_B32   52, 4, 8, 0
@@ -164,7 +164,7 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 10, 18, 36, 9, 34
 
-    ; Wait for A[kh=1] (0 loads left) and W[kh=1] (0 DS loads left -> stage LDS now 100% free!)
+    ; Wait for A[kh=1] (0 loads left) and W[kh=1] (0 DS loads left -> stage LDS now 100% free)
     R4_S_WAIT_LOADCNT    0
     R4_S_WAIT_DSCNT      0
 %if (%2) != 0
@@ -278,7 +278,7 @@ times (256 - 64) db 0
     %assign _b _b + 1
     %endrep
 .act_mask_done:
-    R4_S_MOV_B32         15, 63                     ; s15 = bf16_out (0 or 1, survives K-loop!)
+    R4_S_MOV_B32         15, 63                     ; s15 = bf16_out (0 or 1, survives K-loop)
 
     R4_S_LSHL_B32        27, 26, R_IMM(N_TILE_SHIFT) ; s27 = wg_n * 64
     R4_S_CMP_LT_U32      27, 17
@@ -412,7 +412,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; 3-Stage TDM Async DMA K-Loop (n_ktiles = K >> 8, K_TILE = 256, 2 ops/stage)
     ; Prologue issues Stages 0, 1, 2 (6 ops). Main loop waits s_wait_tensorcnt 4
-    ; and reissues stage s early inside CONSUME_TDM_STAGE (before kh=1 WMMA!).
+    ; and reissues stage s early inside CONSUME_TDM_STAGE (before kh=1 WMMA).
     ; ========================================================================
     R4_S_LSHR_B32        24, 18, R_IMM(8)
     R4_S_CMP_EQ_U32      24, R_IMM(0)

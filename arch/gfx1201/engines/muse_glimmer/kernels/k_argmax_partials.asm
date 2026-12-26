@@ -2,7 +2,7 @@
 ; muse_glimmer/kernels/k_argmax_partials.asm
 ; Multi-Token Argmax Partials Reduction (1 Wave32 per token b = 0..B-1).
 ; Reduces N (val, id) partials per token into out_id[b], out_val[b].
-; Ties break to lowest id (exact batch invariance!).
+; Ties break to lowest id (exact batch invariance).
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 out_id    (u32[B])

@@ -23,7 +23,7 @@
 ; - 1 WG per token b = tgid (0..B-1)
 ; - Each Wave32 loops chunk = wave_id; chunk < 2*(n_q+n_kv); chunk += 12
 ; (3 chunks/wave in TP8, 6 chunks/wave in TP4, works for ANY n_q, n_kv)
-; - ZERO LDS, ZERO S_BARRIER, precomputes RoPE (cos, sin) once per token
+; - zero LDS, zero S_BARRIER, precomputes RoPE (cos, sin) once per token
 ; - 100% bit-exact vs k_reduce_qkvg_rope_kv_bf16.asm
 ; ============================================================================
 bits 64

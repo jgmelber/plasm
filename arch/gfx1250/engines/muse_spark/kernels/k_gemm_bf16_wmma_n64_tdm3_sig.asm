@@ -1,8 +1,8 @@
 ; ============================================================================
 ; muse_spark/kernels/k_gemm_bf16_wmma_n64_tdm3_sig.asm
-; Signaling variant of k_gemm_bf16_wmma_n64_tdm3.asm for bar=0 pipelining!
+; Signaling variant of k_gemm_bf16_wmma_n64_tdm3.asm for bar=0 pipelining
 ; GFX1250 TDM Async DMA Wave-Saturated (N_TILE=64, K_TILE=64 BF16) Split-K
-; BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM Ring in LDS, ZERO Barriers!)
+; BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM Ring in LDS, zero Barriers)
 ;
 ; Differences from k_gemm_bf16_wmma_n64_tdm3.asm:
 ; - Uses SCOPE_DEV on output F32 stores to C_out so results are immediately
@@ -11,7 +11,7 @@
 ; compatible). When non-zero, after R4_S_WAIT_STORECNT 0, Lane 0 of EVERY
 ; wave executes global_atomic_add_u32(+1, SCOPE_DEV) on *done_flag_ptr.
 ; (Total increments per dispatch = grid_x / 32 = n_wgs * 4 waves.)
-; - ZERO R4_S_BARRIER anywhere (gfx1250 TDM safety rule!).
+; - zero R4_S_BARRIER anywhere (gfx1250 TDM safety rule).
 ;
 ; Kernarg (48B — identical size to k_gemm_bf16_wmma_n64_tdm3.asm):
 ; +0x00: u64 C_out (f32[split_k, M, N] partials; or f32[M, N] when split_k=1)
@@ -91,7 +91,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=64 BF16 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0!)
+; Consume 1 K_TILE=64 BF16 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0)
 ; Double-buffers A[kh=1] into A-Bank 1 (v[40:47]) and B[kh=1] into B-Bank 1 (v[24:31])
 ; during kh=0 WMMA. Accumulator: v[32:39] (16 cols/wave).
 ; Guarantees R4_S_WAIT_DSCNT 0 before returning so LDS stage %1 is safe to overwrite.
@@ -102,7 +102,7 @@ bits 64
     R4_DS_LOAD_B128      16, 6, 0
     R4_DS_LOAD_B128      20, 6, 16
 
-    ; Issue A[kh=1] into A-Bank 1 (v[40:47]) in parallel with kh=0 WMMA!
+    ; Issue A[kh=1] into A-Bank 1 (v[40:47]) in parallel with kh=0 WMMA
     R4_GLOBAL_LOAD_B128  40, 3, 6, 0
     R4_GLOBAL_LOAD_B128  44, 3, 6, 16
     R4_S_ADD_CO_U32      6,  6, R_IMM(64)
@@ -117,7 +117,7 @@ bits 64
     R4_S_WAIT_DSCNT      2
     G1250_V_WMMA_F32_16X16X32_BF16 32, 8, 16, 32
 
-    ; Wait for A[kh=1] (0 global loads left) and B[kh=1] (0 DS loads left -> LDS stage free!)
+    ; Wait for A[kh=1] (0 global loads left) and B[kh=1] (0 DS loads left -> LDS stage free)
     R4_S_WAIT_LOADCNT    0
     R4_S_WAIT_DSCNT      0
     G1250_V_WMMA_F32_16X16X32_BF16 32, 40, 24, 32
@@ -166,7 +166,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        17, 15, R_IMM(4)           ; s17 = m_base = tile_m * 16
     R4_S_LSHL_B32        20, 16, R_IMM(N_TILE_SHIFT) ; s20 = wg_n_base = wg_n * 64
 
-    ; Bounds check m_base < M (OOB waves still signal done_flag_ptr!)
+    ; Bounds check m_base < M (OOB waves still signal done_flag_ptr)
     R4_S_CMP_LT_U32      17, 10
     R4_S_CBRANCH_SCC1    .m_ok
     R4_S_BRANCH          .sig_and_exit
@@ -180,7 +180,7 @@ times (256 - 64) db 0
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 2             ; v2 = lane_half = (tid & 31) >> 4 (0..1)
 
     ; Per-wave column base: n_base = wg_n * 64 + wave_id * 16
-    ; Barrier-free kernel -> OOB waves skip compute & signal done_flag_ptr!
+    ; Barrier-free kernel -> OOB waves skip compute & signal done_flag_ptr
     R4_S_LSHL_B32        18, 29, R_IMM(WAVE_ROW_SHIFT) ; s18 = wave_id * 16
     R4_S_ADD_CO_U32      18, 20, 18                 ; s18 = n_base
     R4_S_CMP_LT_U32      18, 11
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .sig_and_exit
 .nbase_ok:
 
-    ; rem_n = min(16, N - n_base) in s30 (1..16, guarantees zero OOB B reads for arbitrary N!)
+    ; rem_n = min(16, N - n_base) in s30 (1..16, guarantees zero OOB B reads for arbitrary N)
     R4_S_SUB_CO_U32      30, 11, 18                 ; s30 = N - n_base
     R4_S_CMP_LT_U32      30, R_IMM(ROWS_PER_WAVE)
     R4_S_CBRANCH_SCC1    .remn_ok
@@ -402,7 +402,7 @@ times (256 - 64) db 0
 .sig_and_exit:
     ; Optional monotonic wave completion signal (if kernarg+0x28 != 0):
     ; Every wave waits for its own SCOPE_DEV stores, then Lane 0 atomically
-    ; increments *done_flag_ptr by +1 (SCOPE_DEV). ZERO R4_S_BARRIER!
+    ; increments *done_flag_ptr by +1 (SCOPE_DEV). zero R4_S_BARRIER
     R4_S_LOAD_B64        4, 0, 40                   ; s[4:5] = done_flag_ptr
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          6, 4, 5

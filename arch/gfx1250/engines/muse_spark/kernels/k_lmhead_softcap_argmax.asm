@@ -14,7 +14,7 @@
 ; e2u = exp2(u * 2.0 * log2(e))
 ; y = 20.0f * (e2u - 1.0f) / (e2u + 1.0f)
 ;
-; 1 Wave32 (block_x=32) per token, ZERO LDS:
+; 1 Wave32 (block_x=32) per token, zero LDS:
 ; - Strides by 32 across vocab_local with exact tail predication
 ; - Optional in-place writeback of softcapped logits (write_capped != 0)
 ; - 5-step Wave32 XOR bpermute argmax -> lane 0 stores (val, global_id)
@@ -66,7 +66,7 @@ times (256 - 64) db 0
     ; Fast path when write_capped != 1 (0 = softcap winner once, 2 = raw un-clamped argmax):
     ; 20.0 * tanh((x * 0.176776695) / 20.0) is strictly monotonic, so we find
     ; argmax on raw F32 logits using double-buffered GLOBAL_LOAD_B128 (128 logits/iter,
-    ; ZERO exp/rcp in the loop!). Mode 0 applies softcap ONCE; mode 2 stores raw max!
+    ; zero exp/rcp in the loop). Mode 0 applies softcap ONCE; mode 2 stores raw max
     R4_S_CMP_EQ_U32      13, R_IMM(1)
     R4_S_CBRANCH_SCC0    .fast_argmax
 
@@ -162,7 +162,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      8, 8, 21
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)
     R4_S_SUB_CO_U32      19, 19, R_IMM(1)
-    R4_S_WAIT_LOADCNT    1                          ; v[4:7] ready, v[12:15] in flight!
+    R4_S_WAIT_LOADCNT    1                          ; v[4:7] ready, v[12:15] in flight
     FAST_ARGMAX_4        4
 
     R4_S_CMP_EQ_U32      19, R_IMM(0)
@@ -174,7 +174,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      8, 8, 21
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)
     R4_S_SUB_CO_U32      19, 19, R_IMM(1)
-    R4_S_WAIT_LOADCNT    1                          ; v[12:15] ready, v[4:7] in flight!
+    R4_S_WAIT_LOADCNT    1                          ; v[12:15] ready, v[4:7] in flight
     FAST_ARGMAX_4        12
     R4_S_BRANCH          .fast_lp
 
@@ -189,7 +189,7 @@ times (256 - 64) db 0
 
 .fast_tail:
     ; Handle remaining (vocab_local & 127) elements (< 128, at most 3 iterations of 32)
-    ; s[8:9] already points to logits_io + (vocab_local & ~127) * 4!
+    ; s[8:9] already points to logits_io + (vocab_local & ~127) * 4
     R4_S_LSHR_B32        19, 10, R_IMM(7)
     R4_S_LSHL_B32        19, 19, R_IMM(7)           ; s19 = base = vocab_local & ~127
     R4_S_CMP_LT_U32      19, 10

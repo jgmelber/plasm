@@ -7,13 +7,13 @@
 ;
 ; Key RDNA4 Wave32 insight:
 ;   Each Q4_0 block (32 elems = 2B fp16 d_w + 16B qs) maps 1:1 to TWO K=16
-;   WMMA steps with ZERO shuffles/transposes:
+;   WMMA steps with zero shuffles/transposes:
 ;     - Lane l (col = l & 15, k_half = l >> 4) loads 8B qs[k_half*8 .. +7].
 ;     - B_lo = qs & 0x0F0F0F0F         -> q_w[col, 0..15]  (elements 0..15)
 ;     - B_hi = (qs >> 4) & 0x0F0F0F0F  -> q_w[col, 16..31] (elements 16..31)
-;     - 2x v_wmma_i32_16x16x16_iu8 computes ALL 16x16 = 256 32-elem dot products!
+;     - 2x v_wmma_i32_16x16x16_iu8 computes ALL 16x16 = 256 32-elem dot products
 ;   4 waves/WG (block_x = 128) share X_q8_1 for K=128 (4 blocks) in 2,560B LDS,
-;   reading W_q4_0 ONCE from GDDR6 across all 16 tokens!
+;   reading W_q4_0 ONCE from GDDR6 across all 16 tokens
 ;
 ; Kernarg (48B, ABI-compatible with k_gemv_q4_0_b8_fast):
 ;   +0x00: u64 y_base       (float[16, M], row stride = y_stride bytes)
@@ -73,7 +73,7 @@ bits 64
     R4_DS_LOAD_B64       40, 2, ((%1) * 256)
     R4_DS_LOAD_B64       42, 2, (1024 + (%1) * 256)
 
-    ; Wait only for this block's W loads (rest stay in flight!)
+    ; Wait only for this block's W loads (rest stay in flight)
     R4_S_WAIT_LOADCNT    %4
 
     ; Unpack W nibbles -> B_lo (v[44:45]) & B_hi (v[46:47]) + cvt d_w -> fp32 (v52)
@@ -87,14 +87,14 @@ bits 64
 
     R4_S_WAIT_DSCNT      0
 
-    ; 2x K=16 WMMA -> v[32:39] = exact 32-elem int32 dot products for 16 rows x 16 tokens!
-    ; Prefetch Pair 0 (v[48:51]) & Pair 1 (v[56:59]) during WMMAs!
+    ; 2x K=16 WMMA -> v[32:39] = exact 32-elem int32 dot products for 16 rows x 16 tokens
+    ; Prefetch Pair 0 (v[48:51]) & Pair 1 (v[56:59]) during WMMAs
     R4_V_WMMA_I32_16X16X16_I8 32, R_VSRC(40), R_VSRC(44), R_IMM(0)
     R4_DS_LOAD_B128      48, 3, ((%1) * 128 + 0)
     R4_V_WMMA_I32_16X16X16_I8 32, R_VSRC(42), R_VSRC(46), R_VSRC(32)
     R4_DS_LOAD_B128      56, 3, ((%1) * 128 + 16)
 
-    ; Double-buffered (d_x, s_x) dequantize & accumulate (zero LDS stalls!):
+    ; Double-buffered (d_x, s_x) dequantize & accumulate (zero LDS stalls):
     ; Pair 0: r = 0, 1 (wait for Pair 0 while Pair 1 stays in flight)
     R4_S_WAIT_DSCNT      1
     R4_V_CVT_F32_I32_E32 53, R_VSRC(32)
@@ -256,7 +256,7 @@ times (256 - 64) db 0
 .k_loop:
     ; 1. Issue X cooperative loads (all 4 waves load q_x; Wave 0..1 load d_x, s_x)
     R4_GLOBAL_LOAD_B128  48, 6, 8, 0                ; v[48:51] = q_x (16B)
-    R4_S_CMP_LT_U32      14, R_IMM(2)               ; wave_id < 2? (uniform!)
+    R4_S_CMP_LT_U32      14, R_IMM(2)               ; wave_id < 2? (uniform)
     R4_S_CBRANCH_SCC0    .no_dxsx_ld
     R4_GLOBAL_LOAD_B64   52, 7, 8, 0                ; v[52:53] = (d_x, s_x) (8B)
 .no_dxsx_ld:
@@ -271,7 +271,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_U16   23, 4, 6, 54
     R4_GLOBAL_LOAD_B64   30, 5, 6, 54
 
-    ; Wait ONLY for X loads (8 W loads stay in flight during ds_store + s_barrier!)
+    ; Wait only for X loads (8 W loads stay in flight during ds_store + s_barrier)
     R4_S_WAIT_LOADCNT    8
     R4_DS_STORE_B128     1, 48, 0
     R4_S_CMP_LT_U32      14, R_IMM(2)
@@ -281,7 +281,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; 3. Execute 4x Q4_0 WMMA steps (8x v_wmma_i32_16x16x16_iu8 per K=128!)
+    ; 3. Execute 4x Q4_0 WMMA steps (8x v_wmma_i32_16x16x16_iu8 per K=128)
     WMMA_Q4_STEP         0, 20, 24, 6
     WMMA_Q4_STEP         1, 21, 26, 4
     WMMA_Q4_STEP         2, 22, 28, 2

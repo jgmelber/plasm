@@ -1,6 +1,6 @@
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_hc_collapse_rmsnorm.asm - gfx1250-strict
-;   Fused mHC Stream Collapse + Weighted RMSNorm (eliminates 90 dispatches/tok!)
+;   Fused mHC Stream Collapse + Weighted RMSNorm (eliminates 90 dispatches/tok)
 ;
 ; Computes:
 ;   c[i] = sum_{s=0..3} hc_pre[s] * streams[s, i]   (cached in LDS[0..dim*4-1])
@@ -144,8 +144,8 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     22, 0xFFFF0000
 
 .p2_lp:
-    R4_DS_LOAD_B32       4, 3, 0                    ; v4 = c0 from LDS!
-    R4_DS_LOAD_B32       5, 3, 4                    ; v5 = c1 from LDS!
+    R4_DS_LOAD_B32       4, 3, 0                    ; v4 = c0 from LDS
+    R4_DS_LOAD_B32       5, 3, 4                    ; v5 = c1 from LDS
     R4_GLOBAL_LOAD_B32   6, 14, 10, 0               ; v6 = {w1, w0} bf16
     R4_S_WAIT_DSCNT      0
     R4_S_WAIT_LOADCNT    0

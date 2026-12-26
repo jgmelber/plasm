@@ -1,7 +1,7 @@
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_kda_step.asm - CDNA4 Fused KDA Recurrent Step
 ; 1 WG = 128 threads (2 Wave64s) per head h = s2 (0..63), lds_bytes = 1552.
-; Kernarg (96B): identical to gfx1250 k_glm_kda_step.asm!
+; Kernarg (96B): identical to gfx1250 k_glm_kda_step.asm
 ; Launch: block_x = 128, grid_x = 64 * 128, lds_bytes = 1552
 ; ============================================================================
 bits 64

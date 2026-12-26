@@ -7,7 +7,7 @@
 ; Zero-libc, zero-ROCm, zero-RCCL multi-GPU driver for up to 8x gfx1250
 ; (gfx1250, SPX 4-GPU or DPX 8-GPU TP8/EP8).
 ; Uses KFD_QUEUE_TYPE_COMPUTE_AQL (= 2) so every kernel dispatches across ALL
-; 3 XCCs (96 CUs/GPU) instead of 1-XCC PM4!
+; 3 XCCs (96 CUs/GPU) instead of 1-XCC PM4
 ;
 ; Dynamically parses KFD sysfs topology properties per GPU (drm_render_minor,
 ; cwsr_size, ctl_stack_size, num_xcc, simd_count, simd_per_cu) to satisfy exact
@@ -490,7 +490,7 @@ m_alloc_one:
 
 ; ----------------------------------------------------------------------------
 ; kfd_mgpu_init(edi = n_gpus [1..8]) -> rax (0 ok, <0 error)
-; Creates one KFD_QUEUE_TYPE_COMPUTE_AQL (= 2) queue per GPU across all 3 XCCs!
+; Creates one KFD_QUEUE_TYPE_COMPUTE_AQL (= 2) queue per GPU across all 3 XCCs
 ; ----------------------------------------------------------------------------
 kfd_mgpu_init:
     push rbx
@@ -738,7 +738,7 @@ kfd_mgpu_init:
 
     ; 4. Assign non-overlapping VA aperture per GPU:
     ; GPU g internal base = 0x10_0000_0000 + g * 0x04_0000_0000 (16 GiB stride for ring/cwsr)
-    ; GPU g VRAM bump = 0x100_0000_0000 + g * 0x80_0000_0000 (512 GiB stride per GPU!)
+    ; GPU g VRAM bump = 0x100_0000_0000 + g * 0x80_0000_0000 (512 GiB stride per GPU)
     mov rax,r12
     shl rax,34                  ; g * 16 GiB
     mov rcx,0x0000001000000000
@@ -1332,7 +1332,7 @@ kfd_mgpu_set_inst_pref:
     ret
 
 ; ----------------------------------------------------------------------------
-; kfd_mgpu_alloc_shared(rdi = size) -> rax = va (coherent exec GTT mapped to ALL GPUs!)
+; kfd_mgpu_alloc_shared(rdi = size) -> rax = va (coherent exec GTT mapped to ALL GPUs)
 ; Includes +32 KiB zeroed guard padding: the gfx1250 instruction prefetcher reads
 ; past s_endpgm (a 4 KiB guard faulted at code + 20 KiB on 12-17), and each
 ; allocation sits alone in a 64 KiB VA slot, so the space after a small kernel
@@ -1395,7 +1395,7 @@ kfd_mgpu_alloc_shared:
     mov ecx,4096 / 8
     rep stosq
 
-    ; Map into ALL n_gpus simultaneously!
+    ; Map into ALL n_gpus simultaneously
     lea rdx,[m_ioc_buf]
     mov rax,[rsp]
     mov [rdx+0],rax
@@ -1570,7 +1570,7 @@ kfd_mgpu_enqueue:
     mov dword [rbx + 0x14],eax
     jmp .pkt_desc
 .plain_pkt:
-    ; Fill 64-byte aql_dispatch_pkt_t at [rbx]; write header LAST!
+    ; Fill 64-byte aql_dispatch_pkt_t at [rbx]; write header LAST
     mov word  [rbx + 0x04],r8w          ; workgroup_size_x = block_x
     mov word  [rbx + 0x06],1            ; workgroup_size_y = 1
     mov word  [rbx + 0x08],1            ; workgroup_size_z = 1
@@ -1820,7 +1820,7 @@ kfd_mgpu_enqueue_ib:
     mov eax,[rsi + 0x04]
     mov [rbx + 0x04],eax
 
-    ; Write header (+0x00) LAST!
+    ; Write header (+0x00) LAST
     mov ax,[rsi + 0x00]
     mov [rbx + 0x00],ax
 
@@ -2870,7 +2870,7 @@ m_sync_emit:
     mov qword [rbx + 0x28],0            ; dep_signal[4]
     mov qword [rbx + 0x30],0            ; reserved2
     mov qword [rbx + 0x38],rdx          ; completion_signal = va_sig
-    ; Write header LAST!
+    ; Write header LAST
     mov word  [rbx + 0x00],AQL_HDR_BARRIER_AND_SYS
 
     inc r10

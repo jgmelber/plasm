@@ -7,23 +7,23 @@
 // block = 256 (8 Wave32s), M_TILE = 32, N_TILE = 32 (N % 32 == 0), kslices = 1:
 //
 //   - Grid: blockIdx.x = (g * (N/32) + nb_local) * mblocks + mb, mblocks = (M + 31) >> 5.
-//     Gives 192 WGs on WO_A (75% of 256 CUs), 168 WGs on WQKV_A (66%, ZERO atomics),
+//     Gives 192 WGs on WO_A (75% of 256 CUs), 168 WGs on WQKV_A (66%, zero atomics),
 //     96 WGs on W_COMP (3x m6's 32 WGs).
 //   - 2M x 4K wave decomposition:
 //       wave_m = wave & 1  (0..1, owns 16 rows: m_wave = m0 + wave_m * 16)
 //       wave_k = wave >> 1 (0..3, owns strided K-steps s = wave_k, wave_k+4, ...)
 //     Each wave runs only Kp / 512 K-steps (8 steps for Kp=4096, 10 for Kp=5120) with:
-//       * Cached plane W loads (shared 2x in L1 across wave_m=0..1 and 3x in L2 across mblocks!)
+//       * Cached plane W loads (shared 2x in L1 across wave_m=0..1 and 3x in L2 across mblocks)
 //       * Cached X/xs/ws loads (shared in L2 across all N/32 WGs)
 //       * Software-pipelined prefetch of (sw_next, bw0_next) into freed bw0 VGPRs between WMMA0 & WMMA1
-//       * ZERO s_barrier inside the K-loop, <= 80 VGPRs, 0 spills!
+//       * zero s_barrier inside the K-loop, <= 80 VGPRs, 0 spills
 //   - Single uniform wg_barrier() + 16,384 B XOR-swizzled LDS K-reduction (0 bank conflicts):
 //       s_red[2][4][16][32] with col_phys = col ^ ((r & 7) << 2):
 //         * 4x ds_store_b128 (0 bank conflicts) to dump 16x32 partial accumulators per wave
 //         * 1 single uniform wg_barrier() in the entire kernel
 //         * Each of the 8 waves owns 4 rows (r = wave * 4 + 0..3), 32 lanes = 32 contiguous cols:
 //           4x bank-conflict-free ds_load_b32, deterministic tree sum (v0 + v1) + (v2 + v3)
-//   - Wave-native 32-lane coalesced epilogue (ZERO transpose LDS, ZERO global y touch on fused epi):
+//   - Wave-native 32-lane coalesced epilogue (zero transpose LDS, zero global y touch on fused epi):
 //       * EPI_NONE  : coalesced 128 B f32 or 64 B bf16 store directly to a.y (supports planar & shared-X)
 //       * EPI_MXFP8 : bf16 round -> 5-step Wave32 butterfly max -> E8M0 + RNE E4M3FN -> 32 B coalesced q + 1 B qs
 //       * EPI_QROPE : exact separate-FP32 GPT-J RoPE on blocks 14..15 via DPP xor:1 -> bf16 -> MXFP8
@@ -79,7 +79,7 @@ static __device__ inline __attribute__((always_inline)) float wave_xor_f32(float
 }
 
 // 32-lane-per-row fused epilogue (ALL 32 lanes active, wave-uniform m, 1 full 32-col block).
-// Bit-exact with dsv41_gemm_epilogue() for EPI_PUSH, EPI_MXFP8, and EPI_QROPE; NEVER touches a.y!
+// Bit-exact with dsv41_gemm_epilogue() for EPI_PUSH, EPI_MXFP8, and EPI_QROPE; never touches a.y
 static __device__ inline __attribute__((always_inline)) void epi_row_32lanes(
     const dsv41_gemm_kargs& a, float val, int g, int n0, int m, int lane) {
     EPI_NO_CONTRACT
@@ -200,7 +200,7 @@ void dsv41_gemm_mxfp8_m32x32_k4(dsv41_gemm_kargs a) {
     f32x8 acc1 = f32x8{0, 0, 0, 0, 0, 0, 0, 0};
 
     // Wave-uniform guard: skip K-loop for inactive tail M-half (e.g. M=65..80) or Kp < 512 (wave_k >= steps).
-    // All 8 waves still participate in the single uniform wg_barrier() below!
+    // All 8 waves still participate in the single uniform wg_barrier() below
     if (m_wave < m_end && wave_k < steps) {
         const int wave_rows = (m_end - m_wave < 16) ? (m_end - m_wave) : 16;
         const uint32_t r_cl = (uint32_t)(wr_r < wave_rows ? wr_r : (wave_rows - 1));
@@ -214,7 +214,7 @@ void dsv41_gemm_mxfp8_m32x32_k4(dsv41_gemm_kargs a) {
         const uint8_t* wp1  = wp0  + (long long)steps * 2048;
         const uint8_t* ws_p = a.ws + (long long)g * a.ws_g + (long long)(n0 >> 5) * kb + (long long)wave_k * 4;
 
-        // Prologue: load first K-step (s = wave_k) with bw1 STRICTLY last so WMMA0 starts at wait_loadcnt(4)!
+        // Prologue: load first K-step (s = wave_k) with bw1 STRICTLY last so WMMA0 starts at wait_loadcnt(4)
         int    sw  = *reinterpret_cast<const int*>(ws_p);
         i32x16 bw0 = load_w_plane(wp0, lane_off);
         i32x16 ax  = load_x_tile(x_p + x_off);
@@ -222,11 +222,11 @@ void dsv41_gemm_mxfp8_m32x32_k4(dsv41_gemm_kargs a) {
         asm volatile("" : "+v"(sw) :: "memory");
         i32x16 bw1 = load_w_plane(wp1, lane_off);
 
-        // Software-pipelined K-loop (0 barriers!):
-        //   WMMA0 starts at wait_loadcnt(4) (overlapping bw1!), consumes bw0 ->
+        // Software-pipelined K-loop (0 barriers):
+        //   WMMA0 starts at wait_loadcnt(4) (overlapping bw1), consumes bw0 ->
         //   prefetch (sw_next, bw0_next) into freed bw0 VGPRs ->
-        //   WMMA1 starts at wait_loadcnt(5) (overlapping sw_next + bw0_next!), consumes bw1 + ax ->
-        //   issue (ax_next, sx_next, bw1_next) with bw1_next strictly last!
+        //   WMMA1 starts at wait_loadcnt(5) (overlapping sw_next + bw0_next), consumes bw1 + ax ->
+        //   issue (ax_next, sx_next, bw1_next) with bw1_next strictly last
 #pragma nounroll
         for (int s = wave_k; s + 4 < steps; s += 4) {
             acc0 = __builtin_amdgcn_wmma_scale_f32_16x16x128_f8f6f4(
@@ -270,7 +270,7 @@ void dsv41_gemm_mxfp8_m32x32_k4(dsv41_gemm_kargs a) {
     wg_barrier();
 
     // Cooperative 8-wave reduction + wave-native epilogue:
-    // Each wave owns 4 consecutive rows r = wave * 4 + (0..3), 32 lanes = 32 contiguous cols!
+    // Each wave owns 4 consecutive rows r = wave * 4 + (0..3), 32 lanes = 32 contiguous cols
     const int r_base    = wave << 2;
     const int rm_half   = wave >> 2;          // r >> 4, uniform across wave and all 4 rows
     const int r16_base  = (wave & 3) << 2;    // (r & 15) base, uniform

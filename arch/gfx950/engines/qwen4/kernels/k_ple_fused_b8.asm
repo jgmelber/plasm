@@ -1,35 +1,35 @@
 ; ============================================================================
 ; qwen4/kernels/k_ple_fused_b8.asm - CDNA4 (gfx950) single-dispatch zero-
 ; intermediate-traffic fused Layer 1 PLE (B = 8):
-;   Replaces ALL 5 dispatches (27.0 us -> ~4.5-5.0 us, -22 us/step!):
+;   Replaces ALL 5 dispatches (27.0 us -> ~4.5-5.0 us, -22 us/step):
 ;     1. k_hc_norm_b8   (ACT_XN         <- rmsnorm(ACT_PLE_KEY, g_ple_nk))
 ;     2. k_hc_norm_b8   (ACT_HC_GATE    <- rmsnorm(ACT_RES_HC,  g_ple_nq))
 ;     3. k_ple_gate_b8  (ACT_PLE_GATED  <- ple_gate(XN, HC_GATE, ACT_PLE_VAL))
 ;     4. k_hc_norm_b8   (ACT_PLE_NORMED <- rmsnorm(ACT_PLE_GATED, g_ple_nc))
 ;     5. k_ple_conv8    (res_hc += gated + silu(conv(hist, normed));
-;                        write all 8 ST_PLE_CONV checkpoints!)
+;                        write all 8 ST_PLE_CONV checkpoints)
 ;
-; Key algebraic insight (ELIMINATES 100% of XN, HC_GATE, GATED, NORMED global I/O!):
+; Key algebraic insight (ELIMINATES 100% of XN, HC_GATE, GATED, NORMED global I/O):
 ;   Since gated[t,c,i]  = ple_val[t,i] * gate[t,c]  and
 ;         normed[t,c,i] = (ple_val[t,i] * gate[t,c]) * inv_rms_gated[t,c] * w_nc[c,i]
 ;   with inv_rms_gated[t,c] = rsq(sum_sq(ple_val[t]) * gate[t,c]^2 / 2048 + eps):
-;   - Stage 1 (tgid < 32; 32 WGs = 8 tok x 4 c, ONLY 2 s_barriers!):
-;     * Barrier 1: fuses sum_sq(ple_key), sum_sq(res_hc), AND sum_sq(ple_val)!
-;     * Barrier 2: dot(kn, qn) -> signed-sqrt-sigmoid gate -> inv_rms_gated!
-;     * Wave 0 lane 0 writes ONLY 8 bytes (gate, inv_rms_gated) to its own
-;       64-byte-aligned slot @ scratch + (c*8 + tok)*64 (2 KiB total, ZERO
-;       false sharing, 2048x less SC1 traffic than writing 512 KiB!) -> sets
-;       32-WG zero-atomic SC1 wg_flag[tgid]!
-;   - Stage 2 (ALL 128 WGs = 8192 ch, 64 ch/WG; c = tgid >> 5 uniform per WG!):
-;     * BEFORE barrier wait (overlapped with Stage 1!): Wave 0 prefetches ALL
+;   - Stage 1 (tgid < 32; 32 WGs = 8 tok x 4 c, only 2 s_barriers):
+;     * Barrier 1: fuses sum_sq(ple_key), sum_sq(res_hc), AND sum_sq(ple_val)
+;     * Barrier 2: dot(kn, qn) -> signed-sqrt-sigmoid gate -> inv_rms_gated
+;     * Wave 0 lane 0 writes only 8 bytes (gate, inv_rms_gated) to its own
+;       64-byte-aligned slot @ scratch + (c*8 + tok)*64 (2 KiB total, zero
+;       false sharing, 2048x less SC1 traffic than writing 512 KiB) -> sets
+;       32-WG zero-atomic SC1 wg_flag[tgid]
+;   - Stage 2 (ALL 128 WGs = 8192 ch, 64 ch/WG; c = tgid >> 5 uniform per WG):
+;     * BEFORE barrier wait (overlapped with Stage 1): Wave 0 prefetches ALL
 ;       read-only inputs: w_conv_f16 (1x dwordx2), w_nc (1x dword), hist_in[0..8],
-;       res_hc[0..7], AND ple_val[0..7] (4x smaller than gated, L2-cached!).
-;     * AFTER 32-WG SC1 barrier (1-load poll on WG 0): Wave 0 reads ONLY 16
+;       res_hc[0..7], AND ple_val[0..7] (4x smaller than gated, L2-cached).
+;     * AFTER 32-WG SC1 barrier (1-load poll on WG 0): Wave 0 reads only 16
 ;       floats (gate[c,0..7], inv_rms[c,0..7] via 1x global_load_dwordx2 on
-;       lanes 0..7!), materializes gated & normed in registers in 16 cycles,
+;       lanes 0..7), materializes gated & normed in registers in 16 cycles,
 ;       runs zero-shift causal conv8, stores res_hc[0..7], stages hist_seq[1..16]
-;       into 4 KiB LDS, and ALL 4 waves (512 waves GPU-wide!) stream all 8
-;       ST_PLE_CONV checkpoints with CPOL_NT (2)!
+;       into 4 KiB LDS, and ALL 4 waves (512 waves GPU-wide) stream all 8
+;       ST_PLE_CONV checkpoints with CPOL_NT (2)
 ;
 ; Kernarg (112 B <= 128 B KSLOT_KERNARG_STRIDE):
 ;   +0x00 u64 res_hc      ACT_RES_HC     (h1 at +h1_off, or +131072 if h1_off==0)
@@ -39,7 +39,7 @@
 ;   +0x20 u64 w_nk        g_ple_nk       (float[4][2048])
 ;   +0x28 u64 w_nq        g_ple_nq       (float[4][2048])
 ;   +0x30 u64 w_nc        g_ple_nc       (float[4][2048])
-;   +0x38 u64 hist_in     g_ple_cur      (float[9][8192], row stride 0x8000; PREG_RD!)
+;   +0x38 u64 hist_in     g_ple_cur      (float[9][8192], row stride 0x8000; PREG_RD)
 ;   +0x40 u64 w_conv_f16  g_ple_conv     (f16[8192][4])
 ;   +0x48 u64 hist_out0   g_b4_bases[0] + ST_PLE_CONV (ckpt t at +t*hist_stride)
 ;   +0x50 u64 hist_stride 0x04000000 (64 MiB in engine; arbitrary in tests)
@@ -53,7 +53,7 @@ bits 64
 %include "cdna4_gfx950.inc"
 %include "c4_extra_gpuloop.inc"
 
-; 64 VGPRs (max 4 waves/SIMD occupancy!), 72 SGPRs (s40..s55 hold gate/inv_rms), 4096 B LDS
+; 64 VGPRs (max 4 waves/SIMD occupancy), 72 SGPRs (s40..s55 hold gate/inv_rms), 4096 B LDS
 CDNA4_KERNEL_DESC 256, 112, 4096, 64, 72, 0x80
 times (256 - 64) db 0
 
@@ -68,7 +68,7 @@ times (256 - 64) db 0
 ;   s[64:65] = ctr, s66 = wave (0..3)
 
 ; Helper: s[dst:dst+1] = s[src:src+1] + (s62 != 0 ? s[60:61] : contig_imm)
-; Clobbers s31, s39, SCC. (NEVER pass src==38!)
+; Clobbers s31, s39, SCC. (never pass src==38)
 %macro ADD_H1_OFF 3
     C4_S_MOV_B32_LIT     31, %3
     C4_S_CMP_EQ_U32      62, R_IMM(0)
@@ -110,12 +110,12 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 68
 .no_oldg:
 
-    ; WGs 32..127 skip Stage 1 and IMMEDIATELY prefetch all Stage 2 read-only inputs!
+    ; WGs 32..127 skip Stage 1 and IMMEDIATELY prefetch all Stage 2 read-only inputs
     C4_S_CMP_LT_U32      2, R_IMM(32)
     C4_S_CBRANCH_SCC0    .stage2_entry
 
 ; ============================================================================
-; STAGE 1 (tgid < 32): ONLY 2 s_barriers & ONLY 8 bytes SC1 store per WG!
+; STAGE 1 (tgid < 32): only 2 s_barriers & only 8 bytes SC1 store per WG
 ;   tok = tgid >> 2 (0..7), c = tgid & 3 (0..3), 256 threads x 8 elems = 2048
 ; ============================================================================
     C4_S_LOAD_DWORDX8    4,  0, 0x00                ; s4 res, s6 key, s8 val, s10 scratch
@@ -125,7 +125,7 @@ times (256 - 64) db 0
     C4_S_AND_B32         21, 2, R_IMM(3)            ; s21 = c (0..3)
     C4_S_WAITCNT_LGKMCNT 0
 
-    C4_S_MOV_B32         18, 20                     ; save full tok (0..7) for scratch slot!
+    C4_S_MOV_B32         18, 20                     ; save full tok (0..7) for scratch slot
     C4_S_CMP_LT_U32      20, R_IMM(4)
     C4_S_CBRANCH_SCC1    .s1_h0
     C4_S_SUB_U32         20, 20, R_IMM(4)
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         6,  6,  22                 ; ple_key[tok][c]
     C4_S_ADDC_U32        7,  7,  R_IMM(0)
 
-    ; Issue ALL 10 dwordx4 loads in one burst (NO w_nc load needed in Stage 1!)
+    ; Issue ALL 10 dwordx4 loads in one burst (NO w_nc load needed in Stage 1)
     C4_GLOBAL_LOAD_DWORDX4 8,  1, 6,  0,  0         ; ple_key -> v8..v15
     C4_GLOBAL_LOAD_DWORDX4 12, 1, 6,  16, 0
     C4_GLOBAL_LOAD_DWORDX4 16, 1, 4,  0,  0         ; res_hc  -> v16..v23
@@ -167,7 +167,7 @@ times (256 - 64) db 0
     C4_V_MOV_B32         4, R_IMM(0)                ; sum_sq(val)
     C4_S_WAITCNT_VMCNT   0
 
-    ; ---- BARRIER #1: Fused sum_sq(key), sum_sq(res), AND sum_sq(val)! ----
+    ; ---- BARRIER #1: Fused sum_sq(key), sum_sq(res), AND sum_sq(val) ----
 %assign _k 0
 %rep 8
     C4_V_FMAC_F32        2, R_VSRC(8 + _k),  (8 + _k)
@@ -203,7 +203,7 @@ times (256 - 64) db 0
     C4_V_RSQ_F32         3,  R_VSRC(3)              ; v3 = inv_rms_res
     C4_HAZ_TRANS
 
-    ; ---- BARRIER #2: dot(key_n, query_n) -> gate & inv_rms_gated! ----
+    ; ---- BARRIER #2: dot(key_n, query_n) -> gate & inv_rms_gated ----
     C4_V_MOV_B32         4, R_IMM(0)                ; v4 = dot
 %assign _k 0
 %rep 8
@@ -219,8 +219,8 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ONLY Wave 0 computes scalar (gate, inv_rms_gated) and stores 8 bytes -> wg_flag!
-    ; Waves 1..3 are 100% DONE with Stage 1 -> immediately jump to .stage2_entry!
+    ; only Wave 0 computes scalar (gate, inv_rms_gated) and stores 8 bytes -> wg_flag
+    ; Waves 1..3 are 100% DONE with Stage 1 -> immediately jump to .stage2_entry
     C4_S_CMP_LG_U32      66, R_IMM(0)
     C4_S_CBRANCH_SCC1    .stage2_entry
 
@@ -235,7 +235,7 @@ times (256 - 64) db 0
     C4_V_ADD_F32         46, R_VSRC(46), 47
     C4_V_ADD_F32         44, R_VSRC(44), 46         ; sum_sq(ple_val)
 
-    ; Exact k_ple_gate.asm math: s = dot / sqrt(2048), signed sqrt, sigmoid!
+    ; Exact k_ple_gate.asm math: s = dot / sqrt(2048), signed sqrt, sigmoid
     C4_V_MUL_F32_LIT     7,  0x3CB504F3, 7          ; v7 = s
     C4_S_MOV_B32_LIT     24, 0x7FFFFFFF
     C4_S_MOV_B32_LIT     25, 0x80000000
@@ -258,7 +258,7 @@ times (256 - 64) db 0
     C4_V_RCP_F32         8,  R_VSRC(8)              ; v8 = gate
     C4_HAZ_TRANS
 
-    ; inv_rms_gated = rsq((sum_sq_val * (gate * gate)) * (1/2048) + eps) -> v9!
+    ; inv_rms_gated = rsq((sum_sq_val * (gate * gate)) * (1/2048) + eps) -> v9
     C4_V_MUL_F32         9, R_VSRC(8), 8            ; gate^2
     C4_V_MUL_F32         9, R_VSRC(44), 9           ; sum_sq(val) * gate^2
     C4_V_MUL_F32_LIT     9, 0x3A000000, 9           ; * (1/2048)
@@ -266,14 +266,14 @@ times (256 - 64) db 0
     C4_V_RSQ_F32         9, R_VSRC(9)               ; v9 = inv_rms_gated
     C4_HAZ_TRANS
 
-    ; Wave 0 lane 0 writes 8 bytes (v8=gate, v9=inv_rms) to its OWN 64B line @ scratch + (c*8+tok)*64!
+    ; Wave 0 lane 0 writes 8 bytes (v8=gate, v9=inv_rms) to its OWN 64B line @ scratch + (c*8+tok)*64
     C4_S_LSHL_B32        31, 21, R_IMM(3)           ; c * 8
     C4_S_ADD_U32         31, 31, 18                 ; c*8 + tok (0..31)
-    C4_S_LSHL_B32        31, 31, R_IMM(6)           ; * 64 (separate 64B cache line -> ZERO false sharing!)
+    C4_S_LSHL_B32        31, 31, R_IMM(6)           ; * 64 (separate 64B cache line -> zero false sharing)
     C4_V_MOV_B32         2, 31
     C4_V_CMP_EQ_U32      R_IMM(0), 61
     C4_S_AND_SAVEEXEC_B64 68, S_VCC
-    C4_GLOBAL_STORE_DWORDX2 2, 8, 10, 0, CPOL_SC1   ; 8 B SC1 store!
+    C4_GLOBAL_STORE_DWORDX2 2, 8, 10, 0, CPOL_SC1   ; 8 B SC1 store
     C4_S_WAITCNT_VMCNT   0
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 67, R_VSRC(60)
@@ -287,10 +287,10 @@ times (256 - 64) db 0
 ; ============================================================================
 ; STAGE 2 (ALL 128 WGs = 8192 ch, 64 ch/WG, uniform c = tgid >> 5):
 ;   - Prefetches ALL read-only inputs BEFORE barrier: w_conv_f16, w_nc,
-;     hist_in[0..8], res_hc[0..7], AND ple_val[0..7]!
-;   - After 32-WG barrier: reads ONLY 16 floats (1x global_load_dwordx2 on
+;     hist_in[0..8], res_hc[0..7], AND ple_val[0..7]
+;   - After 32-WG barrier: reads only 16 floats (1x global_load_dwordx2 on
 ;     lanes 0..7) of (gate, inv_rms), runs zero-shift conv8, writes res_hc[0..7],
-;     stages LDS (4 KiB), and ALL 4 waves stream 8 checkpoints with CPOL_NT!
+;     stages LDS (4 KiB), and ALL 4 waves stream 8 checkpoints with CPOL_NT
 ; ============================================================================
 .stage2_entry:
     C4_S_LOAD_DWORDX2    24, 0, 0x48                ; s[24:25] = hist_out0
@@ -298,7 +298,7 @@ times (256 - 64) db 0
     C4_S_CMP_LG_U32      66, R_IMM(0)
     C4_S_CBRANCH_SCC1    .s2_ckpt_bar
 
-    ; Wave 0: load Stage 2 pointers (ALL 4-aligned or X2!)
+    ; Wave 0: load Stage 2 pointers (ALL 4-aligned or X2)
     C4_S_LOAD_DWORDX2    4,  0, 0x00                ; s[4:5]   = res_hc h0
     C4_S_LOAD_DWORDX2    8,  0, 0x10                ; s[8:9]   = ple_val h0
     C4_S_LOAD_DWORDX2    10, 0, 0x18                ; s[10:11] = scratch (gate, inv_rms)
@@ -311,7 +311,7 @@ times (256 - 64) db 0
     ADD_H1_OFF           6,  4, 131072
     ADD_H1_OFF           12, 8, 32768
 
-    ; Prefetch ALL READ-ONLY Stage 2 inputs BEFORE barrier wait!
+    ; Prefetch all read-only Stage 2 inputs BEFORE barrier wait
     C4_GLOBAL_LOAD_DWORDX2 4, 63, 18, 0, 0          ; v4..v5 = 4x f16 w_conv
     C4_GLOBAL_LOAD_DWORD   8, 62, 14, 0, 0          ; v8 = w_nc[ch]
     C4_S_MOV_B32         28, 16
@@ -348,7 +348,7 @@ times (256 - 64) db 0
 %endif
 %assign _t (_t + 1)
 %endrep
-    ; ple_val[0..3] & ple_val[4..7] -> v40..v47 (stride 0x2000 = 8192 B, v59 = col*4!)
+    ; ple_val[0..3] & ple_val[4..7] -> v40..v47 (stride 0x2000 = 8192 B, v59 = col*4)
     C4_S_MOV_B32         28, 8
     C4_S_MOV_B32         29, 9
 %assign _t 0
@@ -381,7 +381,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         67, 67, R_IMM(1)
 .s2_have_sense:
 
-    ; ---- 32-WG ZERO-ATOMIC SC1 GRID BARRIER ----
+    ; ---- 32-WG zero-atomic SC1 GRID BARRIER ----
     C4_S_CMP_EQ_U32      2, R_IMM(0)
     C4_S_CBRANCH_SCC1    .s2_leader
     C4_V_MOV_B32         2, R_IMM(0)
@@ -399,7 +399,7 @@ times (256 - 64) db 0
 
 .s2_leader:
     C4_V_LSHLREV_B32     2, R_IMM(2), 61
-    C4_V_CMP_GT_U32      R_IMM(32), 61              ; lanes 0..31 = all 32 Stage-1 WGs!
+    C4_V_CMP_GT_U32      R_IMM(32), 61              ; lanes 0..31 = all 32 Stage-1 WGs
     C4_S_AND_SAVEEXEC_B64 68, S_VCC
 .s2_poll:
     C4_GLOBAL_LOAD_DWORD 3, 2, 64, 0, CPOL_SC1
@@ -415,18 +415,18 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 68
 
 .s2_go:
-    ; Load ONLY 16 floats: (gate[c, 0..7], inv_rms[c, 0..7]) on lanes 0..7 (ONE SC1 load!)
-    C4_S_LSHR_B32        31, 2, R_IMM(5)            ; c = tgid >> 5 (0..3, uniform!)
+    ; Load only 16 floats: (gate[c, 0..7], inv_rms[c, 0..7]) on lanes 0..7 (ONE SC1 load)
+    C4_S_LSHR_B32        31, 2, R_IMM(5)            ; c = tgid >> 5 (0..3, uniform)
     C4_S_LSHL_B32        31, 31, R_IMM(9)           ; c * 512
     C4_S_ADD_U32         10, 10, 31
     C4_S_ADDC_U32        11, 11, R_IMM(0)
     C4_V_LSHLREV_B32     2, R_IMM(6), 61            ; lane * 64 (8 separate 64B slots)
     C4_V_CMP_GT_U32      R_IMM(8), 61               ; lanes 0..7
     C4_S_AND_SAVEEXEC_B64 68, S_VCC
-    C4_GLOBAL_LOAD_DWORDX2 14, 2, 10, 0, CPOL_SC1   ; v14 = gate[t], v15 = inv_rms[t] on lane t=0..7!
+    C4_GLOBAL_LOAD_DWORDX2 14, 2, 10, 0, CPOL_SC1   ; v14 = gate[t], v15 = inv_rms[t] on lane t=0..7
     C4_S_MOV_B64         S_EXEC, 68
 
-    ; Unpack 4x f16 w_conv + stage hist_in[1..8] into LDS[0..2047] WHILE the 16-float SC1 load returns!
+    ; Unpack 4x f16 w_conv + stage hist_in[1..8] into LDS[0..2047] WHILE the 16-float SC1 load returns
     C4_V_LSHRREV_B32     7, R_IMM(16), 5
     C4_V_CVT_F32_F16     6, R_VSRC(5)               ; w[2]
     C4_V_LSHRREV_B32     5, R_IMM(16), 4
@@ -442,7 +442,7 @@ times (256 - 64) db 0
 %endrep
 
     C4_S_WAITCNT_VMCNT   0
-    ; Broadcast gate[0..7] -> s40..s47, inv_rms[0..7] -> s48..s55 via v_readlane_b32!
+    ; Broadcast gate[0..7] -> s40..s47, inv_rms[0..7] -> s48..s55 via v_readlane_b32
     C4_HAZ_READLANE
 %assign _t 0
 %rep 8
@@ -451,7 +451,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Materialize gated[0..7] (in-place v40..v47) & normed[0..7] (v48..v55) + stage normed into LDS!
+    ; Materialize gated[0..7] (in-place v40..v47) & normed[0..7] (v48..v55) + stage normed into LDS
 %assign _t 0
 %rep 8
     C4_V_MUL_F32         (40 + _t), (40 + _t), (40 + _t)  ; gated[t]  = gate[t] * ple_val[t]
@@ -461,7 +461,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Zero-shift causal dilated conv1d across t = 0..7!
+    ; Zero-shift causal dilated conv1d across t = 0..7
 %macro HSEQ_CONV 1
 %assign %%k0 (%1)
 %assign %%k1 (%1 + 3)
@@ -513,7 +513,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ALL 4 WAVES (512 waves GPU-wide!) stream 2 checkpoints each with CPOL_NT (2)!
+    ; ALL 4 WAVES (512 waves GPU-wide) stream 2 checkpoints each with CPOL_NT (2)
     C4_S_LSHL_B32        31, 66, R_IMM(9)           ; (2 * wave) * 256
     C4_V_LSHLREV_B32     2, R_IMM(2), 61
     C4_V_ADD_U32         2, 31, 2

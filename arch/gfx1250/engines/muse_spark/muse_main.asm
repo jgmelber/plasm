@@ -104,7 +104,7 @@ extern cb_swa_radix_commit_first_cfg, sched_swa_radix_commit_first, sched_swa_tr
 %define MUSE_DEFAULT_GPUS       8
 %define MUSE_DEFAULT_SHARDS     65
 %define MUSE_DEFAULT_TOKENS     16
-%define MUSE_MAX_SEQ_LEN        10240           ; supports up to 8k/1k+ (9216 tokens, 325 MiB/GPU BF16 KV!)
+%define MUSE_MAX_SEQ_LEN        10240           ; supports up to 8k/1k+ (9216 tokens, 325 MiB/GPU BF16 KV)
 %define MUSE_KERNARG_POOL_SZ    4194304         ; 4 MiB/GPU (65536 x 64B slots; 62 sync-free B=8 layers)
 %define MUSE_B8                 8               ; DFlash2 speculative block size (default)
 %define MUSE_B16                16              ; DFlash2 B=16 speculative block size (--draft-len 16)
@@ -697,9 +697,9 @@ g_use_gqa_1pass:       resd 1                                        ; 1 if --gq
 g_use_coll_32wg:       resd 1                                        ; 1 if --coll-32wg enabled (32-WG fused collectives)
 g_use_gu_highbw:       resd 1                                        ; 2=static HighBW (default), 1=persist (--gu-highbw), 0=N128
 g_use_pipe:            resd 1                                        ; 1 if --pipe enabled (bar=0 atomic-flag pipelines)
-g_use_moe_mega:        resd 1                                        ; 1 if --moe-mega enabled (single-kernel gu+dn!)
+g_use_moe_mega:        resd 1                                        ; 1 if --moe-mega enabled (single-kernel gu+dn)
 g_use_dense_mega:      resd 1                                        ; 1 if --dense-mega enabled (fuses #5 and #6)
-g_dense_mega_gen:      resd 1                                        ; monotonic step_gen for --dense-mega (0 PCIe BAR writes!)
+g_dense_mega_gen:      resd 1                                        ; monotonic step_gen for --dense-mega (0 PCIe BAR writes)
 g_b8_ib_dm_cnt:        resd MUSE_IB_SLOTS                            ; count of dense-mega target_cnt patches per IB slot
 g_b8_ib_dm_ptrs:       resq (MUSE_IB_SLOTS * 1024)                   ; pointers to target_cnt dwords in WB GTT kernargs
 g_b8_ib_dm_wgs:        resd (MUSE_IB_SLOTS * 1024)                   ; total_wgs multiplier per patch (32 or 64*sk)
@@ -731,7 +731,7 @@ m_draft_ids:        resd MUSE_B16
 alignb 16
 m_target_preds:     resd MUSE_B16
 alignb 64
-g_prompt_buf:       resd 8192                   ; up to 8192 prompt tokens (32 KiB) for 8k/1k!
+g_prompt_buf:       resd 8192                   ; up to 8192 prompt tokens (32 KiB) for 8k/1k
 
 section .text
 global _start
@@ -1543,11 +1543,11 @@ muse_alloc_workspaces:
     mov [rbp + MuseGpuWs.b8_exp_dn],rax
     add rax,0x800000            ; +8 MiB (f32[32, 16, 4096])
     mov [rbp + MuseGpuWs.b8_exp_fp4],rax
-    add rax,0x400000            ; +4 MiB (covers u8[32,16,2048]=1MiB & L0/L61 bf16[24,16,4096]=3MiB!)
+    add rax,0x400000            ; +4 MiB (covers u8[32,16,2048]=1MiB & L0/L61 bf16[24,16,4096]=3MiB)
     mov [rbp + MuseGpuWs.b8_exp_scale],rax
     add rax,0x20000             ; +128 KiB (u8[32, 16, 128] = 64 KiB + room)
     mov [rbp + MuseGpuWs.b8_active_ids],rax
-    add rax,0x1000              ; +4 KiB (i32[32]; keep b8_w_table == b8_active_ids + 0x1000!)
+    add rax,0x1000              ; +4 KiB (i32[32]; keep b8_w_table == b8_active_ids + 0x1000)
     mov [rbp + MuseGpuWs.b8_w_table],rax ; +4 KiB (f32[32, 16] = 2 KiB); ~43.63 MiB < 48 MiB slab
 
     ; VRAM kernarg ring
@@ -1564,7 +1564,7 @@ muse_alloc_workspaces:
     cmp dword [g_use_ib_replay],0
     je .ib_alloc_done
 
-    ; Stage 8b: 3-slot persistent VRAM kernarg slab (3 * 512 KiB = 1.5 MiB/GPU, HIP_FORCE_DEV_KERNARG=1!)
+    ; Stage 8b: 3-slot persistent VRAM kernarg slab (3 * 512 KiB = 1.5 MiB/GPU, HIP_FORCE_DEV_KERNARG=1)
     mov edi,ebx
     mov rsi,(MUSE_IB_SLOTS * MUSE_IB_KA_SLOT_SZ)
     mov edx,KFD_ALLOC_VRAM_PUBLIC
@@ -1641,7 +1641,7 @@ muse_alloc_workspaces:
 ; Enqueues device-side k_xgmi_barrier_8gpu on ALL active GPUs via
 ; kfd_mgpu_enqueue_sys (flushing prior HBM4 writes via CS_PARTIAL_FLUSH +
 ; ACQUIRE_MEM(SYS)) and rings all BAR2 doorbells via kfd_mgpu_kick_all.
-; Zero host wait!
+; Zero host wait
 ; ============================================================================
 m_xgmi_barrier_all:
     push rbx
@@ -1707,7 +1707,7 @@ m_xgmi_barrier_all:
 ; 1. m_xgmi_barrier_all (all GPUs flush g_ar_partials[g] & rendezvous on GPU)
 ; 2. GPU 0 runs k_allreduce_8gpu / k_allreduce_4gpu via kfd_mgpu_enqueue_sys
 ; 3. m_xgmi_barrier_all (skipped in _nobar2 when GPU 0 immediately runs
-; post_attn_norm on g_ar_out before the shared XGMI barrier!)
+; post_attn_norm on g_ar_out before the shared XGMI barrier)
 ; ============================================================================
 muse_allreduce_8gpu_nobar2:
     mov r10d,1                  ; skip_bar2 = 1
@@ -2282,7 +2282,7 @@ m_dispatch_f32_to_bf16_gpu:
 ; ============================================================================
 ; Internal: m_dispatch_f32_to_bf16_all(edi=n_elems, esi=src_ws_off, edx=dst_ws_off)
 ; Enqueues k_f32_to_bf16 on all GPUs (ws[src_ws_off] -> ws[dst_ws_off]).
-; If esi < 0, reads from [g_ar_out] via kfd_mgpu_enqueue_sys (L2 invalidate!).
+; If esi < 0, reads from [g_ar_out] via kfd_mgpu_enqueue_sys (L2 invalidate).
 ; ============================================================================
 m_dispatch_f32_to_bf16_all:
     push rbx
@@ -2876,7 +2876,7 @@ m_dispatch_residual_gate_all:
     mov dword [rax + 0x18],MS_HIDDEN
     mov dword [rax + 0x1C],MS_INV_RES_TEMP_F32
 
-    ; Launch: block_x=64, grid_x=8192, lds=0 (use SYS acquire when reading peer g_ar_out!)
+    ; Launch: block_x=64, grid_x=8192, lds=0 (use SYS acquire when reading peer g_ar_out)
     mov edi,ebx
     mov rsi,r15
     mov rdx,rax
@@ -2906,7 +2906,7 @@ m_dispatch_residual_gate_all:
 ; Internal: m_dispatch_router_gemv_gpu(edi=gpu, esi=layer_idx)
 ; Internal: m_dispatch_router_gemv_gpu_nobar(edi=gpu, esi=layer_idx)
 ; Enqueues GPU k_router_gemv_f32: ws.router_logits = router_w[256,8192] . x_norm
-; ZERO CPU WC BAR0 reads!
+; zero CPU WC BAR0 reads
 ; ============================================================================
 m_dispatch_router_gemv_gpu_nobar:
     mov r10d,1
@@ -2983,7 +2983,7 @@ m_dispatch_router_gemv_gpu:
 ; ============================================================================
 ; Internal: m_dispatch_expert_accum_all8_gpu(edi=gpu)
 ; Enqueues 1 SINGLE GPU k_expert_accum_all8_f32 into g_ar_partials[gpu] over
-; all 8 slots of ws.expert_dn_out (replaces 8 dispatches + 7 barriers/layer!).
+; all 8 slots of ws.expert_dn_out (replaces 8 dispatches + 7 barriers/layer).
 ; ============================================================================
 m_dispatch_expert_accum_all8_gpu:
     push rbx
@@ -3039,7 +3039,7 @@ m_dispatch_expert_accum_all8_gpu:
 
 ; ============================================================================
 ; Internal: m_dispatch_expert_accum_gpu(edi=gpu, rsi=in_ptr, edx=slot, ecx=first_flag)
-; Enqueues GPU k_expert_accum_f32 into g_ar_partials[gpu] (ZERO CPU reads/writes!)
+; Enqueues GPU k_expert_accum_f32 into g_ar_partials[gpu] (zero CPU reads/writes)
 ; ============================================================================
 m_dispatch_expert_accum_gpu:
     push rbx
@@ -3224,7 +3224,7 @@ muse_forward_token:
     mov [rsp+0],rax             ; save MuseLayer*
 
     ; 1b.1..1b.4 Parallel Q || K || V || AttnGate Split-K (sk=4) into 4 disjoint 64 KiB
-    ; slices of ws.sk_partials (+0x00000, +0x10000, +0x20000, +0x30000) using NOBAR!
+    ; slices of ws.sk_partials (+0x00000, +0x10000, +0x20000, +0x30000) using NOBAR
     ; Stage 1: 4 concurrent GEMMs (only Q waits for k_f32_to_bf16)
     mov edi,ebx
     mov rsi,[rbp + MuseGpuWs.sk_partials]
@@ -3269,7 +3269,7 @@ muse_forward_token:
     mov r10d,1                                      ; nobar: parallel with Q, K, V
     call m_dispatch_bf16_gemm_sk_stage1_gpu
 
-    ; Stage 2: 4 concurrent Split-K reductions (sk=8; 1st waits for ALL 4 GEMMs, rest NOBAR!)
+    ; Stage 2: 4 concurrent Split-K reductions (sk=8; 1st waits for ALL 4 GEMMs, rest NOBAR)
     mov edi,ebx
     mov rsi,[rbp + MuseGpuWs.qkv_buf]
     mov rdx,[rbp + MuseGpuWs.sk_partials]
@@ -3411,7 +3411,7 @@ muse_forward_token:
     jne .attn_gqa_fp8
 
     ; Default BF16 path: Fused 8Q-Packed BF16-KV k_gqa_verify_bf16_fused (B=1):
-    ; GQA + O-Norm + sigmoid(attn_gate) + BF16 pack -> ws.x_bf16 directly!
+    ; GQA + O-Norm + sigmoid(attn_gate) + BF16 pack -> ws.x_bf16 directly
     ; (Skips both k_attn_gate_muse AND k_f32_to_bf16 before o_proj.)
     ; 64B kernarg: +00 out_bf16, +08 qkv_in, +10 attn_gate, +18 k_cache, +20 v_cache,
     ; +28 base_pos, +2C B=1, +30 is_full_attn, +34 q_heads_pg, +38 kv_heads_pg, +3C pad
@@ -3559,13 +3559,13 @@ muse_forward_token:
     jmp .oproj_gpu
 
 .attn_ar:
-    ; --- 1c. TP8/TP4 AllReduce (skip redundant Barrier #2!) + post_attn_norm on GPU 0 + XGMI barrier ---
+    ; --- 1c. TP8/TP4 AllReduce (skip redundant Barrier #2) + post_attn_norm on GPU 0 + XGMI barrier ---
     mov edi,MS_HIDDEN
     call muse_allreduce_8gpu_nobar2
     test rax,rax
     js .ret_err
 
-    ; Weightless post_attn_norm in-place on g_ar_out (GPU 0), then device-side XGMI barrier (ZERO host sync!)
+    ; Weightless post_attn_norm in-place on g_ar_out (GPU 0), then device-side XGMI barrier (zero host sync)
     xor edi,edi                 ; GPU 0
     mov rsi,[g_ar_out]          ; y_out = g_ar_out
     mov rdx,rsi                 ; x_in = g_ar_out
@@ -3595,7 +3595,7 @@ muse_forward_token:
     mov r10d,MS_NORM_ZERO_CENTER
     call m_dispatch_rmsnorm_all
 
-    ; Cast x_norm (F32) -> x_bf16 (BF16) on GPU for pre_expert_proj (batched, ZERO sync!)
+    ; Cast x_norm (F32) -> x_bf16 (BF16) on GPU for pre_expert_proj (batched, zero sync)
     mov edi,MS_HIDDEN
     mov esi,MuseGpuWs.x_norm
     mov edx,MuseGpuWs.x_bf16
@@ -3616,7 +3616,7 @@ muse_forward_token:
     call st_get_layer
     mov [rsp+0],rax             ; save MuseLayer*
 
-    ; 1e.1 k_router_gemv_f32 (NOBAR: runs in parallel with k_f32_to_bf16 on x_norm!)
+    ; 1e.1 k_router_gemv_f32 (NOBAR: runs in parallel with k_f32_to_bf16 on x_norm)
     mov edi,ebx
     mov esi,r14d
     call m_dispatch_router_gemv_gpu_nobar
@@ -3632,7 +3632,7 @@ muse_forward_token:
     mov r9d,MS_HIDDEN
     call m_dispatch_bf16_gemm_sk_gpu
 
-    ; 1e.3 k_moe_router_muse (or _remap when --ep-remap enabled; NOBAR: runs in parallel with pre_expert_proj!)
+    ; 1e.3 k_moe_router_muse (or _remap when --ep-remap enabled; NOBAR: runs in parallel with pre_expert_proj)
     mov edi,ebx
     mov esi,KID_MOE_ROUTER
     cmp qword [g_ep_remap_gpu],0
@@ -3694,7 +3694,7 @@ muse_forward_token:
     call m_dispatch_lamport_ag_all
 
 .pre_exp_norm:
-    ; Replicated pre_expert_proj already wrote full ws.moe_pre[1, 4096] locally (ZERO AllGather!)
+    ; Replicated pre_expert_proj already wrote full ws.moe_pre[1, 4096] locally (zero AllGather)
 
     ; --- 1f. Pre-Expert RMSNorm (dim=4096, eps=1e-5f, ZERO_CENTER) ---
     mov edi,MS_MOE_HIDDEN
@@ -3713,7 +3713,7 @@ muse_forward_token:
     cmp dword [rax + MuseLayer.quant_type],MS_QUANT_BF16
     je .exp_bf16_path
 
-    ; --- 1g-MXFP4. Grouped MoE MXFP4 WMMA (L1..60): ZERO host readback of topk_ids! ---
+    ; --- 1g-MXFP4. Grouped MoE MXFP4 WMMA (L1..60): zero host readback of topk_ids ---
     ; Per GPU: k_quant_mxfp4(moe_pre) + 3x k_moe_grouped_mxfp4 (gate, up, down)
     ; + k_swiglu_muse(8*4096) + k_quant_mxfp4(8*4096) + 8x k_expert_accum_f32
     xor ebx,ebx                 ; g = 0..n_gpus-1
@@ -3905,7 +3905,7 @@ muse_forward_token:
     mov r11d,MS_N_EXPERT_USED
     call m_dispatch_rmsnorm_gpu
 
-    ; 7. 1x fused GPU k_expert_accum_all8_f32 into g_ar_partials[g] (replaces 8 dispatches!)
+    ; 7. 1x fused GPU k_expert_accum_all8_f32 into g_ar_partials[g] (replaces 8 dispatches)
     mov edi,ebx
     call m_dispatch_expert_accum_all8_gpu
 
@@ -3969,7 +3969,7 @@ muse_forward_token:
     mov r9d,MS_MOE_HIDDEN
     call m_dispatch_bf16_gemm_gpu
 
-    ; BF16 up_proj -> expert_gu_out + 16384 (NOBAR: parallel with gate_proj!)
+    ; BF16 up_proj -> expert_gu_out + 16384 (NOBAR: parallel with gate_proj)
     mov r8,[rsp+0]
     mov rcx,[r8 + MuseLayer.exp_up_w]
     test rcx,rcx
@@ -4073,13 +4073,13 @@ muse_forward_token:
     test rax,rax
     js .ret_err
 
-    ; Cast g_ar_out[0..4095] (F32) -> x_bf16 (BF16) on GPU for post_expert_proj (batched, no sync!)
+    ; Cast g_ar_out[0..4095] (F32) -> x_bf16 (BF16) on GPU for post_expert_proj (batched, no sync)
     mov edi,MS_MOE_HIDDEN
     mov esi,-1                  ; src = g_ar_out
     mov edx,MuseGpuWs.x_bf16
     call m_dispatch_f32_to_bf16_all
 
-    ; --- 1i. Replicated post_expert_proj ([8192, 4096], sk=4) -> ws.x_norm (ZERO AllGather!) ---
+    ; --- 1i. Replicated post_expert_proj ([8192, 4096], sk=4) -> ws.x_norm (zero AllGather) ---
     xor ebx,ebx
 .post_exp_gpu:
     cmp ebx,[g_n_gpus]
@@ -4194,7 +4194,7 @@ muse_forward_token:
     jmp .layer_lp
 
 .final_stage:
-    ; 2. Final RMSNorm (dim=8192, eps=1e-5f, STANDARD): x_hidden -> x_norm -> x_bf16 (batched, no sync!)
+    ; 2. Final RMSNorm (dim=8192, eps=1e-5f, STANDARD): x_hidden -> x_norm -> x_bf16 (batched, no sync)
     mov edi,MS_HIDDEN
     mov esi,MS_RMS_EPS_F32
     mov edx,MuseGpuWs.x_hidden
@@ -4468,7 +4468,7 @@ m_dispatch_bf16_gemm_m_gpu:
     test r12,r12
     jz .done
 
-    ; All 4 dense BF16 projections use N64 TDM3 (27 KiB LDS -> 8 WGs/CU; proven faster live E2E!)
+    ; All 4 dense BF16 projections use N64 TDM3 (27 KiB LDS -> 8 WGs/CU; proven faster live E2E)
     mov edi,[rsp+0]
     mov esi,KID_GEMM_BF16_WMMA_N64_TDM3
     call m_get_kern
@@ -4492,7 +4492,7 @@ m_dispatch_bf16_gemm_m_gpu:
     mov [rbx + 0x20],r14d       ; K
     mov dword [rbx + 0x24],1    ; split_k = 1
 
-    ; grid_x = ((N + 63) / 64) * 128, block_x = 128, lds_bytes = 27648 (8 WGs/CU!)
+    ; grid_x = ((N + 63) / 64) * 128, block_x = 128, lds_bytes = 27648 (8 WGs/CU)
     mov ecx,r13d
     add ecx,63
     shr ecx,6
@@ -4553,7 +4553,7 @@ m_dispatch_bf16_gemm_sk_m_gpu:
     mov esi,KID_GEMM_BF16_WMMA_N128_TDM
     jmp .sk_use_nosig
 .sk_chk_sig:
-    ; Both N64_TDM3 and N64_W2_TDM natively support optional +0x28 sig_flag_ptr!
+    ; Both N64_TDM3 and N64_W2_TDM natively support optional +0x28 sig_flag_ptr
     cmp dword [g_use_pipe],0
     je .sk_use_nosig
     mov eax,[rsp+28]
@@ -4636,7 +4636,7 @@ m_dispatch_bf16_gemm_sk_m_gpu:
     mov edi,[rsp+0]
     mov rsi,r15
     mov rdx,rbx
-    cmp qword [rbx + 0x28],0    ; SCOPE_DEV bar=0 producer -> skip 3-XCC L2 release flush!
+    cmp qword [rbx + 0x28],0    ; SCOPE_DEV bar=0 producer -> skip 3-XCC L2 release flush
     jne .enq_norel_chk
     test dword [rsp+28],1
     jnz .enq_nobar
@@ -5180,7 +5180,7 @@ m_dispatch_lamport_moe_finalize_all:
     mov esi,160
     call m_alloc_ka
     mov r8,[rsp+8]
-    mov qword [rax + 0x00],0    ; out_f32 = 0 (ws.moe_pre unused in B=8 -> skips 128 KiB/L dead F32 store!)
+    mov qword [rax + 0x00],0    ; out_f32 = 0 (ws.moe_pre unused in B=8 -> skips 128 KiB/L dead F32 store)
     mov rdx,[rbp + MuseGpuWs.b8_exp_dn]
     mov [rax + 0x08],rdx        ; dn_base
     mov rdx,[r8 + MuseLayer.post_expert_norm]
@@ -5246,7 +5246,7 @@ m_dispatch_lamport_moe_finalize_all:
     mov r9d,32
     cmp dword [g_use_coll_32wg],0
     je .moe_lds_ok
-    mov r9d,64                  ; 64B LDS for LDS[32] broadcast (0 trailing barriers!)
+    mov r9d,64                  ; 64B LDS for LDS[32] broadcast (0 trailing barriers)
 .moe_lds_ok:
     call kfd_mgpu_enqueue
 .ng:
@@ -5301,7 +5301,7 @@ m_dispatch_lamport_ar_attn_tail_all:
     je .ar8k_s1_ok
     cmp dword [g_draft_len],MUSE_B8
     jne .ar8k_s1_ok
-    shl ecx,1                   ; (c % 3) * 1024 for 64-WG (fits in 4 KiB ar8k ssq_scratch!)
+    shl ecx,1                   ; (c % 3) * 1024 for 64-WG (fits in 4 KiB ar8k ssq_scratch)
 .ar8k_s1_ok:
     mov [rsp+16],ecx            ; cur_ssq_off
     imul edx,r9d
@@ -5441,7 +5441,7 @@ m_dispatch_lamport_ar_attn_tail_all:
     shl ecx,8                   ; grid_x = total_wgs * 256
     mov rdx,rax
     mov r8d,256
-    mov r9d,27648               ; 27 KiB LDS (VGPR=72 -> 8 WGs/CU!)
+    mov r9d,27648               ; 27 KiB LDS (VGPR=72 -> 8 WGs/CU)
     call kfd_mgpu_enqueue
     jmp .ng
 .attn_std_ka:
@@ -5552,7 +5552,7 @@ m_dispatch_lamport_ar_attn_tail_all:
     je .attn_chk_pipe
     cmp dword [g_draft_len],MUSE_B8
     jne .attn_enq_bar
-    mov r8d,128                 ; 64 WGs x 128t (4 Wave32s/WG, B128_SYS, 64B LDS!)
+    mov r8d,128                 ; 64 WGs x 128t (4 Wave32s/WG, B128_SYS, 64B LDS)
     mov r9d,64
     cmp qword [rdx + 0xA0],0
     jne .attn_enq_nobar
@@ -5586,7 +5586,7 @@ m_dispatch_lamport_ar_attn_tail_all:
 
 ; ============================================================================
 ; Internal: m_dispatch_lamport_ag_postffn_tail_all(edi=layer_idx)
-; Pure-Local 8-WG (B WGs) Post-Expert Tail (ZERO AllGather / ZERO SCOPE_SYS!):
+; Pure-Local 8-WG (B WGs) Post-Expert Tail (zero AllGather / zero SCOPE_SYS):
 ; k_reduce_postffn_tail_local_b8 (reduce_sk + post_ffn_norm + res_gate_ffn + next inorm)
 ; ============================================================================
 m_dispatch_lamport_ag_postffn_tail_all:
@@ -5639,7 +5639,7 @@ m_dispatch_lamport_ag_postffn_tail_all:
     mov [rsp+8],rax             ; MuseLayer* (cur)
 
     ; Fetch next layer's input_layernorm if layer_idx + 1 < MS_N_LAYER,
-    ; or fuse L61 final_norm (STANDARD, bit 0 = 1) when --coll-32wg is active!
+    ; or fuse L61 final_norm (STANDARD, bit 0 = 1) when --coll-32wg is active
     xor r13d,r13d
     lea esi,[r12d + 1]
     cmp esi,MS_N_LAYER
@@ -5777,7 +5777,7 @@ m_dispatch_lamport_ag_postffn_tail_all:
     mov r9d,32
     cmp dword [g_use_coll_32wg],0
     je .pffn_lds_ok
-    mov r9d,64                  ; 64B LDS for LDS[32] broadcast (0 trailing barriers!)
+    mov r9d,64                  ; 64B LDS for LDS[32] broadcast (0 trailing barriers)
 .pffn_lds_ok:
     cmp qword [rdx + 0xB0],0
     jne .pffn_enq_nobar
@@ -5933,7 +5933,7 @@ m_dispatch_reduce_lamport_ag_norm_q4_all:
     mov [rax + 0x98],edx        ; cur_ssq_off
     mov edx,[rsp+20]
     mov [rax + 0x9C],edx        ; clr_ssq_off
-    ; Extra 33-WG fused router+dedup fields (+0xA0..+0xCF, ignored by 32-WG/8-WG kernels!)
+    ; Extra 33-WG fused router+dedup fields (+0xA0..+0xCF, ignored by 32-WG/8-WG kernels)
     mov r8,[rsp+8]
     mov rdx,[rbp + MuseGpuWs.b8_active_ids]
     mov [rax + 0xA0],rdx
@@ -5975,7 +5975,7 @@ m_dispatch_reduce_lamport_ag_norm_q4_all:
     mov dword [rax + 0xDC],33   ; wait_n_wgs = 33
 .pre_wait_done:
 
-    ; Launch: 33-WG fused (#8+#9, bar=0 self-resetting wait when enabled!)
+    ; Launch: 33-WG fused (#8+#9, bar=0 self-resetting wait when enabled)
     mov edi,ebx
     mov rsi,r15
     mov rdx,rax
@@ -5988,7 +5988,7 @@ m_dispatch_reduce_lamport_ag_norm_q4_all:
     jne .pre_enq_nobar
     cmp dword [g_use_pipe],0
     jne .pre_enq_nobar
-    add ecx,256                 ; +1 WG = 33 WGs (WG 32 = fused router+dedup!)
+    add ecx,256                 ; +1 WG = 33 WGs (WG 32 = fused router+dedup)
     mov r8d,256
     mov r9d,512
     cmp qword [rdx + 0xD0],0
@@ -6064,7 +6064,7 @@ m_b8_ib_rec_pos:
 ; ============================================================================
 ; muse_forward_b8(rdi = tok_ids_8, esi = base_pos, rdx = out_preds_8) -> eax (0 ok, <0 err)
 ; Complete 62-layer Muse Spark B=8 speculative verification forward pass:
-; - Dense BF16 projections run with M=8 in 1 single WMMA tile pass!
+; - Dense BF16 projections run with M=8 in 1 single WMMA tile pass
 ; - Causal RoPE/KV & GQA run natively with B=8 (pos + b)
 ; - Captures tap layers [1, 16, 30, 44, 59] into df_get_taps_ctx(g) [8, 5, 8192]
 ; - Outputs 8 greedy target predictions into out_preds_8[0..7]
@@ -6101,10 +6101,10 @@ muse_forward_b8:
     lea edx,[eax + ecx*2]
     mov [rsp+48],edx            ; qkv_row_bytes
 
-    ; Increment monotonic g_dense_mega_gen (ZERO PCIe BAR writes for --dense-mega!)
+    ; Increment monotonic g_dense_mega_gen (zero PCIe BAR writes for --dense-mega)
     inc dword [g_dense_mega_gen]
 
-    ; Zero per-GPU 8 KiB atomic completion flags ONLY when --pipe is enabled (--moe-mega self-resets in-kernel!)
+    ; Zero per-GPU 8 KiB atomic completion flags only when --pipe is enabled (--moe-mega self-resets in-kernel)
     cmp dword [g_use_pipe],0
     je .b8_no_pipe_rst
     xor ebx,ebx
@@ -6183,7 +6183,7 @@ muse_forward_b8:
     jmp .b8_rst_ka
 
 .b8_ib_replay:
-    ; --- Stage 8b Fast Replay Path (8 doorbell writes total for 62 layers + lm_head!) ---
+    ; --- Stage 8b Fast Replay Path (8 doorbell writes total for 62 layers + lm_head) ---
     mov r12d,[rsp+64]           ; slot (0..2)
 
     ; 1. Patch tok_ids[0..B-1] (32B for B=8, 64B for B=16) in each GPU's persistent embed kernarg
@@ -6241,7 +6241,7 @@ muse_forward_b8:
     jmp .b8_rp_pos_lp
 
 .b8_rp_dm_init:
-    ; 3. Patch target_cnt = g_dense_mega_gen * total_wgs in recorded --dense-mega WB GTT kernargs (0 PCIe BAR writes!)
+    ; 3. Patch target_cnt = g_dense_mega_gen * total_wgs in recorded --dense-mega WB GTT kernargs (0 PCIe BAR writes)
     lea r8,[g_b8_ib_dm_cnt]
     mov ecx,[r8 + r12*4]
     test ecx,ecx
@@ -6272,7 +6272,7 @@ muse_forward_b8:
     add dword [g_lamp_ag512_idx],MS_N_LAYER
     add dword [g_lamp_ag1024_idx],MS_N_LAYER
 
-    ; 4. Replay recorded AQL packets per GPU (with optional P1 early doorbell) -> .b8_lm_sync kicks tail!
+    ; 4. Replay recorded AQL packets per GPU (with optional P1 early doorbell) -> .b8_lm_sync kicks tail
 .b8_rp_enq:
     mov eax,r12d
     shl eax,3
@@ -6317,7 +6317,7 @@ muse_forward_b8:
     jge .b8_final_stage
     PROF_LAYER r14b
 
-    ; --- 1a. Fused Input RMSNorm + BF16 (Layer 0 only; L1..61 fused into prev layer postffn tail!) ---
+    ; --- 1a. Fused Input RMSNorm + BF16 (Layer 0 only; L1..61 fused into prev layer postffn tail) ---
     test r14d,r14d
     jnz .b8_attn_start
     xor ebx,ebx
@@ -6363,7 +6363,7 @@ muse_forward_b8:
     ; 1b.1 Fused Q|K|V|AttnGate Split-K (n128_tdm, sk=8, M=B, N=2304, K=8192) -> sk_partials
     ; Stage 10a Compute Overlap: on post-tap layers il in {2, 17, 31, 45, 60}, when the previous
     ; layer emitted tap copies, tap_copy[b=0] already barriered against postffn_tail (x_bf16 ready),
-    ; so qkvg_proj launches with nobar=1 concurrently with tap_copy[0..7] (disjoint buffers)!
+    ; so qkvg_proj launches with nobar=1 concurrently with tap_copy[0..7] (disjoint buffers)
     mov edi,ebx
     mov rsi,[rbp + MuseGpuWs.sk_partials]
     mov rdx,[rbp + MuseGpuWs.x_bf16]
@@ -6384,7 +6384,7 @@ muse_forward_b8:
     jne .b8_qkvg_go
     cmp dword [g_use_dense_mega],0
     jne .b8_qkvg_go
-    ; Edge 0: signal g_pipe_flags + 0x2000 + il * 64 + 0 for bar=0 #2 rope_w8g!
+    ; Edge 0: signal g_pipe_flags + 0x2000 + il * 64 + 0 for bar=0 #2 rope_w8g
     mov eax,r14d
     shl eax,6
     add eax,0x2000
@@ -6420,7 +6420,7 @@ muse_forward_b8:
     mov [rax + 0x18],rdx
     mov rdx,[rbp + MuseGpuWs.sk_partials]
     mov [rax + 0x20],rdx
-    mov [rax + 0x28],r13d       ; base_pos (IB-patchable!)
+    mov [rax + 0x28],r13d       ; base_pos (IB-patchable)
     mov ecx,[g_q_per_gpu]
     mov [rax + 0x2C],ecx
     mov edx,[g_kv_per_gpu]
@@ -6535,7 +6535,7 @@ muse_forward_b8:
     mov [rax + 0x10],rdx        ; k_cache
     mov rdx,[r8 + MuseLayer.kv_cache_v]
     mov [rax + 0x18],rdx        ; v_cache
-    mov [rax + 0x20],r13d       ; base_pos (IB-patchable!)
+    mov [rax + 0x20],r13d       ; base_pos (IB-patchable)
     mov ecx,[g_draft_len]
     mov [rax + 0x24],ecx        ; B
     mov r9d,[r8 + MuseLayer.is_full_attn]
@@ -6622,7 +6622,7 @@ muse_forward_b8:
     mov [rax + 0x18],rdx        ; v_cache
     mov rdx,[rbp + MuseGpuWs.attn_gate]
     mov [rax + 0x20],rdx        ; attn_gate
-    mov [rax + 0x28],r13d       ; base_pos (IB-patchable!)
+    mov [rax + 0x28],r13d       ; base_pos (IB-patchable)
     mov ecx,[g_draft_len]
     mov [rax + 0x2C],ecx        ; B
     mov r9d,[r8 + MuseLayer.is_full_attn]
@@ -6673,7 +6673,7 @@ muse_forward_b8:
     mov [rax + 0x18],rdx
     mov rdx,[r8 + MuseLayer.kv_cache_v]
     mov [rax + 0x20],rdx
-    mov [rax + 0x28],r13d       ; base_pos (IB-patchable!)
+    mov [rax + 0x28],r13d       ; base_pos (IB-patchable)
     mov ecx,[g_draft_len]
     mov [rax + 0x2C],ecx        ; B
     mov r9d,[r8 + MuseLayer.is_full_attn]
@@ -6801,10 +6801,10 @@ muse_forward_b8:
     call kfd_mgpu_enqueue
 
 .b8_oproj:
-    ; If --dense-mega enabled, #5 o_proj is fused directly into #6 k_oproj_lamport_ar_mega_b8!
+    ; If --dense-mega enabled, #5 o_proj is fused directly into #6 k_oproj_lamport_ar_mega_b8
     cmp dword [g_use_dense_mega],0
     jne .b8_oproj_skip
-    ; 1b.9 o_proj (M=B, N=8192, K=q_dim_pg, sk=g_oproj_sk) -> ws.sk_partials (fused into k_lamport_ar_attn_tail_b8!)
+    ; 1b.9 o_proj (M=B, N=8192, K=q_dim_pg, sk=g_oproj_sk) -> ws.sk_partials (fused into k_lamport_ar_attn_tail_b8)
     mov r8,[rsp+0]
     mov rcx,[r8 + MuseLayer.o_proj]
     mov edi,ebx
@@ -6824,7 +6824,7 @@ muse_forward_b8:
     jne .b8_oproj_go
     cmp dword [g_use_dense_mega],0
     jne .b8_oproj_go
-    ; Edge 1: signal g_pipe_flags + 0x2000 + il * 64 + 16 for bar=0 #6 attn_tail_64wg!
+    ; Edge 1: signal g_pipe_flags + 0x2000 + il * 64 + 16 for bar=0 #6 attn_tail_64wg
     mov eax,r14d
     shl eax,6
     add eax,(0x2000 + 16)
@@ -6852,7 +6852,7 @@ muse_forward_b8:
     call m_dispatch_lamport_ar_attn_tail_all
 
 .b8_pre_ffn:
-    ; --- 1d. Joint Router|PreExp WMMA [768, 8192] (x_bf16 already populated!) + Demux + Lamport AllGather ---
+    ; --- 1d. Joint Router|PreExp WMMA [768, 8192] (x_bf16 already populated) + Demux + Lamport AllGather ---
     xor ebx,ebx
 .b8_ffn_prep_g:
     cmp ebx,[g_n_gpus]
@@ -6884,7 +6884,7 @@ muse_forward_b8:
     jne .b8_rpre_go
     cmp dword [g_use_dense_mega],0
     jne .b8_rpre_go
-    ; Edge 2: signal g_pipe_flags + 0x2000 + il * 64 + 32 for bar=0 #8+#9 33wg_dev!
+    ; Edge 2: signal g_pipe_flags + 0x2000 + il * 64 + 32 for bar=0 #8+#9 33wg_dev
     mov eax,r14d
     shl eax,6
     add eax,(0x2000 + 32)
@@ -7008,7 +7008,7 @@ muse_forward_b8:
     cmp dword [rax + MuseLayer.quant_type],MS_QUANT_BF16
     je .b8_exp_bf16_path
 
-    ; --- 1e-MXFP4. Deduplicated Batched M=8 Grouped MoE MXFP4 WMMA (L1..60, ZERO host sync!) ---
+    ; --- 1e-MXFP4. Deduplicated Batched M=8 Grouped MoE MXFP4 WMMA (L1..60, zero host sync) ---
     xor ebx,ebx                 ; g = 0..n_gpus-1
 .b8_mxfp4_g:
     cmp ebx,[g_n_gpus]
@@ -7022,7 +7022,7 @@ muse_forward_b8:
     call st_get_layer
     mov [rsp+0],rax             ; MuseLayer*
 
-    ; Single-Kernel Persistent MoE gu+dn Mega-Kernel (--moe-mega: 1 dispatch, 288 WGs x 64t, 38 KiB LDS, ZERO bar=1!)
+    ; Single-Kernel Persistent MoE gu+dn Mega-Kernel (--moe-mega: 1 dispatch, 288 WGs x 64t, 38 KiB LDS, zero bar=1)
     cmp dword [g_use_moe_mega],0
     je .b8_mxfp4_2disp
     mov r8,[rsp+0]
@@ -7068,7 +7068,7 @@ muse_forward_b8:
     lea r9,[g_pipe_flags]
     mov rdx,[r9 + rbx*8]
     lea ecx,[r14d - 1]
-    shl ecx,7                   ; (il - 1) * 128B (gu_done[16] + dn_done[16] for self-reset, 60*128=7680 < 8KiB!)
+    shl ecx,7                   ; (il - 1) * 128B (gu_done[16] + dn_done[16] for self-reset, 60*128=7680 < 8KiB)
     add rdx,rcx
     mov [rax + 0x60],rdx        ; slot_done_flags
     mov ecx,[g_draft_len]
@@ -7138,7 +7138,7 @@ muse_forward_b8:
     jz .b8_mxfp4_ng
     mov [rsp+32],rax            ; fused gate+up+SwiGLU+MXFP4 quant desc_va (N128 or N64 TDM3)
 
-    ; Stage 8c: expert_fp4/expert_scale AND b8_active_ids/b8_w_table ALREADY populated!
+    ; Stage 8c: expert_fp4/expert_scale AND b8_active_ids/b8_w_table ALREADY populated
 
     ; Step 2c: Stage 9 4-Wave TDM N_TILE=128 Fused gate+up+SwiGLU+MXFP4 Quant (LDS=77824B -> 4 WGs/CU, active mask)
     ; 96B kernarg: +00 out_fp4, +08 out_scale, +10 A_base, +18 As_base,
@@ -7229,7 +7229,7 @@ muse_forward_b8:
     jmp .launch_gu
 .gu_launch_tdm3:
     shl ecx,1                   ; N/64 = 2 * (N/128)
-    mov r9d,58368               ; 57 KiB -> 5 WGs/CU = 20 waves/CU!
+    mov r9d,58368               ; 57 KiB -> 5 WGs/CU = 20 waves/CU
 .launch_gu:
     cmp dword [g_use_tdm3],0
     jne .launch_gu_rel
@@ -7237,7 +7237,7 @@ muse_forward_b8:
     jne .launch_gu_rel
     cmp dword [g_use_gu_highbw],2
     jne .launch_gu_rel
-    call kfd_mgpu_enqueue_norel ; #10 k_lxe_moe_gu_v3_pipe -> #11 bar=0 SCOPE_DEV consumer!
+    call kfd_mgpu_enqueue_norel ; #10 k_lxe_moe_gu_v3_pipe -> #11 bar=0 SCOPE_DEV consumer
     jmp .launch_gu_done
 .launch_gu_rel:
     call kfd_mgpu_enqueue
@@ -7289,7 +7289,7 @@ muse_forward_b8:
     add rdx,rcx
     mov [rax + 0x50],rdx        ; bar=0 slot_done_flags
     mov dword [rax + 0x58],128  ; gen_target = N/32 = 128 waves/slot
-    mov dword [rax + 0x5C],1    ; self_reset = 1 (--ib-replay compatible!)
+    mov dword [rax + 0x5C],1    ; self_reset = 1 (--ib-replay compatible)
     jmp .dn_flag_done
     cmp dword [g_use_tdm3],0
     jne .dn_flag_done
@@ -7304,7 +7304,7 @@ muse_forward_b8:
     mov dword [rax + 0x58],128  ; gen_target = N/32 = 4096/32 = 128 waves/slot
 .dn_flag_done:
 
-    ; Launch: N128 v2 -> grid_x=num_slots*(N/128)*128, lds=73728 (72 KiB -> 4 WGs/CU!)
+    ; Launch: N128 v2 -> grid_x=num_slots*(N/128)*128, lds=73728 (72 KiB -> 4 WGs/CU)
     mov edi,ebx
     mov rsi,[rsp+24]
     mov rdx,rax
@@ -7314,17 +7314,17 @@ muse_forward_b8:
     mov r9d,45056               ; w2s4: 44 KiB LDS
     cmp dword [g_use_tdm3],0
     jne .dn_launch_tdm3
-    call kfd_mgpu_enqueue_nobar ; bar=0 per-slot pipelined launch!
+    call kfd_mgpu_enqueue_nobar ; bar=0 per-slot pipelined launch
     jmp .b8_mxfp4_ng
 .dn_launch_nobar:
     call kfd_mgpu_enqueue_nobar
     jmp .b8_mxfp4_ng
 .dn_launch_tdm3:
     shl ecx,1                   ; N/64 = 2 * (N/128)
-    mov r9d,29184               ; 28.5 KiB -> 8+ WGs/CU!
+    mov r9d,29184               ; 28.5 KiB -> 8+ WGs/CU
     call kfd_mgpu_enqueue
 
-    ; Step 2e fused into .b8_exp_ar (k_lamport_moe_finalize_8gpu_b128)!
+    ; Step 2e fused into .b8_exp_ar (k_lamport_moe_finalize_8gpu_b128)
 
 .b8_mxfp4_ng:
     inc ebx
@@ -7332,7 +7332,7 @@ muse_forward_b8:
 
 .b8_exp_bf16_path:
     ; --- 1e-BF16. Zero-Sync Hardware TDM Grouped BF16 MoE (L0 & L61, 16 compacted slots) ---
-    ; x_bf16[0..64KiB) ALREADY populated by fused pre_expert AG+norm!
+    ; x_bf16[0..64KiB) ALREADY populated by fused pre_expert AG+norm
     xor ebx,ebx                 ; g = 0..n_gpus-1
 .b8_bf16_g:
     cmp ebx,[g_n_gpus]
@@ -7390,7 +7390,7 @@ muse_forward_b8:
     mov dword [rax + 0x30],MS_MOE_HIDDEN
     mov dword [rax + 0x34],0    ; A_exp_stride = 0 (shared input)
     mov dword [rax + 0x38],(MS_MOE_INTER * MS_MOE_HIDDEN * 2)
-    mov dword [rax + 0x3C],0x1000 ; w_table_off = 0x1000 (skip dead token rows!)
+    mov dword [rax + 0x3C],0x1000 ; w_table_off = 0x1000 (skip dead token rows)
 
     mov edi,ebx
     mov rsi,[rsp+32]
@@ -7433,7 +7433,7 @@ muse_forward_b8:
     mov r9d,55296
     call kfd_mgpu_enqueue
 
-    ; Step 7 fused into .b8_exp_ar (k_lamport_moe_finalize_8gpu_b128)!
+    ; Step 7 fused into .b8_exp_ar (k_lamport_moe_finalize_8gpu_b128)
 
 .b8_bf16_next_g:
     inc ebx
@@ -7441,9 +7441,9 @@ muse_forward_b8:
 
 .b8_exp_ar:
     ; --- 1f. Fused 3-in-1 Zero-Barrier Lamport MoE Finalize (post_expert_norm + scatter + B128 AR + f32_to_bf16) ---
-    ; ALL 62 layers (L0, L1..60, L61) now output BF16 b8_exp_dn (bit 31 = 0x80000000)!
+    ; ALL 62 layers (L0, L1..60, L61) now output BF16 b8_exp_dn (bit 31 = 0x80000000)
     mov esi,[rsp+68]            ; num_slots (16 for B=8, 24 for B=16)
-    or esi,0x80000000           ; BF16 b8_exp_dn input (2x less HBM4 read traffic!)
+    or esi,0x80000000           ; BF16 b8_exp_dn input (2x less HBM4 read traffic)
 .b8_exp_ar_go:
     mov edi,r14d
     call m_dispatch_lamport_moe_finalize_all
@@ -7462,7 +7462,7 @@ muse_forward_b8:
     call st_get_layer
     mov [rsp+0],rax
 
-    ; ws.x_bf16 already populated by fused k_lamport_moe_finalize_8gpu_b128!
+    ; ws.x_bf16 already populated by fused k_lamport_moe_finalize_8gpu_b128
 
     ; TP8 column-sharded post_expert_proj -> ws.sk_partials
     mov r8,[rsp+0]
@@ -7482,7 +7482,7 @@ muse_forward_b8:
     jne .b8_pexp_go
     cmp dword [g_use_dense_mega],0
     jne .b8_pexp_go
-    ; Edge 3: signal g_pipe_flags + 0x2000 + il * 64 + 48 for bar=0 #14 postffn_32wg_u4_dev!
+    ; Edge 3: signal g_pipe_flags + 0x2000 + il * 64 + 48 for bar=0 #14 postffn_32wg_u4_dev
     mov eax,r14d
     shl eax,6
     add eax,(0x2000 + 48)
@@ -7503,7 +7503,7 @@ muse_forward_b8:
 .b8_tap_chk:
     ; --- 1g. Capture target hidden states at tap layers [1, 16, 30, 44, 59] into df_get_taps_ctx(g) ---
     mov dword [rsp+16],0        ; default: next layer did not have preceding tap_copy
-    ; When --coll-32wg is active, tap copy is ALREADY fused into #14 k_lamport_ag_postffn_tail_32wg_u4_dev_b8!
+    ; When --coll-32wg is active, tap copy is ALREADY fused into #14 k_lamport_ag_postffn_tail_32wg_u4_dev_b8
     cmp dword [g_use_coll_32wg],0
     jne .b8_next_layer
     mov edi,r14d
@@ -7521,12 +7521,12 @@ muse_forward_b8:
     test rax,rax
     jz .b8_tap_ng
     mov r15,rax                 ; taps_ctx[g] base (layout [8, 5, 8192] F32)
-    mov dword [rsp+16],1        ; tap_copy[b=0] barriers postffn_tail -> next layer qkvg_proj uses nobar=1!
+    mov dword [rsp+16],1        ; tap_copy[b=0] barriers postffn_tail -> next layer qkvg_proj uses nobar=1
     mov edi,ebx
     call m_get_ws
     mov rbp,rax
 
-    ; DFlash2 taps_ctx holds [8, 5, 8192] F32 (0x140000 B): cap tap copy at min(B, MUSE_B8) to prevent overflow!
+    ; DFlash2 taps_ctx holds [8, 5, 8192] F32 (0x140000 B): cap tap copy at min(B, MUSE_B8) to prevent overflow
     xor r12d,r12d               ; b = 0..min(B, 8)-1
 .b8_tap_b:
     cmp r12d,MUSE_B8
@@ -7581,7 +7581,7 @@ muse_forward_b8:
     mov rbp,rax
 
     ; Fused final_norm + BF16 (B=8/16, STANDARD): x_hidden -> x_bf16
-    ; When --coll-32wg is active, L61 final_norm is ALREADY fused into L61's #14 postffn_tail!
+    ; When --coll-32wg is active, L61 final_norm is ALREADY fused into L61's #14 postffn_tail
     cmp dword [g_use_coll_32wg],0
     jne .b8_lm_gemm
     lea r9,[g_final_norm]
@@ -7597,7 +7597,7 @@ muse_forward_b8:
     or r11d,MS_NORM_STANDARD
     call m_dispatch_rmsnorm_bf16_gpu
 .b8_lm_gemm:
-    ; Screened FP8 LM Head + Exact BF16 Top-16 Rescore (when FP8 lm_head cache ready!)
+    ; Screened FP8 LM Head + Exact BF16 Top-16 Rescore (when FP8 lm_head cache ready)
     mov edi,ebx
     call df_get_lm_fp8
     test rax,rax
@@ -7700,7 +7700,7 @@ muse_forward_b8:
     mov [rax + 0x10],rdx
     mov rdx,[rbp + MuseGpuWs.x_bf16]
     mov [rax + 0x18],rdx
-    mov [rax + 0x20],r12        ; exact BF16 lm_head[g]!
+    mov [rax + 0x20],r12        ; exact BF16 lm_head[g]
     mov ecx,[g_vocab_per_gpu]
     mov [rax + 0x28],ecx
     mov edx,ebx
@@ -7779,7 +7779,7 @@ muse_forward_b8:
     ; Live-ring mode (--ib-replay OFF): skip IB finalization and sync directly
     cmp dword [g_b8_ib_recording],0
     je .b8_lm_sync
-    ; Finalize IB recording for this slot, restore ws.kernargs, and execute via INDIRECT_BUFFER!
+    ; Finalize IB recording for this slot, restore ws.kernargs, and execute via INDIRECT_BUFFER
     mov dword [g_b8_ib_recording],0
     mov r12d,[rsp+64]           ; slot (0..2)
     xor ebx,ebx
@@ -8636,7 +8636,7 @@ _start:
     mov dword [g_dump_l01],0
     mov dword [g_use_ib_replay],0
     mov dword [g_use_csbar],0
-    mov dword [g_oproj_sk],2    ; N64 TDM3 optimal: sk=2 (proven faster live E2E!)
+    mov dword [g_oproj_sk],2    ; N64 TDM3 optimal: sk=2 (proven faster live E2E)
     mov dword [g_use_gqa_1pass],0
     mov dword [g_use_gu_highbw],2 ; Default: static HighBW GU
     mov dword [g_use_pipe],0
@@ -9570,7 +9570,7 @@ _start:
     mov r12d,1                  ; pos = 1
 .df_after_prefill:
     ; Clear B1-touched Lamport AG inbox slots (AG512 [0,0x6000) & AG1024 [0,0xC000))
-    ; and reset AG ring indices so B=8/B=16 decode never aliases stale B=1 prefill payload!
+    ; and reset AG ring indices so B=8/B=16 decode never aliases stale B=1 prefill payload
     xor ebx,ebx
 .df_clr_ag_lp:
     cmp ebx,[g_n_gpus]

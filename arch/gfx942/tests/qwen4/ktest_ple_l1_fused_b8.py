@@ -85,20 +85,20 @@ def build_acc():
     b_wnc = j.buf(w_nc)
     b_wconv = j.buf(w_conv)
 
-    # Single shared ctr across ALL 10 consecutive iterations (tests self-resetting!)
+    # Single shared ctr across ALL 10 consecutive iterations (tests self-resetting)
     ctr_old = j.buf(np.zeros(256, np.uint8))
     ctr_new = j.buf(np.zeros(1280, np.uint8))
     scr_old = j.buf(np.zeros(2048, np.uint8))
     scr_new = j.buf(np.zeros(100 * 1024, np.uint8))
 
     cases = []
-    # 10 consecutive iterations: 8 with H1_OFF (incl. zero-key edge case) + 2 contiguous B=8!
+    # 10 consecutive iterations: 8 with H1_OFF (incl. zero-key edge case) + 2 contiguous B=8
     for it in range(10):
         contig = it >= 8
         res8 = rng.standard_normal((8, 4, 2048)).astype(F32)
         emb8 = rng.standard_normal((8, 2048)).astype(F32)
         if it == 3:
-            emb8[2, :] = 0.0  # triggers s == 0 exact branch!
+            emb8[2, :] = 0.0  # triggers s == 0 exact branch
         hist_in = rng.standard_normal((9, 8192)).astype(F32)
         b_hin = j.buf(hist_in)
 
@@ -233,7 +233,7 @@ def build_bench(n_sets=8):
         k_ple_old = j.blob((BUILD / "k_ple_fused_b8.bin").read_bytes(), align=4096)
         k_ple_new = j.blob((BUILD / "k_ple_l1_fused_b8.bin").read_bytes(), align=4096)
 
-        # 8 distinct 40 MB weight sets = 320 MB > 256 MB MALL -> 100% cold HBM every call!
+        # 8 distinct 40 MB weight sets = 320 MB > 256 MB MALL -> 100% cold HBM every call
         wkeys = [j.scratch(8192 * 2048 * 2) for _ in range(n_sets)]
         wvals = [j.scratch(2048 * 2048 * 2) for _ in range(n_sets)]
         b_wnk = j.scratch(4 * 2048 * 4)

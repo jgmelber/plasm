@@ -1,30 +1,30 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16_b4_m3.asm - CDNA4 (gfx950) Native B=4 Register-
 ; Resident-X PIPE=3 v_dot2c BF16 GEMV for ssm_out (X_BF16=1) & Attn O (X_BF16=0),
-; M = 2048, K = 4096, B = 1..4!
+; M = 2048, K = 4096, B = 1..4
 ;
-; Native B=4 upgrade (replaces BFX_B4 6.28 us AND beats MFMA 4.78 us!):
-;   1. Register-resident B=4 X fits in ONLY 16 VGPRs (v32..v47): ZERO W-LDS
-;      staging, ZERO K-loop barriers, 100% compute utilization on B=4!
+; Native B=4 upgrade (replaces BFX_B4 6.28 us AND beats MFMA 4.78 us):
+;   1. Register-resident B=4 X fits in only 16 VGPRs (v32..v47): zero W-LDS
+;      staging, zero K-loop barriers, 100% compute utilization on B=4
 ;   2. SK2=1 (default, fused residual Y += W@X via same-XCD global_atomic_add_f32):
 ;      - 256 WGs = 128 row-tiles (16 rows/tile = 4 RG=4 groups) x 2 K-halves
 ;        (K=0..2047 & K=2048..4095) paired on the SAME XCD (zero cross-XCD
-;        L2 atomic traffic!).
-;      - PIPE=3 cold-HBM W prefetch overlapped with X load (+ FP32->BF16 cvt!).
-;      - NVGPR = 96 (5 WGs/CU), LDS = 1,280 B (52x smaller than MFMA's 67,584 B!),
-;        ONLY 1 s_barrier per tile!
+;        L2 atomic traffic).
+;      - PIPE=3 cold-HBM W prefetch overlapped with X load (+ FP32->BF16 cvt).
+;      - NVGPR = 96 (5 WGs/CU), LDS = 1,280 B (52x smaller than MFMA's 67,584 B),
+;        only 1 s_barrier per tile
 ;   3. SK2=0 (overwrite mode Y = W@X, zero atomics):
 ;      - 256 WGs x 8 rows/tile, runs both K-halves into 1,280 B LDS, 1 s_barrier,
-;        coalesced global_store_dword!
+;        coalesced global_store_dword
 ;
 ; Compile-time parameters:
 ;   -DX_BF16=1|0    (1: BF16 X [default, GDN ssm_out]; 0: FP32 X [Attn O])
 ;   -DSK2=1|0       (1: same-XCD split-K2 atomic residual add [default]; 0: overwrite)
-;   -DPAR_ATOM=0|1  (accepted for CLI compatibility; 4-wave parallel atomic always active!)
+;   -DPAR_ATOM=0|1  (accepted for CLI compatibility; 4-wave parallel atomic always active)
 ;   -DW_CPOL=2|0    (2: CPOL_NT [default]; 0: cached)
 ;
 ; Kernarg (96 B — 100% drop-in compatible with B=4/B=8 ABI):
-;   +0x00 u64 Y           f32 [n_tok][M] (contiguous; pre-initialized for SK2=1!)
+;   +0x00 u64 Y           f32 [n_tok][M] (contiguous; pre-initialized for SK2=1)
 ;   +0x08 u64 W           bf16 [M][K]
 ;   +0x10 u64 X           bf16 (X_BF16=1) or f32 (X_BF16=0) [n_tok][K]
 ;   +0x18 u64 pad         0
@@ -71,10 +71,10 @@ bits 64
   %define N_GRP     2
   %define W_SLICE   (TILE_M * ROW_STRIDE) ; 160 B/wave per K-half
   %define KH_SLICE  (4 * W_SLICE)       ; 640 B per K-half
-  %define LDS_SZ    (2 * KH_SLICE)      ; 1,280 B (both K-halves, 1 single s_barrier!)
+  %define LDS_SZ    (2 * KH_SLICE)      ; 1,280 B (both K-halves, 1 single s_barrier)
 %endif
 
-; ---- VGPR allocation (96 VGPRs -> 5 WGs/CU!) ----
+; ---- VGPR allocation (96 VGPRs -> 5 WGs/CU) ----
 %define V_TID       0
 %define V_LANE      1
 %define V_LOFF      2                   ; lane * 16
@@ -243,7 +243,7 @@ times (256 - 64) db 0
 
 %if SK2
 ; ============================================================================
-; SK2 = 1: Same-XCD split-K2 (K=0..2047 & K=2048..4095), atomic residual add!
+; SK2 = 1: Same-XCD split-K2 (K=0..2047 & K=2048..4095), atomic residual add
 ; ============================================================================
     ; tgid = pair*16 + k_half*8 + xcd -> k_half=(tgid>>3)&1, tile0=((tgid>>4)<<3)|(tgid&7)
     C4_S_LSHR_B32        29, 2, R_IMM(3)
@@ -268,7 +268,7 @@ times (256 - 64) db 0
     C4_S_CMP_LE_U32      52, 12
     C4_S_CSELECT_B32     30, R_IMM(1), R_IMM(0)
 
-    ; ---- PREFETCH INITIAL COLD-HBM W BEFORE X LOADS! ----
+    ; ---- PREFETCH INITIAL COLD-HBM W BEFORE X LOADS ----
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .sk2_pre_done
     C4_S_MUL_I32         52, 42, 31
@@ -276,7 +276,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        45, 37, R_IMM(0)
     ISSUE_W4_FAST        V_WB1                      ; g=0 in WB1
   %if !X_BF16
-    ISSUE_W4_FAST        V_WB2                      ; g=1 in WB2 while FP32 X loads!
+    ISSUE_W4_FAST        V_WB2                      ; g=1 in WB2 while FP32 X loads
   %endif
 .sk2_pre_done:
 
@@ -293,7 +293,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .sk2_x_wait_gen
     ISSUE_W4_FAST        V_WB2                      ; g=1 in flight
     ISSUE_W4_FAST        V_WB0                      ; g=2 in flight
-    C4_S_WAITCNT_VMCNT   8                          ; g=0 (WB1) + all 4 X ready!
+    C4_S_WAITCNT_VMCNT   8                          ; g=0 (WB1) + all 4 X ready
     C4_S_BRANCH          .sk2_fast_tile0
 .sk2_x_wait_gen:
     C4_S_WAITCNT_VMCNT   0
@@ -315,15 +315,15 @@ times (256 - 64) db 0
     CVT_X_TOK            (V_X + 12),  (V_WB0 + 8)
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .sk2_gen_loop
-    ISSUE_W4_FAST        V_WB0                      ; g=2 in WB0!
+    ISSUE_W4_FAST        V_WB0                      ; g=2 in WB0
   %endif
 
-; ---- Fast Tile 0 (4 groups PIPE=3: WB1=g0 ready, WB2=g1, WB0=g2 -> WB1=g3!) ----
+; ---- Fast Tile 0 (4 groups PIPE=3: WB1=g0 ready, WB2=g1, WB0=g2 -> WB1=g3) ----
 .sk2_fast_tile0:
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
     ZERO_ACC16
     COMPUTE_W4           V_WB1                      ; g=0
-    ISSUE_W4_FAST        V_WB1                      ; g=3 in flight!
+    ISSUE_W4_FAST        V_WB1                      ; g=3 in flight
     REDUCE16
     STORE_LDS
     ZERO_ACC16
@@ -344,7 +344,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; 4-wave parallel atomic add epilogue (wave t < n_tok, lane < 16)!
+    ; 4-wave parallel atomic add epilogue (wave t < n_tok, lane < 16)
     C4_S_CMP_LT_U32      28, 14
     C4_S_CBRANCH_SCC0    .sk2_fast_next
     C4_V_CMP_GT_U32      R_IMM(TILE_M), V_LANE
@@ -376,7 +376,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .exit
     C4_S_BARRIER
 
-; ---- General / Persistent SK2=1 tile loop (handles tail & odd M, persistent n_wg!) ----
+; ---- General / Persistent SK2=1 tile loop (handles tail & odd M, persistent n_wg) ----
 .sk2_gen_loop:
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
     C4_S_MOV_B32         43, R_IMM(0)
@@ -446,7 +446,7 @@ times (256 - 64) db 0
 
 %else
 ; ============================================================================
-; SK2 = 0: Overwrite mode (Y = W@X, zero atomics, 8 rows/WG, 1 single barrier!)
+; SK2 = 0: Overwrite mode (Y = W@X, zero atomics, 8 rows/WG, 1 single barrier)
 ; ============================================================================
     C4_S_LSHL_B32        42, 2, R_IMM(3)            ; s42 = row0 = tgid * 8
     C4_S_CMP_LT_U32      42, 12
@@ -547,7 +547,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; 4-wave parallel overwrite store (sum all 8 partials: 4 waves x 2 K-halves!)
+    ; 4-wave parallel overwrite store (sum all 8 partials: 4 waves x 2 K-halves)
     C4_S_CMP_LT_U32      28, 14
     C4_S_CBRANCH_SCC0    .ov_tile_next
     C4_S_SUB_U32         52, 12, 42

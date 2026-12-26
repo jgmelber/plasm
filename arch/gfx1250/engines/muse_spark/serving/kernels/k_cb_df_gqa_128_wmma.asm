@@ -1,10 +1,10 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_128_wmma.asm
 ; WMMA 16x16x32 BF16 FlashAttention for Batched DFlash2 Non-Causal Block GQA (d=128)
-; Target: gfx1250, Wave32, 8 Wave32s/WG = 1 req_idx, all 8 Q heads share K/V!
+; Target: gfx1250, Wave32, 8 Wave32s/WG = 1 req_idx, all 8 Q heads share K/V
 ;
-; - 64x less HBM4 K/V traffic vs k_cb_df_gqa_128.asm (all 8 tokens x 8 Q heads share 1 K/V load!)
-; - 16 keys/tile via native v_wmma_f32_16x16x32_bf16 (zero per-key WAVE32_SUM stalls!)
+; - 64x less HBM4 K/V traffic vs k_cb_df_gqa_128.asm (all 8 tokens x 8 Q heads share 1 K/V load)
+; - 16 keys/tile via native v_wmma_f32_16x16x32_bf16 (zero per-key WAVE32_SUM stalls)
 ; - Cuts DFlash2 GQA at c=64 from
 ;
 ; Identical 80B kernarg ABI to k_cb_df_gqa_128.asm:
@@ -313,7 +313,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; --- Step 2: S = Q[8, 128] * K_lds[16, 128]^T -> v[48..55] (4 WMMAs!) ---
+    ; --- Step 2: S = Q[8, 128] * K_lds[16, 128]^T -> v[48..55] (4 WMMAs) ---
     %assign _r 48
     %rep 8
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -330,7 +330,7 @@ times (256 - 64) db 0
     %endrep
 
     ; --- Step 3: Online Softmax over 16 keys (lane_half==0 holds S[m=0..7, k=lane_row]) ---
-    ; Mask out k_base + lane_row >= total_keys with -1e30f (wait for WMMA write to v[48:55]!)
+    ; Mask out k_base + lane_row >= total_keys with -1e30f (wait for WMMA write to v[48:55])
     R4_V_ADD_NC_U32_E32  9, 35, 1                   ; v9 = k_base + lane_row
     R4_V_CMP_LE_U32_E32  34, 9                      ; vcc = (k_base + lane_row >= total_keys)
     R4_V_MOV_B32_LIT     10, 0xF1800000             ; -1e30f
@@ -342,7 +342,7 @@ times (256 - 64) db 0
     %assign _m _m + 1
     %endrep
 
-    ; For each token m = 0..7: max over 16 keys, exp2, sum, rescale O[m,:], store P to P_lds!
+    ; For each token m = 0..7: max over 16 keys, exp2, sum, rescale O[m,:], store P to P_lds
     R4_V_LSHLREV_B32_E32 11, R_IMM(2), 1            ; v11 = lane_row * 4 (P_lds col off)
     R4_V_ADD_NC_U32_E32  11, 38, 11                 ; v11 = p_lds_base + lane_row * 4
 
@@ -365,7 +365,7 @@ times (256 - 64) db 0
         R4_V_MOV_B32_E32     12, (48 + _m)
         R4_V_MAX_NUM_F32_E32 13, 40, 12             ; v13 = m_new
         R4_V_SUB_F32_E32     15, (48 + _m), 13      ; m_old - m_new
-        R4_V_EXP_F32_E32     15, R_VSRC(15)         ; v15 = alpha (kept in v15 across bpermute!)
+        R4_V_EXP_F32_E32     15, R_VSRC(15)         ; v15 = alpha (kept in v15 across bpermute)
         R4_V_READFIRSTLANE_B32 (48 + _m), 13        ; m_old[m] = m_new
         R4_V_READFIRSTLANE_B32 42, 15               ; s42 = alpha
 
@@ -387,7 +387,7 @@ times (256 - 64) db 0
         R4_V_FMA_F32         12, (56 + _m), R_VSRC(15), R_VSRC(12) ; l_new = l_old * alpha + l_tile
         R4_V_READFIRSTLANE_B32 (56 + _m), 12        ; l_old[m] = l_new
 
-        ; Rescale O[m, 0..127] *= alpha across all 8 N-tiles!
+        ; Rescale O[m, 0..127] *= alpha across all 8 N-tiles
         %assign _dt 0
         %rep 8
         R4_V_MUL_F32_E32     (64 + _dt * 8 + _m), 42, (64 + _dt * 8 + _m)
@@ -493,7 +493,7 @@ times (256 - 64) db 0
     ; Final Normalize O[0..7, 0..127] *= rcp(l[0..7]) & Store BF16 -> out_bf16
     ; out_bf16 base = out + (req_idx << 14) + (h << 8); token stride = 2048 B
     ; ========================================================================
-    R4_V_CMP_EQ_U32_E32  R_IMM(0), 2                ; only lane_half == 0 holds rows 0..7!
+    R4_V_CMP_EQ_U32_E32  R_IMM(0), 2                ; only lane_half == 0 holds rows 0..7
     R4_S_AND_SAVEEXEC_B32 45, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .exit
 

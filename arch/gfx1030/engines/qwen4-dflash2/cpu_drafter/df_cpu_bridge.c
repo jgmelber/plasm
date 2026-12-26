@@ -50,7 +50,7 @@ static df_bridge_lmhead_topk16_fn g_lmhead_hook = NULL;
 static bool     g_bridge_ready = false;
 static bool     g_gpu_lm_ready = false;
 
-// 64B-aligned host scratch buffers (zero per-call malloc!)
+// 64B-aligned host scratch buffers (zero per-call malloc)
 static alignas(64) float g_mask_emb[DF_CPU_HIDDEN_SIZE];
 static alignas(64) float g_emb_b8[DF_CPU_BLOCK_SIZE * DF_CPU_HIDDEN_SIZE];
 static alignas(64) float g_taps_host[DF_CPU_BLOCK_SIZE * DF_CPU_TAPS_DIM];
@@ -157,7 +157,7 @@ static int init_gpu_lmhead(void) {
     memcpy((void *)(g_gpu_code_va + 0x2000), k_df_topk16_s2_r128_bin,
            sizeof(k_df_topk16_s2_r128_bin));
 
-    // Pre-populate static kernarg packets (only g_gpu_xq8_va contents change per step!)
+    // Pre-populate static kernarg packets (only g_gpu_xq8_va contents change per step)
     uint64_t ka_s1 = g_gpu_io_va + 0x800;
     *(uint64_t *)(ka_s1 + 0x00) = g_gpu_pv_va;
     *(uint64_t *)(ka_s1 + 0x08) = g_gpu_pi_va;

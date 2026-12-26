@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0_b4.asm - RDNA4 (gfx1201) B64 4-Token DP4A Q4_0xQ8_1
-; Reads Q4_0 weights ONCE for all 4 tokens! 2 lanes/block -> 512 elems/iter!
+; Reads Q4_0 weights ONCE for all 4 tokens 2 lanes/block -> 512 elems/iter
 ; Kernarg (48B):
 ;   +0x00: u64 y_base, +0x08: u64 W_q4_0, +0x10: u64 x_q8_1_base
 ;   +0x18: u32 M, +0x1C: u32 K (K%512==0), +0x20: u32 y_stride, +0x24: u32 x_stride

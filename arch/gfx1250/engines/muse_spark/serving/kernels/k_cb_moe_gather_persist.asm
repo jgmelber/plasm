@@ -1,7 +1,7 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_gather_persist.asm
-; Active-Only Persistent (384 WGs) Vectorized B128 MoE Token Gather!
-; Eliminates ~4,000+ empty WG launches/layer AND upgrades 4x B32 -> true B128 stores!
+; Active-Only Persistent (384 WGs) Vectorized B128 MoE Token Gather
+; Eliminates ~4,000+ empty WG launches/layer AND upgrades 4x B32 -> true B128 stores
 ;
 ; Identical 64B kernarg ABI to k_prefill_moe_gather.asm:
 ; +0x00: u64 dst_a

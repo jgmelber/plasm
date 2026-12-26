@@ -104,7 +104,7 @@ typedef struct {
 
 // 2-Level Hierarchical CCD Spin-Barrier:
 // Cores within each CCD contend only on their L3-local ccd_arrived[ccd];
-// only the 12 CCD leaders touch global_arrived -> cuts 96-core barrier latency ~3x!
+// only the 12 CCD leaders touch global_arrived -> cuts 96-core barrier latency ~3x
 typedef struct {
     alignas(64) atomic_int ccd_arrived[DF_CCD_COUNT][16]; // 1 cache line per CCD
     alignas(64) atomic_int global_arrived;
@@ -193,7 +193,7 @@ typedef struct {
     // Precomputed RoPE inv_freq [64] (double precision)
     double rope_inv_freq[64];
 
-    // 2048-slot circular KV ring (head-major: [layer][kvh][slot][128], BF16 = 10 MiB total!)
+    // 2048-slot circular KV ring (head-major: [layer][kvh][slot][128], BF16 = 10 MiB total)
     uint16_t *k_ring; // 5 * 2 * 2048 * 128 uint16_t
     uint16_t *v_ring; // 5 * 2 * 2048 * 128 uint16_t
     size_t    kv_ring_bytes;
@@ -547,7 +547,7 @@ static inline void quantize_matrix_par(int tid, int nthreads,
     }
 }
 
-// Fused RMSNorm + Q8 quantization on [M, D] (saves 1 barrier!)
+// Fused RMSNorm + Q8 quantization on [M, D] (saves 1 barrier)
 static inline void rmsnorm_quant_par(int tid, int nthreads,
                                      const float *x, const float *w,
                                      float *out, uint8_t *dst_u8, float *dst_sc,
@@ -641,9 +641,9 @@ static void gemm_q8_vnni_m8(const uint32_t * __restrict__ A_quads,
     }
 }
 
-// Fused M=8 Q8_0 GEMM (o_proj / down_proj) + DFlashGroupedConv (side=1) + Residual!
-// Because each thread computes ALL 8 rows for its 16-channel group `n..n+15` (= 1 conv group g = n/16!),
-// we apply dyn_conv(side=1) + residual directly in ZMM registers with ZERO intermediate memory & ZERO barrier!
+// Fused M=8 Q8_0 GEMM (o_proj / down_proj) + DFlashGroupedConv (side=1) + Residual
+// Because each thread computes ALL 8 rows for its 16-channel group `n..n+15` (= 1 conv group g = n/16),
+// we apply dyn_conv(side=1) + residual directly in ZMM registers with zero intermediate memory & zero barrier
 static void gemm_q8_vnni_m8_fused_conv1_res(const uint32_t * __restrict__ A_quads,
                                             const float    * __restrict__ A_scale,
                                             const q8_mat_t * __restrict__ W,
@@ -701,8 +701,8 @@ static void gemm_q8_vnni_m8_fused_conv1_res(const uint32_t * __restrict__ A_quad
             bp += Q8_TILE_BYTES;
         }
 
-        // Apply DFlashGroupedConv (side=1) + residual right in registers!
-        int g = n >> 4; // group 0..127 (exact match to 16-col ZMM tile!)
+        // Apply DFlashGroupedConv (side=1) + residual right in registers
+        int g = n >> 4; // group 0..127 (exact match to 16-col ZMM tile)
         __m512 b0 = _mm512_loadu_ps(base0 + n);
         __m512 b1 = _mm512_loadu_ps(base1 + n);
 
@@ -967,7 +967,7 @@ static inline void qk_norm_rope_to_bf16(const float * __restrict__ src,
     f32_to_bf16_128(tmp, dst_bf16);
 }
 
-// BF16 128-dim dot product using Zen 5 AVX-512 BF16 (vdpbf16ps: 32 FMAs/cycle!)
+// BF16 128-dim dot product using Zen 5 AVX-512 BF16 (vdpbf16ps: 32 FMAs/cycle)
 static inline float dot128_bf16(const uint16_t * __restrict__ a, const uint16_t * __restrict__ b) {
     __m512 acc0 = _mm512_setzero_ps();
     __m512 acc1 = _mm512_setzero_ps();
@@ -984,11 +984,11 @@ static inline __m512 load_bf16_as_f32(const uint16_t *p) {
     return _mm512_castsi512_ps(_mm512_slli_epi32(_mm512_cvtepu16_epi32(bf), 16));
 }
 
-// Causal Sliding-Window GQA-8 Attention + Fused Output Quantization into sc_a_u8 / sc_a_scale!
+// Causal Sliding-Window GQA-8 Attention + Fused Output Quantization into sc_a_u8 / sc_a_scale
 // Two adaptive paths:
-//  - Short context (n_ctx <= 128): 128 (j, head) tasks with BF16 vdpbf16ps, 0 extra barriers!
+//  - Short context (n_ctx <= 128): 128 (j, head) tasks with BF16 vdpbf16ps, 0 extra barriers
 //  - Long context  (n_ctx >  128): GQA-8 Grouped Split-KV (S=4 or 6 splits -> 64 or 96 tasks),
-//    loading each K/V BF16 vector ONCE for all 8 Q heads (16x less KV traffic!) + fast merge + quantize!
+//    loading each K/V BF16 vector ONCE for all 8 Q heads (16x less KV traffic) + fast merge + quantize
 static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
     const int ring_begin = G.ring_begin;
     const int ring_end   = G.ring_end;
@@ -1090,7 +1090,7 @@ static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
             _mm512_storeu_ps(dst + 96,  _mm512_mul_ps(o6, vinv));
             _mm512_storeu_ps(dst + 112, _mm512_mul_ps(o7, vinv));
 
-            // Fused quantize of these 128 floats (4 blocks of 32) directly into sc_a_u8 / sc_a_scale!
+            // Fused quantize of these 128 floats (4 blocks of 32) directly into sc_a_u8 / sc_a_scale
             quantize_blocks_u8(G.sc_att + (size_t)j * 2048,
                                G.sc_a_u8 + (size_t)j * 2048,
                                G.sc_a_scale + (size_t)j * 64,
@@ -1099,8 +1099,8 @@ static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
         return;
     }
 
-    // Long-context path (n_ctx > 128): GQA-8 Grouped Split-KV!
-    // Each task processes 1 (j, kvh) group (ALL 8 Q heads simultaneously!) over 1/S of keys.
+    // Long-context path (n_ctx > 128): GQA-8 Grouped Split-KV
+    // Each task processes 1 (j, kvh) group (ALL 8 Q heads simultaneously) over 1/S of keys.
     const int n_splits = (est_ctx > 1024 && nthreads >= 64) ? 6 : 4;
     const int total_tasks = 16 * n_splits; // 64 or 96 tasks
 
@@ -1144,12 +1144,12 @@ static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
             q3[h] = (__m512bh)_mm512_loadu_si512((const __m512i *)(qp + 96));
         }
 
-        // Max keys per split <= 520; allocate 608 floats (64B-aligned stride!) x 8 heads = 19.5 KiB (fits in L1d!)
+        // Max keys per split <= 520; allocate 608 floats (64B-aligned stride) x 8 heads = 19.5 KiB (fits in L1d)
         alignas(64) float scores[8][608];
         float max_s[8];
         for (int h = 0; h < 8; ++h) max_s[h] = -1e30f;
 
-        // Pass 1: Load each K ONCE and dot against all 8 Q heads via vdpbf16ps!
+        // Pass 1: Load each K ONCE and dot against all 8 Q heads via vdpbf16ps
         for (int ki = 0; ki < k_len; ++ki) {
             int gidx = k_start + ki;
             const uint16_t *kp;
@@ -1198,7 +1198,7 @@ static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
             memset(part->out[h], 0, 128 * sizeof(float));
         }
 
-        // Pass 2: Load each V ONCE (8 F32 ZMMs) and FMA into all 8 output heads!
+        // Pass 2: Load each V ONCE (8 F32 ZMMs) and FMA into all 8 output heads
         for (int ki = 0; ki < k_len; ++ki) {
             int gidx = k_start + ki;
             const uint16_t *vp;
@@ -1236,7 +1236,7 @@ static void causal_gqa_quant_par(int tid, int nthreads, int layer, int pos0) {
 
     barrier_wait(&G.bar, tid);
 
-    // Merge splits across 128 (j, head) tasks + fused quantize into sc_a_u8 / sc_a_scale!
+    // Merge splits across 128 (j, head) tasks + fused quantize into sc_a_u8 / sc_a_scale
     for (int task = tid; task < 128; task += nthreads) {
         int j    = task / 16;
         int head = task % 16;
@@ -1319,7 +1319,7 @@ static void exec_absorb(int tid) {
         gemm_q8_vnni_m((const uint32_t *)G.sc_a_u8, G.sc_a_scale, &G.fc, tid, M, G.sc_x, 2048);
         barrier_wait(&G.bar, tid);
 
-        // 3. Fused hidden_norm + Q8 quantize!
+        // 3. Fused hidden_norm + Q8 quantize
         rmsnorm_quant_par(tid, nthreads, G.sc_x, G.hidden_norm, G.sc_xin, G.sc_a_u8, G.sc_a_scale, M, 2048);
         barrier_wait(&G.bar, tid);
 
@@ -1379,7 +1379,7 @@ static void exec_draft_b8(int tid) {
         gemm_q8_vnni_m8((const uint32_t *)G.sc_a_u8, G.sc_a_scale, &L->attn_conv_proj, tid, G.sc_dyn, 512);
         barrier_wait(&G.bar, tid);
 
-        // 3. xin = dyn_conv(x, dyn_a, side=0) + fused Q8 quantize!
+        // 3. xin = dyn_conv(x, dyn_a, side=0) + fused Q8 quantize
         dyn_conv0_quant_par(tid, nthreads, G.sc_x, G.sc_dyn, L->attn_conv_base, G.sc_xin, G.sc_a_u8, G.sc_a_scale, 8);
         barrier_wait(&G.bar, tid);
 
@@ -1408,11 +1408,11 @@ static void exec_draft_b8(int tid) {
         }
         barrier_wait(&G.bar, tid);
 
-        // 6. Causal GQA-8 Attention + Fused Q8 quantize of sc_att -> sc_a_u8 / sc_a_scale!
+        // 6. Causal GQA-8 Attention + Fused Q8 quantize of sc_att -> sc_a_u8 / sc_a_scale
         causal_gqa_quant_par(tid, nthreads, l, pos0);
         barrier_wait(&G.bar, tid);
 
-        // 7. Fused o_proj + dyn_conv(side=1) + residual -> sc_h2!
+        // 7. Fused o_proj + dyn_conv(side=1) + residual -> sc_h2
         gemm_q8_vnni_m8_fused_conv1_res((const uint32_t *)G.sc_a_u8, G.sc_a_scale,
                                         &L->o_proj, G.sc_dyn, L->attn_conv_base, G.sc_h, tid, G.sc_h2);
         barrier_wait(&G.bar, tid);
@@ -1425,18 +1425,18 @@ static void exec_draft_b8(int tid) {
         gemm_q8_vnni_m8((const uint32_t *)G.sc_a_u8, G.sc_a_scale, &L->mlp_conv_proj, tid, G.sc_dyn, 512);
         barrier_wait(&G.bar, tid);
 
-        // 10. xin = dyn_conv(x, dyn_m, side=0) + fused Q8 quantize!
+        // 10. xin = dyn_conv(x, dyn_m, side=0) + fused Q8 quantize
         dyn_conv0_quant_par(tid, nthreads, G.sc_x, G.sc_dyn, L->mlp_conv_base, G.sc_xin, G.sc_a_u8, G.sc_a_scale, 8);
         barrier_wait(&G.bar, tid);
 
-        // 11. Fused gate_proj + up_proj + SwiGLU + Q8 quantize -> act_u8 ([8, 6144])!
+        // 11. Fused gate_proj + up_proj + SwiGLU + Q8 quantize -> act_u8 ([8, 6144])
         uint8_t *act_u8 = G.sc_a_u8 + 16384;
         float   *act_sc = G.sc_a_scale + 512;
         fused_gate_up_swiglu_quant_m8((const uint32_t *)G.sc_a_u8, G.sc_a_scale,
                                       &L->gate_proj, &L->up_proj, tid, act_u8, act_sc);
         barrier_wait(&G.bar, tid);
 
-        // 12. Fused down_proj + dyn_conv(side=1) + residual -> sc_h!
+        // 12. Fused down_proj + dyn_conv(side=1) + residual -> sc_h
         gemm_q8_vnni_m8_fused_conv1_res((const uint32_t *)act_u8, act_sc,
                                         &L->down_proj, G.sc_dyn, L->mlp_conv_base, G.sc_h2, tid, G.sc_h);
         barrier_wait(&G.bar, tid);

@@ -93,7 +93,7 @@ struc Glm53Layer
     .sh_u_s:            resq 1
     .sh_d_w:            resq 1
     .sh_d_s:            resq 1
-    ; All 288 routed experts on 1 gfx950 GPU!
+    ; All 288 routed experts on 1 gfx950 GPU
     .exp_g_w:           resq 1
     .exp_g_s:           resq 1
     .exp_u_w:           resq 1

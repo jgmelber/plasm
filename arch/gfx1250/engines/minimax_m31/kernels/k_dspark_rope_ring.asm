@@ -97,8 +97,8 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   21, 1, 22, 0               ; v21 = sin[pos, L]
 
     ; Select source ptr (s[40:41]), dest ptr (s[42:43]), norm_w ptr (s[44:45])
-    ; Lane L holds 4 strided dims: d0=L, d1=L+32, d2=L+64, d3=L+96!
-    ; (This pairs d0=L with d1=L+32 directly in the same lane -> ZERO shuffle for NeoX RoPE!)
+    ; Lane L holds 4 strided dims: d0=L, d1=L+32, d2=L+64, d3=L+96
+    ; (This pairs d0=L with d1=L+32 directly in the same lane -> zero shuffle for NeoX RoPE)
     R4_S_CMP_EQ_U32      30, R_IMM(0)
     R4_S_CBRANCH_SCC0    .mode_query
 
@@ -254,7 +254,7 @@ times (256 - 64) db 0
     ; Partial NeoX RoPE on first 64 dims (v4 = d=L, v5 = d=L+32):
     ;   out0 = v4 * cos - v5 * sin
     ;   out1 = v5 * cos + v4 * sin
-    ; Dims [64..127] (v6, v7) are unchanged!
+    ; Dims [64..127] (v6, v7) are unchanged
     R4_V_MUL_F32_E32     22, R_VSRC(4), 20          ; v4 * cos
     R4_V_MUL_F32_E32     23, R_VSRC(5), 21          ; v5 * sin
     R4_V_SUB_F32_E32     24, R_VSRC(22), 23         ; out0 = v4*cos - v5*sin

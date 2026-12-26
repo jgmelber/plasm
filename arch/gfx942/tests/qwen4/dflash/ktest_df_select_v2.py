@@ -170,7 +170,7 @@ def build_acc():
     k_ref = j.blob((BUILD / "k_df_select_smp_ref.bin").read_bytes())
     k_v2 = j.blob((BUILD / "k_df_select_smp.bin").read_bytes())
     po, so = j.buf(pcb), j.buf(scb)
-    # Single shared 8 KiB scratch reused across ALL 28 consecutive launches (tests self-resetting!)
+    # Single shared 8 KiB scratch reused across ALL 28 consecutive launches (tests self-resetting)
     scr = j.buf(np.zeros(8192 // 4, np.uint32))
 
     for c in cases:

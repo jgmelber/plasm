@@ -6,7 +6,7 @@
 ;           + (t > 0 ? (base[side, 1, c] + dyn[t, side, 1, g]) * x[t-1, c] : 0)
 ;           + (res != 0 ? res[t, c] : 0)
 ; Optional fused Q8_1 quantization to out_q8 (if out_q8 != 0, skips F32 store if out_f32 == 0,
-; or writes BOTH if both non-zero!).
+; or writes BOTH if both non-zero).
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 out_f32    (float[B, 2048], optional 0)

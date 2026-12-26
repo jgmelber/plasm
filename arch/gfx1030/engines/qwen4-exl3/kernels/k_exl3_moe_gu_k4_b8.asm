@@ -54,7 +54,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_DPP     %2, %2, %2, 0x004E
 %endmacro
 
-; Scratch-safe FWHT128 on v24..v27 (uses v28..v35 only, preserves v8..v23 & v36..v39!)
+; Scratch-safe FWHT128 on v24..v27 (uses v28..v35 only, preserves v8..v23 & v36..v39)
 ; Requires v1 = lane (0..31), v42 = (lane ^ 16) * 4
 %macro FWHT_DPP_SCRATCH 2           ; dpp_ctrl16, mask_imm
     R4_V_MOV_B32_DPP     28, 24, %1
@@ -257,7 +257,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     26, R_VSRC(29), 26
     R4_V_MUL_F32_E32     27, R_VSRC(31), 27
 
-    ; Register-only FWHT128 on v24..v27 (preserves v8..v23 & v36..v39!)
+    ; Register-only FWHT128 on v24..v27 (preserves v8..v23 & v36..v39)
     FWHT128_V24_27
 
     ; Scale by kHadScale and pack to fp16x2 -> store to LDS[wave*256 + lane*8]
@@ -270,7 +270,7 @@ times (256 - 64) db 0
     R4_DS_STORE_B64      7, 28, 0
 
 .skip_rot:
-    ; Prefetch first 2 trellis tiles (v47=kt0, v43=kt1) while syncing LDS!
+    ; Prefetch first 2 trellis tiles (v47=kt0, v43=kt1) while syncing LDS
     R4_GLOBAL_LOAD_B32   47, 3, 6, 0
     R4_S_ADD_CO_U32      6,  6,  22
     R4_S_ADD_CO_CI_U32   7,  7,  R_IMM(0)
@@ -286,7 +286,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      10, 10, 29
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; Inner loop: 4 pairs of K-tiles (8 tiles total, double-buffered v47/v43!)
+    ; Inner loop: 4 pairs of K-tiles (8 tiles total, double-buffered v47/v43)
     R4_S_MOV_B32         27, R_IMM(0)
     R4_V_MOV_B32_E32     41, R_VSRC(5)              ; v41 = LDS read addr
 
@@ -466,7 +466,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC0    .do_up_store
 
-    ; Pass 0: compute SiLU(v24..v27) -> save in v36..v39!
+    ; Pass 0: compute SiLU(v24..v27) -> save in v36..v39
     ; SiLU(g) = g / (1 + 2^(-g * log2(e))), -log2(e) = 0xBFB8AA3B
     R4_S_MOV_B32_LIT     21, 0xBFB8AA3B
 %assign _k 0
@@ -507,7 +507,7 @@ times (256 - 64) db 0
 .after_epilogue:
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC0    .exit
-    ; Barrier before Pass 1 reuses LDS!
+    ; Barrier before Pass 1 reuses LDS
     R4_S_BARRIER
     R4_S_MOV_B32         20, R_IMM(1)
     R4_S_BRANCH          .pass_start

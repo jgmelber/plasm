@@ -4,12 +4,12 @@
 ; Performs ALL 4 operations in ONE single kernel launch (1 WG = 256 threads,
 ; LDS = 32 bytes, dim = 8192):
 ;   1. br_n = RMSNorm(br_in, post_w, 1e-12)
-;   2. res_io[i] = bc[i] * br_n[i] + rc[i] * res_io[i]   (updated in-place!)
+;   2. res_io[i] = bc[i] * br_n[i] + rc[i] * res_io[i]   (updated in-place)
 ;   3. out_f32[i] = RMSNorm(res_io, next_w, 1e-12)
 ;   4. out_bf16[i] = bf16_rne(out_f32[i])
 ;
 ; Replaces 4 serialized launches (rmsnorm + res_blend + rmsnorm + f32_to_bf16)
-; with 1 launch! (Saves 384 launches/token across 64 layers!)
+; with 1 launch (Saves 384 launches/token across 64 layers)
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 res_io    (f32[8192], in/out FP32 residual stream)

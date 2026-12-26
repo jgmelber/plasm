@@ -64,7 +64,7 @@ def gen_rtr_weights(pool, rng):
     w = rng.normal(0, 0.04, (256, EMBD)).astype(np.float32)
     # Bias rows >= pool strongly negative on col 0 (where we'll ensure x[:, 0] > 0) or just make
     # rows 0..pool-1 have normal variance and rows >= pool = -10 on a positive feature?
-    # Even cleaner: set w[pool:, :] = 0 and add a large negative dot via x[:, 0] = +10.0, w[pool:, 0] = -10.0!
+    # Even cleaner: set w[pool:, :] = 0 and add a large negative dot via x[:, 0] = +10.0, w[pool:, 0] = -10.0
     w[pool:, :] = 0.0
     w[pool:, 0] = -10.0
     w[:pool, 0] = 0.0
@@ -98,12 +98,12 @@ def build_check():
     bar_ctr_b4 = j.buf(np.zeros(4096 // 4, np.uint32))
 
     # 6 test cases exercising:
-    #   (pool, fused_mode, use_halves) -> U<=32 K-split AND U>32 1-wave, contig AND halves, sep AND fused!
+    #   (pool, fused_mode, use_halves) -> U<=32 K-split AND U>32 1-wave, contig AND halves, sep AND fused
     specs = [
-        (24, False, False),  # U <= 32 (K-split!), separate outputs, contiguous
-        (36, False, True),  # U > 32 (1-wave!),  separate outputs, B8_HALVES
-        (46, True, False),  # U > 32 (1-wave!),  fused residual,   contiguous
-        (28, True, True),  # U <= 32 (K-split!), fused residual,  B8_HALVES
+        (24, False, False),  # U <= 32 (K-split), separate outputs, contiguous
+        (36, False, True),  # U > 32 (1-wave),  separate outputs, B8_HALVES
+        (46, True, False),  # U > 32 (1-wave),  fused residual,   contiguous
+        (28, True, True),  # U <= 32 (K-split), fused residual,  B8_HALVES
         (60, False, True),  # high U (~48-55),   separate outputs, B8_HALVES
         (64, True, False),  # high U (~50-60),   fused residual,   contiguous
     ]
@@ -114,7 +114,7 @@ def build_check():
         w_rtr_o = j.buf(w_rtr)
 
         x = acts(8, EMBD, rng)
-        x[:, 0] = 5.0  # guarantees rows >= pool have logit ~ -50 -> never picked!
+        x[:, 0] = 5.0  # guarantees rows >= pool have logit ~ -50 -> never picked
 
         if not use_halves:
             x_off = j.buf(x)
@@ -163,7 +163,7 @@ def build_check():
         )
         j.launch(kffn, ka, grid_x=256 * 512, block_x=512, lds=LDS_FFN)
 
-        # Float64 Reference for entire FFN!
+        # Float64 Reference for entire FFN
         xb64 = bf16_rne(x).astype(np.float64)
         logits_ref = xb64 @ bf16_u16_to_f64(w_rtr).T
         ex = np.exp(logits_ref - logits_ref.max(-1, keepdims=True))
@@ -180,7 +180,7 @@ def build_check():
         shgate_ref = x.astype(np.float64) @ w_shgate.astype(np.float64)
 
         # Also run 2x B=4 k_moe_gudn_fp8 baseline on exact same (x, ids_ref, tw_ref)
-        # so we can verify MoE matches baseline to ~1e-7 even with outlier flips!
+        # so we can verify MoE matches baseline to ~1e-7 even with outlier flips
         q, s = quant(x)
         a0, m0, s0, _ = dedup_b4(ids_ref[:4])
         a1, m1, s1, _ = dedup_b4(ids_ref[4:])
@@ -334,8 +334,8 @@ def build_time(reps):
     k_rd4 = j.blob((KB_BASE / "k_router_select_dedup_b4_fp8.bin").read_bytes())
     k_gd4 = j.blob((KB_BASE / "k_moe_gudn_fp8.bin").read_bytes())
 
-    # 4 DISJOINT 768 MiB FP8 MoE pools (3.0 GiB total!) + 32 x 7 MiB dense (224 MiB)
-    # Guarantees ZERO MALL/L2 reuse between baseline, ffn_sep_nt, ffn_fus_nt, ffn_fus_c0!
+    # 4 DISJOINT 768 MiB FP8 MoE pools (3.0 GiB total) + 32 x 7 MiB dense (224 MiB)
+    # Guarantees zero MALL/L2 reuse between baseline, ffn_sep_nt, ffn_fus_nt, ffn_fus_c0
     POOLS_MOE = []
     for _ in range(4):
         mp = j.scratch(3 * NEXP * MB)

@@ -1,8 +1,8 @@
 ; ============================================================================
 ; ergo/kernels/k_ergo_gemv_bf16.asm - Zero-LDS High-Occupancy BF16 2-Row GEMV
 ;
-; 1 Wave32 (block_x=32) per 2 output rows, ZERO LDS, ZERO R4_S_BARRIER,
-; ONLY 24 VGPRs (maximum wave occupancy on gfx1250!) and exact s_wait_loadcnt 0!
+; 1 Wave32 (block_x=32) per 2 output rows, zero LDS, zero R4_S_BARRIER,
+; only 24 VGPRs (maximum wave occupancy on gfx1250) and exact s_wait_loadcnt 0
 ; Launch: block_x = 32, grid_x = (N / 2) * 32 = N * 16, lds_bytes = 0
 ; ============================================================================
 bits 64

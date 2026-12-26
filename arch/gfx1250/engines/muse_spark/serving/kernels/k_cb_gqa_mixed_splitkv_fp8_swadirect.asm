@@ -4,13 +4,13 @@
 ; Mixed-Batch Ragged Paged FlashAttention GQA (n_splits = 1..8)
 ;
 ; 2x less HBM4 KV bandwidth (64B/head OCP FP8 E4M3 vs 128B/head BF16) +
-; 2x fewer QK^T WMMAs (1x 16x16x64_fp8 vs 2x 16x16x32_bf16 per 16 keys)!
+; 2x fewer QK^T WMMAs (1x 16x16x64_fp8 vs 2x 16x16x32_bf16 per 16 keys)
 ; Per-(token, kv_head) F32 k_scale & v_scale from [N_pages, n_kv, 16] table:
 ; - Q quantized on-the-fly per-row to FP8 E4M3 with q_scale (v24)
 ; - S[q, t] = (K_fp8 @ Q_fp8^T) * (q_scale[q] * k_scale[t])
 ; - Pv[q, t] = P[q, t] * v_scale[t], quantized per-row to FP8 with p_scale[q]
 ; - O[q, d] += (Pv_fp8 @ V_fp8) * p_scale[q]
-; Pairs directly with k_cb_gqa_splitkv_merge_bf16.asm. ZERO S_BARRIER!
+; Pairs directly with k_cb_gqa_splitkv_merge_bf16.asm. zero S_BARRIER
 ;
 ; Kernarg (112B, 16B aligned):
 ; +0x00: u64 O_part (f32[n_splits, M_total, q_heads_pg, 64])
@@ -42,8 +42,8 @@ bits 64
 %endmacro
 
 %define V_ROW_STRIDE    68                          ; 64B FP8 + 4B bank-pad
-%define V_WAVE_STRIDE   (32 * V_ROW_STRIDE)         ; 2176 B/wave (>= 2112 B epilogue!)
-%define LDS_BYTES       (8 * V_WAVE_STRIDE)         ; 17408 B total (zero barriers!)
+%define V_WAVE_STRIDE   (32 * V_ROW_STRIDE)         ; 2176 B/wave (>= 2112 B epilogue)
+%define LDS_BYTES       (8 * V_WAVE_STRIDE)         ; 17408 B total (zero barriers)
 
 %macro G1250_V_READLANE_B32_IMM 3 ; sdst, vsrc, lane_imm (0..31)
     dd (0xD7600000 | ((%1) & 0x7F))
@@ -232,7 +232,7 @@ bits 64
 .off_done_%1:
 %endmacro
 
-; 112 VGPRs, 17408 B LDS (zero barriers!)
+; 112 VGPRs, 17408 B LDS (zero barriers)
 GFX1250_KERNEL_DESC 256, 112, LDS_BYTES, 112, 0, 0x80
 times (256 - 64) db 0
 
@@ -246,14 +246,14 @@ times (256 - 64) db 0
     R4_S_LOAD_B256       4,  0, 0                   ; s[4:5]=O_part, s[6:7]=q_rot, s[8:9]=k_pool, s[10:11]=v_pool
     R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=ml_part, s14=max_pages_req, s15=n_tiles,
                                                     ; s16=is_full_attn, s17=q_heads_pg, s18=kv_heads_pg, s19=page_idx_mask
-    R4_S_LOAD_B64        60, 0, 64                  ; s60=M_total, s61=n_splits (0 = fused single-split BF16!)
+    R4_S_LOAD_B64        60, 0, 64                  ; s60=M_total, s61=n_splits (0 = fused single-split BF16)
     R4_S_LOAD_B64        42, 0, 72                  ; s[42:43] = block_table_ptr
     R4_S_LOAD_B64        52, 0, 80                  ; s[52:53] = attn_tiles_ptr
     R4_S_LOAD_B128       64, 0, 88                  ; s[64:65]=k_scale_pool, s[66:67]=v_scale_pool
     R4_S_WAIT_KMCNT      0
 
     ; Fused single-split direct BF16 mode when n_splits == 0:
-    ; s68 = 1 (fused), s61 = 1 (n_splits=1), s[4:5] = out_bf16, s[12:13] = attn_gate!
+    ; s68 = 1 (fused), s61 = 1 (n_splits=1), s[4:5] = out_bf16, s[12:13] = attn_gate
     R4_S_MOV_B32         68, R_IMM(0)
     R4_S_CMP_EQ_U32      61, R_IMM(0)
     R4_S_CBRANCH_SCC0    .ns_nonzero
@@ -262,7 +262,7 @@ times (256 - 64) db 0
 .ns_nonzero:
 
     ; Decompose tgid (s2) -> (split_idx = s62, kv_h = s21, tile_idx = s20)
-    ; Fast-path power-of-2 n_splits (1,2,4,8,16,32,64) & kv_heads_pg (2,4) — ZERO subtraction loops!
+    ; Fast-path power-of-2 n_splits (1,2,4,8,16,32,64) & kv_heads_pg (2,4) — zero subtraction loops
     R4_S_SUB_CO_U32      30, 61, R_IMM(1)
     R4_S_AND_B32         31, 61, 30
     R4_S_CMP_EQ_U32      31, R_IMM(0)
@@ -353,7 +353,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      22, 22, 3
 
     ; FP8 KV strides & constants
-    R4_S_LSHL_B32        25, 18, R_IMM(6)           ; s25 = kv_stride = kv_heads_pg * 64 (also scale_page_stride!)
+    R4_S_LSHL_B32        25, 18, R_IMM(6)           ; s25 = kv_stride = kv_heads_pg * 64 (also scale_page_stride)
     R4_S_LSHL_B32        41, 18, R_IMM(10)          ; s41 = page_bytes = 16 * kv_stride (2048B for TP8)
     R4_S_MOV_B32_LIT     26, 0x43DC0000             ; 440.0f
     R4_S_MOV_B32_LIT     27, 0x3B14F209             ; 1.0f / 440.0f
@@ -391,7 +391,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        30, 30, R_IMM(5)           ; s30 = n_chunks
     R4_S_ADD_CO_U32      30, 30, 61
     R4_S_SUB_CO_U32      30, 30, R_IMM(1)
-    ; Fast-path power-of-2 n_splits (0 subtraction trips even at 1M context!)
+    ; Fast-path power-of-2 n_splits (0 subtraction trips even at 1M context)
     R4_S_SUB_CO_U32      34, 61, R_IMM(1)
     R4_S_AND_B32         35, 61, 34
     R4_S_CMP_EQ_U32      35, R_IMM(0)
@@ -466,7 +466,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         49, 31                     ; s49 = my_t_end
 .split_end_ok:
 
-    ; Initialize per-wave softmax & O accumulators (m = -1e30f for NaN-free empty-row safety!)
+    ; Initialize per-wave softmax & O accumulators (m = -1e30f for NaN-free empty-row safety)
     R4_V_MOV_B32_LIT     8, 0xF149F2CA              ; m = -1e30f
     R4_V_MOV_B32_E32     9, R_IMM(0)                ; l = 0.0f
     %assign _r 32
@@ -518,7 +518,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      10, 10, 30
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; Precompute per-wave LDS V-transpose addresses (2176 B/wave, zero bank conflicts!)
+    ; Precompute per-wave LDS V-transpose addresses (2176 B/wave, zero bank conflicts)
     R4_S_MOV_B32_LIT     30, V_WAVE_STRIDE
     R4_S_MUL_I32         30, 3, 30                  ; s30 = wave_base
     R4_S_MOV_B32_LIT     31, V_ROW_STRIDE
@@ -579,7 +579,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     15, 26, 15
     R4_V_CNDMASK_B32_E32 15, R_VSRC(15), 11         ; v15 = inv_q_scale
 
-    ; Quantize Q -> FP8 E4M3 in v[16:23] (8 VGPRs!)
+    ; Quantize Q -> FP8 E4M3 in v[16:23] (8 VGPRs)
     %assign _p 0
     %rep 8
     %assign _qreg 64 + 4*_p
@@ -615,7 +615,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    4
     G1250_V_WMMA_F32_16X16X64_FP8 64, 72, 16, 64
 
-    ; Issue ALL 4 V loads (64 FP8 dims = 4 GLOBAL_LOAD_B128s -> 2x less than BF16!)
+    ; Issue ALL 4 V loads (64 FP8 dims = 4 GLOBAL_LOAD_B128s -> 2x less than BF16)
     R4_GLOBAL_LOAD_B128  96,  4, 10, 0
     R4_GLOBAL_LOAD_B128  100, 4, 10, 16
     R4_GLOBAL_LOAD_B128  72,  4, 10, 32
@@ -761,7 +761,7 @@ times (256 - 64) db 0
     %assign _q _q + 1
     %endrep
 
-    ; Sum P (unscaled!) -> update l = l * alpha + l_tile
+    ; Sum P (unscaled) -> update l = l * alpha + l_tile
     R4_V_ADD_F32_E32     14, R_VSRC(64), 65
     R4_V_ADD_F32_E32     15, R_VSRC(66), 67
     R4_V_ADD_F32_E32     11, R_VSRC(68), 69
@@ -784,7 +784,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     11, R_VSRC(11), 15
     R4_V_FMA_F32         9,  R_VSRC(9), R_VSRC(10), R_VSRC(11)
 
-    ; Fold per-token v_scale (v27) into P0 (v[64..71]) and P1 (v[88..95])!
+    ; Fold per-token v_scale (v27) into P0 (v[64..71]) and P1 (v[88..95])
     R4_V_MOV_B32_E32     14, R_VSRC(28)
     %assign _r 0
     %rep 8
@@ -817,7 +817,7 @@ times (256 - 64) db 0
     %assign _r _r + 1
     %endrep
 
-    ; Compute per-row pv_max across all 32 keys (Pv >= 0 always!) -> p_scale[0..7] in s[32:39]
+    ; Compute per-row pv_max across all 32 keys (Pv >= 0 always) -> p_scale[0..7] in s[32:39]
     R4_V_MAX_NUM_F32_E32 11, R_VSRC(64), 65
     R4_V_MAX_NUM_F32_E32 14, R_VSRC(66), 67
     R4_V_MAX_NUM_F32_E32 15, R_VSRC(68), 69
@@ -862,7 +862,7 @@ times (256 - 64) db 0
     %assign _q _q + 1
     %endrep
 
-    ; Quantize Pv -> FP8 E4M3 in v[64:71] (lane_half=0 holds all 32 keys, lane_half=1 zeroed!)
+    ; Quantize Pv -> FP8 E4M3 in v[64:71] (lane_half=0 holds all 32 keys, lane_half=1 zeroed)
     %assign _r 0
     %rep 8
     R4_V_MUL_F32_E32     (64 + _r), R_VSRC(64 + _r), 14
@@ -895,7 +895,7 @@ times (256 - 64) db 0
     %assign _r _r + 1
     %endrep
 
-    ; Store all 32 V tokens (2048 B) into wave's private LDS (2176 B, zero barriers!)
+    ; Store all 32 V tokens (2048 B) into wave's private LDS (2176 B, zero barriers)
     R4_S_WAIT_LOADCNT    0
     R4_DS_STORE_B128     5, 96,  0
     R4_DS_STORE_B128     5, 100, 16
@@ -903,7 +903,7 @@ times (256 - 64) db 0
     R4_DS_STORE_B128     5, 76,  48
     R4_S_WAIT_DSCNT      0
 
-    ; Pipelined 4 d-tiles: overlap next PV_LOAD_DT between WMMA and FMAC (hides WMMA RAW + LDS latency!)
+    ; Pipelined 4 d-tiles: overlap next PV_LOAD_DT between WMMA and FMAC (hides WMMA RAW + LDS latency)
     PV_LOAD_DT           0
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA
@@ -922,7 +922,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA
-    ; Advance t_cur += 32; overlap LOOKUP_PAGED_TILE with dt=3 WMMA before PV_ACC 56!
+    ; Advance t_cur += 32; overlap LOOKUP_PAGED_TILE with dt=3 WMMA before PV_ACC 56
     R4_S_ADD_CO_U32      24, 24, R_IMM(32)
     R4_S_CMP_LT_U32      24, 49
     R4_S_CBRANCH_SCC0    .last_od3
@@ -984,7 +984,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .generic_ep:
     ; Zero-Barrier Intra-Wave Epilogue using Wave's Private 2176 B LDS
-    ; (lanes 0..15 ALREADY hold full O_acc[q=0..7, d=0..63] — no lane^16 sum!)
+    ; (lanes 0..15 ALREADY hold full O_acc[q=0..7, d=0..63] — no lane^16 sum)
     ; ========================================================================
     R4_S_MOV_B32_LIT     30, V_WAVE_STRIDE
     R4_S_MUL_I32         31, 3, 30                  ; s31 = lds_wave_base
@@ -1104,7 +1104,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      37, 23
     R4_S_CBRANCH_SCC0    .ep_done
 
-    R4_GLOBAL_LOAD_B64   8, 1, 12, 0                ; preload attn_gate[tok, qh] (overlaps LDS + RMSNorm!)
+    R4_GLOBAL_LOAD_B64   8, 1, 12, 0                ; preload attn_gate[tok, qh] (overlaps LDS + RMSNorm)
     R4_DS_LOAD_B64       4, 17, 0                   ; v[4:5] = O_acc
     R4_DS_LOAD_B32       7, 18, 2048                ; v7 = l_tot
     R4_S_WAIT_DSCNT      0

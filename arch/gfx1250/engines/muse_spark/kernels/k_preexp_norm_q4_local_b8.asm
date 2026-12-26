@@ -26,7 +26,7 @@
 ; - Exact OCP E8M0 scale: e8m0 = max(exp(max_abs), 3) - 2
 ; - Branchless nearest-E2M1 quantize into 2 packed u32s (8B) -> out_fp4
 ; - 2-step DS_BPERMUTE (lane ^ 2, lane ^ 4) packs 4 E8M0 bytes -> lanes
-; 0,8,16,24 store 4B to out_scale (ZERO extra LDS!).
+; 0,8,16,24 store 4B to out_scale (zero extra LDS).
 ;
 ; Kernarg (64B, 16B-aligned):
 ; +0x00: u64 out_fp4 (u8[B, 2048] on L1..60; 0 on L0/L61)
@@ -168,12 +168,12 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3a: Zero-Centered pre_expert_norm (dim=4096, eps=s15)
-    ; Skipped if pre_norm_w == 0!
+    ; Skipped if pre_norm_w == 0
     ; ========================================================================
     R4_S_CMP_EQ_U32      16, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wait_in_skip_norm
 
-    ; Issue pre_norm_w loads (v[48:55]) overlapped with in_f32 loads!
+    ; Issue pre_norm_w loads (v[48:55]) overlapped with in_f32 loads
     R4_GLOBAL_LOAD_B128  48, 1, 12, 0               ; w_bf16[0..7]
     R4_GLOBAL_LOAD_B128  52, 1, 12, 16              ; w_bf16[8..15]
     R4_S_WAIT_LOADCNT    0
@@ -186,7 +186,7 @@ times (256 - 64) db 0
     %assign _j _j + 1
     %endrep
 
-    ; Reduce sum_sq across 8 Wave32s via 32B LDS (uses v[56:63], preserves v[48:55]!)
+    ; Reduce sum_sq across 8 Wave32s via 32B LDS (uses v[56:63], preserves v[48:55])
     R4_WAVE32_SUM_F32    2, 56
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 13
     R4_S_AND_SAVEEXEC_B32 24, S_VCC_LO
@@ -257,7 +257,7 @@ times (256 - 64) db 0
 .skip_bf16:
     ; ========================================================================
     ; Phase 3c: Optional OCP MXFP4 Quant + Store (if out_fp4 != 0, L1..60)
-    ; Preserves v[48:55] in case out_bf16 stores are still in flight!
+    ; Preserves v[48:55] in case out_bf16 stores are still in flight
     ; ========================================================================
     R4_S_CMP_EQ_U32      18, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done

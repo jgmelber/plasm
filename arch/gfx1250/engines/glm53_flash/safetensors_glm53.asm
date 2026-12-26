@@ -29,7 +29,7 @@ extern kfd_mgpu_alloc_vram
 %define STAT_ST_SIZE_OFF    48
 
 %define EXP_W_BYTES         (2048 * 2048)           ; 4,194,304 B per expert weight
-%define EXP_S_BYTES         (2048 * 128)            ; 262,144 B per expert scale (same for dn: 4096*64!)
+%define EXP_S_BYTES         (2048 * 128)            ; 262,144 B per expert scale (same for dn: 4096*64)
 
 global glm53_load_model
 global glm53_get_layer
@@ -681,7 +681,7 @@ handle_tensor:
     test    eax, eax
     jz      .chk_lm
     mov     [g_glm_embed_host], r13
-    mov     eax, 1                                  ; keep this shard mmap'd!
+    mov     eax, 1                                  ; keep this shard mmap'd
     jmp     .ret
 
 .chk_lm:
@@ -721,7 +721,7 @@ handle_tensor:
     mov     rdi, rax
     call    parse_uint                              ; rax = il, rdx = after digits
     cmp     rax, GLM_N_LAYER
-    jae     .skip                                   ; skip layer 45 MTP!
+    jae     .skip                                   ; skip layer 45 MTP
     cmp     byte [rdx], '.'
     jne     .skip
     mov     r15, rax                                ; r15 = layer idx (0..44)
@@ -822,7 +822,7 @@ handle_tensor:
 .not_exp:
     ; Column-sharded TP2 tensors:
     ;   1. self_attn.o_proj.weight -> kda_o_proj [4096, 8192 BF16] or mla_o_w [4096, 16384 FP8]
-    ;      (both have rows=4096, full_row_bytes=16384!)
+    ;      (both have rows=4096, full_row_bytes=16384)
     mov     rdi, rbx
     lea     rsi, [ns_kda_o]
     call    streq
@@ -977,7 +977,7 @@ load_one_shard:
     ; Header JSON starts at base + 8, length = *(u64*)base, data starts at base + 8 + hdr_len
     mov     r13, [rax]                              ; hdr_len
     lea     r14, [rax + 8]                          ; cursor in JSON
-    lea     r15, [r14 + r13]                        ; json_end == data_base!
+    lea     r15, [r14 + r13]                        ; json_end == data_base
 
     ; Scan JSON top-level keys: find '"', read key into g_name_buf, find '"data_offsets"'
 .scan:
@@ -1112,14 +1112,14 @@ load_one_shard:
     pop     rcx                                     ; rcx = start_off
     sub     rax, rcx                                ; rax = byte_len
 
-    ; Dispatch tensor!
+    ; Dispatch tensor
     lea     rdi, [g_name_buf]
     lea     rsi, [r15 + rcx]                        ; data_base + start_off
     mov     rdx, rax
     call    handle_tensor
     test    eax, eax
     jz      .skip_to_rb
-    mov     qword [rsp + 24], 1                     ; keep mmap alive for embed_tokens!
+    mov     qword [rsp + 24], 1                     ; keep mmap alive for embed_tokens
 
 .skip_to_rb:
     cmp     r14, r15

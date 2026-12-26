@@ -1,13 +1,13 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_dyn_conv.asm
-; Batched DFlash2 2-Tap Grouped Depthwise Conv (M_df = c_active * 8 tokens!)
+; Batched DFlash2 2-Tap Grouped Depthwise Conv (M_df = c_active * 8 tokens)
 ; Strictly isolates every 8-token request block: pos_in_blk = tok & 7,
-; when pos_in_blk == 0 -> x_{t-1} = 0 (ZERO cross-request bleed!).
+; when pos_in_blk == 0 -> x_{t-1} = 0 (zero cross-request bleed).
 ; Target: gfx1250, Wave32
 ;
-; 1 WG = 64 threads = 16 chunks of 512 elems -> Wait: 1 WG = 256 threads = 1 token!
-; Each thread loops 8 iters * 4 elems/iter (32 elems/thread, 256*32 = 8192)!
-; Zero LDS, zero barriers!
+; 1 WG = 64 threads = 16 chunks of 512 elems -> Wait: 1 WG = 256 threads = 1 token
+; Each thread loops 8 iters * 4 elems/iter (32 elems/thread, 256*32 = 8192)
+; Zero LDS, zero barriers
 ;
 ; Kernarg (48B):
 ; +0x00: u64 out (f32[M, 8192] or bf16[M, 8192] if flags & 2)

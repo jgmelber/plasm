@@ -7,11 +7,11 @@
 ; - 8Q-packed workgroup sharing preserved: 1 WG = 256 threads (8 Wave32s)
 ; handles 1 (tok, kv_h, split_id), where Wave w (0..7) computes Q head
 ; q_h = kv_h * 8 + w -> 8x KV HBM4 bandwidth sharing via LDS.
-; - Split-KV parallelism: B * kv_heads_pg * n_splits WGs!
+; - Split-KV parallelism: B * kv_heads_pg * n_splits WGs
 ; For B=8, TP8 (kv_heads_pg=2):
-; n_splits = 6 -> 96 WGs (100% CU occupancy on 96-CU gfx1250 DPX!)
+; n_splits = 6 -> 96 WGs (100% CU occupancy on 96-CU gfx1250 DPX)
 ; n_splits = 8 -> 128 WGs
-; For B=1, TP8: n_splits = 32..48 -> 64..96 WGs!
+; For B=1, TP8: n_splits = 32..48 -> 64..96 WGs
 ; - 4-token KV unrolling + software-pipelined double-buffered LDS (2048B):
 ; * Waves 0..3 load 4 KV timesteps in parallel (Wave w loads t + w),
 ; giving 4x memory-level parallelism per WG and cutting S_BARRIER
@@ -51,19 +51,19 @@ bits 64
 
 ; 1-timestep online softmax update from LDS[v18 + %1] (K at +%1, V at +%1+128)
 ; Q is pre-scaled by log2(e) / sqrt(64) = 0.18033688f before entering the KV loop,
-; so dot(Q_scaled, K) yields score_log2 directly (saves 4 VALU/token!).
+; so dot(Q_scaled, K) yields score_log2 directly (saves 4 VALU/token).
 ; V's DS_LOAD_B32 stays in flight across K unpack + Q*K dot + DPP sum, and
-; completes at R4_WAVE32_SUM_F32's internal S_WAIT_DSCNT 0!
+; completes at R4_WAVE32_SUM_F32's internal S_WAIT_DSCNT 0
 %macro KV_STEP 1
     R4_DS_LOAD_B32       8,  18, (%1)               ; v8 = packed BF16 K
     R4_DS_LOAD_B32       10, 18, ((%1) + 128)       ; v10 = packed BF16 V
-    R4_S_WAIT_DSCNT      1                          ; wait for K only; V overlaps K math!
+    R4_S_WAIT_DSCNT      1                          ; wait for K only; V overlaps K math
 
     ; Unpack 2x BF16 K -> 2x F32 (lo = pack << 16, hi = pack & 0xFFFF0000)
     R4_V_AND_B32_E32     9,  31, 8                  ; v9 = k1 (F32)
     R4_V_LSHLREV_B32_E32 8,  R_IMM(16), 8           ; v8 = k0 (F32)
 
-    ; Partial dot product + Wave32 DPP sum -> scalar score_log2 (also drains V DS_LOAD!)
+    ; Partial dot product + Wave32 DPP sum -> scalar score_log2 (also drains V DS_LOAD)
     R4_V_MUL_F32_E32     12, R_VSRC(2), 8
     R4_V_FMAC_F32_E32    12, R_VSRC(3), 9
     R4_WAVE32_SUM_F32    12, 13
@@ -275,7 +275,7 @@ times (256 - 64) db 0
 .pro_bar:
     R4_S_BARRIER
 
-    ; --- Main software-pipelined 4-token KV loop (1 S_BARRIER per 4 tokens!) ---
+    ; --- Main software-pipelined 4-token KV loop (1 S_BARRIER per 4 tokens) ---
 .chunk4_lp:
     R4_S_SUB_CO_U32      21, 21, R_IMM(1)           ; s21 = chunks remaining after this one
 
@@ -339,7 +339,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      22, R_IMM(0)
     R4_S_CBRANCH_SCC0    .tail_lp
 
-    ; Convert m_i from log2-score space back to natural score units (ABI-compatible with merge!)
+    ; Convert m_i from log2-score space back to natural score units (ABI-compatible with merge)
 .scale_m_and_store:
     R4_V_MUL_F32_E32     6, 25, 6                   ; m_nat = m_log2 * ln(2)
 

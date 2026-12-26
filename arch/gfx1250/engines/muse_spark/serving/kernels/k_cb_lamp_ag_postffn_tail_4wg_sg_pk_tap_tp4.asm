@@ -3,8 +3,8 @@
 ;
 ; Tap-only variant of 4-WG/Token (4*M WGs) Fused 1-Hop TP4 Post-FFN Tail
 ; (`ck79_4wg_sg_pk` + fused DFlash2 BF16 RNE tap capture for the 5 tap layers
-; {1, 16, 30, 44, 59} ONLY; the 57 ordinary layers keep ck79_4wg_sg_pk with
-; ZERO overhead!).
+; {1, 16, 30, 44, 59} only; the 57 ordinary layers keep ck79_4wg_sg_pk with
+; zero overhead).
 ;
 ; Exact fusion design (Pair #1, zero new waits, zero VGPR/occupancy regression):
 ;   - Identical to static_gate_4wg_unit/ck79_4wg_sg.asm (INT_PACK=1) on ALL
@@ -13,18 +13,18 @@
 ;     ssq_scratch exchange, FP32 x_hidden stores, and next input_layernorm.
 ;   - Between Step 4 FP32 x_hidden stores and Step 5 next RMSNorm, packs
 ;     x_new (v[28:35]) into exact BF16 RNE in v[20:23] (reusing dead z[0:3],
-;     ZERO extra VGPRs -> stays at 80 VGPRs, gran=4, RSRC1=0xE00F0004!)
+;     zero extra VGPRs -> stays at 80 VGPRs, gran=4, RSRC1=0xE00F0004)
 ;     matching k_cb_df_taps_pack.asm:76-98 bit-for-bit on ALL 2^32 FP32 inputs.
 ;   - Issues the 16B tap store AFTER the last collective (EXCHANGE_4WG_SSQ)
 ;     and out_bf16 store, sharing the single final s_wait_storecnt 0 (0 added
-;     waits!) at exact byte offset:
+;     waits) at exact byte offset:
 ;       dst = taps_bf16 + 81920*m + 16384*tap_idx + 4096*q + 16*tid
 ;   - When taps_bf16 == 0 (disabled capture): skips address setup, pack, and
-;     store -> ZERO tap memory writes.
-;   - When next_inorm_w == 0 (L61 skip) AND taps_bf16 != 0: still emits tap!
+;     store -> zero tap memory writes.
+;   - When next_inorm_w == 0 (L61 skip) AND taps_bf16 != 0: still emits tap
 ;
 ; Target: gfx1250-strict, Wave32, block_x=256 (8 waves/WG), lds=32 B, vgprs=80
-; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs!)
+; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs)
 ;
 ; Kernarg (176B, 16B-aligned — 100% ABI-compatible with ck79_4wg_sg_pk):
 ; +0x00..+0x1F: u64 ag_inbox[0..3] (cb_lamp_ag[0..3])
@@ -33,7 +33,7 @@
 ; +0x30: u64 x_hidden       (f32[M, 8192], updated in-place)
 ; +0x38: u64 out_bf16       (bf16[M, 8192], next layer ws.x_bf16)
 ; +0x40: u64 post_ffn_w     (bf16[8192], ZC_INSCALED)
-; +0x48: u64 res_gate_table (65,536 B coalesced 16-plane FP32 [g,t] table!)
+; +0x48: u64 res_gate_table (65,536 B coalesced 16-plane FP32 [g,t] table)
 ; +0x50: u64 next_inorm_w   (bf16[8192], or 0 to skip next input_layernorm)
 ; +0x58: u64 ssq_scratch    (u32[3, 64, 8] in local VRAM, init to 0x80000000)
 ; +0x60: u32 M              (1..64)
@@ -46,7 +46,7 @@
 ; +0x7C: u32 cur_ssq_off    (ssq_slot * 2048)
 ; +0x80: u32 clr_ssq_off    (((ssq_slot + 2) % 3) * 2048)
 ; +0x84: u32 tap_idx        (0..4, ignored when taps_bf16 == 0)
-; +0x88: u64 taps_bf16      (bf16[M, 5, 8192], or 0 to disable tap capture!)
+; +0x88: u64 taps_bf16      (bf16[M, 5, 8192], or 0 to disable tap capture)
 ; +0x90..+0xAF: u32 _pad[8]
 ; ============================================================================
 bits 64
@@ -103,7 +103,7 @@ bits 64
 
 %if INT_PACK
 ; 5-op Integer RNE BF16 pack (uses v56, v57; s30=0x7FFF, s33=0x07060302)
-; Bit-identical to k_cb_df_taps_pack.asm:76-98 for ALL 2^32 x 2^32 u32 pairs!
+; Bit-identical to k_cb_df_taps_pack.asm:76-98 for ALL 2^32 x 2^32 u32 pairs
 %macro PACK_2F32_BF16 3 ; vdst, vlo, vhi
     R4_V_BFE_U32         56, R_VSRC(%2), R_IMM(16), R_IMM(1)
     R4_V_BFE_U32         57, R_VSRC(%3), R_IMM(16), R_IMM(1)
@@ -214,7 +214,7 @@ bits 64
 %endif
 %endmacro
 
-; 80 VGPRs -> RSRC1 = 0xE00F0004 (gran=4) after PATCH_KDESC! (IDENTICAL to ck79_4wg_sg_pk!)
+; 80 VGPRs -> RSRC1 = 0xE00F0004 (gran=4) after PATCH_KDESC (IDENTICAL to ck79_4wg_sg_pk)
 GFX1250_KERNEL_DESC 256, 176, 32, 80, 0, 0x80
 times (256 - 64) db 0
 
@@ -243,7 +243,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 10, R_IMM(4), 0            ; v10 = tid * 16 (BF16, plane, & tap byte offset)
     R4_V_LSHLREV_B32_E32 11, R_IMM(5), 0            ; v11 = tid * 32 (F32 byte offset)
 
-    ; --- Step 1 (Waves 0..1 ONLY: tid < 64): Reduce & Push quarter q of local 2048 cols to ALL 4 ranks! ---
+    ; --- Step 1 (Waves 0..1 only: tid < 64): Reduce & Push quarter q of local 2048 cols to ALL 4 ranks ---
     R4_S_CMP_LT_U32      42, R_IMM(2)
     R4_S_CBRANCH_SCC0    .p1_done
 
@@ -269,7 +269,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p1_push
 
 .p1_sk8:
-    ; Fast path: split_k == 8 -> single 8-partial burst (16 x B128 loads, 1 x s_wait_loadcnt)!
+    ; Fast path: split_k == 8 -> single 8-partial burst (16 x B128 loads, 1 x s_wait_loadcnt)
     R4_S_LSHL_B32        54, 20, R_IMM(13)          ; slice stride = M * 2048 * 4
     R4_S_ADD_CO_U32      4,  4,  53
     R4_S_ADD_CO_CI_U32   5,  5,  R_IMM(0)
@@ -389,8 +389,8 @@ times (256 - 64) db 0
 %endif
     R4_S_MOV_B32_LIT     35, 0x80000000
     R4_S_MOV_B32_LIT     36, 0x7FFFFFFF
-    R4_S_OR_B32          55, 16, 17                 ; s55 = has_next_inorm (before ptr advance!)
-    R4_S_OR_B32          64, 62, 63                 ; s64 = has_tap (before ptr advance!)
+    R4_S_OR_B32          55, 16, 17                 ; s55 = has_next_inorm (before ptr advance)
+    R4_S_OR_B32          64, 62, 63                 ; s64 = has_tap (before ptr advance)
 
     ; Full-slot clear of idle clr_ssq_off (all 64 tokens x 32 B = 2048 B) by WG 0 (tid 0..127)
     R4_S_CMP_EQ_U32      2, R_IMM(0)
@@ -428,7 +428,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         5, 51
 .ag_own_ok:
 
-    ; Advance Phase 2 pointers for quarter q (= rank q's 2048-dim slice!)
+    ; Advance Phase 2 pointers for quarter q (= rank q's 2048-dim slice)
     R4_S_LSHL_B32        54, 41, R_IMM(12)          ; q * 4096
     R4_S_LSHL_B32        59, 41, R_IMM(14)          ; q * 16384 (for 16-plane static gate table)
     R4_S_LSHL_B32        52, 40, R_IMM(14)          ; m * 16384
@@ -446,7 +446,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      16, 16, 54                 ; next_inorm_w
     R4_S_ADD_CO_CI_U32   17, 17, R_IMM(0)
 
-    ; Advance optional taps_bf16 += m * 81920 + tap_idx * 16384 + q * 4096 (hidden during XGMI flight!)
+    ; Advance optional taps_bf16 += m * 81920 + tap_idx * 16384 + q * 4096 (hidden during XGMI flight)
     R4_S_CMP_EQ_U32      64, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_tap_addr
     R4_S_MOV_B32_LIT     65, 81920
@@ -459,7 +459,7 @@ times (256 - 64) db 0
 .skip_tap_addr:
 
     ; Prefetch x_hidden, post_ffn_w, 4-plane static gate table (v[40:43], v[68:79]),
-    ; and optional next_inorm_w (v[64:67]) while XGMI push is in flight!
+    ; and optional next_inorm_w (v[64:67]) while XGMI push is in flight
     R4_GLOBAL_LOAD_B128  28, 11, 8,  0              ; x_hidden[0..3]
     R4_GLOBAL_LOAD_B128  32, 11, 8,  16             ; x_hidden[4..7]
     R4_GLOBAL_LOAD_B128  36, 10, 12, 0              ; post_ffn_w[0..7]
@@ -472,7 +472,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  64, 10, 16, 0              ; next_inorm_w[0..7] -> v[64:67]
 .skip_pref_next:
 
-    ; --- Step 2: Poll rank q's 2048-col slice from own_ag_inbox[slot][q][m*4096 + tid*16] + Self-Clear! ---
+    ; --- Step 2: Poll rank q's 2048-col slice from own_ag_inbox[slot][q][m*4096 + tid*16] + Self-Clear ---
     R4_S_LSHL_B32        58, 41, R_IMM(24)          ; q << 24
     R4_S_ADD_CO_U32      58, 58, 26                 ; + ag_slot_off
     R4_S_LSHL_B32        59, 40, R_IMM(12)          ; + m * 4096
@@ -535,7 +535,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     5, 22, 5                   ; + eps_post
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
-    ; --- Step 4: Static ffn_res_gate (ZERO gate exp/rcp/rsq!) + store x_hidden + sum_sq_next ---
+    ; --- Step 4: Static ffn_res_gate (zero gate exp/rcp/rsq) + store x_hidden + sum_sq_next ---
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _j 0
     %rep 8
@@ -571,7 +571,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      55, R_IMM(0)
     R4_S_CBRANCH_SCC1    .tap_store_check
 
-    ; --- Step 5: Optional next-layer input_layernorm (ZC, 4-WG L2 ssq exchange!) -> out_bf16 ---
+    ; --- Step 5: Optional next-layer input_layernorm (ZC, 4-WG L2 ssq exchange) -> out_bf16 ---
     EXCHANGE_4WG_SSQ     16, 0
     R4_V_MUL_F32_E32     5, 32, 4
     R4_V_ADD_F32_E32     5, 23, 5                   ; + eps_next
@@ -599,7 +599,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 10, 44, 10, 0
 
 .tap_store_check:
-    ; Issue tap BF16 store AFTER last collective (EXCHANGE_4WG_SSQ) with ZERO added waits!
+    ; Issue tap BF16 store AFTER last collective (EXCHANGE_4WG_SSQ) with zero added waits
     R4_S_CMP_EQ_U32      64, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done
     G1250_GLOBAL_STORE_B128 10, 20, 62, 0

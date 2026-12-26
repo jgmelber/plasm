@@ -2,7 +2,7 @@
 ; qwen4-exl3/kernels/k_exl3_i8_k6_b8.asm - RDNA4 (gfx1201) Fused EXL3-INT8 K=6
 ; Dense Trellis Matvec (B = 1..8 via n_tok, WMMA B-fragment tile layout,
 ; mul24 = 0x00DCD12D, fused on-the-fly H_128(x * suh) -> INT8 LDS +
-; v_wmma_i32_16x16x16_iu8 + FWHT128 + svh + adaptive Split-K!)
+; v_wmma_i32_16x16x16_iu8 + FWHT128 + svh + adaptive Split-K)
 ;
 ; Kernarg (80B, identical ABI to k_exl3_k8_b8.asm):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -164,7 +164,7 @@ times (256 - 64) db 0
 
     ; Constants (SGPRs)
     R4_S_MOV_B32_LIT     24, 0x00DCD12D             ; EXL3-INT8 mul24
-    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte!
+    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte
     R4_S_MOV_B32_LIT     28, 512                    ; x_f32 kb step
     R4_S_MOV_B32_LIT     29, 256                    ; suh_fp16 kb step
     R4_S_MOV_B32_LIT     30, 0x7FFFFFFF             ; abs mask
@@ -342,7 +342,7 @@ times (256 - 64) db 0
     R4_V_ALIGNBIT_B32    35, R_VSRC(46), R_VSRC(47), R_VSRC(7)
     R4_V_ALIGNBIT_B32    36, R_VSRC(34), R_VSRC(35), R_IMM(14)
 
-    ; Advance T_ptr and prefetch next tile NOW (overlaps with decode + WMMA!)
+    ; Advance T_ptr and prefetch next tile NOW (overlaps with decode + WMMA)
     R4_S_ADD_CO_U32      6,  6,  22
     R4_S_ADD_CO_CI_U32   7,  7,  R_IMM(0)
     R4_S_ADD_CO_U32      27, 27, R_IMM(1)
@@ -433,7 +433,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  29, 23, 40
     R4_DS_LOAD_B128      24, 29, 0
 
-    ; Prefetch svh_fp16 BEFORE FWHT128!
+    ; Prefetch svh_fp16 BEFORE FWHT128
     R4_S_LSHL_B32        23, 2, R_IMM(8)
     R4_S_ADD_CO_U32      10, 10, 23
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)

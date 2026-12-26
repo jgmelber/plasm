@@ -1,6 +1,6 @@
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_gemv_f32.asm - CDNA4 Wave64 F32 GEMV
-; Native Wave64: 64 lanes x 2 F32s (DWORDX2) = 128 K-elems/iter!
+; Native Wave64: 64 lanes x 2 F32s (DWORDX2) = 128 K-elems/iter
 ; Kernarg (32B): +0x00 y_out, +0x08 W_f32, +0x10 x_f32, +0x18 M, +0x1C K
 ; Launch: block_x = 64, grid_x = M * 64, lds_bytes = 0
 ; ============================================================================

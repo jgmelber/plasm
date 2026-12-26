@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_lmhead_q4_0_b7_topk16_r128.asm
 ; RDNA4 (gfx1201) Chunked R=128 Q4_0 x Q8_1 Target LM Head (B=7 tokens, K=2048)
-; + Fused Exact Per-Chunk Top-16 Extraction (ZERO 6.95 MB ACT_LOGITS traffic!)
+; + Fused Exact Per-Chunk Top-16 Extraction (zero 6.95 MB ACT_LOGITS traffic)
 ;
 ; Replaces: k_df_gemv_q4_0_b8 (248,320 WGs) + k_df_topk16_s1 (448 WGs)
 ; Launch:   1,940 WGs (R=128 rows/WG), block_x = 64 (2 Wave32s),
@@ -10,16 +10,16 @@
 ; Architecture:
 ;   1. Reads 286 MB Q4_0 output.weight ONCE from GDDR6 for ALL 7 draft tokens
 ;      (h_out[1..7]). 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems,
-;      ZERO K-loop!
+;      zero K-loop
 ;   2. Unpacks each row's Q4_0 weights ONCE into v3, v4..v11, streams 7 tokens'
 ;      L1-pinned Q8_1 blocks (17.5 KiB total) in 3 pairs + 1 single (tokens 0..6)
 ;      using signed R4_V_DOT4_I32_I8, prefetching row r+1 before final DPP+LDS.
 ;   3. After 128 rows (1 barrier), loops t = 0..6: each of the 64 lanes holds
 ;      rows r0=tid and r1=tid+64 in VGPRs (v4, v6) and extracts exact top-16
-;      via 5-step Wave32 bpermute + 2-wave LDS exchange (ZERO LDS pool!).
+;      via 5-step Wave32 bpermute + 2-wave LDS exchange (zero LDS pool).
 ;   4. Coalesced 16-lane global store writes partials_val[t, chunk, 0..15] and
 ;      partials_idx[t, chunk, 0..15] (only 848 KiB total, L3/MALL-resident)
-;      directly feeding k_df_topk16_s2_r128.asm!
+;      directly feeding k_df_topk16_s2_r128.asm
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 partials_val  (f32[7 * n_chunks * 16], stride n_chunks*64 B/tok)
@@ -240,14 +240,14 @@ times (256 - 64) db 0
     R4_S_MOV_B32         29, R_IMM(0)               ; lds_row_off = r * 32
 
     ; ========================================================================
-    ; Main 128-row loop (reads W_q4_0 ONCE per row for ALL 7 tokens!)
+    ; Main 128-row loop (reads W_q4_0 ONCE per row for ALL 7 tokens)
     ; ========================================================================
 .row_loop:
     ; Load tok 0, 1 while waiting for W(r)
     LOAD_2TOK_X          10, 22
     R4_S_WAIT_LOADCNT    0
 
-    ; Unpack d_w (f16 -> f32) and qs[0..3] -> q_lo (v4..v7), q_hi (v8..v11) ONCE!
+    ; Unpack d_w (f16 -> f32) and qs[0..3] -> q_lo (v4..v7), q_hi (v8..v11) ONCE
     R4_V_CVT_F32_F16_E32 3, R_VSRC(3)
     R4_V_LSHRREV_B32_E32 8,  R_IMM(4), 4
     R4_V_LSHRREV_B32_E32 9,  R_IMM(4), 5
@@ -283,7 +283,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
     Q4_1TOK_COMP         14
 
-    ; Prefetch row r+1 weights BEFORE Wave32 reduction of tokens 4..6!
+    ; Prefetch row r+1 weights BEFORE Wave32 reduction of tokens 4..6
     R4_S_ADD_CO_U32      18, 18, R_IMM(1)
     R4_S_CMP_LT_U32      18, 17
     R4_S_CBRANCH_SCC0    .no_prefetch
@@ -367,7 +367,7 @@ times (256 - 64) db 0
     R4_V_CNDMASK_B32_E32 8, R_VSRC(8), 6
     R4_V_CNDMASK_B32_E32 9, R_VSRC(9), 21
 
-    ; Wave32 argmax reduction (5 bpermute steps, ZERO barriers!)
+    ; Wave32 argmax reduction (5 bpermute steps, zero barriers)
     WAVE32_ARGMAX_STEP   64
     WAVE32_ARGMAX_STEP   32
     WAVE32_ARGMAX_STEP   16
@@ -395,7 +395,7 @@ times (256 - 64) db 0
     R4_V_CNDMASK_B32_E32 10, R_VSRC(10), 12         ; v10 = best_val
     R4_V_CNDMASK_B32_E32 11, R_VSRC(11), 13         ; v11 = best_slot (0..127)
 
-    ; Mask winning slot in VGPRs to -2^99 (ZERO LDS pool!)
+    ; Mask winning slot in VGPRs to -2^99 (zero LDS pool)
     R4_V_CMP_EQ_U32_E32  R_VSRC(11), 0
     R4_V_CNDMASK_B32_E32 4, R_VSRC(4), 20
     R4_V_CMP_EQ_U32_E32  R_VSRC(11), 21

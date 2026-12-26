@@ -8,7 +8,7 @@
 ;   +0x20: u64 gate +0x28: u32 seq_len (base; token tok uses seq_len + tok)
 ;   +0x2C: f32 scale
 ;   +0x30: u64 ws   (was out_q8, unused): workspace, >= 0x8000 + B*2*32*8 KiB.
-;          ws[0 .. 4*B*2) = u32 counters, must be ZERO before the first launch
+;          ws[0 .. 4*B*2) = u32 counters, must be zero before the first launch
 ;          (the kernel leaves them zero again: atomic_inc wraps).
 ; Launch: block_x = 512, grid_x = B * 2 * 32 * 512 (B * 32768), lds = 40960.
 ;

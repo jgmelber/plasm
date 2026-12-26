@@ -109,7 +109,7 @@ bits 64
 %define K_STAGE_W_BYTES     256
 %define K_STAGE_SHIFT       9
 %define W_LDS_ROW_STRIDE    272
-; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=256B (enc=5), pad=16B (enc=3) -> 272B row stride (0 bank conflicts!)
+; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=256B (enc=5), pad=16B (enc=3) -> 272B row stride (0 bank conflicts)
 %define TDM_W_D1_DW0        0x07500000
 
 %define SUBTILES            2           ; 32 cols/wave (2x 16x16 N-subtiles)
@@ -142,14 +142,14 @@ bits 64
     %endif
     %define WAVE_LDS_BYTES  (WS_PRELOAD_OFF + WS_PRE_MAT_BYTES) ; 21504 B (WS_PAD=0) or 22016 B (WS_PAD=1)
     %define OPS_PER_STAGE   1
-%else ; SCALE_MODE == 3 (0 scale LDS: 2 * 2 * 32 * 272 = 34,816 B = 34 KiB -> 9 WGs/CU!)
+%else ; SCALE_MODE == 3 (0 scale LDS: 2 * 2 * 32 * 272 = 34,816 B = 34 KiB -> 9 WGs/CU)
     %define WAVE_LDS_BYTES  (STAGES * W_STAGE_BYTES)            ; 17408 B
     %define OPS_PER_STAGE   1
 %endif
 
 %define LDS_TOTAL_BYTES     (WAVES_PER_WG * WAVE_LDS_BYTES)
 
-; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop!)
+; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop)
 ; s[64:71] = async w_table[slot, 0..7]
 ; s[72:79] = async w_table[slot, 8..15]
 %define S_ACT_LO            80
@@ -406,7 +406,7 @@ bits 64
     R4_DS_LOAD_B128      26, 7, (W_SUBTILE_BYTES + 192)
     R4_DS_LOAD_B128      30, 7, (W_SUBTILE_BYTES + 208)
 
-    R4_S_WAIT_LOADCNT    0              ; drain A_kh3(3) -> loadcnt == 0 entering next stage!
+    R4_S_WAIT_LOADCNT    0              ; drain A_kh3(3) -> loadcnt == 0 entering next stage
     R4_S_WAIT_DSCNT      2
     R4_V_PERM_B32        60, R_VSRC(60), R_VSRC(60), 23
     R4_V_PERM_B32        ((%3) + 3), R_VSRC((%3) + 3), R_VSRC((%3) + 3), 23
@@ -428,7 +428,7 @@ GFX1250_KERNEL_DESC 256, 96, LDS_TOTAL_BYTES, VGPR_COUNT, 0, 0x80
 times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = task_id = tgid
-    ; Load meta_ptr (+0x50) -> S_N_ACT = meta[0] ONCE at entry!
+    ; Load meta_ptr (+0x50) -> S_N_ACT = meta[0] ONCE at entry
 %if FE_OPT != 0
     ; Private TP4 M16 only. Every launch must supply a valid, padded
     ; tile_local_e array for all initial slots, including n_act=0.
@@ -510,7 +510,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .local_ok
     R4_S_ENDPGM
 .local_ok:
-    ; Unpack optional valid_rows (bits 8..15) and local_e (bits 0..7); default valid=M_TILE (16) if 0!
+    ; Unpack optional valid_rows (bits 8..15) and local_e (bits 0..7); default valid=M_TILE (16) if 0
     R4_S_LSHR_B32        S_VALID_M, 28, R_IMM(8)
     R4_S_CMP_EQ_U32      S_VALID_M, R_IMM(0)
     R4_S_CBRANCH_SCC0    .valid_m_ok
@@ -518,7 +518,7 @@ times (256 - 64) db 0
 .valid_m_ok:
     R4_S_MOV_B32_LIT     29, 0xFF
     R4_S_AND_B32         28, 28, 29
-    ; Extract bf16_out (s3) and fire ASYNC w_table load into s[64:71] (+ s[72:79]) with ZERO wait!
+    ; Extract bf16_out (s3) and fire ASYNC w_table load into s[64:71] (+ s[72:79]) with zero wait
     R4_S_LSHR_B32        3, 23, R_IMM(31)
     R4_S_MOV_B32_LIT     40, 0x7FFFFFFF
     R4_S_AND_B32         S_WTAB_OFF, 23, 40
@@ -555,7 +555,7 @@ times (256 - 64) db 0
 %if HOIST_TDM != 0
     ; ========================================================================
     ; HOIST_TDM=1: Compute W/Ws ptrs, build TDM descriptors, and fire initial
-    ; TDM stage(s) IMMEDIATELY before c/a/as ptr advances & lane offset setup!
+    ; TDM stage(s) IMMEDIATELY before c/a/as ptr advances & lane offset setup
     ; Per-wave in-flight TDM count: 3 (SCALE_MODE=2) or 2 (SCALE_MODE=3) <= cap 3.
     ; ========================================================================
     R4_S_LSHR_B32        30, 18, R_IMM(1)           ; s30 = K / 2 = 2048
@@ -589,7 +589,7 @@ times (256 - 64) db 0
 %endif
 
     R4_S_MOV_B32_LIT     62, WAVE_LDS_BYTES
-    R4_S_MUL_I32         56, 29, 62                 ; s56 = stage0_lds (s29 dead after this!)
+    R4_S_MUL_I32         56, 29, 62                 ; s56 = stage0_lds (s29 dead after this)
     R4_S_MOV_B32_LIT     62, W_STAGE_BYTES
     R4_S_ADD_CO_U32      57, 56, 62                 ; s57 = stage1_lds
 
@@ -619,7 +619,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         54, R_IMM(0)
     R4_S_MOV_B32         55, R_IMM(0)
 
-    ; 1st TDM in FIFO order: full-K B-scale preload (must precede Stage 0 for s_wait_tensorcnt 1!)
+    ; 1st TDM in FIFO order: full-K B-scale preload (must precede Stage 0 for s_wait_tensorcnt 1)
     G1250_TENSOR_LOAD_TO_LDS 36, 48, TDM_SCALE_FLAGS
 %endif
 
@@ -632,7 +632,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         46, R_IMM(0)
     R4_S_MOV_B32         47, R_IMM(0)
 
-    ; Prepare s[62:63] = {K_STAGE_W_BYTES, 0} and fire Stages 0 & 1 IMMEDIATELY!
+    ; Prepare s[62:63] = {K_STAGE_W_BYTES, 0} and fire Stages 0 & 1 IMMEDIATELY
     R4_S_MOV_B32_LIT     62, K_STAGE_W_BYTES
 %if USE_ADD64 != 0
     R4_S_MOV_B32         63, R_IMM(0)
@@ -640,7 +640,7 @@ times (256 - 64) db 0
     ISSUE_TDM_STAGE      0
     ISSUE_TDM_STAGE      1
 
-    ; Overlapped with HBM4 TDM fetches: advance c/a/as pointers (using s[60:61], preserving s30/s31/s62/s63!)
+    ; Overlapped with HBM4 TDM fetches: advance c/a/as pointers (using s[60:61], preserving s30/s31/s62/s63)
     R4_S_MUL_I32         60, 16, 17
     R4_S_SUB_CO_U32      61, R_IMM(2), 3
     R4_S_LSHL_B32        60, 60, 61
@@ -667,7 +667,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)
 %endif
 
-    ; Overlapped with HBM4 TDM fetches: per-lane indices & offsets (using s29 as temp, preserving s62/s63!)
+    ; Overlapped with HBM4 TDM fetches: per-lane indices & offsets (using s29 as temp, preserving s62/s63)
     R4_V_AND_B32_E32     1, R_IMM(15), 0            ; v1 = lane_row
     R4_V_AND_B32_E32     2, R_IMM(31), 0
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 2             ; v2 = lane_half
@@ -689,13 +689,13 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 8, R_IMM(7), 1
     R4_V_ADD_NC_U32_E32  8, 37, 8
     %else
-    R4_S_MOV_B32_LIT     29, WS_PRE_ROW_STRIDE      ; 144 B/row (NOT W_LDS_ROW_STRIDE=272!)
+    R4_S_MOV_B32_LIT     29, WS_PRE_ROW_STRIDE      ; 144 B/row (NOT W_LDS_ROW_STRIDE=272)
     R4_V_MUL_LO_U32      8, R_VSRC(1), 29
     R4_V_ADD_NC_U32_E32  8, 37, 8
     %endif
 %else ; SCALE_MODE == 3
     R4_V_LSHLREV_B32_E32 6, R_IMM(7), 1             ; v6 = lane_row * 128 (gmem B-scale row offset)
-    PREFETCH_SC_BANK     64                         ; issue Stage 0 B-scale b128 loads before zeroing accs!
+    PREFETCH_SC_BANK     64                         ; issue Stage 0 B-scale b128 loads before zeroing accs
 %endif
     R4_V_ADD_NC_U32_E32  5, R_VSRC(5), 10
 
@@ -878,7 +878,7 @@ times (256 - 64) db 0
 %endif
 
 .k_done:
-    ; Build active-token bitmask in s14 from already-arrived s[64:71] (+ s[72:79])!
+    ; Build active-token bitmask in s14 from already-arrived s[64:71] (+ s[72:79])
     R4_S_CMP_EQ_U32      S_WTAB_OFF, R_IMM(0)
     R4_S_CBRANCH_SCC0    .build_act_mask
     R4_S_MOV_B32_LIT     14, 0xFFFFFFFF
@@ -918,7 +918,7 @@ times (256 - 64) db 0
 
 %if EP_FAST != 0
     ; ========================================================================
-    ; Singleton Fast-Path (S_VALID_M == 1): 19 insns vs 133 insns in v9!
+    ; Singleton Fast-Path (S_VALID_M == 1): 19 insns vs 133 insns in v9
     ; Stores row 0 for both 16-col subtiles directly via EXEC = 0x0000FFFF.
     ; Falls back to .ep_multi if n_base + 32 > N (non-multiple-of-32 tail N).
     ; ========================================================================
@@ -971,7 +971,7 @@ times (256 - 64) db 0
             R4_S_AND_SAVEEXEC_B32 38, S_VCC_LO
 %if EP_FAST != 0
             ; v12 increases monotonically (+1 per _i), so once all lanes >= S_VALID_M,
-            ; every remaining _i' > _i is also inactive -> break straight to .skip_sub!
+            ; every remaining _i' > _i is also inactive -> break straight to .skip_sub
             R4_S_CBRANCH_EXECZ   .skip_sub_%[_s]
 %else
             R4_S_CBRANCH_EXECZ   .skip_st_%[_s]_%[_i]

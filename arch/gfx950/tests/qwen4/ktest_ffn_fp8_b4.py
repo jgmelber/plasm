@@ -121,7 +121,7 @@ def gen_rtr_tie_stress(x, rng):
         w[e, 1] = 3.0
     for e in [2, 6, 10, 14, 18, 22]:
         w[e, 1] = 1.0
-    # Token 2: all zeros! (w[:, 2] == 0.0)
+    # Token 2: all zeros (w[:, 2] == 0.0)
     # Token 3: 4-way intra-lane tie at +12.0, 6-way inter-lane tie at +4.0
     for e in [60, 61, 62, 63]:
         w[e, 3] = 3.0
@@ -163,7 +163,7 @@ def full_oracle_b4(x_f32, x_is_bf16, w_rtr, w_shg, w_shu, w_shd, w_shgate, wg, s
     x_for_shgate = xb64 if x_is_bf16 else x_f32.astype(np.float64)
     shgate_ref = x_for_shgate @ w_shgate.astype(np.float64)
 
-    # 3. FP8 MoE GU + SwiGLU(bf16) + DN (using exact FP8 block quantization!)
+    # 3. FP8 MoE GU + SwiGLU(bf16) + DN (using exact FP8 block quantization)
     xq, xs = quant(xb_f32)
     moe_ref = np.zeros((4, EMBD), dtype=np.float64)
     for t in range(4):
@@ -216,19 +216,19 @@ def build_check():
 
     # Test matrix: (label, target_u_or_tie, fused, x_bf16)
     specs = [
-        ("f32_sep_U8_dup", 8, False, False),  # 4x duplicate stress (all 4 toks pick same 8!)
-        ("f32_fus_U16", 16, True, False),  # Pair 1 completely inactive!
+        ("f32_sep_U8_dup", 8, False, False),  # 4x duplicate stress (all 4 toks pick same 8)
+        ("f32_fus_U16", 16, True, False),  # Pair 1 completely inactive
         ("f32_sep_U24", 24, False, False),  # Partial Pair 1
-        ("f32_fus_U27_odd", 27, True, False),  # Odd U (e_b == -1 sentinel!) + typical U
+        ("f32_fus_U27_odd", 27, True, False),  # Odd U (e_b == -1 sentinel) + typical U
         ("f32_sep_U32_max", 32, False, False),  # Max U = 32 (all 32 slots, 100% disjoint)
         ("f32_fus_U32_max", 32, True, False),  # Max U = 32 fused
-        ("f32_sep_TIE", "tie", False, False),  # Exact intra/inter-lane + zero tie-breaking!
+        ("f32_sep_TIE", "tie", False, False),  # Exact intra/inter-lane + zero tie-breaking
         ("bf16_sep_U8_dup", 8, False, True),  # BF16 input, U=8 duplicate stress
         ("bf16_fus_U16", 16, True, True),  # BF16 input, U=16 fused
         ("bf16_sep_U24", 24, False, True),  # BF16 input, U=24 separate
         ("bf16_fus_U27_odd", 27, True, True),  # BF16 input, U=27 odd fused
         ("bf16_fus_U32_max", 32, True, True),  # BF16 input, U=32 max fused
-        ("bf16_fus_TIE", "tie", True, True),  # BF16 input, exact tie-breaking!
+        ("bf16_fus_TIE", "tie", True, True),  # BF16 input, exact tie-breaking
     ]
 
     cases = []
@@ -278,7 +278,7 @@ def build_check():
         if u_spec != "tie":
             assert ref["nu_ref"] == u_spec, f"{name}: got U={ref['nu_ref']} != {u_spec}"
 
-        # Also run baseline k_moe_gudn_fp8.bin for exact MoE comparison!
+        # Also run baseline k_moe_gudn_fp8.bin for exact MoE comparison
         q, s = quant(x)
         a0, m0, s0, _ = dedup_b4(ref["ids_ref"])
         xq4 = np.zeros(8192 + 256, np.uint8)
@@ -393,7 +393,7 @@ def check():
             worst_rel_vs_oracle = max(worst_rel_vs_oracle, rel_orc)
             worst_vs_b4 = max(worst_vs_b4, abs_b4)
             # Note: pure-FP64 oracle uses IEEE 1/s while gfx950 uses v_rcp_f32 (1 ulp -> rare 1-step e4m3 flip,
-            # affecting both k_moe_gudn_fp8 and k_ffn_fp8_b4 identically!). Check |got-b4| < 2e-5 rel AND |got-orc| matches |b4-orc|.
+            # affecting both k_moe_gudn_fp8 and k_ffn_fp8_b4 identically). Check |got-b4| < 2e-5 rel AND |got-orc| matches |b4-orc|.
             good = (
                 np.isfinite(got_moe).all()
                 and ids_ok
@@ -465,7 +465,7 @@ def build_time(reps):
     k_rd4 = j.blob((KB_BASE / "k_router_select_dedup_b4_fp8.bin").read_bytes())
     k_gd4 = j.blob((KB_BASE / "k_moe_gudn_fp8.bin").read_bytes())
 
-    # 5 DISJOINT 768 MiB FP8 MoE pools (3.75 GiB total!) + 32 x 7 MiB dense (224 MiB)
+    # 5 DISJOINT 768 MiB FP8 MoE pools (3.75 GiB total) + 32 x 7 MiB dense (224 MiB)
     POOLS_MOE = []
     for _ in range(5):
         mp = j.scratch(3 * NEXP * MB)

@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_i8_moe_gu_k4_b16.asm - RDNA4 (gfx1201) Single-Read
 ; Deduplicated MoE Gate+Up+SwiGLU (EXL3-INT8 K=4, B=1..16 Full-WMMA,
-; mul24 = 0x00DCD12D, v_wmma_i32_16x16x16_iu8, all 16 WMMA rows live!)
+; mul24 = 0x00DCD12D, v_wmma_i32_16x16x16_iu8, all 16 WMMA rows live)
 ;
 ; Kernarg (96B, identical ABI to k_exl3_i8_moe_gu_k4_b8.asm):
 ;   +0x00: u64 out_f32           (f32[16, 8, 512], stride 16384/tok, 2048/slot)
@@ -21,7 +21,7 @@
 ; Launch: block_x = 256, grid_x = (128 * 4) * 256, lds_bytes = 8192
 ; VGPRs: 48 (v0..v47)
 ;   - Pass 0 silu(gate) for tok=wave saved in v36..v39;
-;   - Pass 0 silu(gate) for tok=wave+8 saved in v0, v2, v33, v35 (zero extra VGPRs!)
+;   - Pass 0 silu(gate) for tok=wave+8 saved in v0, v2, v33, v35 (zero extra VGPRs)
 ; ============================================================================
 bits 64
 %include "rdna2_gfx1030.inc"
@@ -30,7 +30,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 96, 8192, 48, 0, 0x80
 times (256 - 64) db 0
 
-; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead!
+; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead
 ; Uses: s24 = 0x00DCD12D, s40 = 515, s44 = 0x00000400, s45 = 0x05040100, s49 = 0xFFFF
 %macro DECODE_K4_HEAD 2             ; v_w0, v_w1
     R4_V_ALIGNBIT_B32    28, R_VSRC(%1), R_VSRC(%2), R_IMM(12)
@@ -182,7 +182,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      36, 36, 21
     R4_S_ADD_CO_CI_U32   37, 37, R_IMM(0)
     R4_S_LOAD_B32        12, 32, 0                  ; s12 = e
-    R4_S_LOAD_B32        13, 34, 0                  ; s13 = mask (16-bit!)
+    R4_S_LOAD_B32        13, 34, 0                  ; s13 = mask (16-bit)
     R4_S_LOAD_B32        14, 36, 0                  ; s14 = slots_lo (tok 0..7)
     R4_S_LOAD_B32        52, 36, 512                ; s52 = slots_hi (tok 8..15)
     R4_S_WAIT_KMCNT      0
@@ -193,7 +193,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      13, R_IMM(0)
     R4_S_CBRANCH_SCC1    .exit
 
-    ; --- Lane & wave geometry (v0, v2 freed immediately after this!) ---
+    ; --- Lane & wave geometry (v0, v2 freed immediately after this) ---
     R4_V_AND_B32_E32     1, R_IMM(31), 0            ; v1 = lane (0..31)
     R4_V_LSHRREV_B32_E32 2, R_IMM(5),  0            ; v2 = wave (0..7)
     R4_V_READFIRSTLANE_B32 16, 2                    ; s16 = wave (0..7)
@@ -209,7 +209,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     4,  R_IMM(31), 4
     R4_V_LSHLREV_B32_E32 4,  R_IMM(2), 4            ; v4 = ((lane + 31) & 31) * 4
 
-    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live!)
+    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live)
     R4_V_AND_B32_E32     5,  R_IMM(15), 1
     R4_V_LSHLREV_B32_E32 5,  R_IMM(4), 5
     R4_V_LSHRREV_B32_E32 28, R_IMM(4), 1
@@ -250,7 +250,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     43, 0x2B8CBCCC             ; 1e-12f
     R4_S_MOV_B32_LIT     44, 0x00000400             ; perm0
     R4_S_MOV_B32_LIT     45, 0x05040100             ; perm1
-    R4_S_MOV_B32_LIT     46, 256                    ; LDS kt_sub stride (256B for B=16!)
+    R4_S_MOV_B32_LIT     46, 256                    ; LDS kt_sub stride (256B for B=16)
     R4_S_MOV_B32_LIT     47, 0x80000000             ; FP32 sign bit mask
     R4_S_MOV_B32_LIT     48, 4096                   ; LDS double-buffer flip mask
     R4_S_MOV_B32_LIT     49, 0xFFFF                 ; 16-bit mask for st7
@@ -495,7 +495,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .after_epilogue
 
-    ; Load svh_fp16 ONCE for both tok = w and tok = w + 8!
+    ; Load svh_fp16 ONCE for both tok = w and tok = w + 8
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC0    .ld_up_svh
     R4_S_LOAD_B64        4, 0, 32
@@ -595,7 +595,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC0    .do_up_store_hi
 
-    ; Save silu(gate) for tok = wave + 8 into v0, v2, v33, v35!
+    ; Save silu(gate) for tok = wave + 8 into v0, v2, v33, v35
     R4_S_MOV_B32_LIT     21, 0xBFB8AA3B
     R4_V_MUL_F32_E32     32, 21, 24
     R4_V_EXP_F32_E32     32, R_VSRC(32)

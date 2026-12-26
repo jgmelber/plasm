@@ -1,7 +1,7 @@
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/kernels/k_gemv_mxfp4.asm - CDNA2 Wave64 OCP MXFP4 GEMV
 ;
-; Native Wave64 K-split: 64 lanes x 2 FP4 nibbles (1 byte)/lane = 128 K-elems/iter!
+; Native Wave64 K-split: 64 lanes x 2 FP4 nibbles (1 byte)/lane = 128 K-elems/iter
 ; Kernarg (48B, identical to gfx1250):
 ;   +0x00 y_out, +0x08 W_fp4, +0x10 S_e8m0, +0x18 x_f32, +0x20 M, +0x24 K,
 ;   +0x28 scale_out, +0x2C flags

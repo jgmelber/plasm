@@ -2,10 +2,10 @@
 ; muse_spark/dflash2/kernels/k_df_gqa_128_wmma_merge.asm
 ;   Ultra-Fast Parallel FlashDecoding LSE Merge for c=1 DFlash2 WMMA Split-KV GQA
 ;   - Pass 1: ALL lanes load ml_part[0..n_splits-1] in 1 single parallel batch
-;     (1 WAIT_LOADCNT instead of 32!) + 5-step bpermute wave max & l_tot sum!
+;     (1 WAIT_LOADCNT instead of 32) + 5-step bpermute wave max & l_tot sum
 ;   - Pass 2: Double-buffered 2x parallel O_part B128 loads + bpermute w_s broadcast
-;     (zero ml_part reloads, 2x hidden L2 latency)!
-;   - Outputs exact RNE BF16 [8, 1024] into DF_WS_ATT_BF16 + bar=0 wait & signal!
+;     (zero ml_part reloads, 2x hidden L2 latency)
+;   - Outputs exact RNE BF16 [8, 1024] into DF_WS_ATT_BF16 + bar=0 wait & signal
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 out_bf16      (bf16[8, 1024])
@@ -133,7 +133,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      8,  8,  20
     R4_S_ADD_CO_CI_U32   9,  9,  R_IMM(0)
 
-    ; Pass 1: ALL lanes load ml_part[lane] in ONE parallel batch (1 WAIT_LOADCNT!)
+    ; Pass 1: ALL lanes load ml_part[lane] in ONE parallel batch (1 WAIT_LOADCNT)
     R4_V_MOV_B32_LIT     10, 0xFF800000             ; v10 = m_s = -inf
     R4_V_MOV_B32_E32     11, R_IMM(0)               ; v11 = l_s = 0.0f
     R4_V_CMP_GT_U32_E32  11, 1                      ; lane < n_splits?
@@ -160,7 +160,7 @@ times (256 - 64) db 0
     R4_V_EXP_F32_E32     9, R_VSRC(9)
     R4_V_CMP_NE_U32_E32  R_IMM(0), 11               ; l_s != 0?
     R4_V_MOV_B32_E32     12, R_IMM(0)
-    R4_V_CNDMASK_B32_E32 9, R_VSRC(12), 9           ; v9 = w_lane (0 for empty/OOB splits!)
+    R4_V_CNDMASK_B32_E32 9, R_VSRC(12), 9           ; v9 = w_lane (0 for empty/OOB splits)
 
     ; Wave-wide l_tot = sum(w_lane * l_lane) -> v8
     R4_V_MUL_F32_E32     8, R_VSRC(9), 11
@@ -174,7 +174,7 @@ times (256 - 64) db 0
     %assign _xor _xor >> 1
     %endrep
 
-    ; Pass 2: Accumulate O_acc in v[4..7] with 2x-pipelined O_part loads (zero ml_part reloads!)
+    ; Pass 2: Accumulate O_acc in v[4..7] with 2x-pipelined O_part loads (zero ml_part reloads)
     R4_V_MOV_B32_E32     4, R_IMM(0)
     R4_V_MOV_B32_E32     5, R_IMM(0)
     R4_V_MOV_B32_E32     6, R_IMM(0)
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      22, 11
     R4_S_CBRANCH_SCC0    .p2_done
 
-    ; Issue split s and split s+1 O_part B128 loads in parallel!
+    ; Issue split s and split s+1 O_part B128 loads in parallel
     G1250_GLOBAL_LOAD_B128_DEV 12, 2, 18, 0
     R4_S_ADD_CO_U32      20, 18, 24
     R4_S_ADD_CO_CI_U32   21, 19, R_IMM(0)
@@ -196,7 +196,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      18, 20, 24
     R4_S_ADD_CO_CI_U32   19, 21, R_IMM(0)
 
-    ; Broadcast w_s -> v20, w_{s+1} -> v21 via bpermute while O_part loads are in flight!
+    ; Broadcast w_s -> v20, w_{s+1} -> v21 via bpermute while O_part loads are in flight
     R4_S_LSHL_B32        25, 22, R_IMM(2)
     R4_V_MOV_B32_E32     22, 25
     R4_DS_BPERMUTE_B32   20, 22, 9
@@ -239,7 +239,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     6, R_VSRC(6), 8
     R4_V_MUL_F32_E32     7, R_VSRC(7), 8
 
-    ; out_bf16 += tok * 2048; store 4 BF16s (8B) at tid * 8 (DEV-scope!)
+    ; out_bf16 += tok * 2048; store 4 BF16s (8B) at tid * 8 (DEV-scope)
     R4_S_LSHL_B32        28, 2, R_IMM(11)
     R4_S_ADD_CO_U32      4, 4, 28
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)

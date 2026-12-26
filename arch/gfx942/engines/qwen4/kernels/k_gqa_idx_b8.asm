@@ -2,14 +2,14 @@
 ; qwen4/kernels/k_gqa_idx_b8.asm - CDNA4 (gfx950) True-B8 1-Wave Split-K GQA
 ; Decode + Sigmoid Output Gate + LONG (<= 8192) + QSA Sparse Block Gather.
 ;
-; Key MI355X 1-wave optimization (256 WGs total = 1 WG/CU across all 256 CUs!):
+; Key MI355X 1-wave optimization (256 WGs total = 1 WG/CU across all 256 CUs):
 ;   - Grid = 256 WGs (8 tokens x 2 KV heads x NCH=16 chunks), block_x = 512.
 ;   - WG ordering wg = c * 16 + (tok * 2 + kvh):
 ;       * ALL 8 tokens of chunk c execute SIMULTANEOUSLY across adjacent CUs
-;         (maximum L2 sharing of K/V cache across all 8 tokens!).
+;         (maximum L2 sharing of K/V cache across all 8 tokens).
 ;       * Eliminates wave-2 CU collision at L <= 512 AND fits L <= 8192 and
 ;         sparse QSA (512 blocks = 16 WGs x 32 blocks = 2 sub-chunks/WG + tail)
-;         in ONE SINGLE 256-WG WAVE with HALF the split-K merge overhead!
+;         in ONE SINGLE 256-WG WAVE with HALF the split-K merge overhead
 ;   - Supports BOTH B8_HALVES (h1_off = ACT_H1_OFF = 0x2A000000) and contiguous
 ;     B=8 layouts (h1_off = 0).
 ;
@@ -41,7 +41,7 @@ bits 64
 %define L_LG        7424
 %define L_OP        8192
 %define WS_ML       0x1000
-%define WS_O        0x8000              ; 16*16*64 = 0x4000, ends at 0x5000 < 0x8000 even for contig B=8!
+%define WS_O        0x8000              ; 16*16*64 = 0x4000, ends at 0x5000 < 0x8000 even for contig B=8
 
 %macro BF16_UNPACK4 1
     C4_V_LSHLREV_B32     (%1), R_IMM(16), (%1 + 2)
@@ -64,15 +64,15 @@ times (256 - 64) db 0
     C4_V_LSHRREV_B32     2, R_IMM(6), 0
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 25, R_VSRC(2)            ; s25 = wave w (0..7)
-    ; 1-wave L2-friendly WG mapping: wg = c * 16 + tk!
+    ; 1-wave L2-friendly WG mapping: wg = c * 16 + tk
     C4_S_LSHR_B32        18, 2, R_IMM(4)            ; s18 = c (0..15)
     C4_S_AND_B32         19, 2, R_IMM(15)           ; s19 = tk = tok*2 + kvh (0..15)
     C4_S_LSHR_B32        20, 19, R_IMM(1)           ; s20 = tok (0..7)
     C4_S_AND_B32         21, 19, R_IMM(1)           ; s21 = kvh (0..1)
     C4_S_WAITCNT_LGKMCNT 0
-    C4_S_ADD_U32         14, 14, 20                 ; L = seq_len + tok (FULL tok 0..7!)
+    C4_S_ADD_U32         14, 14, 20                 ; L = seq_len + tok (FULL tok 0..7)
 
-    ; ---- B8_HALVES fixup BEFORE IDX mask lookup & dense/sparse setup! ----
+    ; ---- B8_HALVES fixup BEFORE IDX mask lookup & dense/sparse setup ----
     C4_S_CMP_EQ_U32      58, R_IMM(0)
     C4_S_CBRANCH_SCC1    .b8_h0
     C4_S_CMP_LT_U32      20, R_IMM(4)
@@ -93,7 +93,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         50, 50, 58                 ; mask += h1_off
     C4_S_ADDC_U32        51, 51, R_IMM(0)
 .b8_h0:
-    ; Workspace slot index s2 = tk_loc * 16 + c (0..127 per half, 0..255 contig!)
+    ; Workspace slot index s2 = tk_loc * 16 + c (0..127 per half, 0..255 contig)
     C4_S_LSHL_B32        2, 19, R_IMM(4)
     C4_S_ADD_U32         2, 2, 18
 
@@ -117,7 +117,7 @@ times (256 - 64) db 0
     C4_S_LSHL_B32        59, 18, R_IMM(7)           ; s59 = c * 128 (sel byte offset for sub-chunk 0)
     C4_S_MOV_B32         22, R_IMM(0)               ; t0 = 0 (K/V base stays at kvh * 512)
     C4_S_MOV_B32         23, R_IMM(64)              ; nvalid of sub-chunk 0
-    C4_S_MOV_B32         24, R_IMM(16)              ; nch = 16 WGs/head!
+    C4_S_MOV_B32         24, R_IMM(16)              ; nch = 16 WGs/head
     C4_S_LSHL_B32        52, 49, R_IMM(2)           ; 4 * V
     C4_S_SUB_U32         52, 14, 52                 ; tail = L - 4*V
     C4_S_ADD_U32_LIT     46, 52, 128                ; 128 + tail for WG c == 15
@@ -554,13 +554,13 @@ times (256 - 64) db 0
     C4_S_MIN_U32         23, 46, R_IMM(64)
     C4_S_SUB_U32         31, 23, R_IMM(1)
 
-    ; Check sparse gathered sub-chunk state s55 (2 -> 1 = 2nd gathered sub-chunk; 1 -> 0 = tail!)
+    ; Check sparse gathered sub-chunk state s55 (2 -> 1 = 2nd gathered sub-chunk; 1 -> 0 = tail)
     C4_S_CMP_EQ_U32      55, R_IMM(0)
     C4_S_CBRANCH_SCC1    .idx_next_dense
     C4_S_SUB_U32         55, 55, R_IMM(1)
     C4_S_CMP_EQ_U32      55, R_IMM(0)
     C4_S_CBRANCH_SCC1    .idx_next_tail
-    ; ---- Sparse gathered sub-chunk 1: advance s59 += 64 (next 16 block IDs in sel!) ----
+    ; ---- Sparse gathered sub-chunk 1: advance s59 += 64 (next 16 block IDs in sel) ----
     C4_S_ADD_U32         59, 59, R_IMM(64)
     C4_S_LSHL_B32        54, 26, R_IMM(4)
     C4_S_ADD_U32         54, 59, 54
@@ -577,7 +577,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     2, R_IMM(2), 2
     C4_V_ADD_U32         2, 59, 2
     C4_V_AND_B32         3, R_IMM(3), 3             ; sk
-    C4_GLOBAL_LOAD_DWORD 184, 2, 50, 512, 0         ; temp v184 (v62 is live!)
+    C4_GLOBAL_LOAD_DWORD 184, 2, 50, 512, 0         ; temp v184 (v62 is live)
     C4_S_WAITCNT         0, 0
     C4_V_LSHL_ADD_U32    3, R_VSRC(184), R_IMM(2), R_VSRC(3)
     C4_V_BFE_U32         2, R_VSRC(1), R_IMM(2), R_IMM(3)
@@ -691,7 +691,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      42, R_IMM(0)
     C4_S_CBRANCH_SCC1    .exit
 
-    ; ---- last WG: merge <= 16 chunks (HALF the merge work of 32-chunk B=4!) ----
+    ; ---- last WG: merge <= 16 chunks (HALF the merge work of 32-chunk B=4) ----
     C4_S_LSHL_B32        33, 19, R_IMM(17)          ; tk_loc * 16 * 8192
     C4_S_ADD_U32         44, 16, 33
     C4_S_ADDC_U32        45, 17, R_IMM(0)

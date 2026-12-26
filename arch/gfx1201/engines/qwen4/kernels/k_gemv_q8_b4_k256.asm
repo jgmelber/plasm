@@ -3,10 +3,10 @@
 ;
 ; Specialized for hc_up (M=8192, K=256 = 8 Q8_0 blocks/row, 81 calls/step):
 ;   - 4 rows per Wave32: row_in_wave = lane >> 3 (0..3), blk = lane & 7 (0..7)
-;   - 32/32 active lanes (0% idle!), ZERO K-loop, 0 B LDS, 48 VGPRs!
-;   - 2x global_load_b128 per Q8_0 block (32 int8s/lane), 4x x reuse per wave!
-;   - 3-step DPP reduction (0x00B1 / 0x004E / 0x0164), NO ds_bpermute!
-;   - 2,048 WGs for M=8192 (4x fewer waves than 1-row/wave!)
+;   - 32/32 active lanes (0% idle), zero K-loop, 0 B LDS, 48 VGPRs
+;   - 2x global_load_b128 per Q8_0 block (32 int8s/lane), 4x x reuse per wave
+;   - 3-step DPP reduction (0x00B1 / 0x004E / 0x0164), NO ds_bpermute
+;   - 2,048 WGs for M=8192 (4x fewer waves than 1-row/wave)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b4.asm):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base
@@ -66,7 +66,7 @@ times (256 - 64) db 0
     R4_V_MUL_LO_U32      13, R_VSRC(11), R_IMM(34)
     R4_V_ADD_NC_U32_E32  12, R_VSRC(12), 13
 
-    ; Load W + Token 0 + Token 1 (all 256 elems in 1 pass!)
+    ; Load W + Token 0 + Token 1 (all 256 elems in 1 pass)
     R4_GLOBAL_LOAD_U16   14, 12, 6, 0               ; d_w
     R4_GLOBAL_LOAD_B128  16, 12, 6, 2               ; qw_lo[0..3]
     R4_GLOBAL_LOAD_B128  20, 12, 6, 18              ; qw_hi[0..3]

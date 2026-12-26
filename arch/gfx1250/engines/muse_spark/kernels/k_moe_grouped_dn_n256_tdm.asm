@@ -12,14 +12,14 @@
 ; 2x 16x16 N-subtiles/wave), K_TILE = 256 (2x K=128 WMMA halves/stage).
 ; (Also supports -DWAVES_PER_WG=8 for N_TILE = 256, block_x = 256.)
 ; - Per-wave independent 3-stage GFX1250 TDM (tensor_load_to_lds) async DMA
-; pipeline into gfx1250 320 KiB LDS with ZERO workgroup barriers in the
-; K-loop! Each stage issues 2 TDM ops per wave:
+; pipeline into gfx1250 320 KiB LDS with zero workgroup barriers in the
+; K-loop. Each stage issues 2 TDM ops per wave:
 ; 1) W tile: 32 rows x 128 B (K_TILE/2) with hardware 16B/128B LDS
-; padding (144 B/row in LDS) for bank-conflict-free ds_load_b128!
+; padding (144 B/row in LDS) for bank-conflict-free ds_load_b128
 ; 2) Ws tile: 32 rows x 8 B (K_TILE/32), 8 B/row in LDS.
 ; - Double-buffered L1 A/As loads (v[10:17]/v9 and v[52:59]/v60, 64 VGPRs):
 ; A[kh=0] loads in parallel with s_wait_tensorcnt, and A[kh=1] loads in
-; parallel with kh=0 WMMAs — zero A-load stalls!
+; parallel with kh=0 WMMAs — zero A-load stalls
 ; - Active-expert early exit: reads e_local = local_ids[slot]; if < 0,
 ; all waves immediately R4_S_ENDPGM.
 ;
@@ -121,7 +121,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=256 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0!)
+; Consume 1 K_TILE=256 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0)
 ; Double-buffers A[kh=1] into A-Bank 1 (v[52:59], v60) during kh=0 WMMAs.
 ; Guarantees R4_S_WAIT_DSCNT 0 before returning so LDS stage %1 is safe to overwrite.
 %macro CONSUME_TDM_STAGE 1 ; stage_idx
@@ -133,7 +133,7 @@ bits 64
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, 0
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[52:59], v60) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[52:59], v60) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  52, 3, 6, 0
     R4_GLOBAL_LOAD_B128  56, 3, 6, 16
     R4_GLOBAL_LOAD_B32   60, 4, 8, 0
@@ -176,7 +176,7 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 52, 18, 36, 60, 34
 
-    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free!)
+    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free)
     R4_S_WAIT_DSCNT      0
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 52, 26, 44, 60, 35

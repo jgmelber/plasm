@@ -117,7 +117,7 @@ bits 64
     R4_S_CMP_LT_U32      30, R_IMM(32)
     R4_S_CBRANCH_SCC1    .partial_kv_%1
 
-    ; Fast full-tile coalesced cooperative load (2 GLOBAL_LOAD_B128/thread!)
+    ; Fast full-tile coalesced cooperative load (2 GLOBAL_LOAD_B128/thread)
     R4_S_MOV_B32         50, 44
     R4_S_CMP_LT_U32      3, R_IMM(4)
     R4_S_CBRANCH_SCC1    .use_p0_%1
@@ -386,7 +386,7 @@ times (256 - 64) db 0
 
     R4_S_CMP_LT_U32      3,  R_IMM(4)
     R4_S_CBRANCH_SCC1    .vst_no_xor
-    R4_V_XOR_B32_E32     15, R_IMM(2), 15           ; d_grp ^ 2 for t=16..31 (zero bank conflicts!)
+    R4_V_XOR_B32_E32     15, R_IMM(2), 15           ; d_grp ^ 2 for t=16..31 (zero bank conflicts)
 .vst_no_xor:
     R4_V_LSHLREV_B32_E32 15, R_IMM(4), 15
     R4_V_ADD_NC_U32_E32  11, R_VSRC(11), 15
@@ -510,7 +510,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .no_mask
 
 .do_mask:
-    ; Use v80 (v_qpos) & v81 (v_tstart) as scratch (v10/v11 hold persistent LDS ptrs!)
+    ; Use v80 (v_qpos) & v81 (v_tstart) as scratch (v10/v11 hold persistent LDS ptrs)
     R4_V_AND_B32_E32     80, R_IMM(7), 0
     R4_V_ADD_NC_U32_E32  80, 47, 80                 ; v80 = v_qpos
     R4_V_MOV_B32_E32     81, R_IMM(0)               ; v81 = v_tstart = 0
@@ -611,7 +611,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     81, R_VSRC(81), 15
     R4_V_FMA_F32         9,  R_VSRC(9), R_VSRC(80), R_VSRC(81)
 
-    ; Pack P[0..15] -> P_packed[0..7] (v[64:71]); v[72:79] are now free!
+    ; Pack P[0..15] -> P_packed[0..7] (v[64:71]); v[72:79] are now free
     R4_V_CMP_LT_U32_E32  R_IMM(7), 12
     %assign _p 0
     %rep 8
@@ -619,14 +619,14 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; Step 3: Advance t_cur += 32; prefetch next tile's K & V into v[72:79] BEFORE PV!
+    ; Step 3: Advance t_cur += 32; prefetch next tile's K & V into v[72:79] BEFORE PV
     R4_S_ADD_CO_U32      24, 24, R_IMM(32)
     R4_S_CMP_LT_U32      24, 49
     R4_S_CBRANCH_SCC0    .skip_prefetch
     LOAD_COOP_KV         nxt, 72, 76
 .skip_prefetch:
 
-    ; Step 4: PV_TILE 0..3 from shared LDS buf_cur (overlaps global prefetch!)
+    ; Step 4: PV_TILE 0..3 from shared LDS buf_cur (overlaps global prefetch)
     PV_LOAD_SLOT_V       6,  0
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA         32
@@ -643,7 +643,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA         56
 
-    ; Step 5: If next tile was prefetched, commit to buf_next, barrier, swap buffers!
+    ; Step 5: If next tile was prefetched, commit to buf_next, barrier, swap buffers
     R4_S_CMP_LT_U32      24, 49
     R4_S_CBRANCH_SCC0    .loop_done
 

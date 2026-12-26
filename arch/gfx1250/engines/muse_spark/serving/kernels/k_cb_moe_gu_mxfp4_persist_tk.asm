@@ -102,7 +102,7 @@ bits 64
     %define K_STAGE_SHIFT       9
     %define K_STAGE_WS_BYTES    16
     %define W_LDS_ROW_STRIDE    272
-    ; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=256B (enc=5), pad=16B (enc=3) -> 272B row stride (0 bank conflicts!)
+    ; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=256B (enc=5), pad=16B (enc=3) -> 272B row stride (0 bank conflicts)
     %define TDM_W_D1_DW0        0x07500000
 %else
     %error "TILE_K must be 256 or 512"
@@ -149,7 +149,7 @@ bits 64
     %define OPS_PER_STAGE   2
     %define OPS_HALF_STAGE  1
 %elif SCALE_MODE == 3
-    ; Zero LDS for scales: 2 * 2 * 32 * 272 = 34,816 B -> 9 WGs/CU = 2,304 WGs = 18 slots!
+    ; Zero LDS for scales: 2 * 2 * 32 * 272 = 34,816 B -> 9 WGs/CU = 2,304 WGs = 18 slots
     %define STAGE_BYTES     (2 * W_STAGE_BYTES)
     %define WAVE_LDS_BYTES  (STAGES * STAGE_BYTES)
     %define OPS_PER_STAGE   2
@@ -162,7 +162,7 @@ bits 64
 
 %define TDM_WS_D1_DW0       0x00000000
 
-; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop!)
+; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop)
 ; s[72:79] = async w_table[slot, 0..7]
 ; s[80:87] = async w_table[slot, 8..15]
 %define S_TOK_LO            88
@@ -263,7 +263,7 @@ bits 64
     %define _WSG1    (WS_G_OFF + WS_SUBTILE_BYTES)
     %define _WSU1    (WS_U_OFF + WS_SUBTILE_BYTES)
 %else
-    ; SCALE_MODE == 2: v8 already points to Wgs[0, k_tile] in LDS!
+    ; SCALE_MODE == 2: v8 already points to Wgs[0, k_tile] in LDS
     %define _WSG0    0
     %define _WSU0    WS_PRE_MAT_BYTES
     %define _WSG1    WS_PRE_SUB_BYTES
@@ -352,7 +352,7 @@ bits 64
     ISSUE_TDM_WU         %1
 %endif
 %if SCALE_MODE == 2
-    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B!
+    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B
 %endif
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 28
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 72, 36, 26, 72, 44, 35
@@ -682,7 +682,7 @@ GFX1250_KERNEL_DESC 256, 112, LDS_TOTAL_BYTES, VGPR_COUNT, 0, 0x80
 times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = task_id = tgid
-    ; Load meta_ptr (+0x60) & optional tile_tok_ids (+0x68) ONCE at entry!
+    ; Load meta_ptr (+0x60) & optional tile_tok_ids (+0x68) ONCE at entry
 %if FE_OPT != 0
     ; Private TP4 M16 only. Every launch must supply a valid, padded
     ; tile_local_e array for all initial slots, including n_act=0.
@@ -766,7 +766,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .local_ok
     R4_S_ENDPGM
 .local_ok:
-    ; Unpack optional valid_rows (bits 8..15) and local_e (bits 0..7); default valid=M_TILE (16) if 0!
+    ; Unpack optional valid_rows (bits 8..15) and local_e (bits 0..7); default valid=M_TILE (16) if 0
     R4_S_LSHR_B32        S_VALID_M, 31, R_IMM(8)
     R4_S_CMP_EQ_U32      S_VALID_M, R_IMM(0)
     R4_S_CBRANCH_SCC0    .valid_m_ok
@@ -775,8 +775,8 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     28, 0xFF
     R4_S_AND_B32         31, 31, 28
 
-    ; Fire ASYNC w_table load into s[72:79] (+ s[80:87] if M>8) with ZERO wait!
-    ; Completes during K-loop -> 0-cycle wait in epilogue!
+    ; Fire ASYNC w_table load into s[72:79] (+ s[80:87] if M>8) with zero wait
+    ; Completes during K-loop -> 0-cycle wait in epilogue
     R4_S_MOV_B32         S_WTAB_OFF, 27
     R4_S_CMP_EQ_U32      27, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wtab_async_done
@@ -827,7 +827,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
     ; Per-slot A_base & As_base advance (contiguous tile_a when S_HAS_TOK==0,
-    ; or indirect gather pointer s[94:95] = tile_tok_ids + slot * M * 4 when S_HAS_TOK!=0!)
+    ; or indirect gather pointer s[94:95] = tile_tok_ids + slot * M * 4 when S_HAS_TOK!=0)
     R4_S_CMP_EQ_U32      S_HAS_TOK, R_IMM(0)
     R4_S_CBRANCH_SCC0    .a_indirect_ptr
     R4_S_LSHR_B32        66, 24, R_IMM(1)
@@ -953,7 +953,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         54, R_IMM(0)
     R4_S_MOV_B32         55, R_IMM(0)
 
-    ; Issue upfront Wgs + Wus preload IMMEDIATELY!
+    ; Issue upfront Wgs + Wus preload IMMEDIATELY
     R4_S_MOV_B32_LIT     65, WS_PRELOAD_OFF
     R4_S_ADD_CO_U32      37, 68, 65
     R4_S_MOV_B32_LIT     64, WS_PRE_MAT_BYTES
@@ -962,7 +962,7 @@ times (256 - 64) db 0
     G1250_TENSOR_LOAD_TO_LDS 60, 48, TDM_SCALE_FLAGS
 %endif
 
-    ; Per-lane A/As gmem offsets & W/Ws LDS offsets (overlapped with Wgs+Wus preload!)
+    ; Per-lane A/As gmem offsets & W/Ws LDS offsets (overlapped with Wgs+Wus preload)
     R4_S_CMP_EQ_U32      S_HAS_TOK, R_IMM(0)
     R4_S_CBRANCH_SCC0    .load_tok_id
     R4_S_SUB_CO_U32      67, 22, R_IMM(1)
@@ -1013,7 +1013,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     28, 0x03010200
 
     ; ========================================================================
-    ; 2-, 3-, or 4-Stage TDM Async DMA K-Loop (issue TDM BEFORE zeroing accs!)
+    ; 2-, 3-, or 4-Stage TDM Async DMA K-Loop (issue TDM BEFORE zeroing accs)
     ; ========================================================================
 %ifndef MS_SPX_TP4
     %error "short K kernel requires TP4"
@@ -1027,7 +1027,7 @@ times (256 - 64) db 0
     PREFETCH_SC_BANK     80
 %endif
     R4_S_SUB_CO_U32      27, 27, R_IMM(2)
-    ; Zero 32 F32 accumulators WHILE Stages 0 & 1 TDM (+ SC_BANK0) are already in flight!
+    ; Zero 32 F32 accumulators WHILE Stages 0 & 1 TDM (+ SC_BANK0) are already in flight
     %assign _r 48
     %rep 32
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -1180,8 +1180,8 @@ times (256 - 64) db 0
 
 .k_done:
     ; ========================================================================
-    ; Fast Path: Singleton Tile (S_VALID_M == 1, no weight table) -> In-Register SwiGLU!
-    ; Replaces 16 SwiGLU chains + 16 LDS stores + 1 LDS load with 2 chains + 1 bpermute!
+    ; Fast Path: Singleton Tile (S_VALID_M == 1, no weight table) -> In-Register SwiGLU
+    ; Replaces 16 SwiGLU chains + 16 LDS stores + 1 LDS load with 2 chains + 1 bpermute
     ; ========================================================================
     R4_S_MOV_B32_LIT     28, 0xBFB8AA3B
     R4_S_CMP_EQ_U32      S_VALID_M, R_IMM(1)
@@ -1243,7 +1243,7 @@ times (256 - 64) db 0
     %assign _i _i + 1
     %endrep
 
-    ; Build active-token bitmask in s20 from already-arrived s[72:79] (+ s[80:87])!
+    ; Build active-token bitmask in s20 from already-arrived s[72:79] (+ s[80:87])
     R4_S_CMP_EQ_U32      S_WTAB_OFF, R_IMM(0)
     R4_S_CBRANCH_SCC0    .build_act_mask
     R4_S_MOV_B32_LIT     20, 0xFFFFFFFF

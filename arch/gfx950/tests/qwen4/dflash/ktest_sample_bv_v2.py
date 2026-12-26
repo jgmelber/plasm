@@ -90,7 +90,7 @@ def build_acc():
     k_ref = j.blob((BUILD / "k_sample_bv.bin").read_bytes(), align=4096)
     k_v2 = j.blob((BUILD / "k_sample_bv_v2.bin").read_bytes(), align=4096)
 
-    # Single shared 4 KiB scratch per kernel across ALL consecutive launches (verifies self-reset!)
+    # Single shared 4 KiB scratch per kernel across ALL consecutive launches (verifies self-reset)
     scr_ref = j.buf(np.zeros(1024, dtype=np.uint32))
     scr_v2 = j.buf(np.zeros(1024, dtype=np.uint32))
 
@@ -112,7 +112,7 @@ def build_acc():
         st[5] = i
         b_st = j.buf(st)
         hist = np.zeros(P + 16, dtype=np.uint32)
-        # Mix matching & non-matching drafts to exercise L=0..7, forward & backward passes!
+        # Mix matching & non-matching drafts to exercise L=0..7, forward & backward passes
         hist[P + 1 : P + 8] = top_ids[:7] if (i % 3 != 0) else top_ids[2:9]
         if i == 4:
             hist[P + 3] = 77777  # mid-block reject
@@ -179,7 +179,7 @@ def build_acc():
         launch_bv(j, k_v2, 256, 33792, o_v2, b_lgg, b_cmg, b_st0, b_hg, 20, 1.0, LOG2E, 2, 7000 + s, 0, 0, b_qg, scr_v2)
         cases.append((f"bv_rescue_{s}", 3, o_ref, o_v2))
 
-    # 5. All-equal ties (triggers .th1_multi AND .th2_multi + PACK_4W_CONTIG!)
+    # 5. All-equal ties (triggers .th1_multi AND .th2_multi + PACK_4W_CONTIG)
     b_lgt = j.buf(np.full(M, -1.0, dtype=F))
     b_cmt = j.buf(np.full(1984, -1.0, dtype=F))
     o_ref = j.buf(np.full(1, 0xDEADBEEF, dtype=np.uint32))
@@ -188,7 +188,7 @@ def build_acc():
     launch_bv(j, k_v2, 256, 33792, o_v2, b_lgt, b_cmt, b_st0, b_h0, 32, 1.0, LOG2E, 0, 8000, 0, 0, 0, scr_v2)
     cases.append(("all_equal_ties_K32", 1, o_ref, o_v2))
 
-    # 6. 32 distinct chunks (K=32, 8 chunks/wave!)
+    # 6. 32 distinct chunks (K=32, 8 chunks/wave)
     t32 = np.array([128 * (i * 50 + 3) + (i % 128) for i in range(32)], dtype=np.uint32)
     lg32 = np.full(M, -30.0, dtype=F)
     for idx, tid in enumerate(t32):
@@ -253,7 +253,7 @@ def build_bench(n_iters=40):
     cms = lgs.reshape(8, NC, 128).max(axis=2).astype(F)
     cm_pad = np.concatenate([cms.ravel(), np.full(2048, -30.0, dtype=F)])
     hist = np.zeros(16, dtype=np.uint32)
-    # Realistic decode: draft matches pos 0..3, mismatches pos 4..6 -> exercises backward pass + qsub + sample_y!
+    # Realistic decode: draft matches pos 0..3, mismatches pos 4..6 -> exercises backward pass + qsub + sample_y
     hist[1:8] = [top_ids[0], top_ids[1], top_ids[2], top_ids[3], top_ids[10], top_ids[11], top_ids[12]]
     q_prs = np.exp(-0.35 * np.arange(16))
     q_prs /= q_prs.sum()

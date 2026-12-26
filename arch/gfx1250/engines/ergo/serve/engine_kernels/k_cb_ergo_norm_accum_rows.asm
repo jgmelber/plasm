@@ -11,7 +11,7 @@
 ;   - CRITICAL FIX: Added gfx1250 s_wait_alu depctr_va_vdst(0) / depctr_va_sdst(0).
 ;   - PERF (2-pass -> 1-pass in-register for dim == 8192): holds x[0..31] in v[16:47],
 ;     issues all 8 global_load_b128 in parallel, eliminates 2nd read of x, 1-barrier
-;     wave reduction, and uses G1250_GLOBAL_STORE_B128 instead of 4x B32!
+;     wave reduction, and uses G1250_GLOBAL_STORE_B128 instead of 4x B32
 ;
 ; Kernarg (32B, unchanged ABI):
 ;   +0x00: u64 accum_io   (f32[M, dim])
@@ -27,7 +27,7 @@ bits 64
 %define WAIT_VA_VDST    G1250_S_WAIT_ALU 0x0f9f
 %define WAIT_VA_SDST    G1250_S_WAIT_ALU 0xf19f
 
-; Proper gfx1250 16-VGPR granularity: 96 VGPRs -> (6-1)=5 -> rsrc1=0xc00f0005 (5 WGs/CU!)
+; Proper gfx1250 16-VGPR granularity: 96 VGPRs -> (6-1)=5 -> rsrc1=0xc00f0005 (5 WGs/CU)
 G1250_KERNEL_DESC_FULL 32, 0, 32, 0xe00f0005, 0x00000084, 0x00000010, 0x0408, 0x0000
 
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=accum, s[6:7]=x, s[8:9]=scale, s10=w_f32, s11=dim
@@ -60,7 +60,7 @@ G1250_KERNEL_DESC_FULL 32, 0, 32, 0xe00f0005, 0x00000084, 0x00000010, 0x0408, 0x
     %assign _i _i + 1
     %endrep
 
-    ; Wait for x (8 accum loads stay in flight during sum_sq reduction!)
+    ; Wait for x (8 accum loads stay in flight during sum_sq reduction)
     R4_S_WAIT_LOADCNT    8
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _j 0

@@ -2,20 +2,20 @@
 ; muse_spark/kernels/k_moe_grouped_gu_highbw_pipe.asm
 ; Pipelined (Zero-S_BARRIER, Per-Slot Atomic Signal) High-BW 8-WG/CU
 ; (38 KiB LDS, 2-Stage TDM) Grouped MoE MXFP4 Gate+Up+SwiGLU + OCP MXFP4
-; Quantization Kernel (GFX1250, ZERO Barriers!)
+; Quantization Kernel (GFX1250, zero Barriers)
 ;
 ; Identical compute & LDS layout to k_moe_grouped_gu_highbw.asm, PLUS:
 ; - Device-coherent (scope:SCOPE_DEV) epilogue stores to out_fp4 & out_scale
 ; so all 3 XCCs see the fresh quantized activations in L2/VRAM without an
-; AQL bar=1 EOP drain!
+; AQL bar=1 EOP drain
 ; - Extra kernarg field at +0x60:
 ; +0x60: u64 slot_done_flags (u32[num_slots] in VRAM; 0 = disabled)
 ; - After s_wait_storecnt 0, Lane 0 of EVERY wave independently executes
 ; global_atomic_add_u32 +1 on slot_done_flags[slot] with scope:SCOPE_DEV
-; (ZERO R4_S_BARRIER!). For N=4096, all N/32 = 128 waves per active slot
+; (zero R4_S_BARRIER). For N=4096, all N/32 = 128 waves per active slot
 ; increment slot_done_flags[slot] monotonically, enabling downstream
 ; k_moe_grouped_dn_n256_tdm_pipe.asm (launched with bar=0) to overlap
-; finished experts with remaining experts!
+; finished experts with remaining experts
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -133,17 +133,17 @@ bits 64
 %endmacro
 
 ; Consume 1 K_TILE=256 stage %1 from LDS with split Wg/Wu wait (%2 = wu_wait_cnt)
-; and early next-stage TDM reissue (%3 = 1 to reissue stage %1 early before last 2 WMMAs!).
+; and early next-stage TDM reissue (%3 = 1 to reissue stage %1 early before last 2 WMMAs).
 %macro CONSUME_TDM_STAGE 3 ; stage_idx, wu_wait_cnt, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (68 + (%1)), 5          ; v7 = stage_base + v_W_lds_base
     R4_V_ADD_NC_U32_E32  8, (68 + (%1)), 6          ; v8 = stage_base + v_Ws_lds_base
 
-    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving!
+    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving
     R4_DS_LOAD_B128      18, 7, 0
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, WS_G_OFF
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[36:43], v44) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[36:43], v44) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  36, 3, 8,  0
     R4_GLOBAL_LOAD_B128  40, 3, 8,  16
     R4_GLOBAL_LOAD_B32   44, 4, 10, 0
@@ -152,7 +152,7 @@ bits 64
     R4_S_ADD_CO_U32      10, 10, R_IMM(4)
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; Wait for Wu+Wus of this stage before issuing Wu DS_LOADs!
+    ; Wait for Wu+Wus of this stage before issuing Wu DS_LOADs
     G1250_S_WAIT_TENSORCNT (%2)
 
     ; Prefetch Wu[sub=0, kh=0] into W-Bank 1 (v[26:33], v35)
@@ -224,7 +224,7 @@ bits 64
     R4_DS_LOAD_B128      30, 7, (W_U_OFF + W_SUBTILE_BYTES + 80)
     R4_DS_LOAD_B32       35, 8, (WS_U_OFF + WS_SUBTILE_BYTES + 4)
 
-    ; Consume Wg[sub=1, kh=1]: after S_WAIT_DSCNT 3, Wg+Wgs in stage %1 are 100% FREE!
+    ; Consume Wg[sub=1, kh=1]: after S_WAIT_DSCNT 3, Wg+Wgs in stage %1 are 100% FREE
     R4_S_WAIT_DSCNT      3
 %if (%3) != 0
     ISSUE_TDM_WG         %1
@@ -232,7 +232,7 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 28
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 64, 36, 18, 64, 44, 34
 
-    ; Consume Wu[sub=1, kh=1]: after S_WAIT_DSCNT 0, Wu+Wus in stage %1 are 100% FREE!
+    ; Consume Wu[sub=1, kh=1]: after S_WAIT_DSCNT 0, Wu+Wus in stage %1 are 100% FREE
     R4_S_WAIT_DSCNT      0
 %if (%3) != 0
     ISSUE_TDM_WU         %1
@@ -727,7 +727,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 8, R_IMM(16), 8
     R4_V_OR_B32_E32      6, R_VSRC(6), 8
 
-    ; Lanes 0, 8, 16, 24 store 16B packed FP4 with scope:SCOPE_DEV (3-XCC coherent!)
+    ; Lanes 0, 8, 16, 24 store 16B packed FP4 with scope:SCOPE_DEV (3-XCC coherent)
     R4_V_AND_B32_E32     7, R_IMM(7), 17
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 7
     R4_S_AND_SAVEEXEC_B32 66, S_VCC_LO
@@ -738,7 +738,7 @@ times (256 - 64) db 0
 .ep_skip_fp4:
     R4_S_MOV_B32         S_EXEC_LO, 66
 
-    ; Lane 0 stores 1B e8m0 scale with scope:SCOPE_DEV (3-XCC coherent!)
+    ; Lane 0 stores 1B e8m0 scale with scope:SCOPE_DEV (3-XCC coherent)
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 17
     R4_S_AND_SAVEEXEC_B32 66, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .ep_skip_sc
@@ -754,11 +754,11 @@ times (256 - 64) db 0
     R4_S_BRANCH          .ep_row_lp
 
 .done:
-    ; Ensure all SCOPE_DEV stores from this wave are globally visible at L2 before signaling!
+    ; Ensure all SCOPE_DEV stores from this wave are globally visible at L2 before signaling
     R4_S_WAIT_STORECNT   0
 
     ; Load slot_done_flags from kernarg +0x60; if non-zero, Lane 0 of EVERY wave
-    ; executes global_atomic_add_u32 +1 on slot_done_flags[slot] (ZERO S_BARRIER!)
+    ; executes global_atomic_add_u32 +1 on slot_done_flags[slot] (zero S_BARRIER)
     R4_S_LOAD_B64        70, 0, 0x60                ; s[70:71] = slot_done_flags
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          64, 70, 71

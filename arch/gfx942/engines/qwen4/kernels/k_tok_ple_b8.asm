@@ -2,31 +2,31 @@
 ; qwen4/kernels/k_tok_ple_b8.asm - CDNA4 (gfx950) single-dispatch fused B = 8
 ; FP8 Token Embedding (BF16) + Engram PLE Lookup (FP8 e4m3fn) + Host Draft Copy
 ;
-; Replaces ALL 4 startup dispatches (18.0 us -> ~3.0-3.5 us, -14.5 us/step!):
+; Replaces ALL 4 startup dispatches (18.0 us -> ~3.0-3.5 us, -14.5 us/step):
 ;   1. k_tok_embed (half 0, 4 tokens)
 ;   2. k_ple_lookup (half 0, 4 tokens)
 ;   3. k_tok_embed (half 1, 4 tokens, +ACT_H1_OFF)
 ;   4. k_ple_lookup (half 1, 4 tokens, +ACT_H1_OFF)
 ;
-; Bit-identical to k_tok_embed (-DFP8) + k_ple_lookup (-DFP8) run on halves 0 & 1!
+; Bit-identical to k_tok_embed (-DFP8) + k_ple_lookup (-DFP8) run on halves 0 & 1
 ; Overlap pipeline (128 single-wave64 WGs: t = tgid>>4 (0..7), h = tgid&15 (0..15)):
 ;   1. Load tok_hist[p, p-1, p-2] + ple_params[h] (L1/L2 hit)
 ;   2. Issue BF16 tok_table load (2 BF16/lane = 1 coalesced dword load)
 ;   3. Run 64-step SALU u64 % voc[h] long division HIDDEN behind tok_table HBM RTT
 ;   4. Issue FP8 e4m3fn ple_table load (2 bytes/lane = 1 coalesced ushort load)
 ;   5. Wait vmcnt(1) -> unpack BF16 & store tok_emb + 4x res_hc + tok_copy (CPOL_SYS)
-;      HIDDEN behind ple_table HBM RTT!
+;      HIDDEN behind ple_table HBM RTT
 ;   6. Wait vmcnt(0) -> exact FP8 e4m3fn decode -> store ple_emb (coalesced dwordx2)
 ;
-; Kernarg (80 B <= 128 B, ONLY ONE PREG patch on pos0 at +0x38!):
+; Kernarg (80 B <= 128 B, only one PREG patch on pos0 at +0x38):
 ;   +0x00: u64 tok_emb_dst  ACT_TOK_EMB (f32[4][2048], h1 at +h1_off or +32768)
 ;   +0x08: u64 res_hc_dst   ACT_RES_HC  (f32[4][4][2048], h1 at +h1_off or +131072; 0=skip)
 ;   +0x10: u64 ple_emb_dst  ACT_PLE_EMB (f32[4][2048], h1 at +h1_off or +32768)
-;   +0x18: u64 tok_hist     ACT_TOK_HIST (u32[Q4_MAX_SEQ], base ptr!)
+;   +0x18: u64 tok_hist     ACT_TOK_HIST (u32[Q4_MAX_SEQ], base ptr)
 ;   +0x20: u64 tok_table    g_tok_embd_dev (BF16, 4096 B/row)
 ;   +0x28: u64 ple_table    g_ple_table_dev (FP8 e4m3fn, 128 B/row)
 ;   +0x30: u64 ple_params   ACT_PLE_PARAMS (u64 mult[4] (+0, f32 scale @ +24), off[16] (+32), voc[16] (+160))
-;   +0x38: u32 pos0         base position of token 0 (PREG r9+0x38, 1, 0!)
+;   +0x38: u32 pos0         base position of token 0 (PREG r9+0x38, 1, 0)
 ;   +0x3C: u32 pad          0
 ;   +0x40: u64 tok_copy     KSLOT_HOST_DRAFTS (u32[8], CPOL_SYS; 0=skip)
 ;   +0x48: u64 h1_off       ACT_H1_OFF (0x2A000000), or 0 for contiguous B=8
@@ -51,7 +51,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        (%1 + 1), (%2 + 1), 57
 %endmacro
 
-    ; Load entire 80 B kernarg in 2 bursts!
+    ; Load entire 80 B kernarg in 2 bursts
     C4_S_LOAD_DWORDX16   4,  0, 0x00                ; s4 tok_emb, s6 res_hc, s8 ple_emb, s10 hist, s12 tok_tab, s14 ple_tab, s16 params, s18 pos0
     C4_S_LOAD_DWORDX4    64, 0, 0x40                ; s[64:65]=tok_copy, s[66:67]=h1_off
     C4_S_LSHR_B32        20, 2, R_IMM(4)            ; s20 = t (0..7)
@@ -65,7 +65,7 @@ times (256 - 64) db 0
     C4_S_OR_B32          69, 66, 67                 ; s69 = (h1_off != 0)
     C4_S_OR_B32          68, 6,  7                  ; s68 = (res_hc_dst != 0)
 
-    ; Load tok_hist[p], tok_hist[max(p,1)-1], tok_hist[max(p,2)-2] + ple_params[h] in parallel!
+    ; Load tok_hist[p], tok_hist[max(p,1)-1], tok_hist[max(p,2)-2] + ple_params[h] in parallel
     C4_S_LSHL_B32        23, 22, R_IMM(2)
     C4_S_ADD_U32         56, 10, 23
     C4_S_ADDC_U32        57, 11, R_IMM(0)
@@ -101,9 +101,9 @@ times (256 - 64) db 0
     C4_S_ADD_U32         56, 56, 57
     C4_S_ADD_U32         12, 12, 56
     C4_S_ADDC_U32        13, 13, R_IMM(0)
-    C4_GLOBAL_LOAD_DWORD 2, 1, 12, 0, 0             ; v2 = 2 packed BF16s (in flight during div!)
+    C4_GLOBAL_LOAD_DWORD 2, 1, 12, 0, 0             ; v2 = 2 packed BF16s (in flight during div)
 
-    ; ---- PLE HASH + 64-STEP RESTORING LONG DIVISION (OVERLAPPED WITH tok_table HBM!) ----
+    ; ---- PLE HASH + 64-STEP RESTORING LONG DIVISION (OVERLAPPED WITH tok_table HBM) ----
     ; ctx1 = p ? hist[p-1] : EOS ; ctx2 = (p >= 2 && hist[p-1] != EOS) ? hist[p-2] : EOS
     C4_S_CMP_EQ_U32      22, R_IMM(0)
     C4_S_CSELECT_B32     40, 42, 25
@@ -154,7 +154,7 @@ times (256 - 64) db 0
     C4_S_LSHL_B64        52, 46, R_IMM(7)           ; row * 128
     C4_S_ADD_U32         58, 14, 52
     C4_S_ADDC_U32        59, 15, 53
-    C4_GLOBAL_LOAD_USHORT 5, 3, 58, 0, 0            ; v5 = 2 packed FP8 bytes (in flight during tok stores!)
+    C4_GLOBAL_LOAD_USHORT 5, 3, 58, 0, 0            ; v5 = 2 packed FP8 bytes (in flight during tok stores)
 
     ; ---- HALF-1 POINTER ADJUSTMENTS + UNPACK & STORE tok_emb / res_hc / tok_copy ----
     C4_S_AND_B32         23, 20, R_IMM(3)           ; tok_i = t & 3 (0..3)
@@ -174,7 +174,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         8,  8,  62                 ; ple_emb[tok_i, h*128]
     C4_S_ADDC_U32        9,  9,  R_IMM(0)
 
-    ; Wait ONLY for tok_table (v2), leaving ple_table (v5) in flight!
+    ; Wait only for tok_table (v2), leaving ple_table (v5) in flight
     C4_S_WAITCNT_VMCNT   1
     C4_S_MOV_B32_LIT     56, 0xFFFF0000
     C4_V_LSHLREV_B32     14, R_IMM(16), 2           ; v14 = f32(bf16_lo)
@@ -206,7 +206,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .no_copy
     C4_V_CMP_EQ_U32      R_IMM(0), 0
     C4_S_AND_SAVEEXEC_B64 56, S_VCC
-    C4_S_LSHL_B32        52, 20, R_IMM(2)           ; t * 4 (contiguous u32[8]!)
+    C4_S_LSHL_B32        52, 20, R_IMM(2)           ; t * 4 (contiguous u32[8])
     C4_V_MOV_B32         20, 52
     C4_V_MOV_B32         21, 24                     ; tok[p]
     C4_GLOBAL_STORE_DWORD 20, 21, 64, 0, CPOL_SYS

@@ -4,7 +4,7 @@
 ;
 ; Eliminates k_reduce_splitk dispatch barrier + 808 KiB logits_local
 ; HBM4 round-trip by reducing sk_partials directly in registers and computing
-; per-token local argmax + Muse Spark softcap in a single B-WG kernel!
+; per-token local argmax + Muse Spark softcap in a single B-WG kernel
 ;
 ; Math (bit-exact with k_reduce_splitk + k_lmhead_softcap_argmax):
 ; raw[tok, j] = sum_{s=0..split_k-1} sk_partials[s, tok, j]
@@ -190,7 +190,7 @@ times (256 - 64) db 0
 
 .sk2_tail:
     ; Remaining (vocab_local & 1023) elements (< 1024, at most 4 iters of 256)
-    ; s[8:9] and s[14:15] already point to base * 4!
+    ; s[8:9] and s[14:15] already point to base * 4
     R4_S_LSHR_B32        21, 10, R_IMM(10)
     R4_S_LSHL_B32        21, 21, R_IMM(10)          ; s21 = base = vocab_local & ~1023
     R4_S_CMP_LT_U32      21, 10

@@ -5,7 +5,7 @@
 ; lds_bytes=16), PLUS an active_ids early-exit guard for B=8 deduplicated EP8
 ; MoE slots:
 ; slot = tgid >> wgs_per_slot_shift
-; if active_ids[slot] < 0: immediately s_endpgm!
+; if active_ids[slot] < 0: immediately s_endpgm
 ;
 ; Skips ~80% of the 4 MiB HBM4 quantization traffic across all 60 MXFP4 layers.
 ;

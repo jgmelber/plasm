@@ -8,16 +8,16 @@
 ;     4. Optional pack [enorm(emb), hnorm(h)[c]] -> out_pack[4][4096]
 ;
 ; 100% BIT-IDENTICAL (0.0 ULP) to k_tok_embed (-DFP8) + k_hc_norm (dim=2048)
-; + k_hc_norm (-DD8K, dim=8192)!
+; + k_hc_norm (-DD8K, dim=8192)
 ;
 ; Kernarg (72 B):
 ;   +0x00 u64 out_e      f32[2048]    enorm(emb) (e.g. ACT_CUR; 0 = skip)
 ;   +0x08 u64 out_h      f32[8192]    hnorm(h_in) (e.g. ACT_XN; 0 = skip)
 ;   +0x10 u64 out_pack   f32[4][4096] packed [enorm(emb), hnorm(h)[c]] (0 = skip)
-;   +0x18 u64 tok_ptr    u32*         device token id ptr (PREG-patchable!)
+;   +0x18 u64 tok_ptr    u32*         device token id ptr (PREG-patchable)
 ;   +0x20 u64 emb_table  bf16[V][2048] g_tok_embd_dev (4096 B / row)
 ;   +0x28 u64 w_enorm    f32[2048]    g_mtp_enorm
-;   +0x30 u64 h_in       f32[8192]    h_in_va (PREG-patchable!)
+;   +0x30 u64 h_in       f32[8192]    h_in_va (PREG-patchable)
 ;   +0x38 u64 w_hnorm    f32[8192]    g_mtp_hnorm
 ;   +0x40 u32 eps        f32          RMSNorm eps (0x358637BD = 1e-6f)
 ;   +0x44 u32 pad        0
@@ -61,7 +61,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32_LIT     24, 0xFFFF0000
     C4_S_WAITCNT_VMCNT   0
 
-    ; Unpack 8 bf16 -> exact f32 in v8..v15 (bit-identical to k_tok_embed -DFP8!)
+    ; Unpack 8 bf16 -> exact f32 in v8..v15 (bit-identical to k_tok_embed -DFP8)
 %assign _k 0
 %rep 4
     C4_V_LSHLREV_B32     (8 + 2 * _k),     R_IMM(16), (16 + _k)
@@ -123,7 +123,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; WG 1: hnorm (dim = 8192, 32 elems/thread, bit-identical to k_hc_norm -DD8K!)
+; WG 1: hnorm (dim = 8192, 32 elems/thread, bit-identical to k_hc_norm -DD8K)
 ; ============================================================================
 .wg1_hnorm:
 %assign _r 0

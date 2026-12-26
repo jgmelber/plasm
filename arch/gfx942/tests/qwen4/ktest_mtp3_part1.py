@@ -134,7 +134,7 @@ def build_smp_acc():
         )
         cases.append((f"ndraft0_{i}_K{K}", 1, o_ref, o_v2))
 
-    # C. All-equal ties (triggers .th1_multi AND .th2_multi AND PACK_4W_CONTIG!)
+    # C. All-equal ties (triggers .th1_multi AND .th2_multi AND PACK_4W_CONTIG)
     b_lgt = j.buf(np.full(4 * M_VOCAB, -1.5, dtype=F32))
     b_cmt = j.buf(np.full(4 * NC_VOCAB + 2048, -1.5, dtype=F32))
     h_t = np.zeros(16, dtype=np.uint32)
@@ -147,11 +147,11 @@ def build_smp_acc():
         launch_smp(j, k_v2, 256, 33792, o_v2, b_lgt, b_cmt, b_st0, b_ht, K, 1.0, LOG2E, 3, 8888 + K, 0, 0)
         cases.append((f"all_equal_ties_K{K}", 4, o_ref, o_v2))
 
-    # D. 32 distinct chunks (8 chunks/wave!) + partial ties at theta1 and theta2
+    # D. 32 distinct chunks (8 chunks/wave) + partial ties at theta1 and theta2
     lg32 = np.full(M_VOCAB, -30.0, dtype=F32)
     t32 = np.array([128 * (i * 59 + 3) + (i % 128) for i in range(32)], dtype=np.uint32)
     for idx, tid in enumerate(t32):
-        lg32[tid] = F32(6.0 - 0.05 * (idx // 2))  # intentional adjacent pairs tied!
+        lg32[tid] = F32(6.0 - 0.05 * (idx // 2))  # intentional adjacent pairs tied
     cm32 = np.full(1984, -30.0, dtype=F32)
     cm32[:NC_VOCAB] = lg32.reshape(NC_VOCAB, 128).max(axis=1)
     b_lg32 = j.buf(lg32)
@@ -163,9 +163,9 @@ def build_smp_acc():
         launch_smp(j, k_v2, 256, 33792, o_v2, b_lg32, b_cm32, b_st0, b_hi0, 32, 0.95, LOG2E, 0, 9000 + s, 5, 0)
         cases.append((f"chunks32_ties_{s}", 1, o_ref, o_v2))
 
-    # E. > 64 candidates inside <= 32 chunks (triggers .th2_multi ONLY while Step A fast path ran!)
+    # E. > 64 candidates inside <= 32 chunks (triggers .th2_multi only while Step A fast path ran)
     lg_c = np.full(M_VOCAB, -30.0, dtype=F32)
-    lg_c[256 : 256 + 100] = F32(4.0)  # 100 equal candidates in 1 chunk!
+    lg_c[256 : 256 + 100] = F32(4.0)  # 100 equal candidates in 1 chunk
     lg_c[256 + 77] = F32(5.0)
     cm_c = np.full(1984, -30.0, dtype=F32)
     cm_c[:NC_VOCAB] = lg_c.reshape(NC_VOCAB, 128).max(axis=1)
@@ -206,8 +206,8 @@ def check_smp_acc():
 
 def build_smp_bench():
     rng = np.random.default_rng(77)
-    # 72 distinct 4-row logit sets = 72 * 4 * 248320 * 4 B = 286 MB > 256 MB MALL (100% cold!)
-    # Use a single realistic logit pattern copied into 72 sets? Build compactly: 72 sets with realistic top-32 chunks!
+    # 72 distinct 4-row logit sets = 72 * 4 * 248320 * 4 B = 286 MB > 256 MB MALL (100% cold)
+    # Use a single realistic logit pattern copied into 72 sets? Build compactly: 72 sets with realistic top-32 chunks
     lgs0 = rng.normal(-2.0, 2.5, size=(4, M_VOCAB)).astype(F32)
     top_ids = rng.choice(M_VOCAB, size=32, replace=False).astype(np.uint32)
     for r in range(4):
@@ -215,9 +215,9 @@ def build_smp_bench():
     cms0 = lgs0.reshape(4, NC_VOCAB, 128).max(axis=2).astype(F32)
     cm_pad0 = np.concatenate([cms0.ravel(), np.full(2048, -30.0, dtype=F32)])
 
-    # Actually allocate 72 sets of scratch in VRAM? No, scratch is zeroed -> zero logits would hit all-equal ties!
+    # Actually allocate 72 sets of scratch in VRAM? No, scratch is zeroed -> zero logits would hit all-equal ties
     # So use 8 distinct realistic buf sets (32 MB -> cold L2, warm MALL like real post-LM-head) AND
-    # ALSO a 72-set cold-HBM benchmark with 16 iterations! Wait: 72 * 4MB = 288 MB job.bin is quick locally (local SSD)!
+    # ALSO a 72-set cold-HBM benchmark with 16 iterations. Wait: 72 * 4MB = 288 MB job.bin is quick locally (local SSD)
     for label, n_s, n_it in [("warm_mall", 8, 32), ("cold_hbm", 72, 24)]:
         for mode in ("ref", "v2"):
             j = Job()
@@ -355,7 +355,7 @@ def build_ple_acc():
         res4 = rng.standard_normal((4, 4, 2048)).astype(F32)
         emb4 = rng.standard_normal((4, 2048)).astype(F32)
         if it == 3:
-            emb4[2, :] = 0.0  # s == 0 exact edge case!
+            emb4[2, :] = 0.0  # s == 0 exact edge case
         hist_in = rng.standard_normal((9, 8192)).astype(F32)
         b_emb = j.buf(emb4)
         b_hin = j.buf(hist_in)
@@ -434,7 +434,7 @@ def build_ple_acc():
         )
         j.launch(k_new, ka_new, grid_x=256 * 256, block_x=256, lds=65536)
 
-        # Also save CPU fp64 reference for iter 0 and iter 3!
+        # Also save CPU fp64 reference for iter 0 and iter 3
         cpu_ref = ple_ref_fp64(res4, emb4, w_key, w_val, w_nk, w_nq, w_nc, hist_in, w_conv) if it in (0, 3) else None
         cases.append((f"iter_{it}", CKPT_STRIDE, r_res, r_ck, n_res, n_ck, cpu_ref))
 

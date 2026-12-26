@@ -1,11 +1,11 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_lamport_ar_8gpu_w16g.asm
 ; GFX1250 Small-Grid (16 WGs at B=8, block_x=512) 2-Level DPX+XGMI
-; Split-Half Lamport B128 BF16 AllReduce + Optional Fused Split-K Reduce!
+; Split-Half Lamport B128 BF16 AllReduce + Optional Fused Split-K Reduce
 ;
 ; Shrinks grid from 128 WGs -> 16 WGs (1-XCC
 ; ) while keeping 100% BIT-EXACT parity with k_lamport_ar_8gpu_b128
-; AND 4x lower inter-package XGMI traffic than 1-hop!
+; AND 4x lower inter-package XGMI traffic than 1-hop
 ;
 ; Each WG has 512 threads (16 Wave32s) = 8 sub-blocks of 64 threads (2 waves).
 ; Sub-block parity (tid >> 6) & 1 is 100% uniform across every Wave32 and
@@ -168,14 +168,14 @@ times (256 - 64) db 0
 
     R4_S_LOAD_B128       4, 0, 0                    ; s[4:5]=out, s[6:7]=in_local_f32
     R4_S_LOAD_B128       24, 0, 80                  ; s24=N_packed, s25=my_rank, s26=cur_slot, s27=clr_slot
-    R4_S_LOAD_B128       44, 0, 96                  ; s[44:45]=done_flag_ptr, s46=target_cnt, s47=pad (4-aligned!)
-    R4_S_LOAD_B64        50, 0, 112                 ; s[50:51]=sig_flag_ptr (preloaded -> 0 stall at exit!)
+    R4_S_LOAD_B128       44, 0, 96                  ; s[44:45]=done_flag_ptr, s46=target_cnt, s47=pad (4-aligned)
+    R4_S_LOAD_B64        50, 0, 112                 ; s[50:51]=sig_flag_ptr (preloaded -> 0 stall at exit)
     R4_S_WAIT_KMCNT      0
 
     ; Unpack bf16_out (s30), split_k (s40), actual_N (s24)
     R4_S_LSHR_B32        30, 24, R_IMM(31)          ; s30 = bf16_out
     R4_S_LSHR_B32        40, 24, R_IMM(24)
-    R4_S_AND_B32         40, 40, R_IMM(63)          ; s40 = split_k (inline imm <= 64!)
+    R4_S_AND_B32         40, 40, R_IMM(63)          ; s40 = split_k (inline imm <= 64)
     R4_S_MOV_B32_LIT     35, 0x00FFFFFF
     R4_S_AND_B32         24, 24, 35                 ; s24 = actual_N
 
@@ -224,7 +224,7 @@ times (256 - 64) db 0
     R4_S_BARRIER
 .ar_pipe_done:
 
-    ; Load slice 0 of 8 local F32 partials -> v[16:23] (SCOPE_DEV for bar=0 coherence!)
+    ; Load slice 0 of 8 local F32 partials -> v[16:23] (SCOPE_DEV for bar=0 coherence)
     G1250_GLOBAL_LOAD_B128_DEV 16, 1, 6, 0
     G1250_GLOBAL_LOAD_B128_DEV 20, 1, 6, 16
 
@@ -245,7 +245,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     29, 0x04000000
 
     ; Optional fused Split-K reduction when split_k >= 2
-    ; Fast exact 4-way tree ((s0+s1) + (s2+s3)) when split_k == 4 -> 100% bit-exact with k_df_reduce_splitk_w8g!
+    ; Fast exact 4-way tree ((s0+s1) + (s2+s3)) when split_k == 4 -> 100% bit-exact with k_df_reduce_splitk_w8g
     R4_S_CMP_GE_U32      40, R_IMM(2)
     R4_S_CBRANCH_SCC0    .sk_done
     R4_S_LSHL_B32        41, 24, R_IMM(2)           ; s41 = sk_slice_bytes = N * 4
@@ -299,9 +299,9 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .sk_lp
 .sk_done:
 
-    ; Uniform wave-parity split matching 128-WG k_lamport_ar_8gpu_b128 BIT-EXACTLY:
+    ; Uniform wave-parity split matching 128-WG k_lamport_ar_8gpu_b128 BIT-exactly:
     ; old_wg = tgid * 8 + (tid >> 6) -> (old_wg & 1) == ((tid >> 6) & 1)
-    ; Constant across every Wave32 -> zero wave divergence!
+    ; Constant across every Wave32 -> zero wave divergence
     R4_V_LSHRREV_B32_E32 13, R_IMM(6), 0
     R4_V_READFIRSTLANE_B32 35, 13
     R4_S_XOR_B32         35, 35, 25
@@ -321,7 +321,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  3, 22, 2
     G1250_GLOBAL_STORE_B128_SYS 3, 4, 8, 0
 
-    ; Hide NON-OWNER clr_slot (v[16:19] dead after Step 1 pack!) behind DPX wait!
+    ; Hide NON-OWNER clr_slot (v[16:19] dead after Step 1 pack) behind DPX wait
     R4_V_MOV_B32_LIT     16, 0x80008000
     R4_V_MOV_B32_LIT     17, 0x80008000
     R4_V_MOV_B32_LIT     18, 0x80008000
@@ -375,7 +375,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128_SYS 3, 4, 12, 0
     G1250_GLOBAL_STORE_B128_SYS 3, 4, 14, 0
 
-    ; Hide OWNER 4x clr_slot (v[44:47] disjoint!) behind Step 2 XGMI RTT!
+    ; Hide OWNER 4x clr_slot (v[44:47] disjoint) behind Step 2 XGMI RTT
     R4_V_MOV_B32_LIT     44, 0x80008000
     R4_V_MOV_B32_LIT     45, 0x80008000
     R4_V_MOV_B32_LIT     46, 0x80008000
@@ -385,7 +385,7 @@ times (256 - 64) db 0
     G1250_CLR_SLOT       20, 44
     G1250_CLR_SLOT       21, 44
 
-    ; Parallel 3-peer poll on my_inbox at rotated slots p1, p2, p3 (1 RTT instead of 3!)
+    ; Parallel 3-peer poll on my_inbox at rotated slots p1, p2, p3 (1 RTT instead of 3)
     R4_S_MUL_I32         35, 19, 28
     R4_S_ADD_CO_U32      35, 26, 35
     R4_V_ADD_NC_U32_E32  32, 35, 2                  ; v32 = p1 recv off
@@ -435,7 +435,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .p123_got:
-    ; Accumulate p1, then p2, then p3 in exact original order (100% bit-exact!)
+    ; Accumulate p1, then p2, then p3 in exact original order (100% bit-exact)
     %assign _r 0
     %rep 4
     R4_V_LSHLREV_B32_E32 (24 + _r*2),     R_IMM(16), (8 + _r)
@@ -480,7 +480,7 @@ times (256 - 64) db 0
     R4_S_WAIT_STORECNT   0
 
 .ar_sig_and_exit:
-    ; Optional wave completion signal preloaded into s[50:51] (0 KMCNT stall!)
+    ; Optional wave completion signal preloaded into s[50:51] (0 KMCNT stall)
     R4_S_OR_B32          6, 50, 51
     R4_S_CMP_EQ_U32      6, R_IMM(0)
     R4_S_CBRANCH_SCC1    .ar_no_sig

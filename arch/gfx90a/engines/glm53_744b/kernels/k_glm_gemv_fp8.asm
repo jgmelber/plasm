@@ -7,7 +7,7 @@
 ; 1 Wave64 per output row m = s2 (tgid_x). Each iter = 128 K-elements:
 ;   - Each lane loads 2 FP8 bytes (USHORT) + 2 F32 inputs (DWORDX2)
 ;   - 128-entry (512B) exact OCP E4M3FN positive-magnitude LUT built in LDS
-;     in 2 iterations of 64 lanes!
+;     in 2 iterations of 64 lanes
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 y_out    (f32[M])

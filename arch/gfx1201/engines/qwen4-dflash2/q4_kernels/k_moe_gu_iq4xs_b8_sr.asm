@@ -3,10 +3,10 @@
 ; TRUE Single-Read B=8 MoE Gate+Up+SwiGLU IQ4_XS (48 VGPRs, 0 B LDS)
 ;
 ; Flips .grp_loop OUTSIDE and active tokens (0..7) INSIDE:
-;   - Loads Gate and Up IQ4_XS super-blocks ONCE from GDDR6!
+;   - Loads Gate and Up IQ4_XS super-blocks ONCE from GDDR6
 ;   - Unpacks scale dl + 32-element LUT i8x4 ONCE per super-block
-;     (eliminates 2-8x GDDR6 reads AND 2-8x DS_BPERMUTE LUT lookups!)
-;   - Keeps acc_g[0..7] (v32..v39) + acc_u[0..7] (v40..v47) in VGPRs -> 48 VGPRs!
+;     (eliminates 2-8x GDDR6 reads AND 2-8x DS_BPERMUTE LUT lookups)
+;   - Keeps acc_g[0..7] (v32..v39) + acc_u[0..7] (v40..v47) in VGPRs -> 48 VGPRs
 ;
 ; Same 64-byte kernarg ABI as k_moe_gu_iq4xs_b128.asm.
 ; Launch: block_x = 32, grid_x = 64 * 512 * 32, lds_bytes = 0

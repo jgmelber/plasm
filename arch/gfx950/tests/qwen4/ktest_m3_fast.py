@@ -107,7 +107,7 @@ def build_acc(out_dir: Path, bins):
     cases = [
         # (name, tag, M1, K, n_tok, h1_mode, M2, n_wg, x_bf16, sk2, y_init)
         ("m3_sk2_bf16_pa1", "m3_sk2_bf16_pa1", 2048, 4096, 8, "halves", 0, 256, True, True, "zero"),
-        ("m3_sk2_bf16_res", "m3_sk2_bf16_pa1", 2048, 4096, 8, "halves", 0, 256, True, True, "rand"),  # fused Y += W@X!
+        ("m3_sk2_bf16_res", "m3_sk2_bf16_pa1", 2048, 4096, 8, "halves", 0, 256, True, True, "rand"),  # fused Y += W@X
         ("m3_sk2_bf16_pa0", "m3_sk2_bf16_pa0", 2048, 4096, 8, "halves", 0, 256, True, True, "zero"),
         ("m3_sk2_f32_pa1", "m3_sk2_f32_pa1", 2048, 4096, 8, "halves", 0, 256, False, True, "zero"),
         ("m3_sk2_f32_pa0", "m3_sk2_f32_pa0", 2048, 4096, 8, "halves", 0, 256, False, True, "zero"),
@@ -123,7 +123,7 @@ def build_acc(out_dir: Path, bins):
             True,
             True,
             "zero",
-        ),  # non-mult-of-4 + persistent + B=7!
+        ),  # non-mult-of-4 + persistent + B=7
         ("m3_sk2_f32_b7c", "m3_sk2_f32_pa1", 500, 4096, 7, "contig", 0, 32, False, True, "zero"),
         ("m3_ks8_bf16_hlv", "m3_ks8_bf16", 2048, 4096, 8, "halves", 0, 256, True, False, "junk"),
         ("m2_bf16x_hlv", "m2_bf16x", 12288, 2048, 8, "halves", 64, 256, True, False, "junk"),

@@ -3,13 +3,13 @@
 ; Screened FP8 LM Head Top-16 + Exact BF16 Rescore + Softcap Argmax (split_k=1)
 ;
 ; Phase 1: Scans f32[B, vocab_local] FP8 WMMA logits (double-buffered B128),
-; picks top-2 distinct candidates per Wave32 -> 16 candidates/token!
+; picks top-2 distinct candidates per Wave32 -> 16 candidates/token
 ; Phase 2: All 8 Wave32s cooperatively compute EXACT BF16 dot products
 ; x_bf16[tok, :] . lm_head_bf16[cand, :], pick exact argmax across the
 ; 16 rescored candidates, apply exact Muse Spark softcap (20.0 * tanh),
 ; and write (out_val[tok], out_idx[tok]).
 ;
-; 100% bit-exact greedy argmax for M=1..1024 with ~2x faster FP8 WMMA lm_head!
+; 100% bit-exact greedy argmax for M=1..1024 with ~2x faster FP8 WMMA lm_head
 ;
 ; Kernarg (64B):
 ; +0x00: u64 out_val (f32[B])

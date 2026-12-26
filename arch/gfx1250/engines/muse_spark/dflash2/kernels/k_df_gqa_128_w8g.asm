@@ -117,16 +117,16 @@ times (256 - 64) db 0
     ; Map (tgid, wave_id) -> s2 = head_idx = tgid, s43 = s47 = split_id = wave_id (0..31), v0 = lane_id (0..31)
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = head_idx = tgid
     R4_V_LSHRREV_B32_E32 1, R_IMM(5), 0             ; v1 = wave_id (0..31)
-    R4_V_READFIRSTLANE_B32 47, 1                    ; s47 = wave_id (uniform, preserved for LDS!)
+    R4_V_READFIRSTLANE_B32 47, 1                    ; s47 = wave_id (uniform, preserved for LDS)
     R4_S_MOV_B32         43, 47                     ; s43 = split_id (0..31)
     R4_V_AND_B32_E32     0, R_IMM(31), 0            ; v0 = lane_id (0..31)
 
     R4_S_LOAD_B256       4, 0, 0
     R4_S_LOAD_B256       12, 0, 32
-    R4_S_LOAD_B128       48, 0, 64                  ; s[48:49]=done_flag_ptr, s50=target_cnt, s51=pad (4-aligned!)
+    R4_S_LOAD_B128       48, 0, 64                  ; s[48:49]=done_flag_ptr, s50=target_cnt, s51=pad (4-aligned)
     R4_S_WAIT_KMCNT      0
 
-    ; Optional bar=0 atomic-flag wait on Block Q||K||V norm+RoPE completion!
+    ; Optional bar=0 atomic-flag wait on Block Q||K||V norm+RoPE completion
     R4_S_OR_B32          51, 48, 49
     R4_S_CMP_EQ_U32      51, R_IMM(0)
     R4_S_CBRANCH_SCC1    .gqa_pipe_done
@@ -151,7 +151,7 @@ times (256 - 64) db 0
     R4_S_BARRIER
 .gqa_pipe_done:
 
-    ; Preserve out_fp8 flag (bit 30 of B_flags) in s44!
+    ; Preserve out_fp8 flag (bit 30 of B_flags) in s44
     R4_S_LSHR_B32        44, 18, R_IMM(30)
     R4_S_AND_B32         44, 44, R_IMM(1)           ; s44 = out_fp8 (0 or 1)
     R4_S_MOV_B32_LIT     37, 0x3FFFFFFF
@@ -179,7 +179,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        26, 19, R_IMM(3)           ; s26 = n_kv
     R4_S_LSHL_B32        26, 26, R_IMM(9)           ; s26 = kv_row_bytes
 
-    ; Load Q[tok, h, 4*lane..+3] -> v[2:5] (SCOPE_DEV for bar=0 QKV->GQA coherence!)
+    ; Load Q[tok, h, 4*lane..+3] -> v[2:5] (SCOPE_DEV for bar=0 QKV->GQA coherence)
     R4_S_LSHL_B32        23, 2, R_IMM(9)
     R4_S_ADD_CO_U32      6, 6, 23
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
@@ -279,7 +279,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      27, 45
     R4_S_CBRANCH_SCC1    .ctx_lp1
 
-    ; Loop 2: Block KV (only split_id == 31 runs this!)
+    ; Loop 2: Block KV (only split_id == 31 runs this)
 .blk_chk:
     R4_S_CMP_EQ_U32      43, R_IMM(31)
     R4_S_CBRANCH_SCC0    .split_store
@@ -478,7 +478,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      30, R_IMM(4)
     R4_S_CBRANCH_SCC1    .merge2_lp
 
-    ; Normalize acc[0..3] /= l_tot and store FP8 (if s44!=0) or RNE-packed BF16!
+    ; Normalize acc[0..3] /= l_tot and store FP8 (if s44!=0) or RNE-packed BF16
     R4_V_MOV_B32_E32     20, 39
     R4_V_RCP_F32_E32     20, R_VSRC(20)
     R4_V_MUL_F32_E32     6,  R_VSRC(6), 20
@@ -545,7 +545,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B32_DEV 23, 8, 4, 4
 .store_done:
     R4_S_WAIT_STORECNT   0
-    ; Optional head-completion signal at kernarg+0x50 (1 split0-wave/WG = total_heads signals!)
+    ; Optional head-completion signal at kernarg+0x50 (1 split0-wave/WG = total_heads signals)
     R4_S_LOAD_B64        4, 0, 80
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          6, 4, 5

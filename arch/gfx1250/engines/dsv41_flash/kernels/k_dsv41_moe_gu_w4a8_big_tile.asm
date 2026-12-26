@@ -13,25 +13,25 @@
 ;       3 WGs per task for I_local = 576 (n_wgs_per_task = ceil(I_local / 192))
 ;       grid_x = n_tasks * n_wgs_per_task * 192 (= n_tasks * 576 for I_local=576)
 ;       Each wave owns 1 N-block of 32 output cols (= 1 full MXFP8 scale group):
-;         ng = n_group * 6 + wave_id (3 * 6 = 18 = 576 / 32 EXACTLY!).
+;         ng = n_group * 6 + wave_id (3 * 6 = 18 = 576 / 32 exactly).
 ;   - 6x reduction in scattered X reads & 24x fewer X VMEM instructions:
 ;       Cooperative 192-thread load of X[16, 128] FP8 + X_scale[16, 4] per K-step:
 ;         * Waves 0..3 (128 threads): 1x global_load_b128 each (4 tokens/wave,
-;           perfect 128B contiguous cache-line coalescing!) -> 1x ds_store_b128.
+;           perfect 128B contiguous cache-line coalescing) -> 1x ds_store_b128.
 ;         * Waves 4..5 (64 threads):  1x global_load_b32 each (rows 0..7 / 8..15),
 ;           pre-apply V_PERM_B32(0x03010200) ONCE -> 1x ds_store_b32.
-;         * Every wave executes EXACTLY 1 X global load & 1 X DS store -> 100%
-;           uniform loadcnt/dscnt across all 6 waves, ZERO EXEC masking in K-loop!
+;         * Every wave executes exactly 1 X global load & 1 X DS store -> 100%
+;           uniform loadcnt/dscnt across all 6 waves, zero exec masking in K-loop
 ;   - Zero-bank-conflict double-buffered LDS X staging (2 * 2560 B = 5120 B):
 ;       Stage stride = 2560 B (0xA00):
 ;         +0..2303   : X_fp8 [16 rows x 144 B/row] (+16B pad -> 0 bank conflicts
-;                      on BOTH cooperative ds_store_b128 and WMMA ds_load_b128!)
+;                      on BOTH cooperative ds_store_b128 and WMMA ds_load_b128)
 ;         +2304..2367: pre-permuted X_scale [16 dwords] (Wave 4: 0..7, Wave 5: 8..15)
 ;         +2368..2559: harmless duplicate-lane pad for Wave 4 & Wave 5 (never read)
 ;       After K-loop + 1 final barrier, LDS is reused as 6 x 2048 B = 12288 B
 ;       wave-private SwiGLU/MXFP8 transpose buffers.
 ;   - Strict 96 VGPRs (6 x 16-VGPR granules; down from 160 VGPRs -> ~1.67x-2x
-;     higher wave occupancy!) with overlapped B_s0/B_s1 + X(k+1) prefetching,
+;     higher wave occupancy) with overlapped B_s0/B_s1 + X(k+1) prefetching,
 ;     0 Category-0 WMMA hazards, 0 WMMA->VMEM/DS WAR hazards, 0 XCNT WAR hazards,
 ;     and 0 divergent barriers.
 ;
@@ -60,7 +60,7 @@ bits 64
 ;   v5         : v_ard_lds  (lane_row * 144 + lane_half * 16, stage 0)
 ;   v6         : v_sard_lds (lane_row * 4, stage 0 scale base +2304)
 ;   v7         : v_sa       (pre-permuted A scale loaded from LDS)
-;   v[8..11]   : v_xtmp[0..3] (cooperative X global load -> LDS store, Align2!)
+;   v[8..11]   : v_xtmp[0..3] (cooperative X global load -> LDS store, Align2)
 ;   v[12..27]  : v_a[0..15] (FP8 A loaded from LDS: G0, G2, G1, G3)
 ;   v[28..35]  : W1_s0      (8 VGPRs FP4)
 ;   v[36..43]  : W3_s0      (8 VGPRs FP4)
@@ -84,14 +84,14 @@ bits 64
 %%xld_done:
 %endmacro
 
-; Store cooperative X into LDS stage (%1 = 0 or 1); waves 4..5 pre-permute scale!
+; Store cooperative X into LDS stage (%1 = 0 or 1); waves 4..5 pre-permute scale
 %macro GU_BIG_STORE_X_LDS 1 ; stage_idx (0 or 1)
     R4_S_CMP_LT_U32      3, R_IMM(4)
     R4_S_CBRANCH_SCC0    %%xst_sc
     DS_STORE_B128        2, 8, ((%1) * GU_BIG_STAGE_BYTES)
     R4_S_BRANCH          %%xst_done
 %%xst_sc:
-    R4_V_PERM_B32        8, R_VSRC(8), R_VSRC(8), 64 ; [s0,s1,s2,s3] -> [s0,s2,s1,s3] ONCE!
+    R4_V_PERM_B32        8, R_VSRC(8), R_VSRC(8), 64 ; [s0,s1,s2,s3] -> [s0,s2,s1,s3] ONCE
     R4_DS_STORE_B32      2, 8, ((%1) * GU_BIG_STAGE_BYTES)
 %%xst_done:
 %endmacro
@@ -142,7 +142,7 @@ bits 64
 %endmacro
 
 ; Execute one full K=128 step consuming LDS[cur_stage] + prefetched B(k),
-; while prefetching X(k+1) -> LDS[nxt_stage] and B(k+1) overlapped with WMMAs & barrier!
+; while prefetching X(k+1) -> LDS[nxt_stage] and B(k+1) overlapped with WMMAs & barrier
 ; Entry invariant:
 ;   - LDS[cur_stage] holds X(k) & pre-permuted X_scale(k) (synced by barrier)
 ;   - In-flight VMEM = [B_s0(k) (6), B_s1(k) (6)] = 12 loads on ALL 6 waves
@@ -191,14 +191,14 @@ bits 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP8_FP4 88, 12, 52, 88, 7, 63
 
 %if (%3) != 0
-    ; 7. 5 VALUs since WMMA 0 & 4 VALUs since WMMA 1 -> B_s0(v[28..43],v60..61) WAR-free!
-    ;    Issue B_s0(k+1) immediately (loadcnt = 7: X_nxt[1] + B_s0_nxt[6])!
+    ; 7. 5 VALUs since WMMA 0 & 4 VALUs since WMMA 1 -> B_s0(v[28..43],v60..61) WAR-free
+    ;    Issue B_s0(k+1) immediately (loadcnt = 7: X_nxt[1] + B_s0_nxt[6])
     GU_BIG_LOAD_B_SUB0_NOADV
-    ;    4 VALUs after WMMA 3 -> B_s1(v[44..59],v62..63) & A(v[12..27],v11) WAR-free!
+    ;    4 VALUs after WMMA 3 -> B_s1(v[44..59],v62..63) & A(v[12..27],v11) WAR-free
     G1250_WMMA_WAIT_VALU_MIXED
-    ;    Issue B_s1(k+1) before LDS store & barrier (loadcnt = 13: X_nxt[1] + B_nxt[12])!
+    ;    Issue B_s1(k+1) before LDS store & barrier (loadcnt = 13: X_nxt[1] + B_nxt[12])
     GU_BIG_LOAD_B_SUB1_NOADV
-    ; 8. Wait X(k+1) (B_nxt[12] stays in flight across ds_store, ptr adv, & barrier!)
+    ; 8. Wait X(k+1) (B_nxt[12] stays in flight across ds_store, ptr adv, & barrier)
     R4_S_WAIT_LOADCNT    12
     GU_BIG_STORE_X_LDS   %2
     GU_BIG_ADV_PTRS
@@ -262,7 +262,7 @@ _gu_big_code_start:
     R4_S_CMP_EQ_U32      68, R_IMM(3)
     R4_S_CBRANCH_SCC0    .div_general
     G1250_S_MUL_HI_U32   34, 2, 69                  ; s69 == 0xAAAAAAAB
-    R4_S_LSHR_B32        34, 34, R_IMM(1)           ; s34 = tgid / 3 (exact for all u32!)
+    R4_S_LSHR_B32        34, 34, R_IMM(1)           ; s34 = tgid / 3 (exact for all u32)
     R4_S_MUL_I32         70, 34, 68
     R4_S_SUB_CO_U32      35, 2, 70                  ; s35 = tgid % 3 (0, 1, 2)
     R4_S_BRANCH          .div_done
@@ -334,7 +334,7 @@ _gu_big_code_start:
     R4_V_ADD_NC_U32_E32  5, R_VSRC(5), 14           ; v5 = v_ard_lds
     R4_V_LSHLREV_B32_E32 6, R_IMM(2), 12            ; v6 = v_sard_lds = lane_row * 4
 
-    ; Cooperative X load/store lane mapping (zero EXEC mask, 1 load & 1 DS store per wave!):
+    ; Cooperative X load/store lane mapping (zero EXEC mask, 1 load & 1 DS store per wave):
     ;   Waves 0..3: load_row = (s3 << 2) + (lane_id >> 3) [0..15], col16 = (lane_id & 7) << 4
     ;               v1 = tok_idx[load_row] * H + col16
     ;               v2 = load_row * 144 + col16
@@ -453,7 +453,7 @@ _gu_big_code_start:
     ;   1. Issue cooperative X(0) [1 load/wave] + B_s0(0) [6] + B_s1(0) [6]
     ;   2. Zero 32 F32 accumulators v[64..95] under VMEM latency
     ;   3. Drain XCNT & advance all pointers to k=1
-    ;   4. Wait X(0) (12 B loads remain in flight!), store X(0) -> LDS[0], barrier!
+    ;   4. Wait X(0) (12 B loads remain in flight), store X(0) -> LDS[0], barrier
     ; ========================================================================
     GU_BIG_LOAD_X_NOADV
     GU_BIG_LOAD_B_SUB0_NOADV
@@ -466,7 +466,7 @@ _gu_big_code_start:
     %endrep
 
     GU_BIG_ADV_PTRS                                 ; XCNT 0 (already drained) + ptrs -> k=1
-    R4_S_WAIT_LOADCNT    12                         ; X(0) ready (B_s0(0)[6] + B_s1(0)[6] in flight!)
+    R4_S_WAIT_LOADCNT    12                         ; X(0) ready (B_s0(0)[6] + B_s1(0)[6] in flight)
     GU_BIG_STORE_X_LDS   0
     R4_S_WAIT_DSCNT      0
     G1250_S_BARRIER_SIGNAL -1
@@ -496,7 +496,7 @@ _gu_big_code_start:
     ; Fused Epilogue (exact match to k_dsv41_moe_gu_w4a8.asm):
     ;   1. Clamped SwiGLU (gate <= 10.0, up in [-10.0, 10.0]) * route_weight -> BF16 RNE
     ;   2. One WG barrier so ALL 6 waves finish LDS[1] reads before reusing LDS
-    ;      as 6 x 2048 B = 12288 B wave-private transpose buffers!
+    ;      as 6 x 2048 B = 12288 B wave-private transpose buffers
     ;   3. Per-active-token g=32 UE8M0 MXFP8 quant + coalesced store
     ;   4. Optional K=640 pad on last N-group (ng == n_ngroups - 1 -> wave 5 of n_group 2)
     ; ========================================================================

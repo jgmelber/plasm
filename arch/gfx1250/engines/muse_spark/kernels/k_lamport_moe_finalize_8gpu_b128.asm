@@ -20,26 +20,26 @@
 ; w_table[slot, b] * rms_norm(eff_w * dn[slot, b, :], eps)
 ; where eff_w = (flags & 2) ? 1.0f : ((flags & 1) ? (w_norm + 1.0f) : w_norm).
 ; If a GPU has 0 active experts for token b, acc[0..15] = +0.0f (valid non-sentinel).
-; Phase 1-2 (2-Level DPX+XGMI Split-Half Lamport AllReduce, ZERO WG barriers):
+; Phase 1-2 (2-Level DPX+XGMI Split-Half Lamport AllReduce, zero WG barriers):
 ; Even rank owns Half 0 (Chunk 0: +0); Odd rank owns Half 1 (Chunk 1: +4096).
 ; Step 1 (Intra-package DPX, twin = r ^ 1): push non-owned half to inbox[twin] slot r,
 ; spin-wait own inbox slot twin for owned half, F32-reduce owned_half += twin.
 ; Step 2 (Inter-package 4-way XGMI, rotated p1=(r+2)&7, p2=(r+4)&7, p3=(r+6)&7):
 ; push reduced owned half to p1,p2,p3 slot r, spin-wait own inbox slots p1,p2,p3,
-; F32-reduce owned_half += p1 + p2 + p3 (4x less inter-package XGMI traffic!).
+; F32-reduce owned_half += p1 + p2 + p3 (4x less inter-package XGMI traffic).
 ; Step 3 (Intra-package DPX broadcast, twin = r ^ 1): push fully-reduced owned half
 ; to inbox[twin] slot twin, spin-wait own inbox slot r for twin's fully-reduced
-; non-owned half. All 5 used slots {twin, p1, p2, p3, r} are 100% disjoint!
+; non-owned half. All 5 used slots {twin, p1, p2, p3, r} are 100% disjoint
 ; Phase 3 (Output + Optional BF16 Output + Clean 5 Used Half-Slots in (c+2)%3):
 ; Writes 16 reduced F32s to out_f32[b, :] (4x GLOBAL_STORE_B128), optionally
 ; RNE-packs and writes 16 BF16s to out_bf16[b, :] (2x GLOBAL_STORE_B128) if
-; out_bf16 != 0, resets ONLY the 5 used half-slots in own inbox's clr_slot
+; out_bf16 != 0, resets only the 5 used half-slots in own inbox's clr_slot
 ; ((c+2)%3) to {0x80008000 x 4} , and waits storecnt 0.
 ;
 ; Deadlock Freedom (8x gfx1250):
 ; - Grid is B WGs (e.g. 8-16 WGs x 8 waves = 64-128 Wave32s/GPU at 64 VGPRs, 32B LDS),
 ; all simultaneously resident on gfx1250 256+ CUs.
-; - WG barriers (R4_S_BARRIER) occur ONLY in Phase 0 (local scalar branches).
+; - WG barriers (R4_S_BARRIER) occur only in Phase 0 (local scalar branches).
 ; - All 8 GPUs push to all 8 peers before spinning, using the exact 3-slot
 ; Lamport inbox ring (g_lamp_ar4k_inboxes, 3 * 8 * (B * 4096 * 2) bytes/GPU).
 ;
@@ -179,7 +179,7 @@ bits 64
 %endmacro
 
 %if LAMP_INTER_FP8
-; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS!).
+; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS).
 %macro G1250_WAVE32_MAX_F32 4           ; v_val, v_lane, v_t0, v_t1
     %assign _xor 1
     %rep 5
@@ -329,7 +329,7 @@ bits 64
 
     ; --- Step 2: Inter-package 4-way XGMI AllReduce on owned half (rotated p1,p2,p3) ---
 %if LAMP_INTER_FP8
-    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction!)
+    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction)
     ; 1) Local max_abs across owned 8 F32s -> v48, then 5-step Wave32 ds_bpermute max
     R4_V_AND_B32_E32     48, 56, (%2 + 0)
     %assign _j 1
@@ -347,12 +347,12 @@ bits 64
     R4_S_CBRANCH_SCC0    .s2_exp_ok_%1
     R4_S_MOV_B32         68, R_IMM(8)
 .s2_exp_ok_%1:
-    R4_S_SUB_CO_U32      68, 68, R_IMM(7)           ; s68 = e8m0 (1..248, never 0x80008000!)
+    R4_S_SUB_CO_U32      68, 68, R_IMM(7)           ; s68 = e8m0 (1..248, never 0x80008000)
     R4_S_MOV_B32_LIT     69, 254
     R4_S_SUB_CO_U32      69, 69, 68
     R4_S_LSHL_B32        69, 69, R_IMM(23)          ; s69 = inv_S = 2^(127 - e8m0)
 
-    ; 3) Non-destructively pack 8 F32s -> 2 sanitized FP8 dwords in v[20:21] (8B = 1x B64_SYS!)
+    ; 3) Non-destructively pack 8 F32s -> 2 sanitized FP8 dwords in v[20:21] (8B = 1x B64_SYS)
     G1250_PACK_4F32_TO_FP8_RO 20, (%2 + 0), (%2 + 1), (%2 + 2), (%2 + 3)
     G1250_PACK_4F32_TO_FP8_RO 21, (%2 + 4), (%2 + 5), (%2 + 6), (%2 + 7)
 
@@ -880,7 +880,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 1, 40, 4, 8192          ; out_f32[b, 2048 + tid*8 + 0..3]
     G1250_GLOBAL_STORE_B128 1, 44, 4, 8208          ; out_f32[b, 2048 + tid*8 + 4..7]
 
-    ; Optional fused BF16 output (if out_bf16 != 0) -> eliminates k_f32_to_bf16!
+    ; Optional fused BF16 output (if out_bf16 != 0) -> eliminates k_f32_to_bf16
     R4_S_OR_B32          25, 14, 15
     R4_S_CMP_EQ_U32      25, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_bf16
@@ -905,7 +905,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 11, 52, 14, 4096        ; out_bf16[b, 2048 + tid*8 + 0..7]
 
 .skip_bf16:
-    ; Reset ONLY the 5 used half-slots in clr_slot ((c + 2) % 3) back to {SENT2 x 4}
+    ; Reset only the 5 used half-slots in clr_slot ((c + 2) % 3) back to {SENT2 x 4}
     ; - Slots {twin, p1, p2, p3} at own_off (+0 if even, +4096 if odd)
     ; - Slot {my_rank} at non_off (+4096 if even, +0 if odd)
     R4_V_MOV_B32_LIT     24, 0x80008000             ; v[24:27] = {SENT2 x 4} (disjoint from v[4:7])

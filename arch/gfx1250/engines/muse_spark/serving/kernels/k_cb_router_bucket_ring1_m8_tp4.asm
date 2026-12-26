@@ -63,7 +63,7 @@
 ;   [8448 ..  8479] (  32 B): active_mask[8] of u32 (8448 + wave_id*4)
 ;   [8480 .. 12287] (3808 B): reserved padding
 ;
-; Launch: grid_x = 256, block_x = 256 (1 WG!), lds_bytes = 12288, vgprs = 32
+; Launch: grid_x = 256, block_x = 256 (1 WG), lds_bytes = 12288, vgprs = 32
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -153,7 +153,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Prologue: Preserve tid (v3), wave_id (s64), lane (v0), lane*4 (v1);
-    ; issue ALL kernarg SMEM loads + parallel 8192 B K_mat = -1 LDS init!
+    ; issue ALL kernarg SMEM loads + parallel 8192 B K_mat = -1 LDS init
     ; ========================================================================
     R4_V_MOV_B32_E32     3, R_VSRC(0)               ; v3  = tid (0..255)
     R4_V_LSHRREV_B32_E32 1, R_IMM(5), 0
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B128       60, 0, 80                  ; s60=out_mult, s61=epg, s62=max_tiles, s63=pack_valid
 
     ; Initialize K_mat[8][256] (LDS [0..8191]) to -1 (0xFFFFFFFF) in parallel
-    ; across all 256 threads (2x ds_store_b128 per thread, hidden behind SMEM!)
+    ; across all 256 threads (2x ds_store_b128 per thread, hidden behind SMEM)
     R4_S_MOV_B32_LIT     19, 0xFFFFFFFF             ; s19 = -1 (constant throughout kernel)
     R4_V_MOV_B32_E32     24, 19
     R4_V_MOV_B32_E32     25, 19
@@ -186,7 +186,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
 
     ; ========================================================================
-    ; Phase 1: 8-Wave Parallel Top-8 Router (m = wave_id < M, NO foreign mask!)
+    ; Phase 1: 8-Wave Parallel Top-8 Router (m = wave_id < M, NO foreign mask)
     ; ========================================================================
     R4_S_CMP_LT_U32      64, 55                     ; wave_id < M?
     R4_S_CBRANCH_SCC0    .p1_barrier
@@ -223,9 +223,9 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   29, 1, 38, 640
     R4_GLOBAL_LOAD_B32   30, 1, 38, 768
     R4_GLOBAL_LOAD_B32   31, 1, 38, 896
-    R4_S_WAIT_LOADCNT    8                          ; wait ONLY for rp_in loads!
+    R4_S_WAIT_LOADCNT    8                          ; wait only for rp_in loads
     SIGMOID_8X
-    R4_S_WAIT_LOADCNT    0                          ; bias loads returned during sigmoid!
+    R4_S_WAIT_LOADCNT    0                          ; bias loads returned during sigmoid
     %assign _j 0
     %rep 8
     R4_V_ADD_F32_E32     (24 + _j), R_VSRC(8 + _j), (24 + _j)
@@ -233,7 +233,7 @@ times (256 - 64) db 0
     %endrep
     R4_S_BRANCH          .p1_top8
 
-    ; --- Path 1B: router_bias == 0 (disjoint CFG, zero UNDEF-PATH!) ---
+    ; --- Path 1B: router_bias == 0 (disjoint CFG, zero UNDEF-PATH) ---
 .p1_nobias:
     R4_S_WAIT_LOADCNT    0
     SIGMOID_8X
@@ -266,7 +266,7 @@ times (256 - 64) db 0
     %endrep
 
     ; Cross-lane 32-way strict-GT argmax in EXACT baseline XOR order 16->8->4->2->1
-    ; (zero ds_bpermute, zero s_wait_dscnt, 100% bit-exact ties on lane 0!)
+    ; (zero ds_bpermute, zero s_wait_dscnt, 100% bit-exact ties on lane 0)
     R4_V_MOV_B32_E32            17, R_VSRC(4)
     R4_V_MOV_B32_E32            18, R_VSRC(5)
     G1250_V_PERMLANE16_SWAP_B32 4, 17
@@ -305,7 +305,7 @@ times (256 - 64) db 0
     G1250_V_READLANE_B32_SGPR   23, 6, 24           ; s23 = canonical unbiased win_prob
     R4_V_MOV_B32_E32            6, 23               ; v6  = canonical unbiased win_prob
 
-    ; Mask ONLY the single canonical winning slot to -FLT_MAX
+    ; Mask only the single canonical winning slot to -FLT_MAX
     R4_V_MOV_B32_E32     16, R_VSRC(0)
     %assign _j 0
     %rep 8
@@ -319,7 +319,7 @@ times (256 - 64) db 0
 
     R4_V_ADD_F32_E32     22, R_VSRC(22), 6          ; sum8 += canonical win_prob
 
-    ; Retain GLOBAL expert ID (s20) and FULL unbiased prob (v6) in original k order!
+    ; Retain GLOBAL expert ID (s20) and FULL unbiased prob (v6) in original k order
     R4_V_MOV_B32_E32     23, 20
     R4_V_CMP_EQ_U32_E32  18, 0                      ; lane == k?
     R4_V_CNDMASK_B32_E32 20, R_VSRC(20), 23         ; v20[k] = global_e (0..255)
@@ -365,7 +365,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; Phase 2: 256-Thread Expert-Parallel Read & Wave Ballot (1 thread = expert e)
     ; ========================================================================
-    R4_V_LSHLREV_B32_E32 2, R_IMM(2), 3             ; v2 = e * 4 (0..1020, 32-way conflict-free!)
+    R4_V_LSHLREV_B32_E32 2, R_IMM(2), 3             ; v2 = e * 4 (0..1020, 32-way conflict-free)
     R4_DS_LOAD_B32       8,  2, 0                   ; K_mat[0][e]
     R4_DS_LOAD_B32       9,  2, 1024                ; K_mat[1][e]
     R4_DS_LOAD_B32       10, 2, 2048                ; K_mat[2][e]
@@ -385,7 +385,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     18, R_VSRC(18), 24
     R4_V_AND_B32_E32     16, R_VSRC(16), 18
 
-    ; Ballot directly into vcc_lo -> s65 = 32-bit active mask of this wave!
+    ; Ballot directly into vcc_lo -> s65 = 32-bit active mask of this wave
     R4_V_CMP_NE_U32_E32  19, 16                     ; vcc_lo = (v16 != 0xFFFFFFFF)
     R4_S_MOV_B32         65, S_VCC_LO               ; s65 = own wave active mask
 
@@ -480,7 +480,7 @@ times (256 - 64) db 0
     R4_S_SUB_CO_U32      31, 31, 20
     G1250_S_MAX_I32      31, 31, R_IMM(0)
 
-    ; Pass 3 (s[28..31] -> s[24..27], exact fixed point!)
+    ; Pass 3 (s[28..31] -> s[24..27], exact fixed point)
     R4_S_ADD_CO_U32      24, 12, 31
     R4_S_SUB_CO_U32      24, 24, 20
     G1250_S_MAX_I32      24, 24, R_IMM(0)           ; s24 = x[0]
@@ -536,7 +536,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     19, 19                     ; v19 = 0xFFFFFFFF (-1)
     R4_V_MOV_B32_E32     20, R_IMM(0)               ; v20 = 0x00000000 (0.0f)
 
-    ; 1. tile_local_e[my_total_tiles .. max_tiles-1] = -1 (GU/DN speculative-read guard!)
+    ; 1. tile_local_e[my_total_tiles .. max_tiles-1] = -1 (GU/DN speculative-read guard)
     R4_S_MOV_B32         24, 71
 .init_le_lp:
     R4_S_CMP_LT_U32      24, 62
@@ -568,7 +568,7 @@ times (256 - 64) db 0
 .init_tt_done:
 
     ; 3. tok_tile_slot[0..M*8-1] = -1, topk_ids[0..M*8-1] = -1, topk_weights[0..M*8-1] = 0.0f
-    ; (For M <= 8, M*8 <= 64 <= 256 -> single predicated pass, zero loop!)
+    ; (For M <= 8, M*8 <= 64 <= 256 -> single predicated pass, zero loop)
     R4_S_LSHL_B32        26, 55, R_IMM(3)           ; M * 8
     R4_V_CMP_GT_U32_E32  26, 3                      ; tid < M * 8?
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
@@ -590,11 +590,11 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        21, 64, R_IMM(1)           ; s21 = primary rank i = wave_id >> 1 (0..3)
     R4_S_AND_B32         22, 64, R_IMM(1)           ; s22 = half h = wave_id & 1 (0 or 1)
 
-    ; Only waves with primary rank i == my_rank or i == prev_rank can own experts on my_rank!
+    ; Only waves with primary rank i == my_rank or i == prev_rank can own experts on my_rank
     R4_S_CMP_EQ_U32      21, 54                     ; i == my_rank?
     R4_S_CBRANCH_SCC1    .own_compute_j
     R4_S_CMP_EQ_U32      21, 66                     ; i == prev_rank?
-    R4_S_CBRANCH_SCC0    .all_done                  ; other 4 waves exit immediately!
+    R4_S_CBRANCH_SCC0    .all_done                  ; other 4 waves exit immediately
 
 .own_compute_j:
     ; Select lo_mask of primary rank i (s21) -> lo_cnt if h==1, else 0 -> s23
@@ -609,7 +609,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      22, R_IMM(0)               ; h == 0?
     G1250_S_CSELECT_B32  23, R_IMM(0), 23           ; s23 = (h==0) ? 0 : popcnt(lo_mask_i)
 
-    ; Exact ordinal j within rank i's 64 experts in 1 instruction!
+    ; Exact ordinal j within rank i's 64 experts in 1 instruction
     G1250_V_MBCNT_LO_U32_B32 4, 65, 23              ; v4 = j (0..63)
 
     ; Local offset loc = (h << 5) + lane (0..63) -> v5
@@ -635,7 +635,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  7, 70, 4                   ; v7  = tile = stay_my + j
 
 .do_scatter:
-    R4_S_AND_SAVEEXEC_B32 26, 25                    ; activate ONLY owned active experts!
+    R4_S_AND_SAVEEXEC_B32 26, 25                    ; activate only owned active experts
     R4_S_CBRANCH_EXECZ   .scatter_done
 
     R4_V_MOV_B32_E32     21, R_IMM(0)               ; v21 = ord (0..7) -> becomes valid_cnt

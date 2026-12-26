@@ -4,7 +4,7 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_splitkv_merge_fp8.asm
 ; FlashDecoding LSE Merge for Batched DFlash2 GQA (d=128, n_q=8/16)
-; + Direct Per-Token Dynamic OCP FP8 E4M3 Quantization (or BF16 if out_scale==0)!
+; + Direct Per-Token Dynamic OCP FP8 E4M3 Quantization (or BF16 if out_scale==0)
 ; Stage 1b: 16-split Pass-1 scalar bursts + 8-split Pass-2 parallel B128 bursts
 ; (eliminates 96 serial waits at n_splits=32 -> 10 waits; bit-exact FP32 order).
 ; Target: gfx1250, Wave32, 256 (TP8) or 512 (TP4) threads/WG = 1 token
@@ -274,7 +274,7 @@ times (256 - 64) db 0
     %endrep
     R4_S_WAIT_KMCNT      0
 
-    ; Issue all non-empty O_part B128 loads in this 8-split block IN PARALLEL!
+    ; Issue all non-empty O_part B128 loads in this 8-split block IN PARALLEL
     G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     %assign _k 0
     %rep 8

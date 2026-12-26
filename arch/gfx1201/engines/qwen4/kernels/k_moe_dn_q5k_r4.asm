@@ -2,7 +2,7 @@
 ; qwen4/kernels/k_moe_dn_q5k_r4.asm - RDNA4 (gfx1201) R=4 MoE Down Q5_K (B=4)
 ; High-throughput B=4 kernel (K=512 = 2 super-blocks):
 ;   - R=4 rows/WG -> 512 WGs (8 WGs/CU across 64 CUs)
-;   - 16 lanes/SB -> BOTH super-blocks (K=512) processed in ONE pass (0 sb_loop!)
+;   - 16 lanes/SB -> BOTH super-blocks (K=512) processed in ONE pass (0 sb_loop)
 ;   - global_load_b128 for hdr, global_load_b64 for qh, qs, and x_q8
 ;   - x_q8 & topk_w preloaded ONCE per expert, reused across all 4 rows
 ;   - Double-buffered staggered s_wait_loadcnt 3 across rows R0, R1, R2, R3
@@ -140,7 +140,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      48, 8, 14
     R4_S_ADD_CO_CI_U32   49, 9, R_IMM(0)
 
-    ; Issue x_q8 loads + R0 + R1 simultaneously!
+    ; Issue x_q8 loads + R0 + R1 simultaneously
     R4_GLOBAL_LOAD_B64   12, 4, 48, 0               ; dx0, sx0
     R4_GLOBAL_LOAD_B64   16, 5, 48, 0               ; qx0[0..1]
     R4_GLOBAL_LOAD_B64   14, 4, 48, 40              ; dx1, sx1
@@ -153,25 +153,25 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   32, 2, 18, 0               ; R1 qh  -> B
     R4_GLOBAL_LOAD_B64   34, 3, 18, 0               ; R1 qs  -> B
     R4_S_WAIT_KMCNT      0
-    R4_S_WAIT_LOADCNT    3                          ; topk_w + x_q8 + R0 ready!
+    R4_S_WAIT_LOADCNT    3                          ; topk_w + x_q8 + R0 ready
 
     Q5K_DN_R4_COMPUTE    20, 24, 26, (48 + (%1) * 4 + 0)
 
     R4_GLOBAL_LOAD_B128  20, 1, 20, 0               ; R2 -> A
     R4_GLOBAL_LOAD_B64   24, 2, 20, 0
     R4_GLOBAL_LOAD_B64   26, 3, 20, 0
-    R4_S_WAIT_LOADCNT    3                          ; R1 ready!
+    R4_S_WAIT_LOADCNT    3                          ; R1 ready
 
     Q5K_DN_R4_COMPUTE    28, 32, 34, (48 + (%1) * 4 + 1)
 
     R4_GLOBAL_LOAD_B128  28, 1, 22, 0               ; R3 -> B
     R4_GLOBAL_LOAD_B64   32, 2, 22, 0
     R4_GLOBAL_LOAD_B64   34, 3, 22, 0
-    R4_S_WAIT_LOADCNT    3                          ; R2 ready!
+    R4_S_WAIT_LOADCNT    3                          ; R2 ready
 
     Q5K_DN_R4_COMPUTE    20, 24, 26, (48 + (%1) * 4 + 2)
 
-    R4_S_WAIT_LOADCNT    0                          ; R3 ready!
+    R4_S_WAIT_LOADCNT    0                          ; R3 ready
 
     Q5K_DN_R4_COMPUTE    28, 32, 34, (48 + (%1) * 4 + 3)
 %%skip_t:
@@ -202,7 +202,7 @@ times (256 - 64) db 0
 %assign _v (_v + 1)
 %endrep
 
-    ; Per-lane static offsets (16 lanes/SB -> 2 SBs = K=512 in 1 pass!)
+    ; Per-lane static offsets (16 lanes/SB -> 2 SBs = K=512 in 1 pass)
     ;   sb = lane >> 4 (0..1), l = lane & 15 (0..15), g = l >> 2 (0..3), p = l & 3 (0..3)
     R4_V_LSHRREV_B32_E32 36, R_IMM(4), 0            ; sb (0..1)
     R4_V_AND_B32_E32     37, R_IMM(15), 0           ; l (0..15)

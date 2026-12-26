@@ -7,7 +7,7 @@
 ; 1 WG = 64 threads (2 Wave32) = 1 token t = tgid (0..M-1):
 ; - Each thread copies 4 F32s (16B) for router_logits [0..255]
 ; - Each thread copies 8 F32s (32B) for preexp_local [256..767]
-; Zero LDS, zero barriers!
+; Zero LDS, zero barriers
 ;
 ; Kernarg (32B):
 ; +0x00: u64 router_out (f32[M, 256])

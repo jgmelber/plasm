@@ -2,18 +2,18 @@
 ; muse_spark/kernels/k_reduce_lamport_ag_norm_q4_1hop_b8.asm
 ; 1-Hop Direct 7-Peer Lamport 4-in-1 Super-Fused Pre-Expert Tail:
 ; Split-K Reduction (sk, pre_expert_proj slice [col_offset..+511])
-; + 1-Hop Zero-Barrier 8-GPU Lamport B128 BF16 AllGather (512 -> 4096, 1 RTT!)
+; + 1-Hop Zero-Barrier 8-GPU Lamport B128 BF16 AllGather (512 -> 4096, 1 RTT)
 ; + Zero-Centered pre_expert_norm (RMSNorm dim=4096, eps=1e-5, 32B LDS)
 ; + Dynamic OCP MXFP4 Quant (out_fp4 + out_scale, L1..60)
 ; AND/OR Optional RNE BF16 Output (out_bf16, L0/L61)
 ; Target: gfx1250, Wave32 on 1-hop full-mesh UALINK+DPX
 ;
 ; Exact same 144B kernarg ABI and g_lamp_ag512_inboxes layout as
-; k_reduce_lamport_ag_norm_q4_b8.asm (ZERO extra VRAM, 100% bitwise parity!).
+; k_reduce_lamport_ag_norm_q4_b8.asm (zero extra VRAM, 100% bitwise parity).
 ;
 ; Key Win vs 2-Level:
-; - Eliminates Phase 2 DPX forwarding hop & storecnt barrier -> 1 SINGLE RTT!
-; - Issues BOTH 16B loads (32B = 16 BF16s) in parallel inside a single spin loop!
+; - Eliminates Phase 2 DPX forwarding hop & storecnt barrier -> 1 SINGLE RTT
+; - Issues BOTH 16B loads (32B = 16 BF16s) in parallel inside a single spin loop
 ; - Total payload per GPU at B=8 is only 8 KiB (48 KiB UALINK + 8 KiB DPX).
 ;
 ; Launch:
@@ -272,7 +272,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; Pack 8 reduced F32s -> 4 sanitized BF16 dwords (v[16:19], RESERVED!)
+    ; Pack 8 reduced F32s -> 4 sanitized BF16 dwords (v[16:19], RESERVED)
     G1250_PACK_2F32_TO_BF16_SANITIZED 16, 32, 33, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 17, 34, 35, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 18, 36, 37, 4, 5, 28, 29, 30, 31
@@ -287,7 +287,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B128_SYS in parallel!)
+    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B128_SYS in parallel)
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 32, 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 34, 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 36, 0
@@ -298,7 +298,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 48, 0
 
     ; ========================================================================
-    ; Phase 2: Single-RTT Spin-Wait on OWN local inbox (BOTH 16B halves in parallel!)
+    ; Phase 2: Single-RTT Spin-Wait on OWN local inbox (BOTH 16B halves in parallel)
     ; ========================================================================
 .phase2:
     R4_S_WAIT_KMCNT      0

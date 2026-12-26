@@ -1,27 +1,27 @@
 ; ============================================================================
-; qwen4/kernels/k_qk_gqa_dense_b4.asm - CDNA3 (gfx942) Native B=4 ZERO-Grid-
-; Barrier Fused QK-RMSNorm + NeoX-RoPE + KV-Cache Store + QSA Indexer + Dense GQA!
+; qwen4/kernels/k_qk_gqa_dense_b4.asm - CDNA3 (gfx942) Native B=4 zero-Grid-
+; Barrier Fused QK-RMSNorm + NeoX-RoPE + KV-Cache Store + QSA Indexer + Dense GQA
 ;
 ; Native B=4 port of k_qk_gqa_dense_b8.asm for FP8 MTP_K=3 verify path:
 ;   Replaces BOTH KSLOT_QK_NORM_ROPE_IDX (4.0 us) AND KSLOT_GQA_IDX (9.0 us)
 ;   with ONE SINGLE DISPATCH in dense mode (g_idx_on == 0, base_pos < 2048),
-;   with ZERO grid barrier, ZERO ACT_ATTN_Q VRAM round-trip, and ZERO
-;   ACT_ATTN_GATE VRAM round-trip!
+;   with zero grid barrier, zero ACT_ATTN_Q VRAM round-trip, and zero
+;   ACT_ATTN_GATE VRAM round-trip
 ;
-; Architecture (block_x = 512 = 8 waves, 96 VGPRs, 9,280 B LDS -> 2 WGs/CU!):
+; Architecture (block_x = 512 = 8 waves, 96 VGPRs, 9,280 B LDS -> 2 WGs/CU):
 ;   - WGs 0..7    (8 WGs): KV-cache writers (4 tok x 2 kvh), bit-exact to
-;       k_qk_norm_rope.asm -DIDX -> writes K_cache[base_pos..+3] & V_cache!
+;       k_qk_norm_rope.asm -DIDX -> writes K_cache[base_pos..+3] & V_cache
 ;   - WGs 8..39   (20 active WGs, 4 tok x 5): QSA Indexer (IDX_Q + IDX_LAYER
-;       raw-K ring & pooled FP8 KC), bit-exact to k_qk_norm_rope.asm -DIDX!
+;       raw-K ring & pooled FP8 KC), bit-exact to k_qk_norm_rope.asm -DIDX
 ;   - WGs 40..40+MAX_NCH*64-1: High-occupancy 96-VGPR Rev 3B GQA WGs:
-;       * Inline Q RMSNorm + NeoX RoPE in Waves 0..3 -> LDS[L_Q] (0 VRAM!)
+;       * Inline Q RMSNorm + NeoX RoPE in Waves 0..3 -> LDS[L_Q] (0 VRAM)
 ;       * Split 0, Wave w (<= tok, w in 0..3): inline RMSNorm + RoPE + BF16_RNE
-;         of new K_in[w], V_in[w] -> wave-private LDS -> 1-key update (0 barrier!)
+;         of new K_in[w], V_in[w] -> wave-private LDS -> 1-key update (0 barrier)
 ;       * All splits scan historical K_cache/V_cache [0..base_pos-1] via 8-key
 ;         batched online softmax (COMPUTE_PAIR8, hi+lo BF16 Q dot2c + FP32 PV)
-;       * Gate read directly from Qcur_full[tok][qh] + 1024 (0 ACT_ATTN_GATE!)
+;       * Gate read directly from Qcur_full[tok][qh] + 1024 (0 ACT_ATTN_GATE)
 ;   Even at MAX_NCH=4 (nch=4): 8 + 20 + 256 = 284 active WGs <= 512 WGs capacity
-;   (2 WGs/CU x 256 CUs) -> ENTIRE dense attention runs in ONE wave!
+;   (2 WGs/CU x 256 CUs) -> ENTIRE dense attention runs in ONE wave
 ;
 ; Kernarg (128 B — identical offsets to k_qk_gqa_dense_b8.asm, +0x78 unused):
 ;   +0x00 u64 out        f32 [4][16][256]  (ACT_ATTN_OUT)
@@ -62,7 +62,7 @@ bits 64
 %endmacro
 
 %ifndef NCH1_LIM
-%define NCH1_LIM    256                 ; base_pos <= 256: nch=1 (92 active WGs, 0 WS trip!)
+%define NCH1_LIM    256                 ; base_pos <= 256: nch=1 (92 active WGs, 0 WS trip)
 %endif
 %ifndef NCH2_LIM
 %define NCH2_LIM    384                 ; 256 < base_pos <= 384: nch=2 (156 active WGs); >384: nch=4 (284 WGs)
@@ -72,14 +72,14 @@ bits 64
 %endif
 
 %define LDS_BYTES   9280
-%define L_O         0                   ; 8 waves * 1024 B = 8192 B (also wave-private K/V_new!)
+%define L_O         0                   ; 8 waves * 1024 B = 8192 B (also wave-private K/V_new)
 %define L_Q         8192                ; 1024 B Q_rot (8192..9215)
 %define L_ML        9216                ; 8 waves * 8 B = 64 B (9216..9279)
 
 %define WS_ML       0x1000              ; 64 * 4 * 8 B = 2048 B
 %define WS_O        0x10000             ; 64 * 4 * 1024 B = 256 KiB
 
-; ---- VGPR map for GQA path (96 VGPRs -> 5 waves/SIMD = 2 WGs/CU!) ----
+; ---- VGPR map for GQA path (96 VGPRs -> 5 waves/SIMD = 2 WGs/CU) ----
 %define V_TID       0
 %define V_LANE      1
 %define V_KG        2
@@ -582,7 +582,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_MOV_B64         16, 6                      ; s[16:17] = ws
 
-    ; Adaptive nch in {1, 2, 4} based on base_pos (s14) -> s25!
+    ; Adaptive nch in {1, 2, 4} based on base_pos (s14) -> s25
     C4_S_MOV_B32         25, R_IMM(MAX_NCH)
 %if MAX_NCH >= 2
     C4_S_MOV_B32_LIT     50, NCH2_LIM
@@ -633,7 +633,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B32      V_T1, V_T0, L_Q
     C4_S_MOV_B64         S_EXEC, 52
     C4_S_WAITCNT_LGKMCNT 0
-    C4_S_BARRIER                                    ; Barrier 1: 4 wave sums ready!
+    C4_S_BARRIER                                    ; Barrier 1: 4 wave sums ready
 
     C4_V_MOV_B32         V_T1, R_IMM(0)
     C4_DS_READ_B128      (V_V0 + 0), V_T1, L_Q
@@ -677,7 +677,7 @@ times (256 - 64) db 0
 .q_write_lds:
     C4_DS_WRITE_B32      V_KA0, V_S0, L_Q
     C4_S_WAITCNT_LGKMCNT 0
-    C4_S_BARRIER                                    ; Barrier 2: Q_rot ready in LDS[L_Q]!
+    C4_S_BARRIER                                    ; Barrier 2: Q_rot ready in LDS[L_Q]
     C4_S_BRANCH          .q_load_all_waves
 
 .q_idle_waves:
@@ -918,7 +918,7 @@ times (256 - 64) db 0
     COMPUTE_STEP4_MASKED
 
 ; ============================================================================
-; Step D: Epilogue (8-wave LDS merge + 1-burst <=4-way split-K + Direct Gate!)
+; Step D: Epilogue (8-wave LDS merge + 1-burst <=4-way split-K + Direct Gate)
 ; ============================================================================
 .wave_reduce:
 %assign _elem 0
@@ -1019,7 +1019,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      25, R_IMM(1)
     C4_S_CBRANCH_SCC1    .final_norm_store
 
-    ; Split-K Phase 2 (<= 4-way 1-burst merge for 64 q_ids!)
+    ; Split-K Phase 2 (<= 4-way 1-burst merge for 64 q_ids)
     C4_S_LSHL_B32        50, 19, R_IMM(2)
     C4_S_ADD_U32         50, 50, 18
     C4_S_LSHL_B32        51, 50, R_IMM(10)

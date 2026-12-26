@@ -8,7 +8,7 @@
 ;   - topk_w[k] = (win_score[k] / (sum8 + 1e-20f)) * 2.5f
 ;   - EP2 local-expert mask: local_id = (id in [lo, hi)) ? (id - lo) : -1
 ;
-; 1 Wave32 (32 lanes), 9 experts per lane (32 * 9 = 288 exact!).
+; 1 Wave32 (32 lanes), 9 experts per lane (32 * 9 = 288 exact).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 local_ids_out    (i32[8])

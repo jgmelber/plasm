@@ -4,7 +4,7 @@
 ; Fuses D3_O (M=1..8, N=8192, K=2048, SPLITS=4) + exact-order FP32 Split-K
 ; reduction ((((s0 + s1) + s2) + s3)) + RNE BF16 pack + -0.0 (0x8000) sentinel
 ; sanitization + 128B-aligned 3-peer B128_SYS push to rs_inbox[p] + local write
-; to local_out[my_rank]. Eliminates 1.0 MiB sk_partials global write/read!
+; to local_out[my_rank]. Eliminates 1.0 MiB sk_partials global write/read
 ;
 ; Bit-exactness invariants:
 ;   1. Every (subtile t=0..3, split s=0..3) wave runs the exact same 8-step
@@ -249,7 +249,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Waves 0..M-1 each reduce 1 row (64 cols = 128B BF16) using lanes 0..7 (8 x 16B = 128B!)
+    ; Waves 0..M-1 each reduce 1 row (64 cols = 128B BF16) using lanes 0..7 (8 x 16B = 128B)
     R4_S_CMP_LT_U32      60, 10
     R4_S_CBRANCH_SCC0    .exit
 

@@ -4,12 +4,12 @@
 ; Causal B=8 GQA verify for Meta Muse Spark (TP8: 16 Q / 2 KV, TP4: 32 Q / 4 KV,
 ; GQA ratio = 8, head_dim = 64, SWA window = 2048 vs full causal) with:
 ; 1. Online-softmax scaled dot-product GQA attention (scale = 1/sqrt(64) = 0.125f)
-; 2. Fused per-head weightless O-Norm (head_dim = 64, eps = 1e-5, ZERO LDS)
+; 2. Fused per-head weightless O-Norm (head_dim = 64, eps = 1e-5, zero LDS)
 ; 3. Fused sigmoid(attn_gate) multiplication
 ; 4. Fused round-to-nearest-even BF16 pack written directly to out_bf16[B, q_heads_pg*64]
 ;
 ; Eliminates both k_attn_gate_muse AND k_f32_to_bf16 before o_proj (-124 dispatches/step).
-; 1 Wave32 (block_x=32) per (tok, q_head), ZERO LDS:
+; 1 Wave32 (block_x=32) per (tok, q_head), zero LDS:
 ; - Lane l (0..31) owns adjacent head_dim pair (2*l, 2*l + 1)
 ; - Stores 1 packed u32 (2x BF16) per lane via R4_GLOBAL_STORE_B32
 ;
@@ -158,7 +158,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 7            ; v4 = o0
     R4_V_MUL_F32_E32     5, R_VSRC(5), 7            ; v5 = o1
 
-    ; Fused per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, ZERO LDS)
+    ; Fused per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, zero LDS)
     R4_V_MUL_F32_E32     12, R_VSRC(4), 4           ; v12 = o0^2
     R4_V_FMAC_F32_E32    12, R_VSRC(5), 5           ; v12 = o0^2 + o1^2
     R4_WAVE32_SUM_F32    12, 13                     ; lane 0 = sum_sq across all 64 dims

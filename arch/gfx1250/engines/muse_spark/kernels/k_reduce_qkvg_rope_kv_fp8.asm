@@ -7,7 +7,7 @@
 ; Mirrors k_reduce_qkvg_rope_kv_bf16.asm (identical 64B kernarg ABI, grid_x,
 ; block_x=32, lds=0, IB-patchable base_pos at +0x28), writing 64B/head OCP
 ; FP8 E4M3FN (exp_bias=7, max=448.0f, exact RNE + subnormals) into kv_cache_k
-; and kv_cache_v (2x KV memory bandwidth reduction vs BF16!).
+; and kv_cache_v (2x KV memory bandwidth reduction vs BF16).
 ;
 ; Also supports B=1, sk=1 prefill when attn_gate == 0 (Gate chunks exit early).
 ;
@@ -309,7 +309,7 @@ times (256 - 64) db 0
 
     ; ------------------------------------------------------------------------
     ; Exact OCP E4M3FN F32 -> u8 + zero-LDS ds_bpermute repack to 4B/lane on
-    ; lanes 0..15 -> 1 single coalesced 64B GLOBAL_STORE_B32!
+    ; lanes 0..15 -> 1 single coalesced 64B GLOBAL_STORE_B32
     ; ------------------------------------------------------------------------
 .pack_and_store_kv:
     R4_S_MOV_B32_LIT     20, 0x7FFFFFFF             ; abs mask

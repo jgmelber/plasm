@@ -7,16 +7,16 @@
 //     64x128 tile, 8 waves (256 threads = 2x4 wave grid), 18,960 B LDS, and <= 112 VGPRs.
 //   - Identical K-loop to big2d v2 (zero regression on EPI_NONE kernels).
 //   - NEW fast path for kslices == 1 && epi.mode != EPI_NONE:
-//       * ZERO global y reads/writes/zeroing (saves ~7.56 GB/step HBM4 traffic at M=1024!).
-//       * ZERO B_COUNTERS atomics and ZERO wg_barrier() in epilogue!
+//       * zero global y reads/writes/zeroing (saves ~7.56 GB/step HBM4 traffic at M=1024).
+//       * zero B_COUNTERS atomics and zero wg_barrier() in epilogue
 //       * Reuses dead double-buffer half s_x_raw[buf ^ 1] (9,216 B) with disjoint per-wave
 //         XOR-swizzled intra-wave LDS transposes (intra-wave s_wait_dscnt 0 only):
 //           - EPI_PUSH:  16x16 u32/wave = 1,024 B/wave (8 waves = 8,192 B <= 9,216 B),
 //                        0 bank conflicts on ds_store_b128 + ds_load_b32, coalesced 64-byte
-//                        (16-dword) SCOPE_SYS bursts per row!
+//                        (16-dword) SCOPE_SYS bursts per row
 //           - EPI_MXFP8 / EPI_QROPE: 16x8 u32/wave = 512 B/wave (8 waves = 4,096 B <= 9,216 B),
 //                        0 bank conflicts on ds_store_b64 + ds_load_b32, coalesced 32-byte
-//                        global_store_b32 bursts + 1-byte E8M0 scale stores!
+//                        global_store_b32 bursts + 1-byte E8M0 scale stores
 //   - Preserves kslices > 1 atomic split-K + dsv41_gemm_epilogue fallback and EPI_NONE (f32/bf16).
 #include <hip/hip_runtime.h>
 #include <stdint.h>
@@ -96,19 +96,19 @@ static __device__ inline __attribute__((always_inline)) void epi_push_subtile(
     }
 
     // Intra-wave XOR-swizzled LDS transpose: 16 rows x 16 u32/wave = 1,024 B/wave (8,192 B <= 9,216 B).
-    // phys_chunk = chunk ^ ((r >> 1) & 3) -> 0 bank conflicts on BOTH ds_store_b128 AND ds_load_b32!
+    // phys_chunk = chunk ^ ((r >> 1) & 3) -> 0 bank conflicts on BOTH ds_store_b128 AND ds_load_b32
     const int swz = (r & 6) >> 1;
     const int c0  = (rd_half ^ swz) << 2;
     const int c1  = ((2 + rd_half) ^ swz) << 2;
     *reinterpret_cast<i32x4*>(sp + (r << 4) + c0) = i32x4{(int)w0[0], (int)w0[1], (int)w0[2], (int)w0[3]};
     *reinterpret_cast<i32x4*>(sp + (r << 4) + c1) = i32x4{(int)w1[0], (int)w1[1], (int)w1[2], (int)w1[3]};
 
-    // Drain this wave's LDS stores before reading transposed rows (intra-wave only, no wg_barrier!)
+    // Drain this wave's LDS stores before reading transposed rows (intra-wave only, no wg_barrier)
     asm volatile("s_wait_dscnt 0" ::: "memory");
 
     // Coalesced 64-byte SCOPE_SYS bursts:
-    //   lanes 0..15  -> row m_sub + rp,     dwords 0..15 (64 contiguous bytes!)
-    //   lanes 16..31 -> row m_sub + rp + 1, dwords 0..15 (64 contiguous bytes!)
+    //   lanes 0..15  -> row m_sub + rp,     dwords 0..15 (64 contiguous bytes)
+    //   lanes 16..31 -> row m_sub + rp + 1, dwords 0..15 (64 contiguous bytes)
     const int dw      = lane & 15;
     const int row_sub = lane >> 4;
 
@@ -201,7 +201,7 @@ static __device__ inline __attribute__((always_inline)) void epi_quant_subtile(
 
     // Intra-wave XOR-swizzled LDS transpose for 4x coalesced 32-byte global_store_b32:
     //   16 rows x 8 u32/wave = 512 B/wave (8 waves = 4,096 B <= 9,216 B s_dead).
-    //   phys_col = col ^ ((r & 12) >> 1) -> 0 bank conflicts on BOTH ds_store_b64 AND ds_load_b32!
+    //   phys_col = col ^ ((r & 12) >> 1) -> 0 bank conflicts on BOTH ds_store_b64 AND ds_load_b32
     const int swz = (r & 12) >> 1;
     const int c0  = (rd_half << 1) ^ swz;
     const int c1  = (4 + (rd_half << 1)) ^ swz;
@@ -226,9 +226,9 @@ static __device__ inline __attribute__((always_inline)) void epi_quant_subtile(
     }
 }
 
-// In-register + intra-wave coalesced LDS-transpose fused epilogue for kslices == 1 (ZERO global y touch!).
+// In-register + intra-wave coalesced LDS-transpose fused epilogue for kslices == 1 (zero global y touch).
 // Each wave owns 32 rows (mt = 0..1 of 16 rows) x 32 cols.
-// s_dead points to s_x_raw[buf ^ 1] (9,216 B, dead since last wg_barrier -> ZERO WAR hazard, ZERO wg_barrier!).
+// s_dead points to s_x_raw[buf ^ 1] (9,216 B, dead since last wg_barrier -> zero WAR hazard, zero wg_barrier).
 static __device__ inline __attribute__((always_inline)) void epi_inreg_ks1(
     const dsv41_gemm_kargs& a, const f32x8 acc[2][2],
     uint32_t* s_dead, int wave, int g, int n_wave, int m_wave, int m_end, int lane) {
@@ -306,7 +306,7 @@ void dsv41_gemm_mxfp8_big2d_v3(dsv41_gemm_kargs a) {
         for (int t = 0; t < 2; ++t)
             acc[mt][t] = f32x8{0, 0, 0, 0, 0, 0, 0, 0};
 
-    // Cooperative X load offsets (relative to slab m0, strictly 32-bit unsigned <= 63*ldx + 112!)
+    // Cooperative X load offsets (relative to slab m0, strictly 32-bit unsigned <= 63*ldx + 112)
     const int wr_row0   = tid >> 3;         // 0..31
     const int wr_row1   = wr_row0 + 32;     // 32..63
     const int wr_col    = tid & 7;          // 0..7
@@ -334,10 +334,10 @@ void dsv41_gemm_mxfp8_big2d_v3(dsv41_gemm_kargs a) {
         }
         wg_barrier();
 
-        // Main pipelined K-loop (keep unroll=1 to stay <= 112 VGPRs for 2x occupancy!)
+        // Main pipelined K-loop (keep unroll=1 to stay <= 112 VGPRs for 2x occupancy)
 #pragma nounroll
         for (int s = s_begin; s + 1 < s_end; ++s) {
-            // 1. Cached global loads for plane W(s) & sw (all issued before any wait!)
+            // 1. Cached global loads for plane W(s) & sw (all issued before any wait)
             const i32x4* p0 = reinterpret_cast<const i32x4*>(wp0 + lane_off);
             const i32x4 w00 = p0[0], w01 = p0[32], w02 = p0[64], w03 = p0[96];
             const i32x16 bw0 = i32x16{w00[0], w00[1], w00[2], w00[3], w01[0], w01[1], w01[2], w01[3],
@@ -350,7 +350,7 @@ void dsv41_gemm_mxfp8_big2d_v3(dsv41_gemm_kargs a) {
 
             int sw = *reinterpret_cast<const int*>(ws_p);
 
-            // 2. Prefetch X(s+1) into temp VGPRs AFTER W(s) so FIFO loadcnt doesn't stall WMMAs!
+            // 2. Prefetch X(s+1) into temp VGPRs AFTER W(s) so FIFO loadcnt doesn't stall WMMAs
             x_s  += 128;
             xs_s += 4;
             const i32x4 px0 = *reinterpret_cast<const i32x4*>(x_s + x_off0);
@@ -360,7 +360,7 @@ void dsv41_gemm_mxfp8_big2d_v3(dsv41_gemm_kargs a) {
                 pxs = *reinterpret_cast<const int*>(xs_s + xs_off);
             }
 
-            // 3. Pin sw in VGPR (gfx1250 rule) right before WMMA (after all global loads are issued!)
+            // 3. Pin sw in VGPR (gfx1250 rule) right before WMMA (after all global loads are issued)
             asm volatile("" : "+v"(sw));
 
             // 4. Read X(s) from LDS[buf] and run 4 WMMAs
@@ -406,7 +406,7 @@ void dsv41_gemm_mxfp8_big2d_v3(dsv41_gemm_kargs a) {
             wg_barrier();
         }
 
-        // Epilogue K-step (s = s_end - 1): reads s_x_raw[buf]; s_x_raw[buf ^ 1] is DEAD!
+        // Epilogue K-step (s = s_end - 1): reads s_x_raw[buf]; s_x_raw[buf ^ 1] is DEAD
         {
             const i32x4* p0 = reinterpret_cast<const i32x4*>(wp0 + lane_off);
             const i32x4 w00 = p0[0], w01 = p0[32], w02 = p0[64], w03 = p0[96];
@@ -523,7 +523,7 @@ void dsv41_gemm_mxfp8_big2d_v3(dsv41_gemm_kargs a) {
     if (!s_last) return;
     __builtin_amdgcn_fence(__ATOMIC_ACQUIRE, "agent");
 
-    // Each wave_n pair (64 threads: tid64 = wave_m*32 + lane) handles its own 32-col slice n_wave!
+    // Each wave_n pair (64 threads: tid64 = wave_m*32 + lane) handles its own 32-col slice n_wave
     const int tid64 = (wave_m << 5) | lane;
     dsv41_gemm_epilogue(&a.epi, reinterpret_cast<float*>(a.y), a.y_g, a.ldy, m0, m_end, a.N, g, n_wave, tid64, 64);
 }

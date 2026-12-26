@@ -5,7 +5,7 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_df_concat_q8.asm
 ; Concatenates 5 tapped target layers [5, 256, 6656] F32 -> Q8_1 [B, 33280]
-; for DFlash-2 fc.weight [6656, 33280] Q4_K injection!
+; for DFlash-2 fc.weight [6656, 33280] Q4_K injection
 ;
 ; Kernarg (32B):
 ;   +0x00: u64 out_q8   (Q8_1[B, 1040], stride 41600 B)

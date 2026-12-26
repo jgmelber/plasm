@@ -3,8 +3,8 @@
 ; Fused Grouped MoE gate_proj + up_proj + SwiGLU MXFP4 WMMA Kernel
 ;
 ; Computes BOTH gate_proj AND up_proj AND in-register SwiGLU for ALL active
-; local routed experts (slot = 0..7) in a SINGLE PM4 dispatch with ZERO host
-; readback of topk_ids and ZERO intermediate HBM4 round-trip!
+; local routed experts (slot = 0..7) in a SINGLE PM4 dispatch with zero host
+; readback of topk_ids and zero intermediate HBM4 round-trip
 ;
 ; gate[slot, m, n] = A[m, :] * Wg[e_local, n, :]^T
 ; up[slot, m, n] = A[m, :] * Wu[e_local, n, :]^T

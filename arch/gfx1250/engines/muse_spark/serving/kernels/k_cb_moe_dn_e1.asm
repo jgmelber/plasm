@@ -6,15 +6,15 @@
 ;
 ; Compile-time ablation switches (-D...):
 ;   BANK_OPT  : 0 (baseline WS_PAD=0 128B -> 64 x 16-way bank-conflicting ds_load_b32)
-;               1 (LDS WS_PAD=1 144B + packed 8 x ds_load_b128 -> 0 bank conflicts!
+;               1 (LDS WS_PAD=1 144B + packed 8 x ds_load_b128 -> 0 bank conflicts
 ;                  lanes 0..15=sub0 / 16..31=sub1, broadcast via v_permlane16_swap_b32;
-;                  44,032 B LDS <= 64 KiB, 1024 -> 32 scale LDS cycles = 32x cut!)
+;                  44,032 B LDS <= 64 KiB, 1024 -> 32 scale LDS cycles = 32x cut)
 ;               2 (packed dedup VGPR 8 x global_load_b128 -> 0 ds_load_b32, 0 bank conflicts,
-;                  0 duplicate lanes, 0 scale TDM, 34,816 B LDS!)
+;                  0 duplicate lanes, 0 scale TDM, 34,816 B LDS)
 ;   DSWAIT    : 0 (baseline 2 B-bufs, 64 x s_wait_dscnt across K=4096)
 ;               1 (4 B-bufs, 32 x s_wait_dscnt [-50%], 2x deeper LDS flight + early TDM reissue)
 ;   HOIST_TDM : 0 (baseline prologue)
-;               1 (hoist Stage 0/1 TDM issue before offset setup; max queued TDMs <= 3!)
+;               1 (hoist Stage 0/1 TDM issue before offset setup; max queued TDMs <= 3)
 ;   USE_ADD64 : 0 (paired s_add_co_u32 + s_add_co_ci_u32)
 ;               1 (native gfx1250 s_add_nc_u64 -> -72 SALU in K-loop + prologue)
 ;   EP_FAST   : 0 (baseline 16-iter epilogue)
@@ -22,7 +22,7 @@
 ;
 ; Identity invariant:
 ;   BANK_OPT=0, DSWAIT=0, HOIST_TDM=0, USE_ADD64=0, EP_FAST=0 assembles
-;   BYTE-FOR-BYTE identically to active v12 k_cb_moe_dn_mxfp4_persist_tk512.bin!
+;   BYTE-FOR-BYTE identically to active v12 k_cb_moe_dn_mxfp4_persist_tk512.bin
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -96,14 +96,14 @@ bits 64
 %elif BANK_OPT == 1
     %define WS_PRELOAD_OFF      (2 * W_STAGE_BYTES)             ; 17408 B
     ; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=128B (enc=4), pad=16B (enc=3) -> 144B row stride
-    ; 144B = 36 dwords = 4 mod 32 banks -> ds_load_b128 across 8-lane quarter-waves hits ALL 32 banks (0 conflicts!)
+    ; 144B = 36 dwords = 4 mod 32 banks -> ds_load_b128 across 8-lane quarter-waves hits ALL 32 banks (0 conflicts)
     %define WS_PRE_ROW_STRIDE   144
     %define WS_PRE_SUB_BYTES    (16 * 144)                      ; 2304 B
     %define WS_PRE_MAT_BYTES    (ROWS_PER_WAVE * 144)           ; 4608 B
     %define WS_PRE_D1_DW0       0x07100000
     %define WAVE_LDS_BYTES      (WS_PRELOAD_OFF + WS_PRE_MAT_BYTES) ; 22016 B -> 44032 B/WG
 %elif BANK_OPT == 2
-    ; Zero scale LDS: 2 * 2 * 32 * 272 = 34816 B/WG (34 KiB -> 9 WGs/CU!)
+    ; Zero scale LDS: 2 * 2 * 32 * 272 = 34816 B/WG (34 KiB -> 9 WGs/CU)
     %define WAVE_LDS_BYTES      (2 * W_STAGE_BYTES)             ; 17408 B -> 34816 B/WG
 %else
     %error "BANK_OPT must be 0, 1, or 2"
@@ -181,7 +181,7 @@ bits 64
 ; Packed deduplicated VGPR B-scale load: v6 = (tid & 31) * 128
 ;   Lanes  0..15 load subtile 0 (n_base + 0..15,  kh=0..3 = 16 B)
 ;   Lanes 16..31 load subtile 1 (n_base + 16..31, kh=0..3 = 16 B)
-;   ONLY 1 x global_load_b128 per K=512 stage (= 8 loads total across K=4096!)
+;   only 1 x global_load_b128 per K=512 stage (= 8 loads total across K=4096)
 %macro PREFETCH_SC_PACKED 1 ; base_vreg (64 or 68)
     R4_GLOBAL_LOAD_B128  (%1), 6, 12, 0
 %if USE_ADD64 != 0
@@ -292,11 +292,11 @@ bits 64
 %endmacro
 
 %elif BANK_OPT == 1 && DSWAIT == 0
-; --- Case B: Zero-bank-conflict LDS WS_PAD=1 (144B) + packed 8 x ds_load_b128 (0 conflicts!) ---
+; --- Case B: Zero-bank-conflict LDS WS_PAD=1 (144B) + packed 8 x ds_load_b128 (0 conflicts) ---
 %macro CONSUME_TDM_STAGE 2 ; stage_idx, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (56 + (%1)), 5
 
-    ; --- kh = 0: Load ALL 4 kh scales for BOTH subtiles in 1 bank-conflict-free ds_load_b128! ---
+    ; --- kh = 0: Load ALL 4 kh scales for BOTH subtiles in 1 bank-conflict-free ds_load_b128 ---
     R4_DS_LOAD_B128      64, 8, 0                   ; v[64:67] = [Ws_sub0 (0..15) | Ws_sub1 (16..31)]
     R4_DS_LOAD_B128      18, 7, 0
     R4_DS_LOAD_B128      22, 7, 16
@@ -510,7 +510,7 @@ bits 64
     R4_DS_LOAD_B32       63, 8, (_WS1 + 4)
 
     R4_S_WAIT_LOADCNT    3
-    R4_S_WAIT_DSCNT      6                          ; kh=0 (6) done; kh=1 (6) in flight!
+    R4_S_WAIT_DSCNT      6                          ; kh=0 (6) done; kh=1 (6) in flight
     R4_V_PERM_B32        9,  R_VSRC(9),  R_VSRC(9),  23
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 10, 18, 36, 9, 34
@@ -528,7 +528,7 @@ bits 64
     PREFETCH_A_KH0
 
     R4_S_WAIT_LOADCNT    3
-    R4_S_WAIT_DSCNT      6                          ; kh=1 (6) done; kh=2 (6) in flight!
+    R4_S_WAIT_DSCNT      6                          ; kh=1 (6) done; kh=2 (6) in flight
     R4_V_PERM_B32        60, R_VSRC(60), R_VSRC(60), 23
     R4_V_PERM_B32        62, R_VSRC(62), R_VSRC(62), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 52, B2_VREG, 36, 60, 62
@@ -546,16 +546,16 @@ bits 64
     PREFETCH_A_KH1
 
     R4_S_WAIT_LOADCNT    3
-    R4_S_WAIT_DSCNT      6                          ; kh=2 (6) done; kh=3 (6) in flight!
+    R4_S_WAIT_DSCNT      6                          ; kh=2 (6) done; kh=3 (6) in flight
     R4_V_PERM_B32        9,  R_VSRC(9),  R_VSRC(9),  23
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 10, 18, 36, 9, 34
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 10, 26, 44, 9, 35
 
-    ; --- kh = 3: Drain ALL DS, reissue TDM early (before BOTH WMMAs!), consume kh=3 ---
+    ; --- kh = 3: Drain ALL DS, reissue TDM early (before BOTH WMMAs), consume kh=3 ---
     R4_S_WAIT_LOADCNT    0
-    R4_S_WAIT_DSCNT      0                          ; ALL stage DS reads DONE!
+    R4_S_WAIT_DSCNT      0                          ; ALL stage DS reads DONE
 %if (%2) != 0
     ISSUE_TDM_STAGE      %1
 %endif
@@ -568,7 +568,7 @@ bits 64
 %endmacro
 
 %elif BANK_OPT == 1 && DSWAIT != 0
-; --- Case E: Zero-bank-conflict LDS 8 x ds_load_b128 + 4-buffer batched DS (32 waits!) ---
+; --- Case E: Zero-bank-conflict LDS 8 x ds_load_b128 + 4-buffer batched DS (32 waits) ---
 %macro CONSUME_TDM_STAGE 2 ; stage_idx, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (56 + (%1)), 5
 
@@ -587,7 +587,7 @@ bits 64
     R4_DS_LOAD_B128      (B3_VREG + 4), 7, (W_SUBTILE_BYTES + 80)
 
     R4_S_WAIT_LOADCNT    3
-    R4_S_WAIT_DSCNT      4                          ; Ws(1) + kh=0(4) done; kh=1(4) in flight!
+    R4_S_WAIT_DSCNT      4                          ; Ws(1) + kh=0(4) done; kh=1(4) in flight
     R4_V_PERM_B32        9,  R_VSRC(9),  R_VSRC(9),  23
     R4_V_PERM_B32        64, R_VSRC(64), R_VSRC(64), 23
     R4_V_MOV_B32_E32     35, R_VSRC(64)
@@ -645,7 +645,7 @@ bits 64
 %endmacro
 
 %else ; BANK_OPT == 2 && DSWAIT != 0
-; --- Case F: Packed dedup VGPR 8 x global_load_b128 + 4-buffer batched DS (32 waits, 34816 B LDS!) ---
+; --- Case F: Packed dedup VGPR 8 x global_load_b128 + 4-buffer batched DS (32 waits, 34816 B LDS) ---
 %macro CONSUME_TDM_STAGE_VGPR 4 ; stage_idx, reissue_flag, sc_cur, prefetch_next_sc
     %if (%3) == 64
         %define _SC_NXT  68
@@ -945,7 +945,7 @@ times (256 - 64) db 0
 %endif
 
 %if HOIST_TDM != 0
-    ; Hoist Stage 0 & Stage 1 TDMs BEFORE vector offset setup (max queued = 3 for LDS scales, 2 for VGPR!)
+    ; Hoist Stage 0 & Stage 1 TDMs BEFORE vector offset setup (max queued = 3 for LDS scales, 2 for VGPR)
     R4_S_MOV_B32_LIT     62, K_STAGE_W_BYTES
 %if USE_ADD64 != 0
     R4_S_MOV_B32         63, R_IMM(0)
@@ -955,7 +955,7 @@ times (256 - 64) db 0
 %if BANK_OPT == 2
     R4_V_AND_B32_E32     6, R_IMM(31), 0
     R4_V_LSHLREV_B32_E32 6, R_IMM(7), 6             ; v6 = (tid & 31) * 128
-    PREFETCH_SC_PACKED   64                         ; SC[0] (1 x b128) overlapped with offset setup!
+    PREFETCH_SC_PACKED   64                         ; SC[0] (1 x b128) overlapped with offset setup
 %endif
     ; Use s61 as scratch to preserve s[62:63] = {256, 0}!
     R4_S_SUB_CO_U32      61, S_VALID_M, R_IMM(1)

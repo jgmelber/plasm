@@ -1,9 +1,9 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q8_b4_fast.asm - RDNA4 (gfx1201) 2-Wave b128 B=4 Q8_0
-; block_x = 64 (2 Wave32s): 64 lanes x 1 Q8_0 block (32 elems) = 2048 elems/iter!
-;   - ZERO K-loop for K=2048 (ssm_beta_alpha)
-;   - Only 4 iters for K=8192 (HC down_inject, 4x fewer iters vs k_gemv_q8_b4!)
-;   - global_load_b128 for weights & Q8_1 activations, 48 VGPRs (max occupancy!)
+; block_x = 64 (2 Wave32s): 64 lanes x 1 Q8_0 block (32 elems) = 2048 elems/iter
+;   - zero K-loop for K=2048 (ssm_beta_alpha)
+;   - Only 4 iters for K=8192 (HC down_inject, 4x fewer iters vs k_gemv_q8_b4)
+;   - global_load_b128 for weights & Q8_1 activations, 48 VGPRs (max occupancy)
 ;   - 32 bytes LDS (1 barrier at end to combine Wave 0 + Wave 1)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b4.asm):
@@ -85,7 +85,7 @@ times (256 - 64) db 0
 
     R4_V_CVT_F32_F16_E32 14, R_VSRC(14)
 
-    ; Compute Token 0, then issue Token 2 loads while computing Token 1!
+    ; Compute Token 0, then issue Token 2 loads while computing Token 1
     Q8_B128_2W_TOK       1, 24, 26, 30
     R4_GLOBAL_LOAD_B32   24, 10, 20, 0              ; dx2
     R4_GLOBAL_LOAD_B128  26, 10, 20, 8              ; qx2_lo

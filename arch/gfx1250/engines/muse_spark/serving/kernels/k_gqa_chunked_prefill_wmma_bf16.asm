@@ -5,15 +5,15 @@
 ; Target: gfx1250, Wave32
 ;
 ; Architecture:
-; - 1 WG = 8 Q tokens (tok_base = m_block * 8) x 1 KV head (all 8 Q heads!)
+; - 1 WG = 8 Q tokens (tok_base = m_block * 8) x 1 KV head (all 8 Q heads)
 ; - 8 Wave32s/WG (block_x = 256): wave_id = 0..7 handles Q head kv_h*8 + wave_id
-; across 8 Q tokens in exact 2-term BF16 WMMA (<= 1 BF16 ULP vs FP64!).
+; across 8 Q tokens in exact 2-term BF16 WMMA (<= 1 BF16 ULP vs FP64).
 ; - 8x L1 KV cache reuse across the 8 Q heads sharing each 32-token KV tile.
 ; - Reads paged K/V via block_table_row[(t >> 4) & page_idx_mask] (seamless
-; RadixAttention prefix cache hits + newly scattered chunk pages!).
+; RadixAttention prefix cache hits + newly scattered chunk pages).
 ; - Causal early-exit at t_max_end = prefix_len + min(tok_base + 7, M - 1) + 1
 ; (2x FLOP/BW savings on cold prefill) + SWA window=2048 lower-bound clamp.
-; - ZERO S_BARRIER instructions in the entire kernel! Each wave uses its own
+; - zero S_BARRIER instructions in the entire kernel. Each wave uses its own
 ; 2304 B private LDS for 2-slot V-transpose and intra-wave epilogue.
 ;
 ; Kernarg (96B, 16B aligned):
@@ -192,7 +192,7 @@ bits 64
 .off_done_%1:
 %endmacro
 
-; 104 VGPRs, 64 SGPRs, 18432 B LDS (zero barriers!)
+; 104 VGPRs, 64 SGPRs, 18432 B LDS (zero barriers)
 GFX1250_KERNEL_DESC 256, 96, LDS_BYTES, 104, 0, 0x80
 times (256 - 64) db 0
 
@@ -446,9 +446,9 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     15, 29                     ; -inf
     %assign _j 0
     %rep 16
-    R4_V_CMP_LT_U32_E32  R_VSRC(10), 14             ; vcc = (v_qpos < k_pos) -> causal mask!
+    R4_V_CMP_LT_U32_E32  R_VSRC(10), 14             ; vcc = (v_qpos < k_pos) -> causal mask
     R4_V_CNDMASK_B32_E32 (64 + _j), R_VSRC(64 + _j), 15
-    R4_V_CMP_LT_U32_E32  R_VSRC(14), 11             ; vcc = (k_pos < v_tstart) -> SWA mask!
+    R4_V_CMP_LT_U32_E32  R_VSRC(14), 11             ; vcc = (k_pos < v_tstart) -> SWA mask
     R4_V_CNDMASK_B32_E32 (64 + _j), R_VSRC(64 + _j), 15
     R4_V_ADD_NC_U32_E32  14, R_IMM(1), 14
     %assign _j _j + 1

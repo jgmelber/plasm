@@ -1,14 +1,14 @@
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_preexp_norm_q4_local_b8.asm
 ; Pure-Local 8-WG Split-K Reduce + Pre-Expert Norm + MXFP4/BF16 Tail
-; (ZERO Lamport P2P / ZERO SCOPE_SYS — paired with replicated pre_expert_proj!)
+; (zero Lamport P2P / zero SCOPE_SYS — paired with replicated pre_expert_proj)
 ; Target: gfx1250, Wave32
 ;
 ; Algorithm (dim = 4096, 1 WG of 256 threads per token, 64 VGPRs):
 ; Each thread tid = 0..255 owns 16 consecutive elements [tid*16 .. +15]:
 ; - Phase 1: Reduce split_k slices of sk_partials[k, b, col_offset + tid*16 .. +15]
 ; (row_stride = 4352, col_offset = 256) directly into v[32:47].
-; Fast path when split_k == 1 overlaps k=0 loads with pre_norm_w loads!
+; Fast path when split_k == 1 overlaps k=0 loads with pre_norm_w loads
 ; - Phase 2 (skipped if pre_norm_w == 0):
 ; Zero-centered RMSNorm (dim=4096, eps=1e-5, 32B LDS 8-wave reduction):
 ; sum_sq = sum(x^2);
@@ -23,7 +23,7 @@
 ; - Exact OCP E8M0 scale: e8m0 = max(exp(max_abs), 3) - 2
 ; - Branchless nearest-E2M1 quantize into 2 packed u32s (8B) -> out_fp4
 ; - 2-step DS_BPERMUTE (lane ^ 2, lane ^ 4) packs 4 E8M0 bytes -> lanes
-; 0,8,16,24 store 4B to out_scale (ZERO extra LDS!).
+; 0,8,16,24 store 4B to out_scale (zero extra LDS).
 ;
 ; Kernarg (64B, 16B-aligned):
 ; +0x00: u64 out_fp4 (u8[B, 2048] on L1..60; 0 on L0/L61)
@@ -202,12 +202,12 @@ times (256 - 64) db 0
 .sk_done:
     ; ========================================================================
     ; Phase 2: Zero-Centered pre_expert_norm (dim=4096, eps=s18)
-    ; Skipped if pre_norm_w == 0!
+    ; Skipped if pre_norm_w == 0
     ; ========================================================================
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wait_in_skip_norm
 
-    ; Issue pre_norm_w loads (v[48:55]) overlapped with k=0 loads when sk==1!
+    ; Issue pre_norm_w loads (v[48:55]) overlapped with k=0 loads when sk==1
     R4_GLOBAL_LOAD_B128  48, 1, 12, 0               ; w_bf16[0..7]
     R4_GLOBAL_LOAD_B128  52, 1, 12, 16              ; w_bf16[8..15]
     R4_S_WAIT_LOADCNT    0
@@ -220,7 +220,7 @@ times (256 - 64) db 0
     %assign _j _j + 1
     %endrep
 
-    ; Reduce sum_sq across 8 Wave32s via 32B LDS (uses v[56:63], preserves v[48:55]!)
+    ; Reduce sum_sq across 8 Wave32s via 32B LDS (uses v[56:63], preserves v[48:55])
     R4_WAVE32_SUM_F32    2, 56
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 13
     R4_S_AND_SAVEEXEC_B32 24, S_VCC_LO
@@ -291,7 +291,7 @@ times (256 - 64) db 0
 .skip_bf16:
     ; ========================================================================
     ; Phase 3b: Optional OCP MXFP4 Quant + Store (if out_fp4 != 0, L1..60)
-    ; Preserves v[48:55] in case out_bf16 stores are still in flight!
+    ; Preserves v[48:55] in case out_bf16 stores are still in flight
     ; ========================================================================
     R4_S_CMP_EQ_U32      19, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done

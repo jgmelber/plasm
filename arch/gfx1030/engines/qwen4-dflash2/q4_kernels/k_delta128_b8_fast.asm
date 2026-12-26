@@ -3,7 +3,7 @@
 ;
 ; 256 WGs (32 heads x 8 V-tiles), block_x = 32, 0 B LDS, 96 VGPRs,
 ; reads S_in ONCE and writes all 8 checkpoints S_out[0..7] in one pass for 0.000ms
-; O(1) rollback on ANY k in 0..7!
+; O(1) rollback on ANY k in 0..7
 ;
 ; Kernarg (128B):
 ;   +0x00: u64 gdn_out_q8_base (stride 5120B per token; consumed by k_gdn_norm_gate_q8)
@@ -17,7 +17,7 @@
 ;   +0x40..+0x7F: u64 S_out[0..7]
 ;
 ; Launch: block_x = 32, grid_x = 256 * 32 (8192), lds_bytes = 0
-; Followed by 256-WG epilogue k_gdn_norm_gate_q8 (grid_x = 8*32*32) with same kernarg!
+; Followed by 256-WG epilogue k_gdn_norm_gate_q8 (grid_x = 8*32*32) with same kernarg
 ; ============================================================================
 bits 64
 %include "rdna2_gfx1030.inc"
@@ -72,7 +72,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      32, 32, 33
     R4_S_ADD_CO_U32      12, 12, 32
     R4_S_ADD_CO_CI_U32   13, 13, R_IMM(0)
-    R4_S_MOV_B32         46, R_IMM(8)               ; n_tok = 8!
+    R4_S_MOV_B32         46, R_IMM(8)               ; n_tok = 8
 
     ; --- Load per-head dt_bias[hv] (s29) and ssm_a[hv] (s30) once ---
     R4_S_LSHL_B32        26, 2, R_IMM(2)

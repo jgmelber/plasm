@@ -3,10 +3,10 @@
 ; Q4_0 x Q8_1 LM Head (B=4 tokens, K=2048) + Fused Local Argmax
 ;
 ; 1 WG (block_x=64, 2 Wave32s) processes 128 output rows:
-;   - 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems, ZERO K-loop!
+;   - 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems, zero K-loop
 ;   - Preloads all 4 tokens' Q8_1 blocks ONCE into VGPRs (b64 + 2x b128 / tok)
 ;   - Software-pipelined row r+1 global_load_u16 + global_load_b128 behind
-;     row r's Wave32 DPP reduction + LDS staging (ZERO barriers inside loop!)
+;     row r's Wave32 DPP reduction + LDS staging (zero barriers inside loop)
 ;   - 1 barrier after 128 rows -> parallel 64-lane argmax -> lane 0 writes
 ;     partials_val[t * n_chunks + tgid] & partials_idx[t * n_chunks + tgid]
 ;
@@ -29,7 +29,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 48, 4096, 56, 0, 0x80
 times (256 - 64) db 0
 
-; Interleaved 4-token DP4A + FMA + scale across v12..v15 (hides 4-cycle DOT4 latency!)
+; Interleaved 4-token DP4A + FMA + scale across v12..v15 (hides 4-cycle DOT4 latency)
 ; Uses v3 = d_w (f32), v4..v7 = q_lo[0..3], v8..v11 = q_hi[0..3]
 ; Token 0: dx=v16, neg8_sx=v17, qx_lo=v18..v21, qx_hi=v22..v25
 ; Token 1: dx=v26, neg8_sx=v27, qx_lo=v28..v31, qx_hi=v32..v35
@@ -157,7 +157,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  4, 1, 8, 2                 ; qs[0..3]
     R4_S_WAIT_LOADCNT    0
 
-    ; Pre-multiply sx[0..3] by -8.0f (0xC1000000) ONCE!
+    ; Pre-multiply sx[0..3] by -8.0f (0xC1000000) ONCE
     R4_V_MUL_F32_LIT     17, 0xC1000000, 17
     R4_V_MUL_F32_LIT     27, 0xC1000000, 27
     R4_V_MUL_F32_LIT     37, 0xC1000000, 37
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         29, R_IMM(0)               ; lds_row_off = 0 (r * 16)
 
     ; ========================================================================
-    ; Main 128-row loop (ZERO barriers inside loop! Row r+1 prefetched!)
+    ; Main 128-row loop (zero barriers inside loop. Row r+1 prefetched)
     ; ========================================================================
 .row_loop:
     R4_S_WAIT_LOADCNT    0
@@ -192,7 +192,7 @@ times (256 - 64) db 0
     ; Compute interleaved DP4A + FMA + scale for all 4 tokens -> v12..v15
     Q4_B4_ALL4_INTERLEAVED
 
-    ; --- Prefetch row r+1 weights BEFORE Wave32 reduction + LDS store! ---
+    ; --- Prefetch row r+1 weights BEFORE Wave32 reduction + LDS store ---
     R4_S_ADD_CO_U32      18, 18, R_IMM(1)           ; r_next = r + 1
     R4_S_CMP_LT_U32      18, 17                     ; if r_next < n_rows
     R4_S_CBRANCH_SCC0    .no_prefetch
@@ -220,12 +220,12 @@ times (256 - 64) db 0
     R4_V_ADD_F32_DPP     14, 14, 14, 0x0168
     R4_V_ADD_F32_DPP     15, 15, 15, 0x0168
 
-    ; Lane 0 of each wave reads lane 16 via bpermute (v8..v11 free!)
+    ; Lane 0 of each wave reads lane 16 via bpermute (v8..v11 free)
     R4_V_MOV_B32_E32     8, R_IMM(64)
     R4_DS_BPERMUTE_B32   9,  8, 13
     R4_DS_BPERMUTE_B32   10, 8, 14
     R4_DS_BPERMUTE_B32   11, 8, 15
-    R4_DS_BPERMUTE_B32   8,  8, 12                  ; overwrite v8 last!
+    R4_DS_BPERMUTE_B32   8,  8, 12                  ; overwrite v8 last
     R4_S_WAIT_DSCNT      0
     R4_V_ADD_F32_E32     12, R_VSRC(12), 8
     R4_V_ADD_F32_E32     13, R_VSRC(13), 9

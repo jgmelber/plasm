@@ -284,7 +284,7 @@ def run_cb_test(engine_path, model_dir, prompt_ids_list, max_new=64, boundary=No
     if not stagger_ok:
         all_pass = False
 
-    # 4. Solo-MTP -> mid-stream 2nd request join (tests g_state MTP ring -> home_state_va copy!)
+    # 4. Solo-MTP -> mid-stream 2nd request join (tests g_state MTP ring -> home_state_va copy)
     print("\n=== Phase 4: Solo MTP=3 -> Mid-Stream Join -> Parallel CB Transition ===", flush=True)
     t0 = time.monotonic()
     r_solo = rid_counter

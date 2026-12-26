@@ -4,7 +4,7 @@
 ; Computes attn_v[h, d] = sum_{r=0..511} W_V[h, d, r] * o_lat[h, r]
 ; where W_V[h] is rows (512*h + 256 .. 512*h + 511) of kv_b_proj (BF16 [32768, 512]).
 ; Fully unrolled 2 x GLOBAL_LOAD_B128 (16 BF16/lane = all 512 r-elems in 1 pass,
-; ZERO loop, 6 x B128 loads in flight!).
+; zero loop, 6 x B128 loads in flight).
 ;
 ; Kernarg (24B):
 ;   +0x00: u64 attn_v_out  (f32[64, 256])
@@ -45,7 +45,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 2, R_IMM(5), 0             ; lane * 32 (8 F32)
     R4_V_MOV_B32_E32     3, R_IMM(0)
 
-    ; Issue ALL 6 x B128 loads for r=0..511 simultaneously!
+    ; Issue ALL 6 x B128 loads for r=0..511 simultaneously
     R4_GLOBAL_LOAD_B128  4,  1, 8, 0                ; W[0..255]
     R4_GLOBAL_LOAD_B128  8,  2, 6, 0                ; o[0..127]
     R4_GLOBAL_LOAD_B128  12, 2, 6, 16               ; o[128..255]

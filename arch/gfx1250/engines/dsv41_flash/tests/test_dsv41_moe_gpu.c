@@ -13,7 +13,7 @@
  * Safety discipline:
  *   - Default mode is --dry: validates kernel descriptors (VGPR granule,
  *     user_sgpr_count, kernarg_size, lds_size, entry PC 0x100, LLVM 24 entry
- *     prefetch prologue), parses fixtures, checks ZERO 0xFF E8M0 NaN scales,
+ *     prefetch prologue), parses fixtures, checks zero 0xFF E8M0 NaN scales,
  *     builds exact Dsv41MoeTask / Dsv41MoeGuArgs / Dsv41MoeDnArgs plans via
  *     dsv41_moe_build_tasks, audits all buffer bounds & 4 KiB guard regions,
  *     and exits 0 with MOE_GPU_DRY_OK WITHOUT ever opening /dev/kfd.

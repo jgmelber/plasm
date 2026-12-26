@@ -1,12 +1,12 @@
 ; ============================================================================
 ; qwen4/kernels/k_df_pre_attn_fused.asm - CDNA4 (gfx950) Single-Dispatch Fused
-; DFlash2 Pre-Attention: DYN (512x2048) + 0-Barrier CONV0 + QKV (2560x2048)!
+; DFlash2 Pre-Attention: DYN (512x2048) + 0-Barrier CONV0 + QKV (2560x2048)
 ;
-; Replaces 3 dispatches/layer x 5 layers = 15 dispatches -> 5 dispatches!
+; Replaces 3 dispatches/layer x 5 layers = 15 dispatches -> 5 dispatches
 ;   - Stage 1 (WGs 0..127, 4 waves/WG): 0-barrier DYN + CONV0 -> XINQ (SC1) + DYN
 ;   - 1x 5-group SC1 Grid Barrier (160 WGs = 5 groups of 32)
 ;   - Stage 2 (ALL 160 WGs, 4 waves/WG): coalesced double-buffered INT8 MFMA
-;     QKV (2560 x 2048, CPOL_NT on W_qkv, masked r<8 CPOL_SC1 on XINQ) -> qkv_out!
+;     QKV (2560 x 2048, CPOL_NT on W_qkv, masked r<8 CPOL_SC1 on XINQ) -> qkv_out
 ;
 ; Kernarg (72 B <= 128 B):
 ;   +0x00 u64 qkv_out      f32  [8][2560] output (DF_ST_QKV)
@@ -190,7 +190,7 @@ times (256 - 64) db 0
     DF_DYN_CONV0_STAGE   0
 
 ; ============================================================================
-; STAGE 2 SETUP + W_qkv CHUNK-0 PREFETCH OVERLAPPED WITH 5-GROUP SC1 BARRIER!
+; STAGE 2 SETUP + W_qkv CHUNK-0 PREFETCH OVERLAPPED WITH 5-GROUP SC1 BARRIER
 ; ============================================================================
     C4_S_LOAD_DWORDX2    4,  0, 0x00                ; s[4:5] = qkv_out
     C4_S_LOAD_DWORDX2    6,  0, 0x30                ; s[6:7] = W_qkv
@@ -257,11 +257,11 @@ times (256 - 64) db 0
     C4_S_ADD_U32         32, 6, 32
     C4_S_ADDC_U32        33, 7, 33
 
-    ; Ensure all Stage 1 XINQ stores are globally visible BEFORE barrier!
+    ; Ensure all Stage 1 XINQ stores are globally visible BEFORE barrier
     C4_S_WAITCNT_VMCNT   0
     C4_S_BARRIER
 
-    ; Waves 1..3 prefetch W_qkv chunk 0 RIGHT NOW while wave 0 runs the 5-group SC1 barrier!
+    ; Waves 1..3 prefetch W_qkv chunk 0 RIGHT NOW while wave 0 runs the 5-group SC1 barrier
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC1    .bar_w0
     ISSUE_W16            V_W0, V_W0T, 32

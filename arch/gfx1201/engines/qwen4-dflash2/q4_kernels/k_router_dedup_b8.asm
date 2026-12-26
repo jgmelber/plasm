@@ -1,14 +1,14 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_router_dedup_b8.asm - RDNA4 (gfx1201) Fused B=8
-;   MoE Router (Softmax + Top-8) + Vectorized 32-Wide VGPR Deduplicator!
+;   MoE Router (Softmax + Top-8) + Vectorized 32-Wide VGPR Deduplicator
 ;
 ; 1 workgroup of 256 threads (8 Wave32s = 8 tokens), 256 bytes LDS, 24 VGPRs:
-;   - Phase 1: All 8 Wave32s compute softmax + top-8 in VGPRs (0 barriers!),
+;   - Phase 1: All 8 Wave32s compute softmax + top-8 in VGPRs (0 barriers),
 ;              writing topk_ids/topk_w to global AND topk_ids[8][8] to LDS (256B).
 ;   - 1 s_barrier
-;   - Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..255] (0 inner loops!)
-;              and writes uniq_ids, uniq_mask, uniq_slots!
-;   - Eliminates 40 KSLOT_MOE_DEDUP_B8 dispatches + 40 barrier=1 full-GPU drains/step!
+;   - Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..255] (0 inner loops)
+;              and writes uniq_ids, uniq_mask, uniq_slots
+;   - Eliminates 40 KSLOT_MOE_DEDUP_B8 dispatches + 40 barrier=1 full-GPU drains/step
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 topk_ids, +0x08: u64 topk_w, +0x10: u64 logits
@@ -80,7 +80,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     19, R_IMM(31), 0           ; v19 = lane (0..31)
 
     ; Offset topk_ids & topk_w by tok*32, logits by tok*1024
-    R4_S_LSHL_B32        12, 2, R_IMM(5)            ; s12 = tok * 32 (also LDS base!)
+    R4_S_LSHL_B32        12, 2, R_IMM(5)            ; s12 = tok * 32 (also LDS base)
     R4_S_ADD_CO_U32      4, 4, 12
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
     R4_S_ADD_CO_U32      6, 6, 12
@@ -120,7 +120,7 @@ times (256 - 64) db 0
 %assign _st (_st >> 1)
 %endrep
 
-    ; 2. exp(logit - max) & sum reduction -> v11 (DPP + 1 bpermute!)
+    ; 2. exp(logit - max) & sum reduction -> v11 (DPP + 1 bpermute)
     R4_V_MOV_B32_E32     11, R_IMM(0)
 %assign _k 0
 %rep 8
@@ -221,11 +221,11 @@ times (256 - 64) db 0
     R4_GLOBAL_STORE_B32  1, 11, 6, 0
     R4_S_MOV_B32         S_EXEC_LO, 13
 
-    ; Barrier so all 8 waves' LDS writes are visible to Wave 0!
+    ; Barrier so all 8 waves' LDS writes are visible to Wave 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; === Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..255]! ===
+    ; === Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..255] ===
     R4_S_CMP_EQ_U32      2, R_IMM(0)
     R4_S_CBRANCH_SCC0    .done
 
@@ -241,7 +241,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         14, R_IMM(0)               ; s14 = tok = 0..7
 
 .dedup_tok_lp:
-    ; Load all 8 topk_ids for token tok from LDS[tok*32 + 0..28] in 1 batch!
+    ; Load all 8 topk_ids for token tok from LDS[tok*32 + 0..28] in 1 batch
     R4_S_LSHL_B32        15, 14, R_IMM(5)           ; tok * 32
     R4_V_MOV_B32_E32     18, 15
     R4_DS_LOAD_B32       10, 18, 0
@@ -278,7 +278,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      14, R_IMM(8)
     R4_S_CBRANCH_SCC1    .dedup_tok_lp
 
-    ; Store uniq_ids (s[10:11]), uniq_mask (s[24:25]), uniq_slots (s[26:27])!
+    ; Store uniq_ids (s[10:11]), uniq_mask (s[24:25]), uniq_slots (s[26:27])
     R4_GLOBAL_STORE_B32  1, 2, 10, 0
     R4_GLOBAL_STORE_B32  1, 4, 24, 0
     R4_GLOBAL_STORE_B32  1, 6, 26, 0

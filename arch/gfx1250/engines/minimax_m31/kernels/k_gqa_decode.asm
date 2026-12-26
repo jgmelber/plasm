@@ -6,7 +6,7 @@
 ;   - DPX TP8: n_q = 8, n_kv = 1 (all 8 Q heads share local kv_h = 0)
 ;   - Causal over t = 0 .. pos (inclusive)
 ;
-; 1 Wave32 per (32-position split, Q head), ZERO LDS:
+; 1 Wave32 per (32-position split, Q head), zero LDS:
 ;   - Each lane l (0..31) owns 4 head_dim elements: 4*l .. 4*l+3
 ;
 ; Kernarg (56B dense, 96B SPX with indexer):

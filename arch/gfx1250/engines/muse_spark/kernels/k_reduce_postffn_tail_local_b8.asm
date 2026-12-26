@@ -1,14 +1,14 @@
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_postffn_tail_local_b8.asm
 ; Pure-Local 8-WG Split-K Reduce + Post-FFN Norm + ResGate + Next Inorm Tail
-; (ZERO Lamport P2P / ZERO SCOPE_SYS — paired with replicated post_expert_proj!)
+; (zero Lamport P2P / zero SCOPE_SYS — paired with replicated post_expert_proj)
 ; Target: gfx1250, Wave32
 ;
 ; Algorithm (dim = 8192, 1 WG of 256 threads per token, <= 64 VGPRs):
 ; Each thread tid = 0..255 owns 4 contiguous 8-float chunks:
 ; Chunk c (c = 0..3): elements [c*2048 + tid*8 .. +7]
 ; - Phase 1: Reduce split_k slices of sk_partials[k, b, :] into v[32:63].
-; Fast path when split_k == 1 overlaps k=0 loads with post_ffn_w loads!
+; Fast path when split_k == 1 overlaps k=0 loads with post_ffn_w loads
 ; - Phase 2: Input-Scaled Zero-Centered post_ffn_norm (32B LDS 8-wave sum_sq):
 ; z[j] = (w_post[j] + 1.0f) * x[j]; y[j] = z[j] * rsqrt(sum_sq/8192 + eps_post).
 ; - Phase 3: res_gate_ffn: beta = sigmoid(bf16(res_gate_w) * inv_temp),
@@ -191,7 +191,7 @@ times (256 - 64) db 0
 
 .sk_done:
     ; ========================================================================
-    ; Phase 2: Load post_ffn_w (v[16:31], overlaps k=0 loads when sk==1!)
+    ; Phase 2: Load post_ffn_w (v[16:31], overlaps k=0 loads when sk==1)
     ; Input-Scaled Zero-Centered post_ffn_norm (eps_post = s18)
     ; z[j] = (w_post[j] + 1.0f) * x[j]; y[j] = z[j] * inv_rms_post
     ; ========================================================================

@@ -1,15 +1,15 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_norm_scatter_push_rs_bf16.asm
 ; Fused Post-Expert ZC_INSCALED RMSNorm + Deterministic Weighted MoE Scatter
-; + Direct 7-Peer Lamport RS Push (B128_SYS)!
+; + Direct 7-Peer Lamport RS Push (B128_SYS)
 ; Eliminates k_cb_lamp_push_rs_bf16 for MoE AllReduce (-62 dispatches/step &
-; -8 MiB HBM4 traffic/layer = -496 MiB/step)!
+; -8 MiB HBM4 traffic/layer = -496 MiB/step)
 ; Target: gfx1250, Wave32, 256 threads/WG = 8 waves = 8 peer slices
 ;
 ; Wave p (0..7) owns contiguous dims [p*512 .. p*512+511] (16 dims/lane):
 ; - Wave p == my_rank: stores 2x B128 to local_out (cb_p2p_a[my_rank])
 ; - Wave p != my_rank: sanitizes -0.0 -> +0.0 & stores 2x B128_SYS directly
-; to rs_inbox[p] + rs_slot_off + (my_rank << 21) + (m << 11)!
+; to rs_inbox[p] + rs_slot_off + (my_rank << 21) + (m << 11)
 ;
 ; Kernarg (128B):
 ; +0x00..+0x3F: u64 rs_inbox[0..7]
@@ -89,7 +89,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     3, R_IMM(31), 0            ; v3 = lane (0..31)
     R4_V_MOV_B32_E32     13, R_IMM(0)               ; v13 = 0
 
-    ; Load rs_inbox[peer] -> s[48:49] (async with slots/weights!)
+    ; Load rs_inbox[peer] -> s[48:49] (async with slots/weights)
 %ifdef MS_SPX_TP4
     R4_S_LSHR_B32        50, 46, R_IMM(1)           ; s50 = peer (0..3)
     R4_S_AND_B32         51, 46, R_IMM(1)           ; s51 = half (0..1)
@@ -160,7 +160,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      34, R_IMM(0)
     R4_S_CBRANCH_SCC1    .do_store
 
-    ; Preload 16 eff_w = (1.0f + w_bf16) into v[32..47] via 2x B128!
+    ; Preload 16 eff_w = (1.0f + w_bf16) into v[32..47] via 2x B128
     R4_GLOBAL_LOAD_B128  16, 2, 12, 0               ; half 0 (8 BF16s)
     R4_GLOBAL_LOAD_B128  20, 2, 12, 512             ; half 1 (8 BF16s)
     R4_S_WAIT_LOADCNT    0
@@ -246,7 +246,7 @@ times (256 - 64) db 0
     PACK_2F32_BF16_SAN 22, 60, 61
     PACK_2F32_BF16_SAN 23, 62, 63
 
-    ; Wave peer == my_rank stores to local_out; remote pushes DIRECTLY to rs_inbox[peer]!
+    ; Wave peer == my_rank stores to local_out; remote pushes directly to rs_inbox[peer]
 %ifdef MS_SPX_TP4
     R4_S_CMP_EQ_U32      50, 42
 %else

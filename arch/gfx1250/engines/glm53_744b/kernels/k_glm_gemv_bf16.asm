@@ -5,7 +5,7 @@
 ; Used for MoE router gate [256, 6144] and TP8 LM head [19360, 6144].
 ;
 ; High-bandwidth B=1 microarchitecture:
-;   - 1 Wave32 per 2 output rows (m = tgid*2, m+1), ZERO LDS.
+;   - 1 Wave32 per 2 output rows (m = tgid*2, m+1), zero LDS.
 ;   - 256 K-elements per iteration:
 ;       * 2 x GLOBAL_LOAD_B128 for W0, W1 (8 BF16s/lane = 512B/wave/row)
 ;       * 2 x GLOBAL_LOAD_B128 for x (8 F32s/lane = 1024B/wave)

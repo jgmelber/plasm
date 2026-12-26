@@ -97,7 +97,7 @@ E24A_DEV float apply_gptj_rope_block(float y, int blk_idx, int lane, const float
     return bfr(out);
 }
 
-// 1x32 MXFP8 quantizer (E4M3FN + UE8M0, NEVER 0xFF):
+// 1x32 MXFP8 quantizer (E4M3FN + UE8M0, never 0xFF):
 //   - Unified active-block floor for all quantizers.
 //       v = max(amax, 1e-4f) / 448.0f  (all-zero active block -> code 105 + 0x00)
 //       e = ((bits(v) >> 23) & 0xFF) + ((bits(v) & 0x7FFFFF) != 0)
@@ -493,7 +493,7 @@ void k_dsv41_csa2_compress(Dsv41Csa2CompressArgs a) {
     const int wave = __builtin_amdgcn_readfirstlane(tid >> 5);
 
     if (wg >= a.n_emit) {
-        // Optional odd-tail save (never zero-pad flush!)
+        // Optional odd-tail save (never zero-pad flush)
         const Dsv41Csa2Tail tl = a.tail_table[wg - a.n_emit];
         const size_t src_base = (size_t)tl.src_idx * 512u;
         const size_t dst_base = (size_t)tl.dst_slot * 512u;

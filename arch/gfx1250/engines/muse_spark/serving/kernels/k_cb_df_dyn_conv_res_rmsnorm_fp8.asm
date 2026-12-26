@@ -1,8 +1,8 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_dyn_conv_res_rmsnorm_fp8.asm
 ; Fused Batched DFlash2 2-Tap Grouped Depthwise Conv + Residual + RMSNorm
-; + Per-Row Dynamic OCP FP8 E4M3 Quantization!
-; Eliminates 20+ dispatches and ~500 MB HBM4 traffic per draft step!
+; + Per-Row Dynamic OCP FP8 E4M3 Quantization
+; Eliminates 20+ dispatches and ~500 MB HBM4 traffic per draft step
 ; Target: gfx1250, Wave32, 256 threads/WG = 1 token = 8192 dims
 ;
 ; Modes (via kernarg +0x40 `mode`):
@@ -259,11 +259,11 @@ times (256 - 64) db 0
     %endrep
 
 .conv_done:
-    ; If mode == 0: skip residual & RMSNorm -> go straight to FP8 quant!
+    ; If mode == 0: skip residual & RMSNorm -> go straight to FP8 quant
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC1    .do_fp8_quant
 
-    ; Mode 1: Add residual x_hidden, store updated x_hidden, accumulate sum_sq in v4!
+    ; Mode 1: Add residual x_hidden, store updated x_hidden, accumulate sum_sq in v4
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _b 0
     %rep 2
@@ -314,7 +314,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     10, 22, 10                 ; + eps
     R4_V_RSQ_F32_E32     10, R_VSRC(10)             ; inv_rms
 
-    ; Load all 8 chunks of norm_w_bf16 (16 dwords -> v[48..63]) in ONE parallel batch!
+    ; Load all 8 chunks of norm_w_bf16 (16 dwords -> v[48..63]) in ONE parallel batch
     %assign _c 0
     %rep 8
     R4_GLOBAL_LOAD_B64   (48 + _c * 2), 2, 18, (_c * 2048)
@@ -322,7 +322,7 @@ times (256 - 64) db 0
     %endrep
     R4_S_WAIT_LOADCNT    0
 
-    ; Multiply v[16..47] *= inv_rms * w (standard post-scaled RMSNorm!)
+    ; Multiply v[16..47] *= inv_rms * w (standard post-scaled RMSNorm)
     %assign _c 0
     %rep 8
     R4_V_LSHLREV_B32_E32 11, R_IMM(16), (48 + _c * 2)

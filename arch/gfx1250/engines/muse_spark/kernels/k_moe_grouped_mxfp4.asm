@@ -2,7 +2,7 @@
 ; muse_spark/kernels/k_moe_grouped_mxfp4.asm - Grouped MoE MXFP4 WMMA Kernel
 ;
 ; Computes ALL active local routed experts (slot = 0..7) in a SINGLE PM4
-; dispatch with ZERO host readback of topk_ids!
+; dispatch with zero host readback of topk_ids
 ;
 ; Grid layout:
 ; block_x = 32 (1 Wave32 per 16x16 output tile)
@@ -11,7 +11,7 @@
 ; n_tile = tgid % (N / 16) (0..N/16-1; for N=4096: slot=tgid>>8, n_tile=tgid&255)
 ;
 ; Each Wave32 reads e_local = local_ids[slot] (s32):
-; - If e_local < 0 (remote expert): immediately s_endpgm!
+; - If e_local < 0 (remote expert): immediately s_endpgm
 ; - Otherwise computes:
 ; W_ptr = W_base + e_local * W_exp_stride
 ; Ws_ptr = Ws_base + e_local * Ws_exp_stride

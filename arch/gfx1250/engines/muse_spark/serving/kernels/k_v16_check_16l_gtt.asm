@@ -8,7 +8,7 @@
 ;     * 1 x global_load_b64  status[8*j]                           (256 B total = 16L x 16 B)
 ;     * For r = 0..batch-1:
 ;       2 x global_load_b128 counters[512*(j>>1) + 64*r + 16*(j&1) + {0, 32}]
-;         (covers all 64 B = 16 dwords per active request across all 16 full layers!)
+;         (covers all 64 B = 16 dwords per active request across all 16 full layers)
 ;   - Wave32 cross-lane bitwise-OR reduction -> separate status_or & counter_or
 ;   - Lane 0 writes 1 x global_store_b128 scope:SCOPE_SYS:
 ;     {u32 status_or, u32 counter_or, u32 step_tag, u32 step_tag_inv (~step_tag)}
@@ -79,7 +79,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     3, R_IMM(0)                ; v3 = 0 (Lane-0 gtt_out vaddr)
     R4_V_MOV_B32_E32     6, R_IMM(0)                ; v6 = running counter_or
 
-    ; Issue 1 x b64 status load (overlaps with r=0 counter loads!)
+    ; Issue 1 x b64 status load (overlaps with r=0 counter loads)
     G1250_GLOBAL_LOAD_B64_DEV 4, 1, 4, 0
 
     ; Loop r = 0 .. batch - 1: 2 x b128 counter loads per active request (offset 0 and +32)
@@ -105,7 +105,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      14, 10
     R4_S_CBRANCH_SCC1    .req_lp
 
-    ; Combine both 32-bit halves of b64 status load (already completed behind s_wait_loadcnt 0!)
+    ; Combine both 32-bit halves of b64 status load (already completed behind s_wait_loadcnt 0)
     G1250_V_OR_B32_E32   4, 4, 5
 
     ; Wave32 cross-lane bitwise-OR reduction on v4 (status_or) and v6 (counter_or)

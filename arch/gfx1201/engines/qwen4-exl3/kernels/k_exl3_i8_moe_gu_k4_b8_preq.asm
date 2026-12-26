@@ -1,9 +1,9 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_i8_moe_gu_k4_b8_preq.asm - RDNA4 (gfx1201)
-;   Pre-Quantized Deduplicated MoE Gate+Up+SwiGLU (EXL3-INT8 K=4, ZERO FWHT128,
-;   ZERO inner-loop s_barriers!)
+;   Pre-Quantized Deduplicated MoE Gate+Up+SwiGLU (EXL3-INT8 K=4, zero FWHT128,
+;   zero inner-loop s_barriers)
 ;
-; Consumes pre-transformed L2-resident x_q8 + x_amax from k_exl3_moe_fwht_q8_b8.asm!
+; Consumes pre-transformed L2-resident x_q8 + x_amax from k_exl3_moe_fwht_q8_b8.asm
 ;
 ; Kernarg (96B):
 ;   +0x00: u64 out_f32           (f32[B, 8, 512], stride 16384/tok, 2048/slot)
@@ -232,7 +232,7 @@ times (256 - 64) db 0
 %assign _r (_r + 1)
 %endrep
 
-    ; Continuous cross-kb double-buffered prefetch: prime first 2 trellis tiles + Tile 0 bpermute/x_q8!
+    ; Continuous cross-kb double-buffered prefetch: prime first 2 trellis tiles + Tile 0 bpermute/x_q8
     R4_GLOBAL_LOAD_B32   47, 3, 6, 0
     R4_S_ADD_CO_U32      6,  6, 22
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
@@ -249,7 +249,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         26, R_IMM(0)
 
 .kb_loop:
-    ; Prefetch amax[0..7] into s[56:63] (trellis tiles v47, v43 & x_q8_A ALREADY in flight!)
+    ; Prefetch amax[0..7] into s[56:63] (trellis tiles v47, v43 & x_q8_A ALREADY in flight)
     R4_S_LOAD_B256       56, 8, 0
     R4_S_ADD_CO_U32      8,  8, R_IMM(32)
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
@@ -264,7 +264,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         27, R_IMM(0)
 
 .kt_loop:
-    ; --- Tile A (v47, bpermute + x_q8_A ALREADY overlapped with previous WMMA B!) ---
+    ; --- Tile A (v47, bpermute + x_q8_A ALREADY overlapped with previous WMMA B) ---
     R4_S_WAIT_DSCNT      0
 
     DECODE_K4_HEAD       32, 47
@@ -275,20 +275,20 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6,  6, 22
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    1                          ; v43 & x_q8_A ready!
+    R4_S_WAIT_LOADCNT    1                          ; v43 & x_q8_A ready
     R4_S_BRANCH          .wmma_a
 .no_tpf_a:
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    0                          ; v43 & x_q8_A ready!
+    R4_S_WAIT_LOADCNT    0                          ; v43 & x_q8_A ready
 .wmma_a:
-    ; Overlap Tile B's DS_BPERMUTE + x_q8_B load with WMMA A (v43 is ALREADY ready!)
+    ; Overlap Tile B's DS_BPERMUTE + x_q8_B load with WMMA A (v43 is ALREADY ready)
     R4_DS_BPERMUTE_B32   32, 4, 43
     R4_GLOBAL_LOAD_B64   34, 5, 10, 0               ; load x_q8_B into v34..v35
     R4_S_ADD_CO_U32      10, 10, 46
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
     R4_V_WMMA_I32_16X16X16_I8 16, R_VSRC(26), R_VSRC(24), R_VSRC(16)
 
-    ; --- Tile B (v43, bpermute + x_q8_B overlapped with WMMA A!) ---
+    ; --- Tile B (v43, bpermute + x_q8_B overlapped with WMMA A) ---
     R4_S_WAIT_DSCNT      0
 
     DECODE_K4_HEAD       32, 43
@@ -299,8 +299,8 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6,  6, 22
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    1                          ; next v47 & x_q8_B ready!
-    ; Overlap next Tile A's DS_BPERMUTE + x_q8_A load with WMMA B!
+    R4_S_WAIT_LOADCNT    1                          ; next v47 & x_q8_B ready
+    ; Overlap next Tile A's DS_BPERMUTE + x_q8_A load with WMMA B
     R4_DS_BPERMUTE_B32   32, 4, 47
     R4_GLOBAL_LOAD_B64   26, 5, 10, 0               ; load next x_q8_A into v26..v27
     R4_S_ADD_CO_U32      10, 10, 46
@@ -308,7 +308,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .wmma_b
 .no_tpf_b:
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    0                          ; x_q8_B ready!
+    R4_S_WAIT_LOADCNT    0                          ; x_q8_B ready
 .wmma_b:
     R4_V_WMMA_I32_16X16X16_I8 16, R_VSRC(34), R_VSRC(24), R_VSRC(16)
 
@@ -317,7 +317,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      27, R_IMM(4)
     R4_S_CBRANCH_SCC1    .kt_loop
 
-    ; Dequantize & accumulate using scalar amax s[56:63]!
+    ; Dequantize & accumulate using scalar amax s[56:63]
     R4_S_WAIT_KMCNT      0
 %assign _t 0
 %rep 8

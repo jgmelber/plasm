@@ -1,10 +1,10 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_taps_f32_to_fp8.asm
 ; GFX1250 8-Wave/WG Fused TAPS_CTX F32 Column-Slice -> Dynamic Per-Row FP8 E4M3
-; + scale_A + optional bar=0 sig_ptr!
+; + scale_A + optional bar=0 sig_ptr
 ;
 ; Replaces 8 separate k_f32_to_bf16 dispatches + 1 k_df_quant_act_bf16_to_fp8
-; dispatch + 1 bar=1 barrier in Stage 0a of live E2E DFlash2!
+; dispatch + 1 bar=1 barrier in Stage 0a of live E2E DFlash2
 ;
 ; For each row m in [0 .. M-1] (1 WG = 256 threads = 8 Wave32s):
 ; src_row = in_f32 + m * src_stride_bytes + src_col_off_bytes

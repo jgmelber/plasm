@@ -17,12 +17,12 @@
 ; Difference vs k_gqa_splitkv_merge_bf16_w8g.asm:
 ; - Pass 1 stores m_s already in base-2 (log2) units (matching
 ; k_gqa_verify_fused_1k_bf16.asm), so V_EXP_F32(m - m_new) is direct
-; with ZERO log2(e) multiply overhead and exact base-2 parity!
+; with zero log2(e) multiply overhead and exact base-2 parity
 ; - Initializes m_acc = -inf (0xFF800000).
 ;
 ; Launch: block_x = 512 (16 Wave32s/WG = 1 Wave32 per Q head),
 ; grid_x = ((total_heads + 15) / 16) * 512 (8 WGs @ B=8 TP8),
-; lds_bytes = 0, ZERO S_BARRIER.
+; lds_bytes = 0, zero S_BARRIER.
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -100,10 +100,10 @@ times (256 - 64) db 0
 
     R4_V_MAX_NUM_F32_E32 13, 18, 6                  ; v13 = m_new = max(m_s, m_acc)
 
-    R4_V_SUB_F32_E32     14, R_VSRC(6), 13          ; m_acc - m_new (already base-2!)
+    R4_V_SUB_F32_E32     14, R_VSRC(6), 13          ; m_acc - m_new (already base-2)
     R4_V_EXP_F32_E32     14, R_VSRC(14)             ; v14 = alpha = 2^(m_acc - m_new)
 
-    R4_V_SUB_F32_E32     15, 18, 13                 ; m_s - m_new (already base-2!)
+    R4_V_SUB_F32_E32     15, 18, 13                 ; m_s - m_new (already base-2)
     R4_V_EXP_F32_E32     15, R_VSRC(15)             ; v15 = beta = 2^(m_s - m_new)
 
     R4_V_MUL_F32_E32     7, R_VSRC(7), 14
@@ -135,7 +135,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 7            ; v4 = o0
     R4_V_MUL_F32_E32     5, R_VSRC(5), 7            ; v5 = o1
 
-    ; Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, ZERO LDS)
+    ; Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, zero LDS)
     R4_V_MUL_F32_E32     12, R_VSRC(4), 4           ; v12 = o0^2
     R4_V_FMAC_F32_E32    12, R_VSRC(5), 5           ; v12 = o0^2 + o1^2
     R4_WAVE32_SUM_F32    12, 13                     ; lane 0 = sum_sq across all 64 dims

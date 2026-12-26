@@ -8,7 +8,7 @@
 bits 64
 %include "gfx1250_strict.inc"
 
-; 64-byte HSA kernel_descriptor_t (entry_off=256 REQUIRED for 256B COMPUTE_PGM alignment!)
+; 64-byte HSA kernel_descriptor_t (entry_off=256 REQUIRED for 256B COMPUTE_PGM alignment)
 GFX1250_KERNEL_DESC 256, 12, 0, 2, 0, 0x80
 times (256 - 64) db 0
 

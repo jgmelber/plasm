@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_q4k.asm - RDNA4 (gfx1201) DP4A Batched 8-Expert Q4_K GEMV
 ; Uses hardware V_DOT4_I32_IU8 (Q4_K x Q8_1): processes ENTIRE 256-elem
-; super-block in ONE pass of 32 lanes (1 coalesced B32 load of qs[128])!
+; super-block in ONE pass of 32 lanes (1 coalesced B32 load of qs[128])
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 y
@@ -45,7 +45,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     53, 0xBE000000             ; -0.125f (1/8 for 8 lanes per sub-block)
 
     ; Per-lane offsets (g = lane >> 3 in 0..3, l = lane & 7 in 0..7):
-    ;   v3  = lane * 4                 (qs[128] coalesced B32 offset!)
+    ;   v3  = lane * 4                 (qs[128] coalesced B32 offset)
     ;   v21 = g * 80                   (dx0, sx0 B64 offset in x_q8_1)
     ;   v22 = g * 80 + 8 + l * 4       (qx0 B32 offset in x_q8_1)
     ;   v23 = (g & 1) * 16             (bit offset for sc[2g] / m[2g])
@@ -138,16 +138,16 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     1, R_IMM(0)
 
 .sb_loop:
-    ; Issue ALL loads for entire 256-elem super-block at once!
+    ; Issue ALL loads for entire 256-elem super-block at once
     R4_S_LOAD_B128       20, 6, 0                   ; s20={dmin,d}, s21..s23=scales[12]
-    R4_GLOBAL_LOAD_B32   6, 3, 6, 16                ; v6 = qs[lane*4 .. +3] (ALL 128B!)
+    R4_GLOBAL_LOAD_B32   6, 3, 6, 16                ; v6 = qs[lane*4 .. +3] (ALL 128B)
     R4_GLOBAL_LOAD_B64   8, 21, 8, 0                ; v8=dx0, v9=sx0
     R4_GLOBAL_LOAD_B32   7, 22, 8, 0                ; v7=qx0 (4 x i8)
     R4_GLOBAL_LOAD_B64   10, 21, 8, 40              ; v10=dx1, v11=sx1
     R4_GLOBAL_LOAD_B32   12, 22, 8, 40              ; v12=qx1 (4 x i8)
     R4_S_WAIT_KMCNT      0
 
-    ; SWAR unpack all 8 scales & 8 mins while VMEM loads are in flight!
+    ; SWAR unpack all 8 scales & 8 mins while VMEM loads are in flight
     R4_V_CVT_F32_F16_E32 4, 20                      ; v4 = float(d)
     R4_S_LSHR_B32        20, 20, R_IMM(16)
     R4_V_CVT_F32_F16_E32 5, 20                      ; v5 = float(dmin)
@@ -187,7 +187,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; DP4A low nibbles (4 MACs, values 0..15 fit in signed i8!) + min correction
+    ; DP4A low nibbles (4 MACs, values 0..15 fit in signed i8) + min correction
     R4_V_AND_B32_E32     13, 51, 6                  ; q_lo = qs & 0x0F0F0F0F
     R4_V_DOT4_I32_I8     13, R_VSRC(7), R_VSRC(13), R_IMM(0)
     R4_V_CVT_F32_I32_E32 13, R_VSRC(13)

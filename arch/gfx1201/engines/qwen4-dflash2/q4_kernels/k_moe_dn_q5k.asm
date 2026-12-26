@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q5k.asm - RDNA4 (gfx1201) Deduplicated B=4 MoE Down Q5_K
 ; Each Wave32 computes row r (0..2047) across ALL 4 tokens, looping over unique
-; experts u=0..31 (breaking at 0xFFFFFFFF) and reading W_down[e, r] ONCE!
+; experts u=0..31 (breaking at 0xFFFFFFFF) and reading W_down[e, r] ONCE
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 out_f32      (ACT_MOE_OUT[4, 2048], stride 8192B)
@@ -11,7 +11,7 @@
 ;   +0x20: u64 uniq_ids     (u32[32], terminated by 0xFFFFFFFF)
 ;   +0x28: u64 uniq_mask    (u32[32], 4-bit token mask)
 ;   +0x30: u64 uniq_slots   (u32[32], 4 packed slot bytes)
-;   +0x38: u32 exp_stride   (bytes per expert; K=512 = 2 super-blocks!)
+;   +0x38: u32 exp_stride   (bytes per expert; K=512 = 2 super-blocks)
 ; Launch: block_x = 32, grid_x = 2048 * 32
 ; ============================================================================
 bits 64
@@ -28,7 +28,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      14, R_IMM(0)
     R4_S_CBRANCH_SCC1    %%skip_t
 
-    ; slot_t = (s37 >> (t*4)) & 7 (4-bit nibbles!)
+    ; slot_t = (s37 >> (t*4)) & 7 (4-bit nibbles)
     %if (%1) == 0
         R4_S_AND_B32     46, 37, R_IMM(7)
     %else
@@ -135,7 +135,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B32        37, 48, 0                  ; s37 = uniq_slots[u]
     R4_S_WAIT_KMCNT      0
 
-    ; Break as soon as uniq_ids[u] == 0xFFFFFFFF!
+    ; Break as soon as uniq_ids[u] == 0xFFFFFFFF
     R4_S_CMP_EQ_U32      35, R_NEG(1)
     R4_S_CBRANCH_SCC1    .done_u
 
@@ -192,7 +192,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; Unpack 5-bit q_lo (v40) and q_hi (v41) ONCE for all active tokens!
+    ; Unpack 5-bit q_lo (v40) and q_hi (v41) ONCE for all active tokens
     R4_V_AND_B32_E32     40, 51, 6
     R4_V_LSHRREV_B32_E32 29, R_VSRC(27), 19
     R4_V_AND_B32_E32     29, 54, 29
@@ -225,7 +225,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .u_loop
 
 .done_u:
-    ; Zero-LDS Wave32 DPP reduction across all 6 token accumulators (1 wait!)
+    ; Zero-LDS Wave32 DPP reduction across all 6 token accumulators (1 wait)
 %assign _v 32
 %rep 6
     R4_V_ADD_F32_DPP     _v, _v, _v, 0x00B1

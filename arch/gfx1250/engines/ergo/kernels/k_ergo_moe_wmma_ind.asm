@@ -3,7 +3,7 @@
 ;   High-Occupancy GPU-Indirect Hardware OCP MXFP4 WMMA (M=1, exact waitcnt 0)
 ;
 ; Launches 8 * (N/16) Wave32s covering all 8 top-k slots simultaneously,
-; 40 VGPRs, exact s_wait_loadcnt 0 (100% bit-exact deterministic!).
+; 40 VGPRs, exact s_wait_loadcnt 0 (100% bit-exact deterministic).
 ; Launch: block_x = 32, grid_x = 8 * (N / 16) * 32, lds_bytes = 0
 ; ============================================================================
 bits 64

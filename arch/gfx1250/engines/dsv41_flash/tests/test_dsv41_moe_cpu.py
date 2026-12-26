@@ -213,7 +213,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
     rng = np.random.default_rng(seed + M * 13 + layer)
     x = bf(rng.standard_normal((M, H), dtype=np.float32) * np.float32(0.15))
 
-    # Run E1 Golden TP4 MoE!
+    # Run E1 Golden TP4 MoE
     e1_out = g.moe(layer, x)
 
     route = captured[f"l{layer}.moe.route"]
@@ -224,7 +224,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
     e1_shared = e1_reduce["shared"]  # [4, M, 5120] float32 (shared partial per TP rank)
 
     # Compact active experts into a dense local table [n_act_e, ...] so we only allocate active experts
-    # while still testing real expert IDs via our task-list builder!
+    # while still testing real expert IDs via our task-list builder
     active_ids = np.unique(ids)
     id_to_compact = {int(e): idx for idx, e in enumerate(active_ids)}
     ids_compact = np.ascontiguousarray(np.vectorize(id_to_compact.get)(ids).astype(np.int32))
@@ -274,13 +274,13 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
         x_sc.ctypes.data,
     )
 
-    # Verify x_fp8 / x_sc bit-identical to E1's expert.w1.A quantization!
+    # Verify x_fp8 / x_sc bit-identical to E1's expert.w1.A quantization
     e0_tag = f"l{layer}.moe.expert{int(active_ids[0])}"
     r0, _ = np.where(ids == active_ids[0])
     assert np.array_equal(x_fp8[r0], captured[f"{e0_tag}.w1.A"]["codes"]), "x_fp8 mismatch vs E1!"
     assert np.array_equal(x_sc[r0], captured[f"{e0_tag}.w1.A"]["scales"]), "x_scale mismatch vs E1!"
 
-    # Stride alignments (64 KiB aligned per expert, exact VRAM layout!)
+    # Stride alignments (64 KiB aligned per expert, exact VRAM layout)
     exp_gu_w_stride = align64k(I_local * (H // 2))
     exp_gu_s_stride = align64k(I_local * (H // 32))
     exp_dn_w576_stride = align64k(H * 288)
@@ -404,7 +404,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
                 )
                 mid_fp8_max_code_diff = max(mid_fp8_max_code_diff, int(np.max(diff_c[same_sc])))
 
-        # Stage-2 DN: BOTH unpadded K=576 and padded K=640 (BF16 partials matching E1 fixture.py:108!)
+        # Stage-2 DN: BOTH unpadded K=576 and padded K=640 (BF16 partials matching E1 fixture.py:108)
         partials_576 = np.zeros((M * top_k, H), dtype=np.uint16)
         partials_640 = np.zeros((M * top_k, H), dtype=np.uint16)
         partials_iso = np.zeros((M * top_k, H), dtype=np.uint16)
@@ -550,7 +550,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
             assert np.array_equal(p576_ptr, partials_576), "DN576 n_tasks_ptr mismatch!"
             assert np.array_equal(p640_ptr, partials_640), "DN640 n_tasks_ptr mismatch!"
 
-            # Router overflow sentinel 0xFFFFFFFF -> ZERO writes, NaN/0xCD untouched!
+            # Router overflow sentinel 0xFFFFFFFF -> zero writes, NaN/0xCD untouched
             dev_nt.value = 0xFFFFFFFF
             mid_fp8_ov.fill(0xCD)
             mid_sc_ov.fill(0xCD)
@@ -683,7 +683,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
                 for ib in inboxes:
                     assert np.all(ib == 0), "Mode 3 ovf did not write canonical 0x00000000!"
 
-        # Assert K=576 unpadded == K=640 padded BIT-IDENTICALLY!
+        # Assert K=576 unpadded == K=640 padded BIT-IDENTICALLY
         assert np.array_equal(partials_576, partials_640), f"rank={rank} M={M}: K=576 vs K=640 mismatch!"
 
         # Deterministic reduce across top_k picks for this rank
@@ -693,7 +693,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
         diff_576_640 = float(np.max(np.abs(got_partial_k576[rank] - got_partial_k640[rank])))
         max_k576_vs_k640 = max(max_k576_vs_k640, diff_576_640)
 
-        # ---- E2-1 v4 (PL_FUSE_SHARED): Implicit FP8 Shared Expert + Routed FFN in ONE GU + ONE DN! ----
+        # ---- E2-1 v4 (PL_FUSE_SHARED): Implicit FP8 Shared Expert + Routed FFN in ONE GU + ONE DN ----
         sh_w1_r = np.ascontiguousarray(sh_full_w1_c[c0:c1])  # [576, 5120] E4M3FN
         sh_w1s_r = np.ascontiguousarray(sh_full_w1_s[s0:s1])  # [18, 160] UE8M0
         sh_w3_r = np.ascontiguousarray(sh_full_w3_c[c0:c1])  # [576, 5120] E4M3FN
@@ -762,7 +762,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
         )
         assert lib.dsv41_moe_dn_w4a8_sh_cpu_ref(ctypes.byref(dn_sh_args), 1) == 0
 
-        # Rank 0: verify Mode 3 with push_add2_ptr=0 pushes routed+shared in ONE shot + ovf guard!
+        # Rank 0: verify Mode 3 with push_add2_ptr=0 pushes routed+shared in ONE shot + ovf guard
         if rank == 0:
             want_sh_dw = ar_push_ref_bf16_u32(got_fused_full[0], None)
             m3_sh_out = np.zeros((M, H), dtype=np.float32)
@@ -820,7 +820,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
                 for ib in sh_inboxes:
                     assert np.all(ib == 0), "DN_sh Mode 3 ovf did not push 0x00000000!"
 
-    # Compare isolated Stage-2 DN AND end-to-end fused GU+DN vs E1 Golden!
+    # Compare isolated Stage-2 DN AND end-to-end fused GU+DN vs E1 Golden
     dn_iso_diff = float(np.max(np.abs(got_partial_dn_iso - e1_partial)))
     dn_iso_rel_l2 = float(
         np.linalg.norm(got_partial_dn_iso - e1_partial) / max(float(np.linalg.norm(e1_partial)), 1e-12)
@@ -830,7 +830,7 @@ def verify_case(lib, layer: int, M: int, seed: int) -> dict:
     final_diff = float(np.max(np.abs(got_final - e1_out)))
     rel_l2 = float(np.linalg.norm(got_final - e1_out) / max(float(np.linalg.norm(e1_out)), 1e-12))
 
-    # Full fused routed+shared (PL_FUSE_SHARED) vs E1 full FFN directly (NO e1_shared added!)
+    # Full fused routed+shared (PL_FUSE_SHARED) vs E1 full FFN directly (NO e1_shared added)
     e1_full_partial = e1_partial + e1_shared
     fused_partial_diff = float(np.max(np.abs(got_fused_full - e1_full_partial)))
     got_fused_final = bf(got_fused_full.sum(0))

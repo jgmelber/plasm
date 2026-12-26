@@ -1,9 +1,9 @@
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_bcast8k_bf16.asm
-; 1-Hop Direct 4-GPU Lamport BF16 8K Broadcast Push (M <= 64, ZERO Barriers!)
+; 1-Hop Direct 4-GPU Lamport BF16 8K Broadcast Push (M <= 64, zero Barriers)
 ;
 ; Reads 1 local B128 from local_in[m, c*512 + tid*8], sanitizes -0.0 -> +0.0 ONCE,
-; and fires 3 parallel remote B128_SYS stores to peers' rs_inbox[p][slot][my_rank][m, c]!
+; and fires 3 parallel remote B128_SYS stores to peers' rs_inbox[p][slot][my_rank][m, c]
 ;
 ; Kernarg (96B, identical ABI to k_cb_lamp_push_rs_bf16.asm):
 ; +0x00..+0x3F: u64 rs_inbox[0..7]
@@ -102,7 +102,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
     R4_S_WAIT_LOADCNT    0
 
-    ; Sanitize ONCE and fire all 3 remote P2P stores in parallel!
+    ; Sanitize ONCE and fire all 3 remote P2P stores in parallel
     SANITIZE_B128_BF16   4
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0)
     G1250_GLOBAL_STORE_B128_SYS 8, 4, 32, 0

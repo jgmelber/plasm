@@ -9,9 +9,9 @@
 ; Architecture:
 ; - 8 Wave32s/WG (block_x = 256, grid_x = 256, lds_bytes = 1024):
 ; * Each wave w (0..7) scans a contiguous eighth of tokens [m_start..m_end)
-; with 4-token batched R4_S_LOAD_B256 prefetching (8x fewer KMCNT stalls!).
-; * Parallel -1 fills across all 256 threads (2x faster!).
-; * Exact same deterministic per-expert token order as 1-wave and 4-wave versions!
+; with 4-token batched R4_S_LOAD_B256 prefetching (8x fewer KMCNT stalls).
+; * Parallel -1 fills across all 256 threads (2x faster).
+; * Exact same deterministic per-expert token order as 1-wave and 4-wave versions
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 topk_ids       (i32[M, 8])
@@ -333,7 +333,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      67, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_w0_tiles
 
-    ; Load pack_valid flag from kernarg +0x30 (0 = plain e_my, 1 = e_my | (valid << 8) for MXFP4 M16!)
+    ; Load pack_valid flag from kernarg +0x30 (0 = plain e_my, 1 = e_my | (valid << 8) for MXFP4 M16)
     R4_S_LOAD_B32        70, 0, 48
     R4_S_WAIT_KMCNT      0
 
@@ -679,7 +679,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 28
 .skip_meta:
 
-    ; --- Parallel -1 Initialization across all 256 threads (stride 256!) ---
+    ; --- Parallel -1 Initialization across all 256 threads (stride 256) ---
     R4_S_MOV_B32_LIT     29, 0xFFFFFFFF
     R4_S_MOV_B32_LIT     30, 256
     R4_V_MOV_B32_E32     11, 29

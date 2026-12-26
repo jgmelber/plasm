@@ -18,9 +18,9 @@
 //         * 4x ds_store_b128 (0 bank conflicts) to dump 16x32 partial accumulators per wave
 //         * 1 single uniform wg_barrier() in the entire kernel
 //         * Strided-by-8 row assignment (r = wave, wave + 8 < active_r): for M <= 8
-//           (M=6, M=5), every active row executes on its own dedicated wave in parallel!
+//           (M=6, M=5), every active row executes on its own dedicated wave in parallel
 //         * 4x bank-conflict-free ds_load_2addr_stride64_b32 + deterministic tree sum.
-//   - Wave-native 32-lane coalesced epilogue (ZERO global y touch on fused epilogues):
+//   - Wave-native 32-lane coalesced epilogue (zero global y touch on fused epilogues):
 //       * EPI_NONE  : coalesced 128 B f32 or 64 B bf16 store directly to a.y (planar & shared-X)
 //       * EPI_MXFP8 : bf16 round -> 5-step Wave32 butterfly max -> E8M0 + RNE E4M3FN -> q + qs
 //       * EPI_QROPE : exact separate-FP32 GPT-J RoPE on blocks 14..15 via DPP xor:1 -> bf16 -> MXFP8
@@ -76,7 +76,7 @@ static __device__ inline __attribute__((always_inline)) float wave_xor_f32(float
 }
 
 // 32-lane-per-row fused epilogue (ALL 32 lanes active, wave-uniform m, 1 full 32-col block).
-// Bit-exact with dsv41_gemm_epilogue() for EPI_PUSH, EPI_MXFP8, and EPI_QROPE; NEVER touches a.y!
+// Bit-exact with dsv41_gemm_epilogue() for EPI_PUSH, EPI_MXFP8, and EPI_QROPE; never touches a.y
 static __device__ inline __attribute__((always_inline)) void epi_row_32lanes(
     const dsv41_gemm_kargs& a, float val, int g, int n0, int m, int lane) {
     EPI_NO_CONTRACT
@@ -234,7 +234,7 @@ void dsv41_gemm_mxfp8_m16x32_k8(dsv41_gemm_kargs a) {
         asm volatile("" : "+v"(sw) :: "memory");
         i32x16 bw1 = load_w_plane_nt(wp1, lane_off);
 
-        // Software-pipelined 8-way split-K loop (0 barriers!)
+        // Software-pipelined 8-way split-K loop (0 barriers)
 #pragma nounroll
         for (int s = wave; s + 8 < steps; s += 8) {
             acc0 = __builtin_amdgcn_wmma_scale_f32_16x16x128_f8f6f4(
@@ -278,7 +278,7 @@ void dsv41_gemm_mxfp8_m16x32_k8(dsv41_gemm_kargs a) {
     wg_barrier();
 
     // Cooperative 8-wave reduction + wave-native epilogue:
-    // Strided-by-8 rows (r = wave, wave + 8): for M <= 8 (M=6, M=5), every active row runs on its own wave!
+    // Strided-by-8 rows (r = wave, wave + 8): for M <= 8 (M=6, M=5), every active row runs on its own wave
     if (a.epi.mode != EPI_NONE) {
 #pragma nounroll
         for (int r = wave; r < active_r; r += 8) {

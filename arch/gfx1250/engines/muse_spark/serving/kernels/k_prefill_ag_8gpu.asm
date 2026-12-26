@@ -1,10 +1,10 @@
 ; ============================================================================
 ; serving/kernels/k_prefill_ag_8gpu.asm
 ; 8-GPU XGMI P2P AllGather (F32, 128 threads/WG)
-; - Flat RS+AG mode (col_shift = 0xFF): 2048 F32s/WG (4x in-flight B128 loads!)
+; - Flat RS+AG mode (col_shift = 0xFF): 2048 F32s/WG (4x in-flight B128 loads)
 ; - Row-strided col-split AG mode:
 ; col_shift = 0 (col_slice = 512): 1 row = 512 F32s/WG
-; col_shift = 1 (col_slice = 1024): 1 row = 1024 F32s/WG (2x in-flight B128!)
+; col_shift = 1 (col_slice = 1024): 1 row = 1024 F32s/WG (2x in-flight B128)
 ;
 ; Kernarg (96B):
 ; +0x00..+0x3F: u64 p2p_in[0..7]
@@ -68,7 +68,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      23, 31
     R4_S_CBRANCH_SCC1    .flat_tail
 
-    ; Fast 4x unrolled (4 in-flight GLOBAL_LOAD_B128 = 8 KiB/WG!)
+    ; Fast 4x unrolled (4 in-flight GLOBAL_LOAD_B128 = 8 KiB/WG)
     R4_GLOBAL_LOAD_B128  4,  1, 4, 0
     R4_GLOBAL_LOAD_B128  8,  1, 4, 2048
     R4_GLOBAL_LOAD_B128  12, 1, 4, 4096
@@ -131,7 +131,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .mode_1024:
-    ; 1 WG = full 1024 F32s (4 KiB, 2x in-flight B128 loads!)
+    ; 1 WG = full 1024 F32s (4 KiB, 2x in-flight B128 loads)
     R4_S_CMP_LT_U32      26, 22
     R4_S_CBRANCH_SCC1    .m1024_ok
     R4_S_ENDPGM

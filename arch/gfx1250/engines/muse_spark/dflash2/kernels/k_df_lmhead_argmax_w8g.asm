@@ -1,10 +1,10 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_lmhead_argmax_w8g.asm
 ; GFX1250 Fast 16-Wave/WG (block_x=512, 8 WGs) Softcap + Local Argmax
-; + Optional Fused Split-K=2 Reduction!
+; + Optional Fused Split-K=2 Reduction
 ;
 ; 16x higher memory parallelism than 1-Wave32 k_lmhead_softcap_argmax:
-; - 512 threads x B128 = 2048 logits/iter (12 iters for 25256 vocab vs 197!)
+; - 512 threads x B128 = 2048 logits/iter (12 iters for 25256 vocab vs 197)
 ; - Drops argmax from
 ; - Optional fused split_k=2 (passed in +0x24 when >= 2) eliminates lm_head's
 ; reduce_splitk + barrier
@@ -16,7 +16,7 @@
 ; +0x18: u32 vocab_local (25256 in TP8, 50512 in TP4)
 ; +0x1C: u32 vocab_offset (tp_rank * vocab_local)
 ; +0x20: u32 B (8 or 16)
-; +0x24: u32 split_k (0/1 = single slice, 2 = fuse 2-way split-K!)
+; +0x24: u32 split_k (0/1 = single slice, 2 = fuse 2-way split-K)
 ;
 ; Launch: block_x = 512, grid_x = B * 512 (8 WGs at B=8), lds_bytes = 128, vgprs = 20
 ; ============================================================================
@@ -109,7 +109,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      19, 10
     R4_S_CBRANCH_SCC0    .reduce_wave
 
-    ; Predicate active lanes: idx < vocab_local (vocab_local=25256 is a multiple of 8, hence of 4!)
+    ; Predicate active lanes: idx < vocab_local (vocab_local=25256 is a multiple of 8, hence of 4)
     R4_V_CMP_GT_U32_E32  10, 1
     R4_S_AND_SAVEEXEC_B32 20, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .chunk_next

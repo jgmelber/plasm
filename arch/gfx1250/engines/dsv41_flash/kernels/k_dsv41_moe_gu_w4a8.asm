@@ -143,7 +143,7 @@ bits 64
 
 ; Execute one full K=128 step consuming A=(%1, %2) and prefetched B_sub0/B_sub1,
 ; while prefetching the next K-step's A=(%3, %4) and B_sub0/B_sub1 if (%5)==1.
-; Guarantees >= 6 intervening VALUs before any WAR on scale/operand VGPRs!
+; Guarantees >= 6 intervening VALUs before any WAR on scale/operand VGPRs
 %macro GU_STEP_K 5 ; v_a_cur, v_sa_cur, v_a_nxt, v_sa_nxt, do_prefetch
 %if (%5) != 0
     GU_LOAD_A            %3, %4                     ; 5 loads: prefetch next A bank
@@ -176,7 +176,7 @@ bits 64
 
 %if (%5) != 0
     ; 5 VALUs elapsed since WMMA(80) and 4 since WMMA(88) -> B_sub0 ready for refill;
-    ; issue next B_sub0 + B_sub1 overlapped with pipeline!
+    ; issue next B_sub0 + B_sub1 overlapped with pipeline
     GU_LOAD_B_SUB0
     GU_LOAD_B_SUB1
 %endif
@@ -188,7 +188,7 @@ bits 64
 ;   - A bank0: v[10..25]/v8,  bank1: v[26..41]/v9
 ;   - B bank0: v[42..73]/v[74..77], bank1: v[112..143]/v[144..147]
 ;   - Splits load issue (NOADV) from pointer advance (single XCNT 0 after WMMAs)
-;   - Guarantees >= 4 VALUs before every global_load refilling any bank!
+;   - Guarantees >= 4 VALUs before every global_load refilling any bank
 ; ============================================================================
 %macro GU_LOAD_A_NOADV 2 ; v_a_base, v_sa
     R4_GLOBAL_LOAD_B128  ((%1) + 0),  3, 8,  0      ; G0: k=0..31
@@ -247,8 +247,8 @@ bits 64
     R4_V_PERM_B32        ((%4) + 1), R_VSRC((%4) + 1), R_VSRC((%4) + 1), 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP8_FP4 80, (%1), ((%3) + 0), 80, (%2), ((%4) + 0)
 %if (%9) != 0
-    ; 4 VALUs elapsed since prev step's WMMA(104) -> bank_nxt 100% WAR-free!
-    ; Issue all 17 loads for k+1 overlapped with WMMAs 88, 96, 104!
+    ; 4 VALUs elapsed since prev step's WMMA(104) -> bank_nxt 100% WAR-free
+    ; Issue all 17 loads for k+1 overlapped with WMMAs 88, 96, 104
     GU_LOAD_A_NOADV      %5, %6
     GU_LOAD_B_SUB0_NOADV %7, %8
     GU_LOAD_B_SUB1_NOADV %7, %8
@@ -269,7 +269,7 @@ bits 64
     R4_V_PERM_B32        ((%4) + 3), R_VSRC((%4) + 3), R_VSRC((%4) + 3), 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP8_FP4 104, (%1), ((%3) + 24), 104, (%2), ((%4) + 3)
 %if (%9) != 0
-    ; All 17 loads of k+1 were issued before 3 WMMAs + 2 perms -> XCNT already 0!
+    ; All 17 loads of k+1 were issued before 3 WMMAs + 2 perms -> XCNT already 0
     GU_ADV_PTRS
 %endif
 %endmacro
@@ -302,7 +302,7 @@ bits 64
     G1250_GLOBAL_LOAD_B32_NT  ((%2) + 3),  6, 46, ((%3) * GU_BS_K_STEP)
 %endmacro
 
-; Unrolled step consuming bank_cur while prefetching k_nxt into bank_nxt (0 XCNT, 0 SALU ptr adds!)
+; Unrolled step consuming bank_cur while prefetching k_nxt into bank_nxt (0 XCNT, 0 SALU ptr adds)
 %macro GU_STEP_K_IMM 9 ; a_cur, sa_cur, b_cur, sb_cur, a_nxt, sa_nxt, b_nxt, sb_nxt, k_nxt (or -1)
     R4_S_WAIT_LOADCNT    6
     R4_V_PERM_B32        (%2),      R_VSRC(%2),      R_VSRC(%2),      64
@@ -337,8 +337,8 @@ bits 64
 ; ============================================================================
 ; E2-1 v4 (PL_FUSE_SHARED) FP8 x FP8 Shared-Expert K-Loop Macros
 ;   - Raw row-major FP8 weights [I_local=576, H=5120] in [G0, G2, G1, G3]
-;   - Raw 32x32 UE8M0 scales [18, 160]: 1 scalar dword covers BOTH sub0 & sub1!
-;   - Reuses B buffers v[42..57] (W1) and v[58..73] (W3) -> 112 VGPRs UNCHANGED!
+;   - Raw 32x32 UE8M0 scales [18, 160]: 1 scalar dword covers BOTH sub0 & sub1
+;   - Reuses B buffers v[42..57] (W1) and v[58..73] (W3) -> 112 VGPRs UNCHANGED
 ; ============================================================================
 %macro GU_SH_LOAD_SCALES 0
     R4_S_LOAD_B32        74, 14, 0                  ; s74 = sh_w1s [s0,s1,s2,s3]
@@ -419,7 +419,7 @@ bits 64
 ; Software-Pipelined Shared FP8xFP8 K-Loop Macros (DSV41_MOE_PIPE=1, 160 VGPRs)
 ;   - Disjoint B_s0 (v[42..73]) and B_s1 (v[112..143]) banks
 ;   - 2-bank A (v[10..25]/v8, v[26..41]/v9) & 2-bank shared scales (v74/v75, v76/v77)
-;   - Overlaps B_s1(k) + A(k+1) + scales(k+1) with WMMAs 80..104, ZERO XCNT stalls!
+;   - Overlaps B_s1(k) + A(k+1) + scales(k+1) with WMMAs 80..104, zero XCNT stalls
 ; ============================================================================
 %macro GU_SH_LOAD_B_S0_NOADV 0
     G1250_GLOBAL_LOAD_B128_NT 42, 5, 12, 0          ; sh_w1_s0 G0
@@ -467,7 +467,7 @@ bits 64
     R4_V_PERM_B32        %3, R_VSRC(%3), R_VSRC(%3), 64
     R4_V_MOV_B32_E32     %4, 75
     ; 4 VALUs elapsed since prev step's WMMA(104) -> v[112..143] & a_nxt 100% WAR-free;
-    ; s74 & s75 already consumed -> safe to issue B_s1(k), A(k+1), scales(k+1)!
+    ; s74 & s75 already consumed -> safe to issue B_s1(k), A(k+1), scales(k+1)
     GU_SH_LOAD_B_S1_NOADV                           ; 8 loads into v[112..143]
 %if (%7) != 0
     GU_LOAD_A_NOADV      %5, %6                     ; 5 loads into a_nxt, sa_nxt
@@ -494,11 +494,11 @@ bits 64
 %endif
     G1250_WMMA_F8F8_16x16x128 104, %1, 128, 104, %2, %4
 %if (%7) != 0
-    ; All prior loads (B_s0(k), B_s1(k), A(k+1)) issued before 4 WMMAs -> XCNT already 0!
+    ; All prior loads (B_s0(k), B_s1(k), A(k+1)) issued before 4 WMMAs -> XCNT already 0
     GU_SH_ADV_ALL_PTRS
     R4_V_NOP
-    R4_V_NOP                                        ; 4 VALUs since WMMA(88) -> v[42..73] WAR-free!
-    GU_SH_LOAD_B_S0_NOADV                           ; 8 loads into v[42..73] for k+1 (no XCNT stall!)
+    R4_V_NOP                                        ; 4 VALUs since WMMA(88) -> v[42..73] WAR-free
+    GU_SH_LOAD_B_S0_NOADV                           ; 8 loads into v[42..73] for k+1 (no XCNT stall)
 %endif
 %endmacro
 %endif ; DSV41_MOE_PIPE != 0
@@ -583,13 +583,13 @@ _gu_code_start:
     R4_S_CMP_LT_U32      34, 76                     ; task_id < total_tasks?
     R4_S_CBRANCH_SCC0    .early_exit
 %if DSV41_MOE_SH_FIRST != 0
-    ; Schedule slower FP8 shared chunks at the FRONT of the grid (0..n_sh-1) to eliminate tail stragglers!
+    ; Schedule slower FP8 shared chunks at the FRONT of the grid (0..n_sh-1) to eliminate tail stragglers
     R4_S_CMP_LT_U32      34, 75                     ; task_id < n_sh?
-    R4_S_CBRANCH_SCC1    .gu_sh_entry               ; 0 <= task_id < n_sh -> implicit shared!
+    R4_S_CBRANCH_SCC1    .gu_sh_entry               ; 0 <= task_id < n_sh -> implicit shared
     R4_S_SUB_CO_U32      34, 34, 75                 ; routed task_id = wg_task - n_sh (0..n_tasks-1)
 %else
     R4_S_CMP_LT_U32      34, 26                     ; task_id < n_tasks?
-    R4_S_CBRANCH_SCC0    .gu_sh_entry               ; n_tasks <= task_id < total_tasks -> implicit shared!
+    R4_S_CBRANCH_SCC0    .gu_sh_entry               ; n_tasks <= task_id < total_tasks -> implicit shared
 %endif
 %else
     ; Bounds check task_id < n_tasks
@@ -605,7 +605,7 @@ _gu_code_start:
     R4_S_ADD_CO_CI_U32   21, 21, 70
 
     ; Load task header into s[68:71] (expert_id, n_toks, slot_id, flags)
-    ; and all 16 routing weights into s[48:63] in parallel!
+    ; and all 16 routing weights into s[48:63] in parallel
     R4_S_LOAD_B128       68, 20, DSV41_TASK_EXPERT_ID
     G1250_S_LOAD_B512    48, 20, DSV41_TASK_TOK_WEIGHTS
     R4_S_WAIT_KMCNT      0
@@ -778,11 +778,11 @@ _gu_code_start:
 %if DSV41_MOE_PIPE != 0
 %if DSV41_MOE_K4 != 0 && DSV41_MOE_K4_FAST != 0
     ; Fast path for standard H == 5120 (s65 == 5 pairs = 10 K-steps/wave):
-    ; Fully unrolled immediate-offset K-loop with ZERO s_wait_xcnt and ZERO ptr adds!
+    ; Fully unrolled immediate-offset K-loop with zero s_wait_xcnt and zero ptr adds
     R4_S_CMP_EQ_U32      65, R_IMM(5)
     R4_S_CBRANCH_SCC0    .k_pipe_gen
 
-    ; Prologue: prefetch k=0 (bank0) AND k=1 (bank1) while zeroing v[80..111]!
+    ; Prologue: prefetch k=0 (bank0) AND k=1 (bank1) while zeroing v[80..111]
     GU_LOAD_A_K          10, 8,  0
     GU_LOAD_B_SUB0_K     42, 74, 0
     GU_LOAD_B_SUB1_K     42, 74, 0
@@ -796,7 +796,7 @@ _gu_code_start:
     %assign _r _r + 1
     %endrep
 
-    ; k = 0: consume bank0 while bank1 (k=1, 17 loads) stays in flight!
+    ; k = 0: consume bank0 while bank1 (k=1, 17 loads) stays in flight
     R4_S_WAIT_LOADCNT    23                         ; k=0 A+B_s0 ready (k=0 B_s1[6] + k=1[17] = 23)
     R4_V_PERM_B32        8,  R_VSRC(8),  R_VSRC(8),  64
     R4_V_PERM_B32        74, R_VSRC(74), R_VSRC(74), 64
@@ -810,7 +810,7 @@ _gu_code_start:
     R4_V_PERM_B32        77, R_VSRC(77), R_VSRC(77), 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP8_FP4 104, 10, 66, 104, 8, 77
 
-    ; k = 1..8: consume cur bank, prefetch k+1 into opposite bank (zero XCNT, zero ptr adds!)
+    ; k = 1..8: consume cur bank, prefetch k+1 into opposite bank (zero XCNT, zero ptr adds)
     GU_STEP_K_IMM        26, 9,  112, 144,  10, 8,  42, 74,   2
     GU_STEP_K_IMM        10, 8,  42,  74,   26, 9,  112, 144, 3
     GU_STEP_K_IMM        26, 9,  112, 144,  10, 8,  42, 74,   4
@@ -830,7 +830,7 @@ _gu_code_start:
     GU_LOAD_B_SUB0_NOADV 42, 74
     GU_LOAD_B_SUB1_NOADV 42, 74
 
-    ; Zero 32 F32 accumulators v[80..111] while K-step 0 loads & XCNT drain!
+    ; Zero 32 F32 accumulators v[80..111] while K-step 0 loads & XCNT drain
     %assign _r 80
     %rep 32
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -896,7 +896,7 @@ _gu_code_start:
     ;     signal/wait WG barrier, and exit cleanly.
     ;   - Wave 0 (s3 = 0): signal/wait WG barrier, load & accumulate waves 1..3
     ;     via temp v[112..143] in deterministic order (w0 + w1 + w2 + w3), then
-    ;     fall straight through into exclusive Stage-B SwiGLU + 2 KiB LDS epilogue!
+    ;     fall straight through into exclusive Stage-B SwiGLU + 2 KiB LDS epilogue
     ; ========================================================================
     R4_S_CMP_EQ_U32      3, R_IMM(0)
     R4_S_CBRANCH_SCC1    .k4_wave0_reduce
@@ -959,7 +959,7 @@ _gu_code_start:
     R4_S_MOV_B32_LIT     71, DSV41_BF16_RND_BIAS    ; 0x00007FFF
     R4_S_MOV_B32_LIT     72, DSV41_BF16_TRUNC_MASK  ; 0xFFFF0000
 
-    ; vcc = (lane_half == 0) is invariant across i = 0..7!
+    ; vcc = (lane_half == 0) is invariant across i = 0..7
     ; For each i = 0..7, select tok_weight[i] (lh==0) vs tok_weight[8+i] (lh==1) into v78
     %assign _i 0
     %rep 8
@@ -1112,15 +1112,15 @@ _gu_code_start:
 %if DSV41_MOE_SHARED_FP8 != 0
 ; ============================================================================
 ; E2-1 v4 (PL_FUSE_SHARED) FP8 x FP8 Shared-Expert GU Path
-;   Reuses the exact Stage B SwiGLU + BF16 + MXFP8 quant + K640 pad epilogue!
+;   Reuses the exact Stage B SwiGLU + BF16 + MXFP8 quant + K640 pad epilogue
 ; ============================================================================
 .gu_sh_entry:
-    ; Implicit shared chunk c = task_id - n_tasks (ZERO read of tasks[]!):
+    ; Implicit shared chunk c = task_id - n_tasks (zero read of tasks[]):
     ;   tok_base = c * 16 (s75), n_toks = min(16, sh_M - tok_base) (s38), slot_id = task_id (s39)
     R4_S_LOAD_B256       12, 0, DSV41_GU_SH_W1_PTR  ; s[12:19] = sh_w1, sh_w1s, sh_w3, sh_w3s
 
 %if DSV41_MOE_SH_FIRST != 0
-    ; Shared-first mapping: c = task_id (0..n_sh-1), output slot_id = n_tasks + c (identical MID layout!)
+    ; Shared-first mapping: c = task_id (0..n_sh-1), output slot_id = n_tasks + c (identical MID layout)
     R4_S_LSHL_B32        75, 34, R_IMM(4)           ; s75 = tok_base = c * 16
     R4_S_SUB_CO_U32      38, 74, 75                 ; rem = sh_M - tok_base
     R4_S_CMP_LT_U32      38, R_IMM(16)
@@ -1149,7 +1149,7 @@ _gu_code_start:
     R4_V_ADD_NC_U32_E32  7, 75, 1                   ; tok_base + lane_row
     R4_V_MOV_B32_E32     79, 75                     ; tok_base
     R4_V_CMP_GT_U32_E32  38, 1                      ; vcc = (n_toks > lane_row)
-    R4_V_CNDMASK_B32_E32 7, R_VSRC(79), 7           ; v7 = clamped tok_idx (OOB-safe!)
+    R4_V_CNDMASK_B32_E32 7, R_VSRC(79), 7           ; v7 = clamped tok_idx (OOB-safe)
 
     R4_S_WAIT_KMCNT      0
 
@@ -1169,7 +1169,7 @@ _gu_code_start:
     R4_S_ADD_CO_U32      44, 16, 73                 ; sh_w3_s1
     R4_S_ADD_CO_CI_U32   45, 17, R_IMM(0)
 
-    ; Shared 32x32 scale row ng: offset = ng * (H / 32) (shared by sub0 & sub1!)
+    ; Shared 32x32 scale row ng: offset = ng * (H / 32) (shared by sub0 & sub1)
     R4_S_MUL_I32         71, 35, 69
     G1250_S_MUL_HI_U32   72, 35, 69
     R4_S_ADD_CO_U32      14, 14, 71                 ; sh_w1s row ng
@@ -1265,7 +1265,7 @@ _gu_code_start:
     %assign _r _r + 1
     %endrep
 
-    ; Drain XCNT for prologue A(0) & B_s0(0) and advance ONLY A ptrs to k=1
+    ; Drain XCNT for prologue A(0) & B_s0(0) and advance only A ptrs to k=1
     ; (B_s0 ptrs s[12:13], s[16:17] advance inside GU_SH_STEP_K_PIPE before B_s0(k+1))
     G1250_S_WAIT_XCNT    0
     R4_S_ADD_CO_U32      8,  8,  66                 ; x_fp8 += 128

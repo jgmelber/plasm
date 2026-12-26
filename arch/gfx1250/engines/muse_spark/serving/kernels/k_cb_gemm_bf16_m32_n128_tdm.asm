@@ -4,8 +4,8 @@
 ; ============================================================================
 ; serving/kernels/k_cb_gemm_bf16_m32_n128_tdm.asm
 ; GFX1250 TDM Async DMA Wide-M/N (M_TILE=32, N_TILE=128, K_TILE=64 BF16)
-; Split-K BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM, ZERO Barriers!)
-; + Optional Direct BF16 Output (flags=1 when split_k==1) for 2x smaller XGMI!
+; Split-K BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM, zero Barriers)
+; + Optional Direct BF16 Output (flags=1 when split_k==1) for 2x smaller XGMI
 ;
 ; Kernarg (48B):
 ; +0x00: u64 C_out (f32[split_k, M, N] if flags==0; bf16[M, N] if flags==1 && split_k==1)
@@ -82,7 +82,7 @@ bits 64
     R4_DS_LOAD_B128      24, 6, B_SUBTILE_BYTES
     R4_DS_LOAD_B128      28, 6, (B_SUBTILE_BYTES + 16)
 
-    ; Wait for BOTH A[m0, kh=0] and A[m1, kh=0] (zero out-of-order LOADCNT hazard!)
+    ; Wait for BOTH A[m0, kh=0] and A[m1, kh=0] (zero out-of-order LOADCNT hazard)
     R4_S_WAIT_LOADCNT    0
     R4_S_WAIT_DSCNT      2
     G1250_V_WMMA_F32_16X16X32_BF16 32, 8, 16, 32
@@ -116,7 +116,7 @@ bits 64
     G1250_V_WMMA_F32_16X16X32_BF16 32, 8, 16, 32
     G1250_V_WMMA_F32_16X16X32_BF16 64, 48, 16, 64
 
-    ; Wait for B[sub=1, kh=1] (0 DS loads left -> stage LDS 100% free!)
+    ; Wait for B[sub=1, kh=1] (0 DS loads left -> stage LDS 100% free)
     R4_S_WAIT_DSCNT      0
     G1250_V_WMMA_F32_16X16X32_BF16 40, 8, 24, 40
     G1250_V_WMMA_F32_16X16X32_BF16 72, 48, 24, 72

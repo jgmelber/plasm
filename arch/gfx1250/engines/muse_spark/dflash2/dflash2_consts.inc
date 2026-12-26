@@ -113,7 +113,7 @@ struc DFlashLayer
     .k_ring:                    resq 1          ; +0x78 K ring buffer VA (1 MiB/layer/GPU TP8)
     .v_ring:                    resq 1          ; +0x80 V ring buffer VA (1 MiB/layer/GPU TP8)
 
-    ; Fused concatenated BF16 projection pointers (zero extra VRAM: aliases q/k/v and gate/up!)
+    ; Fused concatenated BF16 projection pointers (zero extra VRAM: aliases q/k/v and gate/up)
     .kv_proj:                   resq 1          ; +0x88 [2*kv_dim_pg, 8192] (= k_proj, contiguous with v_proj)
     .qkv_proj:                  resq 1          ; +0x90 [q_dim_pg+2*kv_dim_pg, 8192] (= q_proj, contiguous Q;K;V)
     .gate_up_proj:              resq 1          ; +0x98 [2*inter_pg, 8192] (= gate_proj, contiguous Gate;Up)

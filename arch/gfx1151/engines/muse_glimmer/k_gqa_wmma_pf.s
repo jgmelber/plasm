@@ -1,18 +1,18 @@
 // ============================================================================
 // arch/gfx1151/engines/muse_glimmer/k_gqa_wmma_pf.s
 // Native RDNA3.5 (gfx1151) 4-Wave Cooperative FP16-WMMA Flash-GQA Prefill SDPA
-// (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV!)
-// + SWA-2048 Ring / Global Full Causal + Sigmoid Output Gate + inline Q8_1!
+// (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV)
+// + SWA-2048 Ring / Global Full Causal + Sigmoid Output Gate + inline Q8_1
 //
 // V4 Shape-Optimized 8-Wave Cooperative BQ=8 Design (block_x = 256, 16,384 B LDS, 168 VGPRs):
-//   - Exact ABI & bit-identical numerical match to k_gqa_wmma_pf.asm (gfx1201)!
+//   - Exact ABI & bit-identical numerical match to k_gqa_wmma_pf.asm (gfx1201)
 //   - 8 consecutive Q tokens (8 Wave32s) share ONE KV head & cooperatively load
 //     K[16, 128] (4 KiB XOR-swizzled LDS) + V[16, 128] (4 KiB LDS) in 100% coalesced bursts:
-//       * 8x KV DRAM/L2 bandwidth reuse (2x over BQ=4; massive win at 16K..128K on Halo 256 GB/s!)
-//       * 1 global_load_b128 for K + 1 global_load_b128 for V per thread (half the loads/stores!)
-//       * 32B-chunk XOR swizzle on K LDS (4x fewer LDS bank conflicts!)
-//       * Boundary-tile OOB V[t] zero mask for exact RDNA3.5 WMMA batch invariance!
-//   - Automatic barrier-free fallback path (private 2 KiB LDS/wave = 16 KiB total) for tail/CB WGs!
+//       * 8x KV DRAM/L2 bandwidth reuse (2x over BQ=4; massive win at 16K..128K on Halo 256 GB/s)
+//       * 1 global_load_b128 for K + 1 global_load_b128 for V per thread (half the loads/stores)
+//       * 32B-chunk XOR swizzle on K LDS (4x fewer LDS bank conflicts)
+//       * Boundary-tile OOB V[t] zero mask for exact RDNA3.5 WMMA batch invariance
+//   - Automatic barrier-free fallback path (private 2 KiB LDS/wave = 16 KiB total) for tail/CB WGs
 //
 // Kernarg (56B):
 //   +0x00: u64 out_q8       (Q8_1[B, 128], stride 5120 B)
@@ -83,7 +83,7 @@
     s_cbranch_scc1 .Lvmask_fast_\@
 .Lvmask_do_\@:
     // On RDNA3.5, v_wmma_f32_16x16x16_f16 rounding depends on V[t] even when P[t]==0.0;
-    // zero OOB V[t] (t < t_start_own or t > cur_pos) on boundary tiles for exact batch invariance!
+    // zero OOB V[t] (t < t_start_own or t > cur_pos) on boundary tiles for exact batch invariance
     s_waitcnt lgkmcnt(0)
     s_sub_u32 s31, s20, s26
     .irp idx, 0, 1, 2, 3, 4, 5, 6, 7
@@ -225,7 +225,7 @@
     s_mov_b32 s30, 0
 .endm
 
-// Inline Wave32 FP32 -> Q8_1 quantizer using v[80..91] (Q is dead in epilogue!) & s[32..37]
+// Inline Wave32 FP32 -> Q8_1 quantizer using v[80..91] (Q is dead in epilogue) & s[32..37]
 .macro GATE_QUANT_EP val_v, gate_v
     v_mul_f32_e32 \gate_v, 0xBFB8AA3B, \gate_v
     v_exp_f32_e32 \gate_v, \gate_v
@@ -316,7 +316,7 @@ k_gqa_wmma_pf:
     s_waitcnt lgkmcnt(0)
 
     s_lshr_b32 s39, s2, 1
-    s_lshl_b32 s39, s39, 3                 // s39 = r0 = (tgid >> 1) * 8 (BQ=8!)
+    s_lshl_b32 s39, s39, 3                 // s39 = r0 = (tgid >> 1) * 8 (BQ=8)
     s_and_b32  s18, s2, 1                  // s18 = kvh (0 or 1)
 
     v_lshrrev_b32_e32 v144, 5, v0
@@ -519,7 +519,7 @@ k_gqa_wmma_pf:
     v_add_nc_u32_e32  v7,   v7, v147
 
 .Lcoop_loop:
-    // 1. Cooperative coalesced K (v[144:147]) + V (v[160:163]) global loads (1 b128 each/thread!)
+    // 1. Cooperative coalesced K (v[144:147]) + V (v[160:163]) global loads (1 b128 each/thread)
     v_lshrrev_b32_e32 v144, 4, v0          // pos_t (0..15)
     v_add_nc_u32_e32  v144, s24, v144      // t_abs
     v_cmp_ge_u32_e32  vcc_lo, s28, v144    // pos_max_wg >= t_abs
@@ -532,7 +532,7 @@ k_gqa_wmma_pf:
     v_lshlrev_b32_e32 v144, 9, v144
     v_and_b32_e32     v145, 15, v0
     v_lshlrev_b32_e32 v145, 4, v145
-    v_add_nc_u32_e32  v159, v144, v145     // v159 = coalesced byte offset (disjoint from v160!)
+    v_add_nc_u32_e32  v159, v144, v145     // v159 = coalesced byte offset (disjoint from v160)
 
     s_add_u32 s19, s24, 15
     s_cmp_ge_u32 s28, s19
@@ -608,7 +608,7 @@ k_gqa_wmma_pf:
     s_cbranch_scc1 .Lcoop_softmax
 
 .Lcoop_mask:
-    // Exact two-sided mask via single unsigned range check (ZERO VALU->SALU VCC hazard on gfx1151!):
+    // Exact two-sided mask via single unsigned range check (zero VALU->SALU VCC hazard on gfx1151):
     // keep S[r] (t = t_blk + half + 2*r) iff (u32)(t - t_start_own) <= (u32)(cur_pos - t_start_own)
     s_sub_u32         s31, s20, s26        // s31 = cur_pos - t_start_own
     v_and_b32_e32     v158, 16, v0
@@ -651,17 +651,17 @@ k_gqa_wmma_pf:
     s_branch .Lepilogue
 
     // =========================================================================
-    // BARRIER-FREE FALLBACK PATH (<=1% tail or multi-slot boundary WGs!)
-    // Each active wave uses ONLY its private 2 KiB LDS slice (wave_id * 2048)!
+    // BARRIER-FREE FALLBACK PATH (<=1% tail or multi-slot boundary WGs)
+    // Each active wave uses only its private 2 KiB LDS slice (wave_id * 2048)
     // =========================================================================
 .Lfallback_path:
     s_lshr_b32 s24, s26, 4
-    s_lshl_b32 s24, s24, 4                 // align t_blk to fixed 16-pos grid!
+    s_lshl_b32 s24, s24, 4                 // align t_blk to fixed 16-pos grid
     s_lshl_b32 s32, s17, 11                // wave_id * 2048
     v_and_b32_e32     v144, 16, v0
     v_lshrrev_b32_e32 v7, 4, v144          // v7 = half (0 or 1)
 
-    // v2 = wave*2048 + m*128 + half*64 (stores 64 FP16 = 128 B/pos -> 64 B per half-wave!)
+    // v2 = wave*2048 + m*128 + half*64 (stores 64 FP16 = 128 B/pos -> 64 B per half-wave)
     v_lshlrev_b32_e32 v2, 7, v1
     v_lshlrev_b32_e32 v144, 6, v7
     v_add_nc_u32_e32  v2, v2, v144
@@ -675,14 +675,14 @@ k_gqa_wmma_pf:
     s_sub_u32 s31, s20, s26                // s31 = cur_pos - t_start_own
     v_add_nc_u32_e32 v160, s24, v1         // t = t_blk + m
     v_subrev_nc_u32_e32 v158, s26, v160    // (u32)(t - t_start_own)
-    v_cmp_ge_u32_e32 vcc_lo, s31, v158     // two-sided valid_kv_mask (zeroes OOB K & V!)
+    v_cmp_ge_u32_e32 vcc_lo, s31, v158     // two-sided valid_kv_mask (zeroes OOB K & V)
     s_mov_b32 s28, vcc_lo
     s_cmp_eq_u32 s14, 0
     s_cbranch_scc1 .Lfb_nowrap
     v_and_b32_e32 v160, s27, v160
 .Lfb_nowrap:
     v_lshlrev_b32_e32 v160, 9, v160        // K base
-    v_lshlrev_b32_e32 v161, 6, v7          // half * 64 (for 2-pass 128B V load!)
+    v_lshlrev_b32_e32 v161, 6, v7          // half * 64 (for 2-pass 128B V load)
     v_add_nc_u32_e32  v161, v160, v161
 
     .macro FB_K_BLK db, qlo, qhi, is_first
@@ -728,7 +728,7 @@ k_gqa_wmma_pf:
 .Lfb_softmax:
     ONLINE_SOFTMAX_RESCALE .Lfb_skip_resc
 
-    // Pass A: V dims 0..63 (128 B/pos -> 64 B per half-wave!) -> private 2 KiB LDS -> O[0..3]
+    // Pass A: V dims 0..63 (128 B/pos -> 64 B per half-wave) -> private 2 KiB LDS -> O[0..3]
     .irp reg, v144, v145, v146, v147, v148, v149, v150, v151, v152, v153, v154, v155, v156, v157, v158, v159
         v_mov_b32_e32 \reg, 0
     .endr
@@ -771,7 +771,7 @@ k_gqa_wmma_pf:
     s_cbranch_scc1 .Lfb_loop
 
     // =========================================================================
-    // PARALLEL 4-WAVE EPILOGUE (ZERO BARRIERS! Each wave uses wave_id * 2048 B LDS!)
+    // PARALLEL 4-WAVE EPILOGUE (zero barriers. Each wave uses wave_id * 2048 B LDS)
     // =========================================================================
 .Lepilogue:
     v_rcp_f32_e32 v156, v6
@@ -781,7 +781,7 @@ k_gqa_wmma_pf:
     v_lshlrev_b32_e32 v2, 2, v144          // v2 = lane * 4
     v_lshrrev_b32_e32 v145, 4, v144        // half (0 or 1)
 
-    // v158 = wave_id*2048 + col*128 + half*4 (interleaved RDNA3.5 O[db, r] at db*64 + r*8!)
+    // v158 = wave_id*2048 + col*128 + half*4 (interleaved RDNA3.5 O[db, r] at db*64 + r*8)
     v_lshlrev_b32_e32 v158, 7, v1
     v_lshlrev_b32_e32 v159, 2, v145
     v_add_nc_u32_e32  v158, v158, v159

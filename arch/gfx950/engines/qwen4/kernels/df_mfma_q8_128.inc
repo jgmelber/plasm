@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/df_mfma_q8_128.inc - Shared Zero-LDS MFMA_Q8_128 Macros +
-; 2-Load Coalesced Standard-Q8_1 LDS + Packed FP32 + XCD-Balanced Stage 1!
+; 2-Load Coalesced Standard-Q8_1 LDS + Packed FP32 + XCD-Balanced Stage 1
 ;
 ; MFMA_Q8_128 chunk (16 rows x 128 K = 2176 B, 128B-aligned, 100% lossless):
 ;   +0x000 (1024 B): qs[blk 0, 1], 16 B/lane (lane = 16*g + r)
@@ -8,10 +8,10 @@
 ;   +0x800 (128 B):  f16 scales [r = 0..15][4 x f16] (8 B/row)
 ;
 ; Coalesced 2-Load Standard-Q8_1 (8 tokens x 4 blocks x 40 B = 1280 B/wave):
-;   - Replaces 8 strided VMEM loads (64 L1 cache lines!) + 16 ds_bpermute
-;     with ONLY 2 VMEM loads (16 cache lines!) -> wave-private 1280 B LDS
-;     -> 4 ds_read_b64 (qs) + 16 broadcast ds_read_b32 (d_x, 0 bank conflicts)!
-;   - 100% compatible with unmodified standard Q8_1 [8][K/32][40 B]!
+;   - Replaces 8 strided VMEM loads (64 L1 cache lines) + 16 ds_bpermute
+;     with only 2 VMEM loads (16 cache lines) -> wave-private 1280 B LDS
+;     -> 4 ds_read_b64 (qs) + 16 broadcast ds_read_b32 (d_x, 0 bank conflicts)
+;   - 100% compatible with unmodified standard Q8_1 [8][K/32][40 B]
 ; ============================================================================
 %ifndef DF_MFMA_Q8_128_INC
 %define DF_MFMA_Q8_128_INC
@@ -58,13 +58,13 @@
     C4_GLOBAL_LOAD_DWORD   (%1) + 4, %3, %4, (%5) + 128, %6
 %endmacro
 
-; Store 5 VGPRs of coalesced X into wave-private LDS (1280 B/wave, ZERO s_barrier!)
+; Store 5 VGPRs of coalesced X into wave-private LDS (1280 B/wave, zero s_barrier)
 %macro STORE_X128_LDS 3                 ; v_xt(5,even), v_xsw_m, v_xsw_t
     C4_DS_WRITE_B128     %2, (%1) + 0, 0
     C4_DS_WRITE_B32      %3, (%1) + 4, 0
 %endmacro
 
-; Read 4 blocks of X qs from wave-private LDS (all 8-byte aligned!)
+; Read 4 blocks of X qs from wave-private LDS (all 8-byte aligned)
 %macro READ_X128_Q_LDS 2                ; v_xq(8,even), v_xsr_q
     C4_DS_READ_B64       (%1) + 0, %2, 0
     C4_DS_READ_B64       (%1) + 2, %2, 40
@@ -72,7 +72,7 @@
     C4_DS_READ_B64       (%1) + 6, %2, 120
 %endmacro
 
-; Broadcast-read 16 d_x floats from wave-private LDS directly into v_dx[0..15] (0 bank conflicts!)
+; Broadcast-read 16 d_x floats from wave-private LDS directly into v_dx[0..15] (0 bank conflicts)
 %macro READ_X128_D_LDS 2                ; v_dx(16,even), v_xsr_d
 %assign %%b 0
 %rep 4
@@ -130,7 +130,7 @@
     C4_V_CVT_F32_F16     (%1) + 3, R_VSRC((%1) + 3)
 %endmacro
 
-; Run 4 MFMAs + broadcast-read d_x from LDS (overlapped with MFMA!) + PK_MUL + PK_FMA!
+; Run 4 MFMAs + broadcast-read d_x from LDS (overlapped with MFMA) + PK_MUL + PK_FMA
 ; %1=v_acc(4,even), %2=v_xq(8,even), %3=v_w(8,even), %4=v_sc(2,even),
 ; %5=v_xsr_d, %6=v_d(16,even), %7=v_dx(16,even), %8=v_dw(4,even), %9=v_t(4,even)
 %macro MFMA_4BLK_LDS_ACC 9
@@ -155,7 +155,7 @@
 %endrep
 %endmacro
 
-; Run 4 MFMAs with ALREADY-loaded v_dx[0..15] + PK_MUL + PK_FMA (v_t needs 8 even VGPRs!)
+; Run 4 MFMAs with ALREADY-loaded v_dx[0..15] + PK_MUL + PK_FMA (v_t needs 8 even VGPRs)
 ; %1=v_acc(4,even), %2=v_xq(8,even), %3=v_w(8,even), %4=v_sc(2,even),
 ; %5=v_dx(16,even), %6=v_d(16,even), %7=v_dw(4,even), %8=v_t(8,even)
 %macro MFMA_4BLK_CACHED_PK_ACC 8
@@ -164,7 +164,7 @@
     C4_V_MFMA_I32_16X16X32_I8 ((%6) + 4),  R_VSRC((%2) + 2), R_VSRC((%3) + 2), R_IMM(0)
     C4_V_MFMA_I32_16X16X32_I8 ((%6) + 8),  R_VSRC((%2) + 4), R_VSRC((%3) + 4), R_IMM(0)
     C4_V_MFMA_I32_16X16X32_I8 ((%6) + 12), R_VSRC((%2) + 6), R_VSRC((%3) + 6), R_IMM(0)
-    ; Pair 0 (b=0,1): 4 PK_MUL_BCAST first -> >= 16 cycles before v_cvt(v_d+0)!
+    ; Pair 0 (b=0,1): 4 PK_MUL_BCAST first -> >= 16 cycles before v_cvt(v_d+0)
     PK_MUL_BCAST         ((%8) + 0), ((%5) + 0), ((%7) + 0)
     PK_MUL_BCAST         ((%8) + 2), ((%5) + 2), ((%7) + 0)
     PK_MUL_BCAST         ((%8) + 4), ((%5) + 4), ((%7) + 1)
@@ -202,18 +202,18 @@
 
 ; ============================================================================
 ; DF_DYN_CONV0_V3 %1(N_PER_XCD: 20 for 160 WGs, 24 for 192 WGs, 32 for 256 WGs)
-; XCD-Balanced (4 WGs on EACH of 8 XCDs = 32 WGs total!) + Coalesced 2-Load X!
+; XCD-Balanced (4 WGs on EACH of 8 XCDs = 32 WGs total) + Coalesced 2-Load X
 ;
 ; Caller requirements:
 ;   - v0=tid_x, v1=lane, v2=r, v3=g, v4=lane*16, v5=r*8, s18=wave_id (0..7)
-;   - v6..v11 = coalesced X addrs for x_stride=2560 (ALREADY set up by SETUP_X128_COAL!)
+;   - v6..v11 = coalesced X addrs for x_stride=2560 (ALREADY set up by SETUP_X128_COAL)
 ;   - LDS >= 10240 B (uses 0..10239 for wave-private X, then 0..4095 for reduction)
-;   - Uses VGPRs v12..v87, SGPRs s4..s51 (preserves s18, s52..s63, v0..v11!).
+;   - Uses VGPRs v12..v87, SGPRs s4..s51 (preserves s18, s52..s63, v0..v11).
 ; ============================================================================
 %macro DF_DYN_CONV0_V3 1
-    ; Compute XCD-balanced s1_id in [0..31] (4 WGs per XCD across ALL 8 XCDs!):
+    ; Compute XCD-balanced s1_id in [0..31] (4 WGs per XCD across ALL 8 XCDs):
     ;   xcd = tgid / N_PER_XCD (0..7), loc = tgid - xcd * N_PER_XCD
-    ;   active iff loc < 4 -> s1_id = xcd * 4 + loc (stored in s19!)
+    ;   active iff loc < 4 -> s1_id = xcd * 4 + loc (stored in s19)
 %if (%1) == 20
     C4_S_MUL_I32_LIT     20, 2, 52429
     C4_S_LSHR_B32        20, 20, R_IMM(20)          ; xcd = tgid / 20
@@ -230,7 +230,7 @@
 %endif
     C4_S_CMP_LT_U32      21, R_IMM(4)
     C4_S_CBRANCH_SCC0    %%dcv3_done
-    ; Map (xcd, loc) -> s1_id so ALL 8 XCDs get BOTH side-0 (2/XCD) AND side-1 (2/XCD)!
+    ; Map (xcd, loc) -> s1_id so ALL 8 XCDs get BOTH side-0 (2/XCD) AND side-1 (2/XCD)
     ; loc in {0,1} -> side 0 (s1_id = xcd*2 + loc in 0..15)
     ; loc in {2,3} -> side 1 (s1_id = 16 + xcd*2 + (loc-2) in 16..31)
     C4_S_LSHR_B32        19, 21, R_IMM(1)           ; side (0 or 1)
@@ -238,7 +238,7 @@
     C4_S_LSHL_B32        20, 20, R_IMM(1)           ; xcd * 2
     C4_S_ADD_U32         19, 19, 20
     C4_S_AND_B32         21, 21, R_IMM(1)
-    C4_S_ADD_U32         19, 19, 21                 ; s19 = s1_id (0..31, 2 side0 + 2 side1 per XCD!)
+    C4_S_ADD_U32         19, 19, 21                 ; s19 = s1_id (0..31, 2 side0 + 2 side1 per XCD)
 
     C4_S_LOAD_DWORDX2    4,  0, 0x08                ; dyn_out
     C4_S_LOAD_DWORDX2    6,  0, 0x10                ; x_f32
@@ -263,7 +263,7 @@
     C4_S_ADD_U32         26, 8,  21
     C4_S_ADDC_U32        27, 9,  R_IMM(0)
 
-    ; Issue BOTH W chunks (6 loads) + chunk 0 of X (2 coalesced loads -> v36..40)!
+    ; Issue BOTH W chunks (6 loads) + chunk 0 of X (2 coalesced loads -> v36..40)
     ISSUE_W128           16, 24, 22, 4, 5           ; W0 -> v16..23, SC0 -> v24..25
     ISSUE_W128           26, 34, 24, 4, 5           ; W1 -> v26..33, SC1 -> v34..35
     ISSUE_X128_COAL      36, 6, 7, 26, 0,   0       ; X0 -> v36..40
@@ -274,14 +274,14 @@
     C4_V_MOV_B32         15, R_IMM(0)
 
     C4_S_WAITCNT_VMCNT   0
-    ; Chunk 0: store X0 -> LDS -> read Q -> MFMA + read D + PK_FMA!
+    ; Chunk 0: store X0 -> LDS -> read Q -> MFMA + read D + PK_FMA
     STORE_X128_LDS       36, 8, 9
     C4_S_WAITCNT_LGKMCNT 0
     READ_X128_Q_LDS      36, 10
     C4_S_WAITCNT_LGKMCNT 0
     MFMA_4BLK_LDS_ACC    12, 36, 16, 24, 11, 48, 64, 80, 84
 
-    ; Chunk 1: load X1 (2 coalesced loads, 100% L1-hot!) -> LDS -> MFMA + PK_FMA!
+    ; Chunk 1: load X1 (2 coalesced loads, 100% L1-hot) -> LDS -> MFMA + PK_FMA
     ISSUE_X128_COAL      36, 6, 7, 26, 160, 0
     C4_S_WAITCNT_VMCNT   0
     STORE_X128_LDS       36, 8, 9
@@ -290,7 +290,7 @@
     C4_S_WAITCNT_LGKMCNT 0
     MFMA_4BLK_LDS_ACC    12, 36, 26, 34, 11, 48, 64, 80, 84
 
-    ; ---- 8-Wave LDS reduction (reuses LDS[0..4095], needs s_barrier first so all waves finish X LDS!) ----
+    ; ---- 8-Wave LDS reduction (reuses LDS[0..4095], needs s_barrier first so all waves finish X LDS) ----
     C4_S_BARRIER
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 44, R_VSRC(1), R_IMM(32)
     C4_S_LSHL_B32        20, 18, R_IMM(9)
@@ -359,7 +359,7 @@
     C4_S_CMP_LT_U32      19, R_IMM(16)
     C4_S_CBRANCH_SCC0    %%dcv3_done
 
-    ; ---- 0-BARRIER CONV0 + WAVE64_QUANT_Q8_1_SC1 (side-0 WGs, ALL 8 waves!) ----
+    ; ---- 0-BARRIER CONV0 + WAVE64_QUANT_Q8_1_SC1 (side-0 WGs, ALL 8 waves) ----
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 

@@ -6,9 +6,9 @@
 ; bandwidth reduction vs F32 per-Q-head attention:
 ; - 2x from packed BF16 KV cache (bf16[max_seq, kv_heads_pg, 64] = 128B/head)
 ; - 8x from 8Q-packed workgroup sharing: 1 WG = 256 threads (8 Wave32s) = 1 (tok, kv_h)
-; where Wave w (0..7) handles Q head q_h = kv_h * 8 + w!
-; - Double-buffered 512B LDS (2 x 256B ping-pong: 128B K + 128B V) -> ONLY 1 barrier
-; per KV timestep! Wave 0 loads K[t, kv_h] and V[t, kv_h] once from HBM4 into LDS;
+; where Wave w (0..7) handles Q head q_h = kv_h * 8 + w
+; - Double-buffered 512B LDS (2 x 256B ping-pong: 128B K + 128B V) -> only 1 barrier
+; per KV timestep. Wave 0 loads K[t, kv_h] and V[t, kv_h] once from HBM4 into LDS;
 ; all 8 waves read from LDS, unpack 2x BF16 -> 2x F32, and run online-softmax.
 ; - Fused epilogue: per-head weightless O-Norm (eps=1e-5) + sigmoid(attn_gate) +
 ; RNE BF16 pack written directly to out_bf16[B, q_heads_pg, 64].
@@ -197,7 +197,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 7            ; v4 = o0
     R4_V_MUL_F32_E32     5, R_VSRC(5), 7            ; v5 = o1
 
-    ; Fused per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, ZERO LDS)
+    ; Fused per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, zero LDS)
     R4_V_MUL_F32_E32     12, R_VSRC(4), 4           ; v12 = o0^2
     R4_V_FMAC_F32_E32    12, R_VSRC(5), 5           ; v12 = o0^2 + o1^2
     R4_WAVE32_SUM_F32    12, 13                     ; lane 0 = sum_sq across all 64 dims

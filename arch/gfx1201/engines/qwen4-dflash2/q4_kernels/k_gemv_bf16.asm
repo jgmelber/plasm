@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16.asm - RDNA4 (gfx1201) B=1 & B=4 Vectorized BF16 GEMV
-; Uses GLOBAL_LOAD_B64 (4 BF16s/lane = 128 elems/iter) + B128 for x + DPP sum!
+; Uses GLOBAL_LOAD_B64 (4 BF16s/lane = 128 elems/iter) + B128 for x + DPP sum
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 y_base
@@ -8,7 +8,7 @@
 ;   +0x10: u64 x_base
 ;   +0x18: u32 M
 ;   +0x1C: u32 K              (multiple of 128)
-;   +0x20: u32 y_stride_bytes (0 => B=1 mode; >0 => B=4 mode reading W ONCE!)
+;   +0x20: u32 y_stride_bytes (0 => B=1 mode; >0 => B=4 mode reading W ONCE)
 ;   +0x24: u32 x_stride_bytes
 ; Launch: block_x = 32, grid_x = M * 32
 ; ============================================================================
@@ -76,7 +76,7 @@ times (256 - 64) db 0
     R4_GLOBAL_STORE_B32  2, 1, 4, 0
     R4_S_ENDPGM
 
-    ; === B = 4/5/6 Mode (reads W_bf16 ONCE for all n_tok tokens, 3+3 overlapped x-loads!) ===
+    ; === B = 4/5/6 Mode (reads W_bf16 ONCE for all n_tok tokens, 3+3 overlapped x-loads) ===
 .b4_mode:
     R4_S_ADD_CO_U32      18, 8, 25
     R4_S_ADD_CO_CI_U32   19, 9, R_IMM(0)
@@ -94,7 +94,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     10, R_IMM(0)
 
 .lp4:
-    R4_GLOBAL_LOAD_B64   8, 3, 6, 0                 ; v[8:9] = 4 BF16 weights (ONCE!)
+    R4_GLOBAL_LOAD_B64   8, 3, 6, 0                 ; v[8:9] = 4 BF16 weights (ONCE)
     R4_GLOBAL_LOAD_B128  12, 6, 8, 0                ; x0[4]
     R4_GLOBAL_LOAD_B128  16, 6, 18, 0               ; x1[4]
     R4_GLOBAL_LOAD_B128  20, 6, 20, 0               ; x2[4]
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      15, 12
     R4_S_CBRANCH_SCC1    .lp4
 
-    ; Zero-LDS Wave32 DPP reduction across all 6 accumulators (1 wait total!)
+    ; Zero-LDS Wave32 DPP reduction across all 6 accumulators (1 wait total)
 %macro BF_DPP_RED 1
     R4_V_ADD_F32_DPP     %1, %1, %1, 0x00B1
     R4_V_ADD_F32_DPP     %1, %1, %1, 0x004E

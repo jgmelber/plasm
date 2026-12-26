@@ -1,13 +1,13 @@
 ; ============================================================================
 ; serving/kernels/k_cb_split_rtr_preexp_bf16.asm
 ; Split fused router_preexp_proj[M, 768] (F32) ->
-; router_logits[M, 256] (F32) + preexp_local[M, 512] (BF16, 2x smaller XGMI!)
+; router_logits[M, 256] (F32) + preexp_local[M, 512] (BF16, 2x smaller XGMI)
 ; Target: gfx1250, Wave32
 ;
 ; 1 WG = 64 threads (2 Wave32) = 1 token t = tgid (0..M-1):
 ; - Each thread copies 4 F32s (16B) for router_logits [0..255]
 ; - Each thread loads 8 F32s (32B) for preexp_local [256..767], RNE-packs to
-; 8 BF16s (16B), and writes via 1x G1250_GLOBAL_STORE_B128!
+; 8 BF16s (16B), and writes via 1x G1250_GLOBAL_STORE_B128
 ;
 ; Kernarg (32B):
 ; +0x00: u64 router_out (f32[M, 256])

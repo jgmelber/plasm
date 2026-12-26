@@ -1,12 +1,12 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_norm_scatter_ar1hop_4k_bf16.asm (CK80 batched routes)
 ; Fused Post-Expert ZC_INSCALED RMSNorm + Deterministic Weighted MoE Scatter
-; + 1-Hop Direct 4-GPU 4K Broadcast Push + Poll + Self-Clear + AllReduce!
+; + 1-Hop Direct 4-GPU 4K Broadcast Push + Poll + Self-Clear + AllReduce
 ;
 ; Batches all active local routes (up to 8):
 ;   Phase 1: Issue 4x B128 loads for ALL local routes into v[64..191], ONE WAIT_LOADCNT 0
 ;   Phase 2: Multiply by eff_w, wave-reduce squares, DS_STORE all routes, ONE S_BARRIER
-;   Phase 3: DS_LOAD wave sums, normalize & fmac in exact ascending k=0..7 order (bit-exact!)
+;   Phase 3: DS_LOAD wave sums, normalize & fmac in exact ascending k=0..7 order (bit-exact)
 ;
 ; Launch: block_x = 256, grid_x = M * 256, lds_bytes = 256, vgprs = 192
 ; ============================================================================
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      33, R_IMM(0)
     R4_S_CBRANCH_SCC1    .do_ar
 
-    ; Phase 1: Issue w_bf16 AND ALL active local routes' 4x B128 loads IN FLIGHT TOGETHER!
+    ; Phase 1: Issue w_bf16 AND ALL active local routes' 4x B128 loads IN FLIGHT TOGETHER
     R4_GLOBAL_LOAD_B128  16, 2, 12, 0               ; half 0 (8 BF16s)
     R4_GLOBAL_LOAD_B128  20, 2, 12, 512             ; half 1 (8 BF16s)
 
@@ -168,7 +168,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; ONE SINGLE HBM/L2 WAIT for w_bf16 + ALL local routes!
+    ; ONE SINGLE HBM/L2 WAIT for w_bf16 + ALL local routes
     R4_S_WAIT_LOADCNT    0
 
     ; Unpack 16 eff_w = (1.0f + w_bf16) into v[32..47]
@@ -205,7 +205,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; ONE SINGLE DS WAIT for ALL active routes' bpermutes!
+    ; ONE SINGLE DS WAIT for ALL active routes' bpermutes
     R4_S_WAIT_DSCNT      0
 
     %assign _k 0
@@ -218,7 +218,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; ONE SINGLE lane==0 mask to DS_STORE ALL active routes' wave sums!
+    ; ONE SINGLE lane==0 mask to DS_STORE ALL active routes' wave sums
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 3
     R4_S_AND_SAVEEXEC_B32 41, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .sk_st_all
@@ -234,12 +234,12 @@ times (256 - 64) db 0
 .sk_st_all:
     R4_S_MOV_B32         S_EXEC_LO, 41
 
-    ; ONE SINGLE LDS WAIT + ONE SINGLE WORKGROUP BARRIER for ALL local routes!
+    ; ONE SINGLE LDS WAIT + ONE SINGLE WORKGROUP BARRIER for ALL local routes
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
     ; Phase 3: Batched DS_LOAD of wave sums in two halves (k=0..3, then k=4..7) into v[16..47]
-    ; (eff_w in v[32..47] is dead!). Strict ascending k=0..7 fmac order -> 100% bit-exact!
+    ; (eff_w in v[32..47] is dead). Strict ascending k=0..7 fmac order -> 100% bit-exact
     R4_S_AND_B32         34, 33, R_IMM(1)
     R4_S_CMP_EQ_U32      34, R_IMM(0)
     R4_S_CBRANCH_SCC1    .p3_hi

@@ -6,13 +6,13 @@
 ; k_gqa_verify_splitkv_bf16.asm using exact log-sum-exp rescaling, then runs
 ; the exact Muse Spark attention epilogue (matching k_gqa_verify_bf16_fused):
 ; 1. Final softmax normalization: o /= l_acc
-; 2. Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, ZERO LDS)
+; 2. Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, zero LDS)
 ; 3. Sigmoid attention gate: o *= sigmoid(attn_gate[tok, q_h, d])
 ; 4. Optional F32 store to out_f32 (if non-null) + RNE BF16 pack to out_bf16
 ;
 ; 1 WG = 32 threads (1 Wave32) = 1 (tok, q_h) head; lane l (0..31) holds
-; dims (2*l, 2*l+1). ZERO LDS, ZERO barriers, 128 WGs for B=8 TP8 (16 heads).
-; Empty splits (l_s == 0.0f) are skipped via scalar check before loading o_s!
+; dims (2*l, 2*l+1). zero LDS, zero barriers, 128 WGs for B=8 TP8 (16 heads).
+; Empty splits (l_s == 0.0f) are skipped via scalar check before loading o_s
 ;
 ; Partial Scratch Record Layout (320 bytes per split, contiguous per q_idx):
 ; partials[(q_idx * n_splits + split_id) * 320]:
@@ -139,7 +139,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 7            ; v4 = o0
     R4_V_MUL_F32_E32     5, R_VSRC(5), 7            ; v5 = o1
 
-    ; Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, ZERO LDS)
+    ; Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, zero LDS)
     R4_V_MUL_F32_E32     12, R_VSRC(4), 4           ; v12 = o0^2
     R4_V_FMAC_F32_E32    12, R_VSRC(5), 5           ; v12 = o0^2 + o1^2
     R4_WAVE32_SUM_F32    12, 13                     ; lane 0 = sum_sq across all 64 dims

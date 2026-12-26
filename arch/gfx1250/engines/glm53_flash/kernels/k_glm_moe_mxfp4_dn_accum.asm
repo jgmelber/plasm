@@ -3,10 +3,10 @@
 ;   High-BW B128 Quark MXFP4 Down-Proj + Weighted Accumulation
 ;
 ; Optimizations:
-;   - 16-entry SIGNED E2M1 LUT in LDS[0..60] (ZERO sign-bit VALU ops!)
+;   - 16-entry SIGNED E2M1 LUT in LDS[0..60] (zero sign-bit VALU ops)
 ;   - GLOBAL_LOAD_B128 for W_dn (16 B/lane = 32 FP4 nibbles = 1 exact scale
-;     block per lane = 1024 K-elems/iter -> ONLY 2 iterations for K=2048!)
-;   - Batched 8 x DS_LOAD_B32 per S_WAIT_DSCNT 0!
+;     block per lane = 1024 K-elems/iter -> only 2 iterations for K=2048)
+;   - Batched 8 x DS_LOAD_B32 per S_WAIT_DSCNT 0
 ;
 ; Kernarg (56B, identical ABI):
 ;   +0x00: u64 y_out       (f32[4096])
@@ -121,7 +121,7 @@ times (256 - 64) db 0
         R4_GLOBAL_LOAD_B128  8,  3, 20, (_d * 32)
         R4_GLOBAL_LOAD_B128  12, 3, 20, (_d * 32 + 16)
 
-        ; Issue ALL 8 DS_LOAD_B32 for this dword in parallel while mid loads!
+        ; Issue ALL 8 DS_LOAD_B32 for this dword in parallel while mid loads
         %assign _n 0
         %rep 8
             %if _n == 0

@@ -3,18 +3,18 @@
 ; Resident-X High-BW BF16 LM Head GEMV + Fused 128-Row Chunk Max (B = 1..4).
 ;
 ; Key upgrades over k_gemv_bf16_b8_v2.asm for FP8 MTP_K=3 (B=4) verify path:
-;   1. Register-resident B=4 X fits in ONLY 16 VGPRs (v32..v47) vs 32 VGPRs!
+;   1. Register-resident B=4 X fits in only 16 VGPRs (v32..v47) vs 32 VGPRs
 ;   2. RG = 4 rows x 4 tokens = 16 accumulators -> exact 64-lane REDUCE16
 ;      reduce-scatter -> HALF the reductions & HALF the LDS writes per 128-row
-;      tile (32 groups instead of 64)!
-;   3. NVGPR = 80 (PIPE=2 -> 6 WGs/CU!) or 96 (PIPE=3 -> 5 WGs/CU!),
-;      LDS = 10,240 B (ROW_STRIDE=20 B, 0 bank conflicts!).
+;      tile (32 groups instead of 64)
+;   3. NVGPR = 80 (PIPE=2 -> 6 WGs/CU) or 96 (PIPE=3 -> 5 WGs/CU),
+;      LDS = 10,240 B (ROW_STRIDE=20 B, 0 bank conflicts).
 ;   4. Zero-mul fast W address stepping for all full 128-row tiles (100% of
-;      248,320 = 1940 * 128 LM head tiles!), with cold-HBM W prefetch hidden
-;      behind prologue X load + convert!
+;      248,320 = 1940 * 128 LM head tiles), with cold-HBM W prefetch hidden
+;      behind prologue X load + convert
 ;   5. 4-wave parallel epilogue: Wave t (0..3) owns token t, Lane l (0..63)
 ;      owns rows 2*l and 2*l+1 -> coalesced global_store_dwordx2 (4 full cache
-;      lines/wave) + 1-wave C4_WAVE64_MAX_F32 chunk max -> cmax[t][tile]!
+;      lines/wave) + 1-wave C4_WAVE64_MAX_F32 chunk max -> cmax[t][tile]
 ;
 ; Compile-time parameters:
 ;   -DCMAX=1|0      (1: write f32[n_tok][n_chunks] chunk maxes [default]; 0: logits only)
@@ -63,8 +63,8 @@ bits 64
 
 %define KSPLIT      4
 %define TILE_M      128
-%define N_GRP       32                  ; 128 / 4 = 32 4-row groups!
-%define ROW_STRIDE  20                  ; 5 dwords (4 tokens + 1 pad -> coprime with 32 banks!)
+%define N_GRP       32                  ; 128 / 4 = 32 4-row groups
+%define ROW_STRIDE  20                  ; 5 dwords (4 tokens + 1 pad -> coprime with 32 banks)
 %define W_SLICE     (TILE_M * ROW_STRIDE) ; 2,560 B/wave
 %define LDS_SZ      (KSPLIT * W_SLICE)  ; 10,240 B
 
@@ -77,7 +77,7 @@ bits 64
 %define V_LDSWC     5                   ; running LDS write addr (+= 80 per 4-row grp)
 %define V_TMP       6                   ; v6..v15 (10 scratch VGPRs)
 %define V_ACC       16                  ; v16..v31 (16 accs: t*4 + r, t=0..3, r=0..3)
-%define V_X         32                  ; v32..v47 (ALL 4 tokens x 4 dwords bf16!)
+%define V_X         32                  ; v32..v47 (ALL 4 tokens x 4 dwords bf16)
 %define V_WB0       48                  ; v48..v63 (4 W rows, buffer 0)
 %define V_WB1       64                  ; v64..v79 (4 W rows, buffer 1)
 %if PIPE == 3
@@ -139,7 +139,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ---- Exact 64-lane reduce-scatter: lane L (L&3==0) gets sum(V_ACC[L>>2]) ----
-; idx = L>>2 = t*4 + r  =>  t = L>>4 (0..3), r = (L>>2)&3 (0..3)!
+; idx = L>>2 = t*4 + r  =>  t = L>>4 (0..3), r = (L>>2)&3 (0..3)
 %macro REDUCE16 0
     C4_HAZ_DOT
 %assign %%i 0
@@ -216,7 +216,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; PROLOGUE: load kernargs + overlap initial cold-HBM W prefetch with X preload!
+; PROLOGUE: load kernargs + overlap initial cold-HBM W prefetch with X preload
 ; ============================================================================
     C4_S_LOAD_DWORDX8    4,  0, 0                   ; s[4:5]=Y, s[6:7]=W, s[8:9]=X, s[10:11]=cmax
     C4_S_LOAD_DWORDX8    12, 0, 32                  ; s12=M, s13=K, s14=n_tok, s15=ldx, s16=ldy, ..., s19=cmax_stride
@@ -261,7 +261,7 @@ times (256 - 64) db 0
     C4_S_CMP_LE_U32      52, 12
     C4_S_CSELECT_B32     30, R_IMM(1), R_IMM(0)
 
-    ; ---- PREFETCH INITIAL COLD-HBM W ROWS *BEFORE* X LOADS! ----
+    ; ---- PREFETCH INITIAL COLD-HBM W ROWS *BEFORE* X LOADS ----
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .init_w_clamp
     C4_S_MUL_I32         52, 42, 31
@@ -281,7 +281,7 @@ times (256 - 64) db 0
   %endif
 .init_w_done:
 
-    ; ---- Preload ALL 4 tokens of X into V_X (v32..v47) ONCE per WG! ----
+    ; ---- Preload ALL 4 tokens of X into V_X (v32..v47) ONCE per WG ----
 %if X_BF16
     C4_S_ADD_U32         8, 8, 33                   ; X + wave * 1024
     C4_S_ADDC_U32        9, 9, R_IMM(0)
@@ -290,7 +290,7 @@ times (256 - 64) db 0
     LOAD_X_TOK           (V_X + 4),  1
     LOAD_X_TOK           (V_X + 8),  2
     LOAD_X_TOK           (V_X + 12), 3
-    C4_S_WAITCNT_VMCNT   0                          ; W prefetches + ALL 4 X ready!
+    C4_S_WAITCNT_VMCNT   0                          ; W prefetches + ALL 4 X ready
 %else
     C4_S_LSHL_B32        52, 28, R_IMM(11)          ; wave * 2048 (512 f32/wave)
     C4_S_ADD_U32         8, 8, 52
@@ -300,16 +300,16 @@ times (256 - 64) db 0
     LOAD_X_TOK           (V_X + 8),   1
     LOAD_X_TOK           (V_WB0 + 0), 2
     LOAD_X_TOK           (V_WB0 + 8), 3
-    C4_S_WAITCNT_VMCNT   4                          ; W prefetches + X(0..1) ready!
+    C4_S_WAITCNT_VMCNT   4                          ; W prefetches + X(0..1) ready
     CVT_X_TOK            (V_X + 0),   (V_X + 0)
     CVT_X_TOK            (V_X + 4),   (V_X + 8)
-    C4_S_WAITCNT_VMCNT   0                          ; X(2..3) ready!
+    C4_S_WAITCNT_VMCNT   0                          ; X(2..3) ready
     CVT_X_TOK            (V_X + 8),   (V_WB0 + 0)
     CVT_X_TOK            (V_X + 12),  (V_WB0 + 8)
 %endif
 
     ; ========================================================================
-    ; FAST ENTRY FOR TILE 0 (W prefetches ALREADY IN REGISTERS — ZERO WAIT!)
+    ; FAST ENTRY FOR TILE 0 (W prefetches ALREADY IN REGISTERS — zero wait)
     ; ========================================================================
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
     ZERO_ACC16
@@ -317,7 +317,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .tile0_clamp
 
 %if PIPE == 2
-    ; V_WB1 holds g=0 (READY!); issue g=1 -> V_WB0, compute g=0 -> V_WB1, issue g=2 -> V_WB1...
+    ; V_WB1 holds g=0 (READY); issue g=1 -> V_WB0, compute g=0 -> V_WB1, issue g=2 -> V_WB1...
     ISSUE_W4_FAST        V_WB0                      ; g=1 in flight
     COMPUTE_W4           V_WB1                      ; g=0
     ISSUE_W4_FAST        V_WB1                      ; g=2 in flight
@@ -328,7 +328,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .fast_loop2
 
 %else
-    ; PIPE == 3: V_WB1 holds g=0 (READY!), V_WB2 holds g=1 (READY!)
+    ; PIPE == 3: V_WB1 holds g=0 (READY), V_WB2 holds g=1 (READY)
     ISSUE_W4_FAST        V_WB0                      ; g=2 in flight
     COMPUTE_W4           V_WB1                      ; g=0
     ISSUE_W4_FAST        V_WB1                      ; g=3 in flight
@@ -340,7 +340,7 @@ times (256 - 64) db 0
     REDUCE16
     STORE_LDS_PARTIAL
     ZERO_ACC16
-    C4_S_MOV_B32         43, R_IMM(5)               ; g=2,3,4 in flight in WB0,WB1,WB2!
+    C4_S_MOV_B32         43, R_IMM(5)               ; g=2,3,4 in flight in WB0,WB1,WB2
     C4_S_BRANCH          .fast_loop3
 %endif
 
@@ -576,7 +576,7 @@ times (256 - 64) db 0
 
 ; ============================================================================
 ; 4-Wave Parallel Epilogue: Wave t (0..3) owns token t, Lane l owns 2*l, 2*l+1
-; Coalesced global_store_dwordx2 + 1-wave C4_WAVE64_MAX_F32 chunk max!
+; Coalesced global_store_dwordx2 + 1-wave C4_WAVE64_MAX_F32 chunk max
 ; ============================================================================
 .tile_bar:
     C4_S_WAITCNT_LGKMCNT 0
@@ -622,7 +622,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         (V_TMP + 2), 42, (V_TMP + 1)        ; row = row0 + 2*lane
     C4_V_LSHLREV_B32     (V_TMP + 3), R_IMM(3), V_LANE       ; 8*lane (byte offset)
 
-    ; Fast full-tile store (no branch/mask needed when row0 + 128 <= M!)
+    ; Fast full-tile store (no branch/mask needed when row0 + 128 <= M)
     C4_S_ADD_U32_LIT     52, 42, TILE_M
     C4_S_CMP_LE_U32      52, 12
     C4_S_CBRANCH_SCC0    .store_tail
@@ -639,7 +639,7 @@ times (256 - 64) db 0
 %endif
 
 .store_tail:
-    ; Per-element bounds check for partial last tile (supports any M, even odd M!)
+    ; Per-element bounds check for partial last tile (supports any M, even odd M)
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 56, R_VSRC(V_TMP + 2), 12
     C4_S_AND_SAVEEXEC_B64 48, 56
     C4_GLOBAL_STORE_DWORD (V_TMP + 3), (V_ACC + 0), 46, 0, 0

@@ -7,7 +7,7 @@
 ; 1. Delete mid-collective S_WAIT_STORECNT 0 before Step 3 (Step 3 uses v8 +
 ; v[112:119], disjoint from Step 1/2 v3 + v[16:31]).
 ; 2. Issue all 10x clr_slot SCOPE_SYS clears right after Step 2 peer pushes
-; (BEFORE Step 2 XGMI spin-wait) so they drain 100% behind the XGMI RTT!
+; (BEFORE Step 2 XGMI spin-wait) so they drain 100% behind the XGMI RTT
 ; 3. Prefetch res_gate_w (v[96:111]) and pre_ffn_w (v[80:95]) during Step 2 RTT.
 ; 4. Double-buffered x_hidden B128 loads + 4-way interleaved res_gate_attn
 ; (4x V_EXP_F32, 4x V_RCP_F32, 4x V_RSQ_F32).
@@ -210,7 +210,7 @@ bits 64
     R4_S_CMP_EQ_U32      52, R_IMM(0)
     R4_S_CBRANCH_SCC0    .s2_peer_lp_%1
 
-    ; --- Step 3: Intra-package DPX broadcast (OPT 1: ZERO S_WAIT_STORECNT 0!) ---
+    ; --- Step 3: Intra-package DPX broadcast (OPT 1: zero S_WAIT_STORECNT 0) ---
     ; Uses disjoint v8 (addr) + v[112:119] (payload)
     %assign _p 0
     %rep 8
@@ -264,7 +264,7 @@ bits 64
     %endrep
 %endmacro
 
-; 4-way interleaved res_gate_attn (uses v[16:27], disjoint from v[112:119] Step 3!)
+; 4-way interleaved res_gate_attn (uses v[16:27], disjoint from v[112:119] Step 3)
 %macro G1250_RES_GATE_4ELEM 4
     R4_V_LSHLREV_B32_E32 16, R_IMM(16), %1
     R4_V_AND_B32_E32     17, 29, %1
@@ -473,8 +473,8 @@ times (256 - 64) db 0
 
 .ar_done:
     ; OPT 2+3: Issue all 10x clr_slot clears + prefetch res_gate_w/pre_ffn_w/x_hidden[0]
-    ; RIGHT AFTER collective finishes so ZERO interference with XGMI Step 1/2/3,
-    ; and all 10x clears + weight loads hide 100% behind Phase 3a/3b/3c compute!
+    ; RIGHT AFTER collective finishes so zero interference with XGMI Step 1/2/3,
+    ; and all 10x clears + weight loads hide 100% behind Phase 3a/3b/3c compute
     R4_GLOBAL_LOAD_B128  64,  1,  4,  0
     R4_GLOBAL_LOAD_B128  68,  1,  4,  16
     R4_GLOBAL_LOAD_B128  96,  11, 12, 0
@@ -559,7 +559,7 @@ times (256 - 64) db 0
     %endrep
 
     ; Phase 3b: Double-Buffered x_hidden + 4-Way Interleaved res_gate_attn
-    ; (res_gate_w ALREADY in v[96:111]!)
+    ; (res_gate_w ALREADY in v[96:111])
     R4_V_MOV_B32_E32     2, R_IMM(0)
 
     R4_S_WAIT_LOADCNT    0
@@ -592,7 +592,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 1, 56, 4, 24576
     G1250_GLOBAL_STORE_B128 1, 60, 4, 24592
 
-    ; Phase 3c: pre_ffn_norm (pre_ffn_w ALREADY in v[80:95], ZERO mid-kernel S_WAIT_STORECNT!)
+    ; Phase 3c: pre_ffn_norm (pre_ffn_w ALREADY in v[80:95], zero mid-kernel S_WAIT_STORECNT)
     R4_WAVE32_SUM_F32    2, 16
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 13
     R4_S_AND_SAVEEXEC_B32 24, S_VCC_LO
@@ -624,7 +624,7 @@ times (256 - 64) db 0
     R4_V_FMA_F32         2, R_VSRC(2), R_VSRC(14), 21
     R4_V_RSQ_F32_E32     2, R_VSRC(2)
 
-    ; Non-destructive compute + RNE pack -> v[64:79] (does NOT touch v[32:63]!)
+    ; Non-destructive compute + RNE pack -> v[64:79] (does NOT touch v[32:63])
     %assign _d 0
     %rep 16
     R4_V_LSHLREV_B32_E32 16, R_IMM(16), (80 + _d)

@@ -24,13 +24,13 @@
 ; Architecture:
 ;   - 25 WGs across 25 CUs (WG 0 = slot 0; WGs 1..24 = 4 WGs per slot e=1..6,
 ;     each owning 4..5 pred rows -> at most two 1 KiB copies per wave,
-;     ONLY 4..5 dot iterations per CU!).
+;     only 4..5 dot iterations per CU).
 ;   - Coalesced 1-dword/thread CPOL_SC1 flush (64..80 floats/WG, 64B-aligned)
 ;     + atomic arrive at scratch+0x1F00 (25th arriver self-resets counter to 0).
 ;   - Last-arriver Wave 0 pulls the ENTIRE 7.6 KiB dot matrix into LDS in ONE
 ;     parallel burst of 8 GLOBAL_LOAD_DWORDX4 (CPOL_SC1) overlapped with
 ;     top_ids/top_vals loads AND VALU Philox4x32-10 (all 7 u_d in 10 rounds),
-;     then walks e=0..6 purely from LDS with 4-step DPP inclusive prefix sum!
+;     then walks e=0..6 purely from LDS with 4-step DPP inclusive prefix sum
 ; ============================================================================
 bits 64
 %include "cdna3_gfx942.inc"
@@ -49,7 +49,7 @@ bits 64
 %define L_HP        11264                   ; 1024 B (hp[e+1])
 %define L_DOT       12288                   ; 5 * 64 B = 320 B (dot[p_local][c])
 %define L_TOTAL     13312
-; Stage 2 reuses LDS[0..8191] as L_SCR for the 8 KiB dot matrix!
+; Stage 2 reuses LDS[0..8191] as L_SCR for the 8 KiB dot matrix
 %define L_SCR       0
 
 %define SCR_SLOT    1088                    ; 17 * 64 B per slot (64B-aligned)
@@ -101,16 +101,16 @@ times (256 - 64) db 0
 %define V_WOFF      41
 %define V_COPY      42
 
-; Stage 2 (last-arriver Wave 0 only; Stage 1 regs completely free!)
+; Stage 2 (last-arriver Wave 0 only; Stage 1 regs completely free)
 ; v1 = V_LANE, v6 = V_LANE4 kept live; v2..v9 = Philox; v10..v23 = ids/vals;
-; v24 = V_UD; v25 = V_LANE16; v26..v57 = 8 x dwordx4 (32 regs, all even!)
+; v24 = V_UD; v25 = V_LANE16; v26..v57 = 8 x dwordx4 (32 regs, all even)
 %define V_PH_C      2                   ; v2..v5
 %define V_PH_T      3                   ; (re-assigned below to non-overlapping)
 %define V_IDS       10                  ; v10..v16
 %define V_VALS      17                  ; v17..v23
 %define V_UD        24
 %define V_LANE16    25
-%define V_SCRBUF    26                  ; v26..v57 (8 x 4 VGPRs, all even!)
+%define V_SCRBUF    26                  ; v26..v57 (8 x 4 VGPRs, all even)
 ; After DS_WRITE_B128 of v26..v57, reuse v26..v35 for walk:
 %define V_DOT       26
 %define V_SC        27
@@ -179,16 +179,16 @@ times (256 - 64) db 0
     STAGE_ROWS           V_TMP, 8, V_WOFF, L_HP
 
 .check_pred_ids:
-    ; Load pred IDs (only Waves 0..1 when e > 0!) or anchor (WG 0 Wave 0)
+    ; Load pred IDs (only Waves 0..1 when e > 0) or anchor (WG 0 Wave 0)
     C4_S_CMP_EQ_U32      20, R_IMM(0)
     C4_S_CBRANCH_SCC1    .wg0_anchor
-    ; e > 0: Wave 0 loads p_start + 0..1; Wave 1 loads p_start + 2..3; Wave 2 (if sub==3) loads pred_cb[0]!
+    ; e > 0: Wave 0 loads p_start + 0..1; Wave 1 loads p_start + 2..3; Wave 2 (if sub==3) loads pred_cb[0]
     C4_S_CMP_LT_U32      21, R_IMM(2)
     C4_S_CBRANCH_SCC0    .check_row0
     C4_S_SUB_U32         29, 28, R_IMM(64)          ; (e-1) * 64
     C4_S_LSHL_B32        30, 22, R_IMM(2)           ; p_start * 4
     C4_S_ADD_U32         29, 29, 30                 ; (e-1)*64 + p_start*4
-    C4_V_ADD_U32         V_DA_P, 29, V_TMP          ; + c*4 (for w=0: c=0..1; w=1: c=2..3!)
+    C4_V_ADD_U32         V_DA_P, 29, V_TMP          ; + c*4 (for w=0: c=0..1; w=1: c=2..3)
     C4_GLOBAL_LOAD_DWORD V_DA_P, V_DA_P, 10, 0, 0   ; top_ids[e-1][p_start + 2w + h]
     C4_S_BRANCH          .wait_ids
 
@@ -243,7 +243,7 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; STAGE 1: Compute ONLY 1, 4, or 5 pred rows x 16 succ rows (8 waves!)
+; STAGE 1: Compute only 1, 4, or 5 pred rows x 16 succ rows (8 waves)
 ; ============================================================================
     C4_V_LSHLREV_B32     V_TMP, R_IMM(9), V_C
     C4_V_ADD_U32         V_TMP, R_VSRC(V_T16), V_TMP
@@ -314,7 +314,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   0
     C4_S_BARRIER
 
-    ; Waves 1..7 exit immediately!
+    ; Waves 1..7 exit immediately
     C4_S_CMP_EQ_U32      21, R_IMM(0)
     C4_S_CBRANCH_SCC1    .w0_arrive
     C4_S_ENDPGM
@@ -333,14 +333,14 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; STAGE 2: Last-Arriver Wave 0 pulls ALL 7.6 KiB into LDS in ONE SC1 burst!
+; STAGE 2: Last-Arriver Wave 0 pulls ALL 7.6 KiB into LDS in ONE SC1 burst
 ; ============================================================================
 .last_arriver:
     ; Self-reset arrival counter to 0 (CPOL_SC1) while EXEC = lane 0
     C4_V_MOV_B32         V_ACC, R_IMM(0)
     C4_GLOBAL_STORE_DWORD V_TMP, V_ACC, 54, 0, CPOL_SC1
 
-    ; Pull entire 8 KiB dot matrix from scratch in ONE 8x DWORDX4 CPOL_SC1 burst (all 64 lanes)!
+    ; Pull entire 8 KiB dot matrix from scratch in ONE 8x DWORDX4 CPOL_SC1 burst (all 64 lanes)
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
     C4_V_LSHLREV_B32     V_LANE16, R_IMM(4), V_LANE ; 16 * lane (0..1008)
     C4_S_ADD_U32_LIT     56, 54, 4096
@@ -354,7 +354,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORDX4 V_SCRBUF + 24, V_LANE16, 56, 2048, CPOL_SC1
     C4_GLOBAL_LOAD_DWORDX4 V_SCRBUF + 28, V_LANE16, 56, 3072, CPOL_SC1
 
-    ; Also issue top_ids[0..6] & top_vals[0..6] loads on lanes 0..15 in the SAME RTT!
+    ; Also issue top_ids[0..6] & top_vals[0..6] loads on lanes 0..15 in the SAME RTT
     C4_S_MOV_B32_LIT     40, 0xFFFF
     C4_S_MOV_B32         S_EXEC_LO, 40
     C4_S_MOV_B32         S_EXEC_HI, R_IMM(0)
@@ -365,7 +365,7 @@ times (256 - 64) db 0
 %assign _e _e + 1
 %endrep
 
-    ; OVERLAP VALU Philox4x32-10 (lanes 0..6, regs v2..v5 + v7..v9 + v58) while SC1 loads return!
+    ; OVERLAP VALU Philox4x32-10 (lanes 0..6, regs v2..v5 + v7..v9 + v58) while SC1 loads return
     C4_S_CMP_EQ_U32      46, R_IMM(0)
     C4_S_CBRANCH_SCC1    .skip_philox
     C4_S_LOAD_DWORD      47, 50, 0                  ; s47 = P
@@ -401,9 +401,9 @@ times (256 - 64) db 0
     C4_V_MUL_F32_LIT     V_UD, 0x33800000, V_UD
 
 .skip_philox:
-    C4_S_WAITCNT_VMCNT   0                          ; ALL 8 KiB dot matrix + ids/vals arrived!
+    C4_S_WAITCNT_VMCNT   0                          ; ALL 8 KiB dot matrix + ids/vals arrived
 
-    ; Stage all 8 KiB into LDS[0..8191] (all 64 lanes, 8 x DS_WRITE_B128!)
+    ; Stage all 8 KiB into LDS[0..8191] (all 64 lanes, 8 x DS_WRITE_B128)
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
     C4_DS_WRITE_B128     V_LANE16, V_SCRBUF + 0,  0
     C4_DS_WRITE_B128     V_LANE16, V_SCRBUF + 4,  1024
@@ -415,16 +415,16 @@ times (256 - 64) db 0
     C4_DS_WRITE_B128     V_LANE16, V_SCRBUF + 28, 7168
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Walk slots e = 0..6 purely from LDS (lanes 0..15)!
+    ; Walk slots e = 0..6 purely from LDS (lanes 0..15)
     C4_S_MOV_B32         S_EXEC_LO, 40
     C4_S_MOV_B32         S_EXEC_HI, R_IMM(0)
     C4_S_MOV_B32_LIT     33, 0xF1000000             ; -2^99
     C4_V_MOV_B32_LIT     V_NINF, 0xFF800000         ; -inf
-    C4_S_MOV_B32         31, R_IMM(0)               ; p_idx = 0 for slot 0!
+    C4_S_MOV_B32         31, R_IMM(0)               ; p_idx = 0 for slot 0
 
 %assign _e 0
 %rep 7
-    ; Read 16 dot products from LDS[_e*1088 + p_idx*64 + lane*4] (10 ns!)
+    ; Read 16 dot products from LDS[_e*1088 + p_idx*64 + lane*4] (10 ns)
     C4_S_LSHL_B32        28, 31, R_IMM(6)
     C4_V_ADD_U32         V_WTMP, 28, V_LANE4
     C4_DS_READ_B32       V_DOT, V_WTMP, (_e * SCR_SLOT)

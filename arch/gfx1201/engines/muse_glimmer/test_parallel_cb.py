@@ -182,7 +182,7 @@ def run_cb_test(engine_path, model_dir, prompt_ids_list, ref_ll_ids=None, max_ne
             rid, tid = int(rhex, 16), int(thex, 16)
             toks[rid].append(tid)
             if not joined and len(toks[r_init[1][0]]) == 10:
-                # Inject a 4th request mid-batch!
+                # Inject a 4th request mid-batch
                 j_ids = prompt_ids_list[3 % n_unique]
                 proc.stdin.write(
                     struct.pack("<IIII", 1, join_rid, len(j_ids), 32) + struct.pack(f"<{len(j_ids)}I", *j_ids)
@@ -223,7 +223,7 @@ if __name__ == "__main__":
     # Create 8 distinct prompts by varying the length/tail slightly while keeping valid Muse Glimmer prefixes
     prompts = [base_ids]
     for k in range(1, 8):
-        # Truncate or slightly vary prompt tokens so every stream has distinct KV + distinct output!
+        # Truncate or slightly vary prompt tokens so every stream has distinct KV + distinct output
         p = base_ids[: max(24, len(base_ids) - k * 12)] + base_ids[-4:]
         prompts.append(p)
     ref_ll = None

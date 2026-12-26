@@ -2,11 +2,11 @@
 ; glm53_flash/kernels/k_glm_gemv_bf16_ksplit_3way.asm - gfx1250-strict
 ;   Fused 3-Way 8-Wave K-Split BF16 GEMV for KDA Gate Projections
 ;
-; Fuses f_a [128, 4096] + g_a [128, 4096] + b_proj [32, 4096] into 1 dispatch!
+; Fuses f_a [128, 4096] + g_a [128, 4096] + b_proj [32, 4096] into 1 dispatch
 ;   tgid in 0..127     -> y0[tgid]      = W0[tgid, :] @ x
 ;   tgid in 128..255   -> y1[tgid-128]  = W1[tgid-128, :] @ x
 ;   tgid in 256..287   -> y2[tgid-256]  = W2[tgid-256, :] @ x
-; Eliminates 68 dispatches & barriers per token!
+; Eliminates 68 dispatches & barriers per token
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 x_in

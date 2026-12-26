@@ -1,10 +1,10 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_postnorm_res_prenorm_q8.asm
 ; Fused Post-Norm (eps=1e-8) + Residual Add (+ optional tap save)
-;     + Next Pre-Norm (eps=1e-5) + inline Q8_1 quantize!
+;     + Next Pre-Norm (eps=1e-5) + inline Q8_1 quantize
 ;
 ; Register-cached V3 (160 VGPRs; one WG per token, so occupancy is irrelevant):
-;   - Caches all 26 per-thread elements in v[32..57] (sub_in -> x_new in-place!)
+;   - Caches all 26 per-thread elements in v[32..57] (sub_in -> x_new in-place)
 ;   - sub_in, x, post_w and pre_w (26 each) are loaded back to back into
 ;     v[32..57], v[64..89], v[96..121], v[128..153]: three load waits per kernel
 ;     instead of 21, same FP32 operation order (bit-exact with V2).

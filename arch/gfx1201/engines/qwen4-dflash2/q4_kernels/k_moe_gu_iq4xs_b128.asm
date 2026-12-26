@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_iq4xs_b128.asm - RDNA4 (gfx1201) R=1 b128 MoE IQ4_XS GU
 ; 8 lanes/SB (1 lane = 1 sub-block of 32 elems), 4 SBs/iter (2 iters for K=2048),
-; global_load_b64 (header) + global_load_b128 (qs & x_q8), 40 VGPRs (<= 48 cliff!).
+; global_load_b64 (header) + global_load_b128 (qs & x_q8), 40 VGPRs (<= 48 cliff).
 ; Same 64-byte kernarg ABI as k_moe_gu_q4k_b128.asm.
 ; ============================================================================
 bits 64

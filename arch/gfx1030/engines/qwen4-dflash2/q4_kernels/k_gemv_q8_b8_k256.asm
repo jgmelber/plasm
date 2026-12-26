@@ -3,11 +3,11 @@
 ;
 ; Specifically targets hc_up (M=8192, K=256, 81x/step):
 ;   - 1 Wave32 (block_x=32) computes 4 rows in parallel:
-;       row_in_wave = lane >> 3 (0..3), blk = lane & 7 (0..7) -> 32/32 lanes active (0% idle!)
-;   - Each lane handles 1 full Q8_0 block (32 elems) with b128 loads -> ZERO K-loop!
-;   - 4x fewer workgroups (2048 WGs instead of 8192 WGs), 0 B LDS, ZERO barriers!
-;   - 3-step DPP reduction ONLY (0x00B1, 0x004E, 0x0164) — zero ds_bpermute!
-;   - Double-buffered 2-token streaming over single-read W_q8_0, 46 VGPRs (<= 48 max occ!)
+;       row_in_wave = lane >> 3 (0..3), blk = lane & 7 (0..7) -> 32/32 lanes active (0% idle)
+;   - Each lane handles 1 full Q8_0 block (32 elems) with b128 loads -> zero K-loop
+;   - 4x fewer workgroups (2048 WGs instead of 8192 WGs), 0 B LDS, zero barriers
+;   - 3-step DPP reduction only (0x00B1, 0x004E, 0x0164) — zero ds_bpermute
+;   - Double-buffered 2-token streaming over single-read W_q8_0, 46 VGPRs (<= 48 max occ)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b8.asm):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base
@@ -20,7 +20,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 48, 0, 48, 0, 0x80
 times (256 - 64) db 0
 
-; Single-pass 32-elem Q8_0 x Q8_1 dot for 1 token (no prior acc -> v_mul_f32 directly!):
+; Single-pass 32-elem Q8_0 x Q8_1 dot for 1 token (no prior acc -> v_mul_f32 directly):
 ;   v14 = d_w, v16..v19 = qw_lo, v20..v23 = qw_hi
 %macro Q8_B128_1PASS_TOK 4          ; dst_v, dx_v, qxlo_base, qxhi_base
     R4_V_DOT4_I32_I8     44, R_VSRC(16), R_VSRC(%3 + 0), R_IMM(0)
@@ -37,7 +37,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; 3-step DPP reduction across 8-lane groups (lanes 0..7, 8..15, 16..23, 24..31):
-;   Result for each group lands in lane 0, 8, 16, 24!
+;   Result for each group lands in lane 0, 8, 16, 24
 %macro DPP_RED4_8LANE 4
     R4_V_ADD_F32_DPP     %1, %1, %1, 0x00B1
     R4_V_ADD_F32_DPP     %2, %2, %2, 0x00B1
@@ -105,7 +105,7 @@ times (256 - 64) db 0
 
     R4_V_CVT_F32_F16_E32 14, R_VSRC(14)
 
-    ; Double-buffered 2-token streaming over W!
+    ; Double-buffered 2-token streaming over W
     Q8_B128_1PASS_TOK    1, 24, 26, 30
     R4_GLOBAL_LOAD_B32   24, 10, 20, 0              ; tok 2
     R4_GLOBAL_LOAD_B128  26, 10, 20, 8
@@ -142,11 +142,11 @@ times (256 - 64) db 0
     Q8_B128_1PASS_TOK    8, 24, 26, 30
     Q8_B128_1PASS_TOK    9, 34, 36, 40
 
-    ; 3-step DPP reduction per 8-lane row (ZERO ds_bpermute, ZERO LDS!)
+    ; 3-step DPP reduction per 8-lane row (zero ds_bpermute, zero LDS)
     DPP_RED4_8LANE       1, 2, 4, 5
     DPP_RED4_8LANE       6, 7, 8, 9
 
-    ; Lanes 0, 8, 16, 24 (blk == 0) store 4 contiguous rows x 8 tokens!
+    ; Lanes 0, 8, 16, 24 (blk == 0) store 4 contiguous rows x 8 tokens
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 11
     R4_S_AND_SAVEEXEC_B32 14, S_VCC_LO
     R4_S_LSHL_B32        17, 2, R_IMM(4)            ; tgid * 16 bytes (4 floats)

@@ -1,9 +1,9 @@
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_gemv_mxfp8.asm - CDNA4 Wave64 OCP MXFP8 GEMV
 ;
-; Native Wave64 K-split: 64 lanes x 2 FP8 weights/lane = 128 K-elems/iter!
+; Native Wave64 K-split: 64 lanes x 2 FP8 weights/lane = 128 K-elems/iter
 ; Each lane reads 2 FP8 bytes (USHORT) + 2 F32 inputs (DWORDX2) + 1 E8M0 scale (lane >> 4).
-; Exact branchless IEEE FP8 E4M3FN -> F32 (ZERO LDS).
+; Exact branchless IEEE FP8 E4M3FN -> F32 (zero LDS).
 ;
 ; Kernarg (48B, identical to gfx1250):
 ;   +0x00 y_out, +0x08 W_fp8, +0x10 S_e8m0, +0x18 x_f32, +0x20 M, +0x24 K, +0x28 flags
@@ -51,7 +51,7 @@ times (256 - 64) db 0
 .k_lp:
     C4_GLOBAL_LOAD_USHORT  5, 2, 6, 0, 0            ; v5 = 2 x FP8
     C4_GLOBAL_LOAD_UBYTE   6, 4, 8, 0, 0            ; v6 = e8m0
-    C4_GLOBAL_LOAD_DWORDX2 8, 3, 10, 0, 0           ; v[8:9] = 2 x F32 (even!)
+    C4_GLOBAL_LOAD_DWORDX2 8, 3, 10, 0, 0           ; v[8:9] = 2 x F32 (even)
     C4_S_WAITCNT_VMCNT   0
 
     C4_V_LSHLREV_B32     6, R_IMM(23), 6            ; scale_f32

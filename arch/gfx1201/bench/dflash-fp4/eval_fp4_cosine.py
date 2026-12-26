@@ -121,7 +121,7 @@ def main():
             else:
                 continue
 
-            # For very large tensors (like codebooks), still evaluate!
+            # For very large tensors (like codebooks), still evaluate
             c_q4 = cos_sim(w, quant_dequant_q4_0(w, 32))
             c_mx = cos_sim(w, quant_dequant_fp4_e2m1(w, 32, ue8m0=True))
             c_f32 = cos_sim(w, quant_dequant_fp4_e2m1(w, 32, ue8m0=False))

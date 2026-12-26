@@ -8,7 +8,7 @@
 ; - Full Attn layers (is_full_attn == 1): full causal [0, t_end)
 ; - Online softmax (FlashDecoding) with Wave32 DPP dot-product reductions
 ;
-; 1 Wave32 (block_x=32) per (tok, q_head), ZERO LDS:
+; 1 Wave32 (block_x=32) per (tok, q_head), zero LDS:
 ; - Each lane l (0..31) owns 2 head_dim elements: (2*l, 2*l + 1)
 ; - Q loaded once via GLOBAL_LOAD_B64 into v[2:3]
 ; - Each KV step loads K, V via GLOBAL_LOAD_B64 -> R4_WAVE32_SUM_F32 -> online softmax

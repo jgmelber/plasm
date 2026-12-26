@@ -2,17 +2,17 @@
 ; serving/kernels/k_cb_lamp_ar1hop_attn_tail_4wg_tp4.asm
 ; 4-WG/Token (4*M WGs) Fused 1-Hop 4-GPU TP4 Attention Tail:
 ;   Fused Deterministic Split-K Reduction (sk >= 1)
-;   + 1-Hop Direct 3-Peer Lamport B128_SYS 8K Broadcast Push (4x XGMI BW!)
+;   + 1-Hop Direct 3-Peer Lamport B128_SYS 8K Broadcast Push (4x XGMI BW)
 ;   + 1-Hop 3-Peer Poll + Self-Clear + Deterministic 0..3 Sum
 ;   + Weightless post_attn_norm (32B LDS + 4-WG L2 Lamport sum_sq exchange)
 ;   + res_gate_attn (in-place x_hidden update)
 ;   + Zero-Centered pre_ffn_norm (32B LDS + 4-WG L2 Lamport sum_sq) -> out_bf16
 ;
 ; Eliminates k_cb_reduce_splitk_bcast8k_bf16 completely (-62 launches/step) and
-; unlocks 4x XGMI injection concurrency (32 WGs at c=1, 128 WGs at c=4, 256 at c=8)!
+; unlocks 4x XGMI injection concurrency (32 WGs at c=1, 128 WGs at c=4, 256 at c=8)
 ;
 ; Target: gfx1250, Wave32, block_x=256 (8 waves/WG), lds=32 B, vgprs=64
-; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs!)
+; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs)
 ;         tgid = m * 4 + q  (m = token 0..M-1, q = quarter 0..3 of 8192 dims)
 ;         Each thread owns 8 contiguous elements (q*2048 + tid*8 .. +7 = 1 B128 BF16)
 ;
@@ -110,7 +110,7 @@ bits 64
     %endrep
 %endmacro
 
-; 4-WG Lock-Free L2 Lamport sum_sq Exchange via ssq_scratch (ZERO atomics!)
+; 4-WG Lock-Free L2 Lamport sum_sq Exchange via ssq_scratch (zero atomics)
 ; Input:  v4 = per-thread partial sum_sq
 ; Output: v4 = total sum_sq across all 4 quarters (q=0..3) of token m
 ; Args:   %1 = sub_off (0 for post_attn_norm, 16 for pre_ffn_norm)
@@ -151,7 +151,7 @@ bits 64
     R4_V_ADD_F32_E32     52, R_VSRC(52), 54
     R4_V_ADD_F32_E32     48, R_VSRC(48), 52         ; quarter sum_sq
 
-    R4_V_AND_B32_E32     48, 36, 48                 ; clear sign bit (never 0x80000000!)
+    R4_V_AND_B32_E32     48, 36, 48                 ; clear sign bit (never 0x80000000)
     G1250_GLOBAL_STORE_B32_DEV 6, 48, 18, (%1)
 
     R4_S_MOV_B32_LIT     37, 0x04000000
@@ -194,16 +194,16 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        40, 2, R_IMM(2)            ; s40 = m (0..M-1)
     R4_S_AND_B32         41, 2, R_IMM(3)            ; s41 = q (0..3)
 
-    ; All SMEM tuple loads strictly aligned!
+    ; All SMEM tuple loads strictly aligned
     R4_S_LOAD_B256       4,  0, 0x20                ; s[4:5]=sk_partials, s[6:7]=local_in, s[8:9]=x_hidden, s[10:11]=out_bf16
-    R4_S_LOAD_B256       12, 0, 0x40                ; s[12:13]=res_gate_w, s[14:15]=pre_ffn_w, s[16:17]=unused? NO -> s[16:17]=ssq_scratch!
-    ; Wait: +0x50 is s[16:17], +0x58 is s18=M, s19=split_k! Let's load cleanly into aligned regs!
+    R4_S_LOAD_B256       12, 0, 0x40                ; s[12:13]=res_gate_w, s[14:15]=pre_ffn_w, s[16:17]=unused? NO -> s[16:17]=ssq_scratch
+    ; Wait: +0x50 is s[16:17], +0x58 is s18=M, s19=split_k. Let's load cleanly into aligned regs
     R4_S_LOAD_B256       20, 0, 0x60                ; s20=eps_post, s21=eps_pre, s22=inv_temp, s23=my_rank, s24=rs_slot_off, s25=cur_ssq_off, s26=clr_ssq_off, s27=_pad
     R4_S_LOAD_B256       44, 0, 0x00                ; s[44:45]=rs[0], s[46:47]=rs[1], s[48:49]=rs[2], s[50:51]=rs[3]
     R4_S_WAIT_KMCNT      0
 
-    ; Move ssq_scratch from s[16:17] -> s[18:19]? Wait: s18=M, s19=split_k were in +0x58!
-    ; Move M -> s42, split_k -> s43, ssq_scratch -> s[18:19]!
+    ; Move ssq_scratch from s[16:17] -> s[18:19]? Wait: s18=M, s19=split_k were in +0x58
+    ; Move M -> s42, split_k -> s43, ssq_scratch -> s[18:19]
     R4_S_MOV_B32         42, 18                     ; s42 = M
     R4_S_MOV_B32         43, 19                     ; s43 = split_k
     R4_S_MOV_B32         18, 16                     ; s[18:19] = ssq_scratch
@@ -215,7 +215,7 @@ times (256 - 64) db 0
 .in_bounds:
 
     ; Full-slot clear of idle clr_ssq_off (all 64 tokens x 32 B = 2048 B) by WG 0 (tid 0..127)
-    ; Prevents stale ssq values if M shrinks across steps (e.g. 32 -> 8 -> 32)!
+    ; Prevents stale ssq values if M shrinks across steps (e.g. 32 -> 8 -> 32)
     R4_S_CMP_EQ_U32      2, R_IMM(0)
     R4_S_CBRANCH_SCC0    .clr_ssq_done
     R4_V_LSHRREV_B32_E32 48, R_IMM(7), 0
@@ -372,7 +372,7 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; Select own_rs_inbox -> s[4:5] while P2P pushes are in flight!
+    ; Select own_rs_inbox -> s[4:5] while P2P pushes are in flight
     R4_S_MOV_B32         4, 44
     R4_S_MOV_B32         5, 45
     R4_S_CMP_EQ_U32      23, R_IMM(1)
@@ -392,7 +392,7 @@ times (256 - 64) db 0
 .own_ok:
 
     ; Hide XGMI RTT behind x_hidden + res_gate_w prefetches (pre_ffn_w deferred until after Step 2
-    ; so v[40..55] holds all 4 ranks for parallel 3-peer polling = 1x XGMI RTT!)
+    ; so v[40..55] holds all 4 ranks for parallel 3-peer polling = 1x XGMI RTT)
     R4_GLOBAL_LOAD_B128  28, 11, 8,  0              ; x_hidden[0..3]
     R4_GLOBAL_LOAD_B128  32, 11, 8,  16             ; x_hidden[4..7]
     R4_GLOBAL_LOAD_B128  36, 10, 12, 0              ; res_gate_w[0..7]
@@ -403,7 +403,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     62, 0x80008000
     R4_V_MOV_B32_LIT     63, 0x80008000
 
-    ; --- Step 2: PARALLEL 3-Peer Poll (1x XGMI RTT!) + Self-Clear + Deterministic 0..3 Sum into v[20:27] ---
+    ; --- Step 2: PARALLEL 3-Peer Poll (1x XGMI RTT) + Self-Clear + Deterministic 0..3 Sum into v[20:27] ---
     R4_S_ADD_CO_U32      58, 24, 52                 ; rs_slot_off + bf16_q_off
     %assign _p 0
     %rep 4
@@ -513,10 +513,10 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; Prefetch pre_ffn_w into v[40..43] now (hides behind post_attn_norm + res_gate_attn!)
+    ; Prefetch pre_ffn_w into v[40..43] now (hides behind post_attn_norm + res_gate_attn)
     R4_GLOBAL_LOAD_B128  40, 10, 14, 0              ; pre_ffn_w[0..7]
 
-    ; --- Step 3: Weightless post_attn_norm (4-WG L2 ssq exchange!) ---
+    ; --- Step 3: Weightless post_attn_norm (4-WG L2 ssq exchange) ---
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _i 20
     %rep 8
@@ -528,7 +528,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     5, 20, 5                   ; + eps_post
     R4_V_RSQ_F32_E32     5, R_VSRC(5)               ; v5 = inv_rms_post
 
-    ; Ensure prefetched x_hidden / weights arrived (almost certainly done during polls!)
+    ; Ensure prefetched x_hidden / weights arrived (almost certainly done during polls)
     R4_S_WAIT_LOADCNT    0
 
     ; --- Step 4: res_gate_attn + store x_hidden + sum_sq_pre ---
@@ -563,7 +563,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 11, 28, 8, 0
     G1250_GLOBAL_STORE_B128 11, 32, 8, 16
 
-    ; --- Step 5: ZC pre_ffn_norm (4-WG L2 ssq exchange!) -> out_bf16 ---
+    ; --- Step 5: ZC pre_ffn_norm (4-WG L2 ssq exchange) -> out_bf16 ---
     EXCHANGE_4WG_SSQ     16, 0
     R4_V_MUL_F32_E32     5, 32, 4
     R4_V_ADD_F32_E32     5, 21, 5                   ; + eps_pre

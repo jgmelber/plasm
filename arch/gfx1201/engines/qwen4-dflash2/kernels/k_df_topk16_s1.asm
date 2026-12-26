@@ -2,7 +2,7 @@
 ; qwen4-dflash2/kernels/k_df_topk16_s1.asm - RDNA4 (gfx1201) Top-16 Stage 1
 ;
 ; Processes R rows (e.g. 7 mask rows) x 64 WGs/row = 448 WGs in ONE dispatch.
-; Each WG (block_x=256) scans logits[row, 0..V-1] with stride 16384 (coalesced!),
+; Each WG (block_x=256) scans logits[row, 0..V-1] with stride 16384 (coalesced),
 ; maintains top-2 per thread -> 512 candidates in LDS -> extracts exact top-16
 ; (val, idx) per WG into out_val[row*1024 + wg*16 + k], out_idx[...].
 ;

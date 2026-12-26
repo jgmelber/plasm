@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_router_dedup_b16.asm - RDNA4 (gfx1201) Fused B=1..16
-;   MoE Router (Softmax + Top-8) + Vectorized 32-Wide VGPR Deduplicator!
+;   MoE Router (Softmax + Top-8) + Vectorized 32-Wide VGPR Deduplicator
 ;
 ; 1 workgroup of 256 threads (8 Wave32s), 512 bytes LDS, 32 VGPRs:
 ;   - Phase 1: Each of 8 waves processes tok = wave (0..7) and tok = wave + 8
@@ -8,7 +8,7 @@
 ;              AND LDS[tok*32 + k*4] (512B).
 ;   - 1 s_barrier
 ;   - Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..n_tok*32-1]
-;              across 4 tables (up to 128 unique experts!):
+;              across 4 tables (up to 128 unique experts):
 ;                uniq_ids[128]      (v2..v5)
 ;                uniq_mask[128]     (v6..v9, 16-bit active token mask)
 ;                uniq_slots_lo[128] (v10..v13, tok 0..7 nibbles at +0)
@@ -16,7 +16,7 @@
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 topk_ids, +0x08: u64 topk_w, +0x10: u64 logits
-;   +0x18: u64 uniq_ids, +0x20: u64 uniq_mask, +0x28: u64 uniq_slots (1024B!)
+;   +0x18: u64 uniq_ids, +0x20: u64 uniq_mask, +0x28: u64 uniq_slots (1024B)
 ;   +0x30: u32 n_tok (1..16), +0x34: u32 reserved
 ; Launch: block_x = 256, grid_x = 256, lds_bytes = 512
 ; ============================================================================
@@ -141,7 +141,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .tok_router_done
 
     ; Compute pointers for cur_tok (do not clobber base s[4:9])
-    R4_S_LSHL_B32        12, 29, R_IMM(5)           ; s12 = cur_tok * 32 (also LDS base!)
+    R4_S_LSHL_B32        12, 29, R_IMM(5)           ; s12 = cur_tok * 32 (also LDS base)
     R4_S_ADD_CO_U32      30, 4, 12
     R4_S_ADD_CO_CI_U32   31, 5, R_IMM(0)            ; s[30:31] = topk_ids + cur_tok*32
     R4_S_ADD_CO_U32      32, 6, 12
@@ -397,7 +397,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .dedup_hi_lp
 
 .dedup_store:
-    ; Store uniq_ids (s[10:11]), uniq_mask (s[24:25]), uniq_slots_lo/hi (s[26:27])!
+    ; Store uniq_ids (s[10:11]), uniq_mask (s[24:25]), uniq_slots_lo/hi (s[26:27])
     R4_GLOBAL_STORE_B32  1, 2,  10, 0
     R4_GLOBAL_STORE_B32  1, 3,  10, 128
     R4_GLOBAL_STORE_B32  1, 4,  10, 256

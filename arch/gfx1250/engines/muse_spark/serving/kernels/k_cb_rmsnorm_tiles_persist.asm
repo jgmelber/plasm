@@ -1,10 +1,10 @@
 ; ============================================================================
 ; serving/kernels/k_cb_rmsnorm_tiles_persist.asm
 ; Active-Only Persistent (384 WGs) 1-Pass In-Register ZC_INSCALED RMSNorm
-; for MoE post_expert_norm (dim=4096, eps=1e-8, 256 threads/WG = 16 F32/lane)!
+; for MoE post_expert_norm (dim=4096, eps=1e-8, 256 threads/WG = 16 F32/lane)
 ;
-; Cuts HBM4 reads of tile_dn_f32 in HALF (1 pass instead of 2!), preloads w_bf16
-; ONCE across all persistent rows, and eliminates ~4,000+ empty WG launches/layer!
+; Cuts HBM4 reads of tile_dn_f32 in HALF (1 pass instead of 2), preloads w_bf16
+; ONCE across all persistent rows, and eliminates ~4,000+ empty WG launches/layer
 ;
 ; Identical 48B kernarg ABI to k_prefill_rmsnorm_tiles.asm:
 ; +0x00: u64 y_out (f32[n_tiles*16, 4096])
@@ -45,7 +45,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .has_work:
 
-    ; Precompute offsets & preload all 16 eff_w = (1.0f + w_bf16) into v[32..47] ONCE!
+    ; Precompute offsets & preload all 16 eff_w = (1.0f + w_bf16) into v[32..47] ONCE
     R4_V_LSHLREV_B32_E32 1, R_IMM(4), 0             ; v1 = tid * 16 (F32 B128 off)
     R4_V_LSHLREV_B32_E32 2, R_IMM(3), 0             ; v2 = tid * 8 (BF16 B64 off)
     R4_V_AND_B32_E32     3, R_IMM(31), 0            ; v3 = lane (0..31)
@@ -87,7 +87,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      16, 6, 13
     R4_S_ADD_CO_CI_U32   17, 7, R_IMM(0)            ; s[16:17] = &x[row]
 
-    ; Load all 16 F32s into v[16..31] in ONE parallel burst!
+    ; Load all 16 F32s into v[16..31] in ONE parallel burst
     R4_GLOBAL_LOAD_B128  16, 1, 16, 0
     R4_GLOBAL_LOAD_B128  20, 1, 16, 4096
     R4_GLOBAL_LOAD_B128  24, 1, 16, 8192

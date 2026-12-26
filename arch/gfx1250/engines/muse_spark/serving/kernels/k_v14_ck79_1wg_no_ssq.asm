@@ -1,24 +1,24 @@
 ; ============================================================================
-; ck79_1wg_no_ssq.asm — A2 Arm 1 Consumer: 1-WG/Token CK79 (ZERO L2 SSQ Barriers)
+; ck79_1wg_no_ssq.asm — A2 Arm 1 Consumer: 1-WG/Token CK79 (zero L2 SSQ Barriers)
 ;
-; Isolates pure SSQ removal vs comb_v12_cand base_ck79 with ZERO change to
+; Isolates pure SSQ removal vs comb_v12_cand base_ck79 with zero change to
 ; baseline k_cb_d3_post_kg8.bin:
 ;   - Phase 1 (all 256 threads in WG m): reads sk_partials[0..split_k-1, m, tid*8..+7]
 ;     (single 16x B128 burst for split_k==8; generic fallback for split_k!=8),
 ;     reduces in exact sequential FP32 order (((((((s0+s1)+s2)+s3)+s4)+s5)+s6)+s7),
 ;     RNE BF16 packs + sanitizes -0.0 (0x8000 -> 0x0000), pushes 3x B128_SYS to
 ;     remote peers' ag_inbox[p][slot][my_rank], and keeps local rank's 8 BF16s
-;     in registers (0 self-inbox traffic!).
+;     in registers (0 self-inbox traffic).
 ;   - Phase 2: Single-loop parallel 3-peer AG poll (3x B128_SYS for p != my_rank)
 ;     with MSG_RTN_GET_REALTIME timeout (<= 5 ms = 500,000 ticks @ 100 MHz) +
 ;     finite poll cap + peer-visible SCOPE_SYS sticky health/abort word +
 ;     same-round B128_SYS self-clear of active rows 0..M-1 (3 remote peers only).
 ;   - Phase 3: post_ffn_norm (ZC_INSCALED: z = ag * (1 + post_ffn_w), exact
-;     paired-quarter (q0+q1)+(q2+q3) tree in 128B LDS, ZERO L2 barriers!).
+;     paired-quarter (q0+q1)+(q2+q3) tree in 128B LDS, zero L2 barriers).
 ;   - Phase 4: ffn_res_gate (in-place x_hidden update).
 ;   - Phase 5: Optional next_inorm (ZC, exact (q0+q1)+(q2+q3) tree in 128B LDS,
-;     ZERO L2 barriers!) -> RNE BF16 pack -> out_bf16 (skipped when
-;     next_inorm_w == 0 for L61!).
+;     zero L2 barriers) -> RNE BF16 pack -> out_bf16 (skipped when
+;     next_inorm_w == 0 for L61).
 ;
 ; Target: gfx1250-strict, Wave32, block_x=256 (8 waves/WG), grid_x=M*256
 ;         LDS=288 B (0..127 post_ffn, 128..255 next_inorm, 256..287 wg abort), 96 VGPRs
@@ -243,7 +243,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     36, 0x7FFFFFFF
     R4_S_MOV_B32_LIT     56, 0x0000FFFF
     R4_S_MOV_B32_LIT     57, 0x00008000
-    R4_S_OR_B32          55, 14, 15                 ; s55 = has_next_inorm (0 on L61!)
+    R4_S_OR_B32          55, 14, 15                 ; s55 = has_next_inorm (0 on L61)
 
     ; --- Phase 1: Reduce local 2048 cols of sk_partials[split_k, M, 2048] + 3-peer AG push ---
     R4_S_LSHL_B32        54, 18, R_IMM(13)          ; slice stride = M * 2048 * 4
@@ -335,7 +335,7 @@ times (256 - 64) db 0
         %assign _p _p + 1
     %endrep
 
-    ; Fire 3 parallel B128_SYS pushes to remote peers (p != my_rank) ONLY
+    ; Fire 3 parallel B128_SYS pushes to remote peers (p != my_rank) only
     %assign _p 0
     %rep 4
         R4_S_CMP_EQ_U32  23, R_IMM(_p)
@@ -353,7 +353,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      8,  8, 28                  ; out_bf16 += m * 16384
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
 
-    ; Prefetch post_ffn_w (v[32..47]) + x_hidden (v[48..79]) while XGMI push is in flight!
+    ; Prefetch post_ffn_w (v[32..47]) + x_hidden (v[48..79]) while XGMI push is in flight
     %assign _q 0
     %rep 4
         R4_GLOBAL_LOAD_B128 (32 + _q*4),     3, 10, (_q * 4096)
@@ -428,7 +428,7 @@ times (256 - 64) db 0
     R4_S_NOP             15
     R4_S_BRANCH          .spin_all
 
-    ; --- Bounded timeout / peer-abort path (uniform 8-wave exit around .bar_post!) ---
+    ; --- Bounded timeout / peer-abort path (uniform 8-wave exit around .bar_post) ---
 .abort_rt:
     R4_S_MOV_B32         66, R_IMM(1)
     R4_S_BRANCH          .abort_record
@@ -485,7 +485,7 @@ times (256 - 64) db 0
     ZC_INSCALED_Q        24, 20, 36, 6              ; q=1 -> z=v[24:31], sum_sq[1]=v6
     ZC_INSCALED_Q        36, 16, 32, 5              ; q=0 -> z=v[36:43], sum_sq[0]=v5
 
-    ; Prefetch res_gate_w into free 4-aligned slots behind post_ffn_norm reduction!
+    ; Prefetch res_gate_w into free 4-aligned slots behind post_ffn_norm reduction
     R4_GLOBAL_LOAD_B128  16, 3, 12, (0 * 4096)      ; q=0 -> v[16:19]
     R4_GLOBAL_LOAD_B128  20, 3, 12, (1 * 4096)      ; q=1 -> v[20:23]
     R4_GLOBAL_LOAD_B128  32, 3, 12, (2 * 4096)      ; q=2 -> v[32:35]
@@ -580,11 +580,11 @@ times (256 - 64) db 0
         %assign _q _q + 1
     %endrep
 
-    ; L61 skip: if next_inorm_w == NULL (uniform SGPR s55 == 0), exit cleanly!
+    ; L61 skip: if next_inorm_w == NULL (uniform SGPR s55 == 0), exit cleanly
     R4_S_CMP_EQ_U32      55, R_IMM(0)
     R4_S_CBRANCH_SCC1    .abort_exit
 
-    ; --- Phase 5 (L0..L60): ZC next_inorm (exact 4-quarter LDS[128..255], ZERO L2 barriers!) ---
+    ; --- Phase 5 (L0..L60): ZC next_inorm (exact 4-quarter LDS[128..255], zero L2 barriers) ---
     %assign _q 0
     %rep 4
         R4_GLOBAL_LOAD_B128 (16 + _q*4), 3, 14, (_q * 4096)

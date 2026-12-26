@@ -1,12 +1,12 @@
 ; ============================================================================
 ; qwen4/kernels/k_hc_up_mix_b4.asm - RDNA4 (gfx1201) 100% Coalesced Fused
-;   HC Up (8192x256 Q8_0) + Pre-Mix + Inline Wave32 Q8_1!
+;   HC Up (8192x256 Q8_0) + Pre-Mix + Inline Wave32 Q8_1
 ;
-; 64 workgroups of 1024 threads (32 Wave32s/WG = 32 cols = 1 Q8_1 block!):
+; 64 workgroups of 1024 threads (32 Wave32s/WG = 32 cols = 1 Q8_1 block):
 ;   - Each Wave32 owns 1 col = tgid*32 + wave_id (0..2047) across ALL 4 tokens.
 ;   - Loads lo_q8[0..3] ONCE into registers (shared across all 4 streams c=0..3).
-;   - Loads W_up[c*2048 + col] 100% COALESCED (256B/wave B64) ONCE for all 4 tokens!
-;   - Wave 0 quantizes all 4 tokens' 32-elem cur blocks from LDS (512B) -> ACT_CUR_Q8!
+;   - Loads W_up[c*2048 + col] 100% COALESCED (256B/wave B64) ONCE for all 4 tokens
+;   - Wave 0 quantizes all 4 tokens' 32-elem cur blocks from LDS (512B) -> ACT_CUR_Q8
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 cur, +0x08: u64 cur_q8, +0x10: u64 W_up_q8_0, +0x18: u64 lo_q8, +0x20: u64 xn
@@ -40,7 +40,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B64        12, 0, 32                  ; s[12:13]=xn
     R4_S_WAIT_KMCNT      0
 
-    ; wave_id = tid >> 5 (0..31, uniform per wave!), lane = tid & 31 (v3)
+    ; wave_id = tid >> 5 (0..31, uniform per wave), lane = tid & 31 (v3)
     R4_V_LSHRREV_B32_E32 1, R_IMM(5), 0
     R4_V_READFIRSTLANE_B32 14, 1                    ; s14 = wave_id (0..31)
     R4_V_AND_B32_E32     3, R_IMM(31), 0            ; v3  = lane (0..31)
@@ -69,7 +69,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  13, R_IMM(2), 2
     R4_V_ADD_NC_U32_E32  13, R_VSRC(12), 13         ; qw_off
 
-    ; Load ALL 4 tokens of lo_q8 (stride 320B) ONCE into v20..v31!
+    ; Load ALL 4 tokens of lo_q8 (stride 320B) ONCE into v20..v31
     R4_GLOBAL_LOAD_B32   20, 10, 10, 0              ; dx0
     R4_GLOBAL_LOAD_B64   24, 11, 10, 0              ; qx0
     R4_GLOBAL_LOAD_B32   21, 10, 10, 320            ; dx1
@@ -92,9 +92,9 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     21, 8192                   ; xn stream stride
 
 .stream_lp:
-    ; 100% COALESCED load of W_up[c*2048 + col] + xn[0..3, c, col]!
+    ; 100% COALESCED load of W_up[c*2048 + col] + xn[0..3, c, col]
     R4_GLOBAL_LOAD_U16   14, 12, 8, 0               ; dw
-    R4_GLOBAL_LOAD_B64   16, 13, 8, 0               ; qw[0:1] (256B coalesced!)
+    R4_GLOBAL_LOAD_B64   16, 13, 8, 0               ; qw[0:1] (256B coalesced)
     R4_GLOBAL_LOAD_B32   36, 42, 12, 0              ; xn[0, c, col]
     R4_GLOBAL_LOAD_B32   37, 42, 12, 32768          ; xn[1, c, col]
     R4_GLOBAL_LOAD_B32   38, 42, 12, 65536          ; xn[2, c, col]
@@ -107,7 +107,7 @@ times (256 - 64) db 0
     HC_UP_TOK            4, 22, 28
     HC_UP_TOK            5, 23, 30
 
-    ; Zero-LDS Wave32 DPP reduction across all 4 gate values (1 wait!)
+    ; Zero-LDS Wave32 DPP reduction across all 4 gate values (1 wait)
     R4_V_ADD_F32_DPP     1, 1, 1, 0x00B1
     R4_V_ADD_F32_DPP     1, 1, 1, 0x004E
     R4_V_ADD_F32_DPP     1, 1, 1, 0x0164
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      19, R_IMM(4)
     R4_S_CBRANCH_SCC1    .stream_lp
 
-    ; Lane 0 of each Wave32 stores 0.25*cur[0..3] to ACT_CUR AND LDS[t*128 + wave_id*4]!
+    ; Lane 0 of each Wave32 stores 0.25*cur[0..3] to ACT_CUR AND LDS[t*128 + wave_id*4]
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 3                ; lane == 0
     R4_S_AND_SAVEEXEC_B32 22, S_VCC_LO
     R4_V_MUL_F32_LIT     32, 0x3E800000, 32
@@ -174,13 +174,13 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 22
     R4_S_BARRIER
 
-    ; Wave 0 (s14 == 0) quantizes all 4 tokens' 32-elem blocks -> ACT_CUR_Q8[0..3]!
+    ; Wave 0 (s14 == 0) quantizes all 4 tokens' 32-elem blocks -> ACT_CUR_Q8[0..3]
     R4_S_CMP_EQ_U32      14, R_IMM(0)
     R4_S_CBRANCH_SCC1    .do_quant
     R4_S_ENDPGM
 
 .do_quant:
-    ; In Wave 0, v0 == 0..31 == lane!
+    ; In Wave 0, v0 == 0..31 == lane
     R4_V_LSHLREV_B32_E32 1, R_IMM(2), 0             ; lane * 4
     R4_DS_LOAD_B32       32, 1, 0
     R4_DS_LOAD_B32       33, 1, 128

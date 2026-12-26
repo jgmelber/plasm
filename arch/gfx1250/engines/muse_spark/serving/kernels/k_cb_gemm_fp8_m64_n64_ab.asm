@@ -92,7 +92,7 @@ times (256 - 64) db 0
     R4_S_AND_B32         28, 2, 27                  ; s28 = k_slice
     R4_S_LSHR_B32        16, 2, 26                  ; s16 = mn_wg
 
-    ; wg_tiles_m = (M + 63) >> 6 (N-major WG order: all M-tiles for same N-tile hit L2!)
+    ; wg_tiles_m = (M + 63) >> 6 (N-major WG order: all M-tiles for same N-tile hit L2)
     R4_S_ADD_CO_U32      14, 10, R_IMM(63)
     R4_S_LSHR_B32        14, 14, R_IMM(6)
 

@@ -6,10 +6,10 @@
 ; v_wmma_i32_16x16x16_iu8 (neg_lo:[1,1,0], signed int8 x signed int8 -> int32).
 ;
 ;   - 4 Wave32s / WG (block_x = 128) = 64 output rows / WG (16 rows / wave)
-;   - All Muse Glimmer & DFlash-2 shapes are exact multiples of M=64, K=256!
+;   - All Muse Glimmer & DFlash-2 shapes are exact multiples of M=64, K=256
 ;   - Cooperative 3-load/thread X_q8_1 stream into 5,120 B LDS per 256-elem superblock
 ;   - Ping-pong W_q4_k qs prefetch across groups g=0,1,2,3 overlapped with 16x WMMA
-;   - 60 VGPRs (64-VGPR granularity -> max occupancy!), 5,120 B LDS
+;   - 60 VGPRs (64-VGPR granularity -> max occupancy), 5,120 B LDS
 ;   - Exact Q4_K x Q8_1 math: sum_{sb,sub} (d*sc*dx*dot_i32 - dmin*m*sx)
 ;
 ; Kernarg (48B, identical ABI to k_q4k_gemm_r4_* / k_q4k_lds_r4_*):
@@ -73,7 +73,7 @@ bits 64
     R4_DS_LOAD_B64       40, 2, ((%1) * 256)
     R4_DS_LOAD_B64       42, 2, (2048 + (%1) * 256)
 
-    ; Unpack dsc = d * sc[sb8] -> v52, dm_neg = (-dmin) * m[sb8] -> v19 while LDS loads!
+    ; Unpack dsc = d * sc[sb8] -> v52, dm_neg = (-dmin) * m[sb8] -> v19 while LDS loads
     R4_V_BFE_U32         52, R_VSRC(_sc_v), R_IMM(_boff), R_IMM(8)
     R4_V_BFE_U32         19, R_VSRC(_m_v),  R_IMM(_boff), R_IMM(8)
     R4_V_CVT_F32_U32_E32 52, R_VSRC(52)
@@ -84,7 +84,7 @@ bits 64
     R4_S_WAIT_DSCNT      0
 
     ; 2x K=16 WMMA -> v[32:39] = exact 32-elem int32 dot products (16 rows x 16 tokens)
-    ; Prefetch (dx, sx) Pair 0 (v[48:51]) & Pair 1 (v[56:59]) during WMMAs!
+    ; Prefetch (dx, sx) Pair 0 (v[48:51]) & Pair 1 (v[56:59]) during WMMAs
     R4_V_WMMA_I32_16X16X16_I8 32, R_VSRC(40), R_VSRC(44), R_IMM(0)
     R4_DS_LOAD_B128      48, 3, ((%1) * 128 + 0)
     R4_V_WMMA_I32_16X16X16_I8 32, R_VSRC(42), R_VSRC(46), R_VSRC(32)
@@ -268,19 +268,19 @@ times (256 - 64) db 0
     ; Main Superblock Loop (256 elements = 8 Q4_K sub-blocks per iteration)
     ; =========================================================================
 .sb_loop:
-    ; 1. Issue 3 cooperative X_q8_1 loads (all 128 threads, zero divergence!)
+    ; 1. Issue 3 cooperative X_q8_1 loads (all 128 threads, zero divergence)
     R4_GLOBAL_LOAD_B128  48, 6, 8, 0                ; q_x sb8 = 0..3
     R4_GLOBAL_LOAD_B128  52, 6, 8, 160              ; q_x sb8 = 4..7
     R4_GLOBAL_LOAD_B64   56, 7, 8, 0                ; (d_x, s_x) sb8 = 0..7
 
-    ; 2. Prefetch 16B Q4_K header + Group 0 & Group 1 qs (5 loads stay in flight!)
+    ; 2. Prefetch 16B Q4_K header + Group 0 & Group 1 qs (5 loads stay in flight)
     R4_GLOBAL_LOAD_B128  20, 4, 6, 0                ; v[20:23] = hdr
     R4_GLOBAL_LOAD_B64   24, 5, 6, 0                ; g0 q0 (elems 0..15)
     R4_GLOBAL_LOAD_B64   26, 5, 6, 16               ; g0 q1 (elems 16..31)
     R4_GLOBAL_LOAD_B64   28, 5, 6, 32               ; g1 q0
     R4_GLOBAL_LOAD_B64   30, 5, 6, 48               ; g1 q1
 
-    ; Wait ONLY for the 3 X loads (5 W loads remain in flight during LDS store + barrier!)
+    ; Wait only for the 3 X loads (5 W loads remain in flight during LDS store + barrier)
     R4_S_WAIT_LOADCNT    5
     R4_DS_STORE_B128     1, 48, 0
     R4_DS_STORE_B128     1, 52, 1024
@@ -288,7 +288,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; 3. Wait for Q4_K header (4 qs loads stay in flight!) & SWAR unpack 8 scales/mins
+    ; 3. Wait for Q4_K header (4 qs loads stay in flight) & SWAR unpack 8 scales/mins
     R4_S_WAIT_LOADCNT    4
     R4_V_CVT_F32_F16_E32 17, R_VSRC(20)             ; v17 = d
     R4_V_LSHRREV_B32_E32 18, R_IMM(16), 20
@@ -309,7 +309,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     21, R_VSRC(52)             ; v21 = m[0..3]
     R4_V_MOV_B32_E32     22, R_VSRC(53)             ; v22 = sc[4..7]
 
-    ; 4. Ping-pong 4 Q4_K groups (16x v_wmma_i32_16x16x16_iu8 per superblock!)
+    ; 4. Ping-pong 4 Q4_K groups (16x v_wmma_i32_16x16x16_iu8 per superblock)
     WMMA_Q4K_GROUP       0, 24, 2
     R4_GLOBAL_LOAD_B64   24, 5, 6, 64               ; prefetch g2 q0
     R4_GLOBAL_LOAD_B64   26, 5, 6, 80               ; prefetch g2 q1

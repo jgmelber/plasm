@@ -1,23 +1,23 @@
 ; ============================================================================
 ; qwen4/kernels/df_dyn_conv0_stage.inc - Shared Stage-1 macro for 0-barrier
-; fused DFlash2 DYN (512 x 2048 Q8_0 x Q8_1, B=8) + CONV0 -> XINQ (SC1) + DYN!
+; fused DFlash2 DYN (512 x 2048 Q8_0 x Q8_1, B=8) + CONV0 -> XINQ (SC1) + DYN
 ;
 ; Runs on WGs 0..127, waves 0..3 (256 threads/WG active; if block_x=512,
-; waves 4..7 skip Stage 1 cleanly!).
+; waves 4..7 skip Stage 1 cleanly).
 ;   - WGs 0..63 (k = tgid): waves 0..3 compute rows {2k, 2k+1, 128+2k, 128+2k+1}
 ;     of W_dyn -> LDS[128B] -> ALL 4 waves run CONV0 + WAVE64_QUANT_Q8_1_SC1
-;     for block k (elements 32k..32k+31, tokens 2w & 2w+1) -> XINQ (CPOL_SC1)!
+;     for block k (elements 32k..32k+31, tokens 2w & 2w+1) -> XINQ (CPOL_SC1)
 ;   - WGs 64..127 (m = tgid-64): waves 0..3 compute rows {256+4m .. +3} of
-;     W_dyn -> store DYN[0..7][row] to dyn_out (CPOL=0, consumed by next dispatch)!
+;     W_dyn -> store DYN[0..7][row] to dyn_out (CPOL=0, consumed by next dispatch)
 ;
 ; Caller requirements:
 ;   - Includes c4_extra_attn.inc, c4_extra_gpuloop.inc, q8_sc1.inc
-;   - v0 = tid_x preserved!
+;   - v0 = tid_x preserved
 ;   - s18 = wave_id (0..3 or 0..7), v1 = lane (0..63)
 ;   - Kernarg layout (72B):
 ;       +0x08 u64 dyn_out, +0x10 u64 x_f32, +0x18 u64 x_q8,
 ;       +0x20 u64 W_dyn,   +0x28 u64 base0, +0x38 u64 xinq_scratch
-;   - Uses VGPRs v2..v119 (<= 128), SGPRs s4..s55, LDS bytes 0..127!
+;   - Uses VGPRs v2..v119 (<= 128), SGPRs s4..s55, LDS bytes 0..127
 ; ============================================================================
 %ifndef DF_DYN_CONV0_STAGE_INC
 %define DF_DYN_CONV0_STAGE_INC
@@ -131,12 +131,12 @@
 %endmacro
 
 %macro DF_DYN_CONV0_STAGE 1             ; 0 = 256-thread WG (no s_barrier for waves 4..7), 1 = 512-thread WG
-    ; Only WGs 0..127 participate in Stage 1!
+    ; Only WGs 0..127 participate in Stage 1
     C4_S_MOV_B32_LIT     20, 128
     C4_S_CMP_LT_U32      2, 20
     C4_S_CBRANCH_SCC0    %%dc_done
 %if (%1) == 1
-    ; In 512-thread WG, only waves 0..3 run Stage 1; waves 4..7 jump straight to the WG barrier!
+    ; In 512-thread WG, only waves 0..3 run Stage 1; waves 4..7 jump straight to the WG barrier
     C4_S_CMP_LT_U32      18, R_IMM(4)
     C4_S_CBRANCH_SCC0    %%dc_w47_bar
 %endif
@@ -192,7 +192,7 @@
 %assign %%a %%a + 1
 %endrep
 
-    ; Issue BOTH windows of X (0 and +1280) + BOTH windows of W_row (0 and +1088)!
+    ; Issue BOTH windows of X (0 and +1280) + BOTH windows of W_row (0 and +1088)
     ; Win A: QX0=v16..v47, DX0=v48..v55, WQ0=v56..v59, DW0=v60
     ; Win B: QX1=v64..v95, DX1=v96..v103, WQ1=v104..v107, DW1=v108
     C4_S_MOV_B32_LIT     26, 2560
@@ -232,7 +232,7 @@
     DF_WAVE64_SUM4_F32   8,  9,  10, 11, 112
     DF_WAVE64_SUM4_F32   12, 13, 14, 15, 112
 
-    ; Lane 0 stores DYN[0..7][row] to dyn_out (for BOTH side0 and side1 — only 16 KB total!)
+    ; Lane 0 stores DYN[0..7][row] to dyn_out (for BOTH side0 and side1 — only 16 KB total)
     C4_S_LSHL_B32        25, 24, R_IMM(2)
     C4_S_ADD_U32         28, 4, 25
     C4_S_ADDC_U32        29, 5, R_IMM(0)
@@ -249,7 +249,7 @@
     C4_GLOBAL_STORE_DWORD 112, 8 + %%t, 28, 0, 0
 %assign %%t %%t + 1
 %endrep
-    ; If tgid < 64: lane 0 ALSO writes dyn[0..7] to LDS[w * 32] (128 B total) for immediate 0-barrier conv0!
+    ; If tgid < 64: lane 0 ALSO writes dyn[0..7] to LDS[w * 32] (128 B total) for immediate 0-barrier conv0
     C4_S_CMP_LT_U32      2, R_IMM(64)
     C4_S_CBRANCH_SCC0    %%dc_restore_side1
     C4_S_LSHL_B32        25, 18, R_IMM(5)           ; w * 32
@@ -260,7 +260,7 @@
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ---- 0-BARRIER CONV0 + WAVE64_QUANT_Q8_1_SC1 (WGs 0..63, waves 0..3!) ----
+    ; ---- 0-BARRIER CONV0 + WAVE64_QUANT_Q8_1_SC1 (WGs 0..63, waves 0..3) ----
     ; Wave w (0..3): half 0 = tok 2w (lanes 0..31), half 1 = tok 2w+1 (lanes 32..63)
     ; e_loc = lane & 31 (0..31), e = tgid*32 + e_loc, g_loc = e_loc >> 4 (0 or 1)
     C4_V_LSHRREV_B32     16, R_IMM(5), 1            ; half (0 or 1)
@@ -305,7 +305,7 @@
     C4_V_MUL_F32         28, R_VSRC(24), 28         ; c1 * x[tok-1]
     C4_V_ADD_F32         26, R_VSRC(26), 28         ; y
 
-    ; gid = tok * 2048 + e -> v29; quantize to XINQ (s[14:15]) with CPOL_SC1!
+    ; gid = tok * 2048 + e -> v29; quantize to XINQ (s[14:15]) with CPOL_SC1
     C4_V_LSHLREV_B32     29, R_IMM(11), 16
     C4_V_ADD_U32         29, R_VSRC(29), 18
     WAVE64_QUANT_Q8_1_SC1 26, 29, 14, 32, 48
@@ -314,7 +314,7 @@
 %%dc_restore_side1:
     C4_S_MOV_B64         S_EXEC, 48
 %if (%1) == 1
-    C4_S_BARRIER                                    ; match waves 4..7 barrier in 512-thread WG!
+    C4_S_BARRIER                                    ; match waves 4..7 barrier in 512-thread WG
     C4_S_BRANCH          %%dc_done
 %%dc_w47_bar:
     C4_S_BARRIER

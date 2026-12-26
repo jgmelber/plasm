@@ -41,7 +41,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B128       12, 0, 32                  ; s12=dim, s13=eps, s14=flags, s15=_pad
     R4_S_WAIT_KMCNT      0
 
-    ; If flags & 8 (SRC_ROW_MAP): s[6:7] = const u32* src_row_idx, y_f32 disabled!
+    ; If flags & 8 (SRC_ROW_MAP): s[6:7] = const u32* src_row_idx, y_f32 disabled
     R4_S_AND_B32         29, 14, R_IMM(8)
     R4_S_CMP_EQ_U32      29, R_IMM(0)
     R4_S_CBRANCH_SCC1    .no_row_map

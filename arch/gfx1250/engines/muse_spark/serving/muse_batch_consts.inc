@@ -23,7 +23,7 @@
 %define CB_KV_FULL_PAGES        733184          ; 16 full layers * 733,184 pages = 11,730,944 full tokens
 %define CB_KV_SWA_PAGES         98304           ; 46 SWA layers  *  98,304 pages =  1,572,864 SWA tokens
 %else
-%define CB_KV_FULL_PAGES        827392          ; 16 full layers * 827,392 pages = 13,238,272 full tokens (3.2x!)
+%define CB_KV_FULL_PAGES        827392          ; 16 full layers * 827,392 pages = 13,238,272 full tokens (3.2x)
 %define CB_KV_SWA_PAGES         65536           ; 46 SWA layers  *  65,536 pages =  1,048,576 SWA tokens
 %endif
 %define CB_MAX_PAGES_REQ        66560           ; 66,560 * 16 = 1,064,960 tokens/req

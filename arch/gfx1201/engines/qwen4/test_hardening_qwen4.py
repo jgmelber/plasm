@@ -395,7 +395,7 @@ def run_http_hardening(server_py, cb_path, gguf, udata, model_dir, port, short_p
         s.sendall(req)
         got = s.recv(512)
         assert b"200" in got, f"expected 200 SSE start, got {got[:120]!r}"
-        s.close()  # abrupt disconnect mid-stream!
+        s.close()  # abrupt disconnect mid-stream
         time.sleep(0.5)
         # Verify healthy request works cleanly immediately after disconnect
         probe_body = json.dumps(

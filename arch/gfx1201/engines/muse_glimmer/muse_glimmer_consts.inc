@@ -38,7 +38,7 @@
 
 ; Sliding-window & attention pattern: [Local, Local, Local, Global] x 13
 ; SWA ring is 4096 entries (> 2048 + 16) so B=16 prefill & DFlash-2 verify at pos >= 2048
-; NEVER overwrite earlier positions still inside row 0's 2048-token attention window!
+; never overwrite earlier positions still inside row 0's 2048-token attention window
 %define MG_SWA_WINDOW       2048
 %define MG_SWA_RING         4096
 %define MG_SWA_MASK         4095
@@ -91,7 +91,7 @@
 
 ; Context length per slot (compile-time overridable with -DMG_MAX_SEQ=...)
 ; F16 KV: 512 B/pos per layer for K, 512 B/pos for V (1 KiB K+V/pos/layer).
-; At MG_MAX_SEQ=32768 & MG_MAX_SLOTS=16: 39*32 MiB + 13*512 MiB = 7.75 GiB total KV!
+; At MG_MAX_SEQ=32768 & MG_MAX_SLOTS=16: 39*32 MiB + 13*512 MiB = 7.75 GiB total KV
 %ifndef MG_MAX_SEQ
 %define MG_MAX_SEQ          32768
 %endif

@@ -5,7 +5,7 @@
 ; Mathematically exact factorization:
 ;   hc_proj[n] = dot(fn[n, :], streams[:] * inv_rms)
 ;              = dot(fn[n, :], streams[:]) * rsqrt(mean(streams^2) + eps)
-; Eliminates 90 standalone unweighted RMSNorm dispatches & barriers per token!
+; Eliminates 90 standalone unweighted RMSNorm dispatches & barriers per token
 ;
 ; Kernarg (32B):
 ;   +0x00: u64 y_out    (f32[N], N=24)

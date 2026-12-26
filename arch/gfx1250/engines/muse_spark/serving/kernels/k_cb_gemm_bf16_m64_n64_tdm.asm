@@ -4,11 +4,11 @@
 ; ============================================================================
 ; serving/kernels/k_cb_gemm_bf16_m64_n128_tdm.asm
 ; GFX1250 TDM Async DMA High-AI Wide-M/N (M_TILE=64, N_TILE=128, K_TILE=64 BF16)
-; Split-K BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM, ZERO Barriers!)
-; + Optional Direct BF16 Output (flags=1 when split_k==1) for 2x smaller XGMI!
+; Split-K BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM, zero Barriers)
+; + Optional Direct BF16 Output (flags=1 when split_k==1) for 2x smaller XGMI
 ;
-; 2x higher Arithmetic Intensity (2x less HBM4 B weight reads!) vs M_TILE=32.
-; Bit-exact K-reduction order vs k_cb_gemm_bf16_m32_n128_tdm.asm!
+; 2x higher Arithmetic Intensity (2x less HBM4 B weight reads) vs M_TILE=32.
+; Bit-exact K-reduction order vs k_cb_gemm_bf16_m32_n128_tdm.asm
 ;
 ; Kernarg (48B):
 ; +0x00: u64 C_out (f32[split_k, M, N] if flags==0; bf16[M, N] if flags==1 && split_k==1)
@@ -109,7 +109,7 @@ bits 64
 %endmacro
 
 ; Consume 1 K_TILE=64 BF16 stage %1 from LDS across 4 M-subtiles x 2 N-subtiles
-; Double-buffered A: Bank 0 (kh=0) & Bank 1 (kh=1) hide 100% of A-load latency!
+; Double-buffered A: Bank 0 (kh=0) & Bank 1 (kh=1) hide 100% of A-load latency
 ; Accumulators:
 ; m=0: sub0=v[64..71], sub1=v[72..79]
 ; m=1: sub0=v[80..87], sub1=v[88..95]
@@ -128,7 +128,7 @@ bits 64
     ; Prefetch A[m0..m3, kh=1] into Bank 1 while A[kh=0] finishes
     PREFETCH_A_KH1
 
-    ; Wait for A[m0..m3, kh=0] (8 newer kh=1 loads stay in flight!) and B[sub=0, kh=0]
+    ; Wait for A[m0..m3, kh=0] (8 newer kh=1 loads stay in flight) and B[sub=0, kh=0]
     R4_S_WAIT_LOADCNT    8
     R4_S_WAIT_DSCNT      2
     G1250_V_WMMA_F32_16X16X32_BF16 64,  8,  16, 64
@@ -148,7 +148,7 @@ bits 64
     G1250_V_WMMA_F32_16X16X32_BF16 104, 40, 24, 104
     G1250_V_WMMA_F32_16X16X32_BF16 120, 48, 24, 120
 
-    ; All kh=0 WMMAs done (Bank 0 free!) -> prefetch next stage A[kh=0] + B[sub=1, kh=1]
+    ; All kh=0 WMMAs done (Bank 0 free) -> prefetch next stage A[kh=0] + B[sub=1, kh=1]
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): the matrix instructions still read this fragment
 %if (%2) != 0
     PREFETCH_A_KH0
@@ -156,7 +156,7 @@ bits 64
     R4_DS_LOAD_B128      24, 0, (B_SUBTILE_BYTES + 64)
     R4_DS_LOAD_B128      28, 0, (B_SUBTILE_BYTES + 80)
 
-    ; Wait for A[kh=1] (8 newer next-kh=0 loads stay in flight when %2 != 0!) and B[sub=0, kh=1]
+    ; Wait for A[kh=1] (8 newer next-kh=0 loads stay in flight when %2 != 0) and B[sub=0, kh=1]
 %if (%2) != 0
     R4_S_WAIT_LOADCNT    8
 %else
@@ -168,7 +168,7 @@ bits 64
     G1250_V_WMMA_F32_16X16X32_BF16 96,  136, 16, 96
     G1250_V_WMMA_F32_16X16X32_BF16 112, 144, 16, 112
 
-    ; Wait for B[sub=1, kh=1] (0 DS loads left -> stage LDS 100% free!)
+    ; Wait for B[sub=1, kh=1] (0 DS loads left -> stage LDS 100% free)
     R4_S_WAIT_DSCNT      0
     G1250_V_WMMA_F32_16X16X32_BF16 72,  56,  24, 72
     G1250_V_WMMA_F32_16X16X32_BF16 88,  128, 24, 88
@@ -199,12 +199,12 @@ times (256 - 64) db 0
     R4_S_AND_B32         28, 2, 27                  ; s28 = k_slice
     R4_S_LSHR_B32        16, 2, 26                  ; s16 = mn_wg
 
-    ; wg_tiles_m = (M + 63) >> 6 (N-major WG order: all M-tiles for same N-tile hit L2!)
+    ; wg_tiles_m = (M + 63) >> 6 (N-major WG order: all M-tiles for same N-tile hit L2)
     R4_S_ADD_CO_U32      14, 10, R_IMM(63)
     R4_S_LSHR_B32        14, 14, R_IMM(6)
 
     ; Decompose mn_wg (s16) -> (wg_n = s15, tile_m = s16)
-    ; Fast-path power-of-2 d (0 sub trips!) + 16x coarse fallback for non-pow2 d
+    ; Fast-path power-of-2 d (0 sub trips) + 16x coarse fallback for non-pow2 d
     R4_S_SUB_CO_U32      27, 14, R_IMM(1)
     R4_S_AND_B32         29, 14, 27
     R4_S_CMP_EQ_U32      29, R_IMM(0)
@@ -495,11 +495,11 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .epilogue_bf16:
-    ; Check flags == 2 (fused LDS-staged B128_SYS 7-peer Lamport RS push for N=8192!)
+    ; Check flags == 2 (fused LDS-staged B128_SYS 7-peer Lamport RS push for N=8192)
     R4_S_CMP_EQ_U32      54, R_IMM(2)
     R4_S_CBRANCH_SCC0    .ep_bf16_local
 
-    ; Wait for BOTH waves to finish all TDM K-loop LDS reads before reusing LDS[0..8191]!
+    ; Wait for BOTH waves to finish all TDM K-loop LDS reads before reusing LDS[0..8191]
     R4_S_BARRIER
 
     ; Stage all [64 rows x 64 cols] sanitized BF16s into LDS[0..8191] (row stride = 128 B)
@@ -552,7 +552,7 @@ times (256 - 64) db 0
                 %assign _i _i + 1
             %endrep
 
-            ; Even lanes write packed u32 (2 adjacent BF16 cols) to LDS!
+            ; Even lanes write packed u32 (2 adjacent BF16 cols) to LDS
             R4_V_CMP_EQ_U32_E32  R_IMM(0), 5
             R4_S_AND_SAVEEXEC_B32 38, S_VCC_LO
             %assign _i 0
@@ -581,7 +581,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        58, 18, R_IMM(10)          ; s58 = peer (0..7)
 %endif
 
-    ; Cooperatively flush [64 rows x 128 B] LDS via 64 threads x 8 rows x B128!
+    ; Cooperatively flush [64 rows x 128 B] LDS via 64 threads x 8 rows x B128
     ; tid = (wave_id << 5) | lane -> v8; chunk = tid & 7 (0..7); r0 = tid >> 3 (0..7)
     R4_S_LSHL_B32        36, 29, R_IMM(5)
     R4_V_ADD_NC_U32_E32  8, 36, 3                   ; v8 = tid (0..63)
@@ -633,7 +633,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     36, 16384
 %endif
 
-    ; 2 batches of 4 rows -> 8 coalesced B128_SYS remote stores!
+    ; 2 batches of 4 rows -> 8 coalesced B128_SYS remote stores
     %assign _b 0
     %rep 2
         %assign _r 0

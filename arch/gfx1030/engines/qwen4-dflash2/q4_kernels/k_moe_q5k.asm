@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_q5k.asm - RDNA4 (gfx1201) DP4A Batched 8-Expert Q5_K GEMV
 ; Uses hardware V_DOT4_I32_IU8 (Q5_K x Q8_1): processes ENTIRE 256-elem
-; super-block in ONE pass of 32 lanes!
+; super-block in ONE pass of 32 lanes
 ; GGML Q5_K super-block (256 elems, 176 bytes):
 ;   +0: fp16 d, +2: fp16 dmin, +4: scales[12], +16: qh[32], +48: qs[128]
 ; ============================================================================

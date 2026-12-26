@@ -47,7 +47,7 @@ extern g_st_dry_run
 %define KSLOT_SIZE              0x1000          ; 4096 B per kernel slot
 %define N_KERNELS               17
 %define KCODE_TOTAL             (N_KERNELS * KSLOT_SIZE)
-%define KCODE_ALLOC             (KCODE_TOTAL + 4096) ; +4096 B executable guard pad!
+%define KCODE_ALLOC             (KCODE_TOTAL + 4096) ; +4096 B executable guard pad
 
 ; Kernel slot IDs
 %define KID_EMBED               0
@@ -503,7 +503,7 @@ record_step_ib:
     mov edx,SZ_IB_BUF
     call kfd_mgpu_ib_begin
 
-    ; 1. Embedding lookup (first packet -> auto-upgraded to SYS by kfd_mgpu_enqueue!)
+    ; 1. Embedding lookup (first packet -> auto-upgraded to SYS by kfd_mgpu_enqueue)
     mov edi,ebx
     mov esi,64
     call karg_alloc
@@ -514,7 +514,7 @@ record_step_ib:
     lea rcx,[g_embed_tokens_vram]
     mov r8,[rcx + rbx*8]
     mov [rdx + 0x08],r8
-    mov dword [rdx + 0x10],0    ; patched per step!
+    mov dword [rdx + 0x10],0    ; patched per step
     mov dword [rdx + 0x14],MM_HIDDEN
     lea r8,[rdx + 0x10]
     lea rcx,[g_patch_tok]
@@ -603,7 +603,7 @@ record_step_ib:
     call kfd_mgpu_enqueue_norel
 
 %else
-    ; --- 2b. Q, K, V MXFP8 GEMVs (K & V run concurrently via NOBAR_NOREL!) ---
+    ; --- 2b. Q, K, V MXFP8 GEMVs (K & V run concurrently via NOBAR_NOREL) ---
     mov edi,ebx
     mov esi,64
     call karg_alloc
@@ -705,7 +705,7 @@ record_step_ib:
     mov [rdx + 0x28],r8
     mov r8,[r13 + MiniMaxLayer.k_norm]
     mov [rdx + 0x30],r8
-    mov dword [rdx + 0x38],0    ; pos: patched per step!
+    mov dword [rdx + 0x38],0    ; pos: patched per step
     mov dword [rdx + 0x3C],MM_Q_PER_GPU
     mov dword [rdx + 0x40],MM_KV_PER_GPU
     lea r8,[rdx + 0x38]
@@ -737,7 +737,7 @@ record_step_ib:
     mov [rdx + 0x10],r8
     mov r8,[r13 + MiniMaxLayer.kv_cache_v]
     mov [rdx + 0x18],r8
-    mov dword [rdx + 0x20],0    ; pos: patched per step!
+    mov dword [rdx + 0x20],0    ; pos: patched per step
     mov dword [rdx + 0x24],MM_Q_PER_GPU
     mov dword [rdx + 0x28],MM_KV_PER_GPU
     ; SPX patches this count as the context changes. DPX keeps one split.
@@ -869,12 +869,12 @@ record_step_ib:
     mov rsi,rax
     mov edi,ebx
     mov ecx,r14d
-    shl ecx,7                   ; M * 128 (4 waves/WG!)
+    shl ecx,7                   ; M * 128 (4 waves/WG)
     mov r8d,128
     mov r9d,32
     call kfd_mgpu_enqueue_norel
 
-    ; If MoE layer: launch Router F32 GEMV concurrently (NOBAR_NOREL) with Shared Gate+Up!
+    ; If MoE layer: launch Router F32 GEMV concurrently (NOBAR_NOREL) with Shared Gate+Up
     cmp dword [r13 + MiniMaxLayer.is_moe],0
     je .mlp_down
 
@@ -903,7 +903,7 @@ record_step_ib:
 
 .mlp_down:
     ; Dense / Shared Down Proj [6144, r14d] -> local VRAM g_p_ffn[ebx]
-    ; (barrier waits for BOTH shared gate+up AND router GEMV!)
+    ; (barrier waits for BOTH shared gate+up AND router GEMV)
     mov edi,ebx
     mov esi,64
     call karg_alloc
@@ -933,7 +933,7 @@ record_step_ib:
     cmp dword [r13 + MiniMaxLayer.is_moe],0
     je .ffn_ar
 
-    ; Router Top-4 runs concurrently (NOBAR_NOREL) with Shared Down Proj!
+    ; Router Top-4 runs concurrently (NOBAR_NOREL) with Shared Down Proj
     mov edi,ebx
     mov esi,64
     call karg_alloc
@@ -1085,7 +1085,7 @@ record_step_ib:
     xor r9d,r9d
     call kfd_mgpu_enqueue_norel
 
-    ; Local argmax over the local logits -> SYS release so host sees result!
+    ; Local argmax over the local logits -> SYS release so host sees result
     mov edi,ebx
     mov esi,64
     call karg_alloc

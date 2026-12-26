@@ -13,7 +13,7 @@
  * Compile with:
  *   -O2 -std=c11 -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns
  *   -fno-stack-protector -mno-red-zone -fno-pic -fno-pie -Wall -Wextra -Werror
- * Zero external / libc / libm / KFD / DRI symbols (nm -u must be empty!).
+ * Zero external / libc / libm / KFD / DRI symbols (nm -u must be empty).
  */
 #include "atom_v16_bridge.h"
 
@@ -30,7 +30,7 @@ enum {
 
 /* ============================================================================
  * Freestanding zero-libc helpers (64-bit fast loops; -fno-builtin +
- * -fno-tree-loop-distribute-patterns keeps nm -u 100% empty!)
+ * -fno-tree-loop-distribute-patterns keeps nm -u 100% empty)
  * ============================================================================ */
 
 typedef uint64_t __attribute__((aligned(1), may_alias)) v16_u64_u;
@@ -968,7 +968,7 @@ int32_t atom_v16_check_gtt_16l(const uint32_t *gtt_4x16, uint32_t expected_tag) 
 
 /* ============================================================================
  * 5. v16c ATOM SWA 2tg No-Preload (16-Page/Slot Injective Ring, 46 SWA Layers)
- *    100% decoupled from full-attention pool, min_kv, sticky_off, and metadata!
+ *    100% decoupled from full-attention pool, min_kv, sticky_off, and metadata
  * ============================================================================ */
 
 typedef struct {

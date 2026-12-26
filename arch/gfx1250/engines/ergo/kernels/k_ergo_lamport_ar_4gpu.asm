@@ -3,7 +3,7 @@
 ;   1-Hop Zero-Host-Sync 4-GPU FP32 Lamport AllReduce (gfx1250 SPX Full-Mesh XGMI)
 ;
 ; Sums 4 local F32 partial buffers (N = 8192 or 16384) across 4 SPX GPUs
-; in a SINGLE XGMI RTT with ZERO host synchronization and 100% bit-exact FP32!
+; in a SINGLE XGMI RTT with zero host synchronization and 100% bit-exact FP32
 ;
 ; 3-slot rotating inbox per GPU (each inbox = 3 * 4 * 64 KiB = 768 KiB P2P HBM4):
 ;   slot_off = slot * 262144 (0x40000)
@@ -75,7 +75,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      24, 22, 23                 ; s24 = push_base_off = cur_slot_off + my_rank_off
     R4_V_ADD_NC_U32_E32  2, 24, 1                   ; v2  = push_vaddr_off
 
-    ; Phase 1: Push sanitized v[4:7] to all 3 remote peers (skip self!)
+    ; Phase 1: Push sanitized v[4:7] to all 3 remote peers (skip self)
     R4_S_CMP_EQ_U32      16, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_push_0
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0)

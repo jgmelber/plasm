@@ -2,7 +2,7 @@
 ; qwen4-exl3/kernels/k_exl3_k8_b8.asm - RDNA4 (gfx1201) Fused EXL3 K=8 (8-bit)
 ; Dense Trellis Matvec (B = 1..8 via n_tok, native [K/16, N/16, 128] u16 layout,
 ; fused on-the-fly H_128(x * suh) -> LDS + MUL1 decode + fdot2 + FWHT128 + svh
-; + adaptive Split-K!)
+; + adaptive Split-K)
 ;
 ; Kernarg (80B):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     45, 0xC931C931
 
     ; Precompute lane offsets
-    R4_V_LSHLREV_B32_E32 3,  R_IMM(3), 1            ; v3 = lane * 8 (trellis b64 off AND suh b64 off!)
+    R4_V_LSHLREV_B32_E32 3,  R_IMM(3), 1            ; v3 = lane * 8 (trellis b64 off AND suh b64 off)
     R4_V_ADD_NC_U32_E32  4,  R_IMM(31), 1
     R4_V_AND_B32_E32     4,  R_IMM(31), 4
     R4_V_LSHLREV_B32_E32 4,  R_IMM(2), 4            ; v4 = ((lane + 31) & 31) * 4 (bpermute addr)
@@ -239,7 +239,7 @@ times (256 - 64) db 0
     R4_V_CVT_PK_RTZ_F16_F32_E32 29, R_VSRC(26), 27
     R4_DS_STORE_B64      42, 28, 0
 .skip_xh_ld:
-    ; Prefetch first K=8 trellis tile (v46=w1, v47=w2) while syncing LDS!
+    ; Prefetch first K=8 trellis tile (v46=w1, v47=w2) while syncing LDS
     R4_GLOBAL_LOAD_B64   46, 3, 6, 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER

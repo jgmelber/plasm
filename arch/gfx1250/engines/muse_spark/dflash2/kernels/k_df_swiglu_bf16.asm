@@ -2,10 +2,10 @@
 ; muse_spark/dflash2/kernels/k_df_swiglu_bf16.asm
 ; GFX1250 Small-Grid (8 WGs) Fused Split-K Reduce (Gate + Up) + SwiGLU + RNE BF16 Pack
 ;
-; Shrinks grid from (N/128) WGs (224 WGs at B=8 TP8, 448 WGs at B=16 TP8) -> 8 WGs!
+; Shrinks grid from (N/128) WGs (224 WGs at B=8 TP8, 448 WGs at B=16 TP8) -> 8 WGs
 ; 1 WG = 512 threads (16 Wave32s), 8 WGs = 4096 threads = 8192 elems/iter.
 ; Grid-stride loop over pairs (stride = 4096 pairs = 8192 elems).
-; ZERO LDS, ZERO S_BARRIER, 100% bit-exact.
+; zero LDS, zero S_BARRIER, 100% bit-exact.
 ;
 ; Kernarg (32B, unchanged):
 ; +0x00: u64 out_bf16 (bf16[N])
@@ -53,7 +53,7 @@ times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = tgid (0..7)
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=out_bf16, s[6:7]=gate_p, s[8:9]=up_p, s10=N, s11=split_k
-    R4_S_LOAD_B128       28, 0, 32                  ; s[28:29]=done_flag_ptr, s30=target_cnt, s31=pad (4-aligned!)
+    R4_S_LOAD_B128       28, 0, 32                  ; s[28:29]=done_flag_ptr, s30=target_cnt, s31=pad (4-aligned)
     R4_S_WAIT_KMCNT      0
 
     ; Optional bar=0 atomic-flag wait before reading gate/up sk_partials
@@ -176,7 +176,7 @@ times (256 - 64) db 0
 
 .all_done:
     R4_S_WAIT_STORECNT   0
-    ; Optional wave completion signal at kernarg+0x30 (for bar=0 pipelined down_proj!)
+    ; Optional wave completion signal at kernarg+0x30 (for bar=0 pipelined down_proj)
     R4_S_LOAD_B64        4, 0, 48
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          6, 4, 5

@@ -4,7 +4,7 @@
 ; Reads pre-norm out[t, hv, 0..127] written in-place by k_delta128_b8_fast into
 ; qkv_conv_base + t*32768 + 16384 + hv*512, applies:
 ;   y[j] = RMSNorm(out, ssm_norm)[j] * sigmoid(z[t, hv, j])
-; and writes FP32 to gdn_out_f32_base + t*16384 + hv*512 (for EXL3 out_proj!).
+; and writes FP32 to gdn_out_f32_base + t*16384 + hv*512 (for EXL3 out_proj).
 ;
 ; Kernarg (96B, same layout as k_delta128_b8_fast):
 ;   +0x00: u64 gdn_out_f32_base (f32[8, 4096], stride 16384B per token)
@@ -70,7 +70,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   13, 1, 8, 384
     R4_S_WAIT_LOADCNT    0
 
-    ; RMSNorm across all 128 V-dims of head hv (pure Wave32 DPP, 0 LDS!)
+    ; RMSNorm across all 128 V-dims of head hv (pure Wave32 DPP, 0 LDS)
     R4_V_MUL_F32_E32     14, R_VSRC(2), 2
     R4_V_FMAC_F32_E32    14, R_VSRC(3), 3
     R4_V_FMAC_F32_E32    14, R_VSRC(4), 4

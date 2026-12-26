@@ -171,7 +171,7 @@ times (256 - 64) db 0
 
     ; Shifts: m = lane & 3, m8 = m << 3
     ;   sh0 = (11 - m8) & 31, sh1 = (1 - m8) & 31, sh2 = (23 - m8) & 31, sh3 = (13 - m8) & 31
-    R4_V_AND_B32_E32     58, R_IMM(3), 1            ; v58 = m = lane & 3 (keep for cndmask!)
+    R4_V_AND_B32_E32     58, R_IMM(3), 1            ; v58 = m = lane & 3 (keep for cndmask)
     R4_V_LSHLREV_B32_E32 32, R_IMM(3), 58           ; v32 = m8
     R4_V_SUB_NC_U32_E32  51, R_IMM(11), 32
     R4_V_AND_B32_E32     51, R_IMM(31), 51          ; v51 = sh0

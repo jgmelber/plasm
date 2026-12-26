@@ -2,18 +2,18 @@
 ; muse_spark/kernels/k_reduce_lamport_ag_norm_q4_32wg_b8.asm
 ; 32-WG (4 WGs/token) 1-Hop Direct 7-Peer Lamport 4-in-1 Pre-Expert Tail (#9):
 ; Split-K Reduction (sk, pre_expert_proj slice [col_offset + sub*128 .. +127])
-; + 1-Hop Zero-Barrier 8-GPU Lamport B64 BF16 AllGather (512 -> 4096, 1 RTT!)
+; + 1-Hop Zero-Barrier 8-GPU Lamport B64 BF16 AllGather (512 -> 4096, 1 RTT)
 ; + Zero-Centered pre_expert_norm (RMSNorm dim=4096, eps=1e-5, 32B LDS + 4-WG ssq)
-; + Dynamic OCP MXFP4 Quant (out_fp4 + out_scale, L1..60, 4 exact g=32 blocks/wave!)
+; + Dynamic OCP MXFP4 Quant (out_fp4 + out_scale, L1..60, 4 exact g=32 blocks/wave)
 ; AND/OR Optional RNE BF16 Output (out_bf16, L0/L61)
 ; Target: 8x gfx1250, Wave32, 1-hop full-mesh UALoE+DPX
 ;
 ; Why 32-WG Single-Kernel Wins vs 8-WG 1-Hop:
 ; - 4 WGs/token (32 WGs at B=8) unlocks 4x UALoE injection concurrency:
 ; each WG sub=0..3 reduces/pushes 128 cols (Wave 0, 32x B64_SYS) to all 7 peers
-; + self simultaneously from 32 CUs!
+; + self simultaneously from 32 CUs
 ; - Each WG sub=0..3 owns 1024 contiguous cols = 2 peer slices (2*sub, 2*sub+1)
-; = 32 exact MXFP4 g=32 blocks (4 blocks/Wave32, ZERO cross-WG quant dependency!).
+; = 32 exact MXFP4 g=32 blocks (4 blocks/Wave32, zero cross-WG quant dependency).
 ; - Each thread owns 4 elements = 1x B64_SYS poll, 1x B64_SYS hidden clr_slot clear,
 ; 1x B64 hidden pre_norm_w prefetch, 64 VGPRs, 1 single final S_WAIT_STORECNT 0.
 ;
@@ -116,7 +116,7 @@ bits 64
     R4_V_OR_B32_E32      %1, R_VSRC(%4), %6
 %endmacro
 
-; 4-WG Lock-Free Lamport sum_sq Exchange via ssq_scratch (ZERO atomics!):
+; 4-WG Lock-Free Lamport sum_sq Exchange via ssq_scratch (zero atomics):
 ; Input: v2 = per-thread partial sum_sq; v25 = 0x80000000 (pre-loaded)
 ; Output: v2 = total sum_sq across all 4 quarters (sub=0..3) of token b
 ; Args: %1 = sub_off (0), %2 = 1 (keep trailing S_BARRIER)
@@ -330,7 +330,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 1: Split-K Reduce (sk) + 1-Hop Direct 7-Peer + Self Push (Wave 0 only)
-    ; 32 lanes x 4 floats = 128 cols = [col_offset + sub*128 .. +127] -> 4x UALoE!
+    ; 32 lanes x 4 floats = 128 cols = [col_offset + sub*128 .. +127] -> 4x UALoE
     ; ========================================================================
     R4_S_CMP_EQ_U32      52, R_IMM(0)
     R4_S_CBRANCH_SCC0    .phase2
@@ -417,7 +417,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; Pack 4 reduced F32s -> 2 sanitized BF16 dwords (v[16:17], RESERVED!)
+    ; Pack 4 reduced F32s -> 2 sanitized BF16 dwords (v[16:17], RESERVED)
     G1250_PACK_2F32_TO_BF16_SANITIZED 16, 32, 33, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 17, 34, 35, 4, 5, 28, 29, 30, 31
 
@@ -432,7 +432,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B64_SYS in parallel!)
+    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B64_SYS in parallel)
     G1250_GLOBAL_STORE_B64_SYS 3, 16, 32, 0
     G1250_GLOBAL_STORE_B64_SYS 3, 16, 34, 0
     G1250_GLOBAL_STORE_B64_SYS 3, 16, 36, 0
@@ -465,13 +465,13 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 5,  R_IMM(3), 5            ; (tid & 127) * 8
     R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off
 
-    ; OPT 1: Issue 1x clr_slot B64_SYS clear NOW (disjoint v[20:21], overlaps XGMI RTT!)
+    ; OPT 1: Issue 1x clr_slot B64_SYS clear NOW (disjoint v[20:21], overlaps XGMI RTT)
     R4_V_ADD_NC_U32_E32  9,  20, 10
     R4_V_MOV_B32_LIT     20, 0x80008000
     R4_V_MOV_B32_LIT     21, 0x80008000
     G1250_GLOBAL_STORE_B64_SYS 9, 20, 48, 0
 
-    ; OPT 2: Prefetch pre_norm_w (v[26:27]) during XGMI RTT if pre_norm_w != 0!
+    ; OPT 2: Prefetch pre_norm_w (v[26:27]) during XGMI RTT if pre_norm_w != 0
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_w_prefetch
     R4_GLOBAL_LOAD_B64   26, 11, 12, 0
@@ -510,7 +510,7 @@ times (256 - 64) db 0
 .ag_got:
     ; ========================================================================
     ; Phase 3a: Zero-Centered pre_expert_norm (dim=4096, eps=s21, 4-WG ssq)
-    ; pre_norm_w ALREADY in v[26:27] (zero load wait!)
+    ; pre_norm_w ALREADY in v[26:27] (zero load wait)
     ; ========================================================================
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_norm
@@ -554,7 +554,7 @@ times (256 - 64) db 0
 .skip_bf16:
     ; ========================================================================
     ; Phase 3c: Optional OCP MXFP4 Quant + Store (out_fp4 != 0, L1..60)
-    ; 8 consecutive threads (lanes 0..7, 8..15, 16..23, 24..31) = 32 elems = 1 block!
+    ; 8 consecutive threads (lanes 0..7, 8..15, 16..23, 24..31) = 32 elems = 1 block
     ; ========================================================================
     R4_S_CMP_EQ_U32      60, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done
@@ -621,7 +621,7 @@ times (256 - 64) db 0
     G1250_QUANT_E2M1_PACK 34, 38, 8
     G1250_QUANT_E2M1_PACK 35, 38, 12
 
-    ; Pair even/odd lanes (lane ^ 1) -> 32-bit coalesced store on even lanes!
+    ; Pair even/odd lanes (lane ^ 1) -> 32-bit coalesced store on even lanes
     R4_V_XOR_B32_E32     5, R_IMM(1), 13
     R4_V_LSHLREV_B32_E32 5, R_IMM(2), 5
     R4_DS_BPERMUTE_B32   39, 5, 38
@@ -638,7 +638,7 @@ times (256 - 64) db 0
 .skip_fp4_st:
     R4_S_MOV_B32         S_EXEC_LO, 24
 
-    ; Pack 4 E8M0 scale bytes per Wave32 into lane 0 (lane ^ 8, lane ^ 16) -> 1x B32 store!
+    ; Pack 4 E8M0 scale bytes per Wave32 into lane 0 (lane ^ 8, lane ^ 16) -> 1x B32 store
     R4_V_XOR_B32_E32     5, R_IMM(8), 13
     R4_V_LSHLREV_B32_E32 5, R_IMM(2), 5
     R4_DS_BPERMUTE_B32   6, 5, 36

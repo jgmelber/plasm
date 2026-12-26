@@ -2,10 +2,10 @@
 ; qwen4-dflash2/q4_kernels/k_gemv_q8_b8_k8192.asm - RDNA4 (gfx1201) 8-Wave b128 B=8 Q8_0 (K=8192)
 ;
 ; Specifically targets hc_dn (M=260 or 256, K=8192, 81x/step):
-;   - block_x = 256 (8 Wave32s): 256 lanes x 1 Q8_0 block (32 elems) = ALL K=8192 in ONE PASS!
-;   - ZERO K-loop! 260 WGs x 8 waves = 2080 waves = 32.5 waves/CU on 64 CUs!
-;   - Reads W_q8_0 ONCE from GDDR6 for all 8 tokens (double-buffered 2-token streaming!)
-;   - 48 VGPRs (max occupancy!), 256 bytes LDS (1 barrier + Wave 0 3-step DPP across 8 waves!)
+;   - block_x = 256 (8 Wave32s): 256 lanes x 1 Q8_0 block (32 elems) = ALL K=8192 in ONE PASS
+;   - zero K-loop 260 WGs x 8 waves = 2080 waves = 32.5 waves/CU on 64 CUs
+;   - Reads W_q8_0 ONCE from GDDR6 for all 8 tokens (double-buffered 2-token streaming)
+;   - 48 VGPRs (max occupancy), 256 bytes LDS (1 barrier + Wave 0 3-step DPP across 8 waves)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b8.asm):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base
@@ -112,7 +112,7 @@ times (256 - 64) db 0
 
     R4_V_CVT_F32_F16_E32 14, R_VSRC(14)
 
-    ; Double-buffered 2-token streaming over W!
+    ; Double-buffered 2-token streaming over W
     Q8_B128_1PASS_TOK    1, 24, 26, 30
     R4_GLOBAL_LOAD_B32   24, 10, 20, 0              ; tok 2
     R4_GLOBAL_LOAD_B128  26, 10, 20, 8
@@ -189,7 +189,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 14
     R4_S_BARRIER
 
-    ; Step 3: Wave 0 (tid < 32) loads 8 wave partials into lanes 0..7 and does 3-step DPP!
+    ; Step 3: Wave 0 (tid < 32) loads 8 wave partials into lanes 0..7 and does 3-step DPP
     R4_V_CMP_GT_U32_E32  R_IMM(32), 0
     R4_S_AND_SAVEEXEC_B32 14, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done

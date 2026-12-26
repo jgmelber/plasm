@@ -1,9 +1,9 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_dn_mxfp4_m32_persist.asm
 ; M_TILE=32 Persistent Active-Only High-BW Grouped MoE MXFP4 down_proj Kernel
-; (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64!)
+; (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64)
 ; Target: gfx1250, Wave32, 4 waves/WG, N_TILE=128, SCALE_MODE=2, STAGES=3
-; ZERO Barriers, 100% identical 96B kernarg ABI to k_cb_moe_dn_mxfp4_persist.asm!
+; zero Barriers, 100% identical 96B kernarg ABI to k_cb_moe_dn_mxfp4_persist.asm
 ; Launch: block_x = 128, grid_x = 384 * 128, lds_bytes = 73728, vgprs = 96
 ; ============================================================================
 bits 64
@@ -125,7 +125,7 @@ bits 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 88, 56, 26, 88, 47, 35
 %endmacro
 
-; M16-only prefetch & consume macros (when valid_rows s83 <= 16: 2x fewer A loads & WMMAs!)
+; M16-only prefetch & consume macros (when valid_rows s83 <= 16: 2x fewer A loads & WMMAs)
 %macro PREFETCH_A_KH0_M16 0
     R4_GLOBAL_LOAD_B128  10, 3,  6, 0
     R4_GLOBAL_LOAD_B128  14, 3,  6, 16
@@ -143,7 +143,7 @@ bits 64
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, 0
 
-    ; Prefetch kh=1 A_m0 ONLY (3 global loads)
+    ; Prefetch kh=1 A_m0 only (3 global loads)
     R4_GLOBAL_LOAD_B128  48, 3,  6, 0
     R4_GLOBAL_LOAD_B128  52, 3,  6, 16
     R4_GLOBAL_LOAD_B32   46, 4,  8, 0
@@ -371,7 +371,7 @@ times (256 - 64) db 0
     ISSUE_TDM_STAGE      2
     R4_S_SUB_CO_U32      24, 24, R_IMM(3)
 
-    ; Fast M16 specialization when valid_rows <= 16 (half A loads, half WMMAs, half stores!)
+    ; Fast M16 specialization when valid_rows <= 16 (half A loads, half WMMAs, half stores)
     R4_S_CMP_LT_U32      83, R_IMM(17)
     R4_S_CBRANCH_SCC1    .k_m16_entry
 

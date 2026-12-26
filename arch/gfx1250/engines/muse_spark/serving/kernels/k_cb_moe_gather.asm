@@ -5,14 +5,14 @@
 ; Target: gfx1250, Wave32
 ;
 ; 1 WG = 64 threads = 1 row (t, r) where tgid = t * 16 + r:
-; - If tile_exp_id[t] < 0 -> immediate early exit!
-; - If tile_tok_idx[tgid] < 0 -> zero destination row (padded row) or skip!
-; (Zeroing padded rows guarantees zero NaN in WMMA!)
+; - If tile_exp_id[t] < 0 -> immediate early exit
+; - If tile_tok_idx[tgid] < 0 -> zero destination row (padded row) or skip
+; (Zeroing padded rows guarantees zero NaN in WMMA)
 ; - Mode 0 (MXFP4, dim=4096):
-; src_fp4: 2048 B/row -> 64 threads * 32 B (2x B128) = 2048 B!
-; src_sc : 128 B/row -> lanes 0..31 * 4 B (1x B32) = 128 B!
+; src_fp4: 2048 B/row -> 64 threads * 32 B (2x B128) = 2048 B
+; src_sc : 128 B/row -> lanes 0..31 * 4 B (1x B32) = 128 B
 ; - Mode 1 (BF16, dim=4096):
-; src_bf16: 8192 B/row -> 64 threads * 128 B (8x B128) = 8192 B!
+; src_bf16: 8192 B/row -> 64 threads * 128 B (8x B128) = 8192 B
 ;
 ; Kernarg (48B):
 ; +0x00: u64 dst_data (u8[max_tiles, 16, 2048] or bf16[max_tiles, 16, 4096])

@@ -2,9 +2,9 @@
 ; serving/kernels/k_cb_moe_gu_mxfp4_m32_persist.asm
 ; M_TILE=32 Persistent Active-Only High-BW Grouped MoE MXFP4
 ; Gate+Up+SwiGLU + In-Epilogue OCP MXFP4 Quant Kernel
-; (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64!)
+; (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64)
 ; Target: gfx1250, Wave32, 2 waves/WG, N_TILE=64, SCALE_MODE=2, STAGES=2
-; ZERO Barriers, 100% identical 112B kernarg ABI to k_cb_moe_gu_mxfp4_persist.asm!
+; zero Barriers, 100% identical 112B kernarg ABI to k_cb_moe_gu_mxfp4_persist.asm
 ; Launch: block_x = 64, grid_x = 576 * 64, lds_bytes = 53248, vgprs = 128
 ; ============================================================================
 bits 64
@@ -72,7 +72,7 @@ bits 64
     ISSUE_TDM_WU %1
 %endmacro
 
-; Fast M0-only prefetch (when valid_rows <= 16: only 3 global loads, 2x less A traffic!)
+; Fast M0-only prefetch (when valid_rows <= 16: only 3 global loads, 2x less A traffic)
 %macro PREFETCH_A_KH0_M0 0
     R4_GLOBAL_LOAD_B128  10, 3,  8,  0
     R4_GLOBAL_LOAD_B128  14, 3,  8,  16
@@ -186,7 +186,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 %endmacro
 
-; Consume 1 TDM stage (256 K-elements = kh=0 + kh=1) across BOTH M0 and M1!
+; Consume 1 TDM stage (256 K-elements = kh=0 + kh=1) across BOTH M0 and M1
 ; Accumulators:
 ; M0: g0=v[64..71], u0=v[72..79], g1=v[80..87], u1=v[88..95]
 ; M1: g0=v[96..103], u0=v[104..111], g1=v[112..119], u1=v[120..127]
@@ -520,7 +520,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; 2-Stage TDM Async DMA K-Loop (K = 4096 -> 16 stages of 256)
-    ; Branch to fast M0-only K-loop when valid_rows <= 16!
+    ; Branch to fast M0-only K-loop when valid_rows <= 16
     ; ========================================================================
     R4_S_LSHR_B32        27, 24, R_IMM(8)
     ISSUE_TDM_STAGE      0
@@ -530,7 +530,7 @@ times (256 - 64) db 0
     R4_S_CMP_GE_U32      S_WTAB_OFF, R_IMM(17)
     R4_S_CBRANCH_SCC1    .k_m32_start
 
-    ; --- Fast M0-only path (valid_rows <= 16: zero A1 loads, 2x fewer WMMAs!) ---
+    ; --- Fast M0-only path (valid_rows <= 16: zero A1 loads, 2x fewer WMMAs) ---
     %assign _r 64
     %rep 32
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -609,7 +609,7 @@ times (256 - 64) db 0
 
 .k_done:
     ; ========================================================================
-    ; In-Register SwiGLU for M0 (always) & M1 (only if valid_rows > 16!)
+    ; In-Register SwiGLU for M0 (always) & M1 (only if valid_rows > 16)
     R4_S_MOV_B32_LIT     28, 0xBFB8AA3B
     %assign _i 0
     %rep 8

@@ -1,14 +1,14 @@
 ; ============================================================================
 ; qwen4/kernels/k_df_kv_fused.asm - CDNA4 (gfx950) Single-Dispatch Fused
-; DFlash2 Absorb KV GEMV (2560 x 2048, Q8_0 x Q8_1, B=8) + Tail KV_RING!
+; DFlash2 Absorb KV GEMV (2560 x 2048, Q8_0 x Q8_1, B=8) + Tail KV_RING
 ;
 ; Replaces 2 dispatches in df_enq_absorb (DF_GEMV 2560x2048 + DF_KS_KVRING):
 ;   - Stage 1 (160 WGs x 256 threads): coalesced double-buffered INT8 MFMA
 ;     (16 rows/WG, K=2048 -> 2 chunks/wave), CPOL_NT on W4, CPOL=0 on THNQ,
 ;     writes KV (80 KiB) with CPOL_SC1.
-;   - 1-way 5-group SC1 arrive (tgid >> 5): WGs 128..159 EXIT IMMEDIATELY!
+;   - 1-way 5-group SC1 arrive (tgid >> 5): WGs 128..159 EXIT IMMEDIATELY
 ;   - Stage 2 (WGs 0..127, wave 0 only): spin on top >= gen*5, run exact
-;     k_df_kv_ring.asm math (supports both prefill pos0/n and decode state!).
+;     k_df_kv_ring.asm math (supports both prefill pos0/n and decode state).
 ;
 ; Kernarg (80 B <= 128 B):
 ;   +0x00 u64 k_ring     bf16 [5][2 MiB] K ring output
@@ -282,7 +282,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; Waves 1..3 are COMPLETELY DONE! Exit immediately!
+    ; Waves 1..3 are completely done. Exit immediately
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .done
     C4_S_AND_SAVEEXEC_B64 48, 44
@@ -313,7 +313,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_MOV_B64         S_EXEC, 48
 
-    ; ---- 1-way 5-group SC1 arrive (160 WGs): only active KV_RING WGs spin! ----
+    ; ---- 1-way 5-group SC1 arrive (160 WGs): only active KV_RING WGs spin ----
     C4_S_WAITCNT_VMCNT   0
     C4_S_LSHR_B32        54, 2, R_IMM(5)
     C4_S_LSHL_B32        54, 54, R_IMM(6)
@@ -336,7 +336,7 @@ times (256 - 64) db 0
     C4_GLOBAL_ATOMIC_ADD V_T + 2, V_T + 0, V_T + 1, 62, 0, CPOL_SC0 | CPOL_SC1
     C4_S_WAITCNT_VMCNT   0
 .kv_not_last:
-    ; Only WGs < 128 with (tgid & 15) < 10 need to spin! Others exit immediately!
+    ; Only WGs < 128 with (tgid & 15) < 10 need to spin. Others exit immediately
     C4_S_MOV_B32_LIT     58, 128
     C4_S_CMP_LT_U32      2, 58
     C4_S_CBRANCH_SCC0    .kv_restore_exit

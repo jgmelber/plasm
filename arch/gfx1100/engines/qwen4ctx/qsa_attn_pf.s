@@ -3,9 +3,9 @@
 //
 // Why this replaces split-K k_qsa_attn + k_qsa_combine during chunked prefill (PF_C=512):
 //   - Prefill already has nrows*2 = 1,024 workgroups (16 WGs/CU on R9700) without split-K.
-//   - Eliminates 2.77 GB/chunk of part_o writes + 2.77 GB/chunk of part_o reads + k_qsa_combine!
+//   - Eliminates 2.77 GB/chunk of part_o writes + 2.77 GB/chunk of part_o reads + k_qsa_combine
 //   - KV-head-major dispatch (wg = g * nrows + row): all 512 rows of KV head g=0 execute together
-//     (33.55 MB working set at 16K -> 100% resident in R9700's 64 MB Infinity Cache), then g=1!
+//     (33.55 MB working set at 16K -> 100% resident in R9700's 64 MB Infinity Cache), then g=1
 //   - Fuses final /l * sigmoid(gate) directly into PFA_ATTN_OUT with identical F32 online softmax.
 //
 // Kernarg (64 B):
@@ -447,7 +447,7 @@ k_qsa_attn_pf:
     s_cmp_lt_u32    s40, s30
     s_cbranch_scc1  .Lgroup
 
-    // Fused epilogue: O = (O / l) * sigmoid(gate) -> out[row, h] directly!
+    // Fused epilogue: O = (O / l) * sigmoid(gate) -> out[row, h] directly
     global_load_b128 v[8:11], v2, s[12:13]
     global_load_b128 v[12:15], v2, s[12:13] offset:512
     v_rcp_f32_e32   v3, v3

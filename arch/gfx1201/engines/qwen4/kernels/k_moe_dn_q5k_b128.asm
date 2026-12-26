@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q5k_b128.asm - RDNA4 (gfx1201) Zero-K-Loop MoE Down Q5_K
-; 16 lanes/SB x 2 SBs = ALL K=512 elements in parallel (ZERO K-loop!).
+; 16 lanes/SB x 2 SBs = ALL K=512 elements in parallel (zero K-loop).
 ; Uses global_load_b128 (header) + global_load_b64 (qs, qh, x_q8), 44 VGPRs (<= 48).
 ; Same 64-byte kernarg ABI as k_moe_dn_q5k.asm (B=4).
 ; ============================================================================
@@ -82,7 +82,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     50, 0x3F3F3F3F
     R4_S_MOV_B32_LIT     51, 0x0F0F0F0F
     R4_S_MOV_B32_LIT     52, 0x30303030
-    R4_S_MOV_B32_LIT     53, 0xBE800000             ; -0.25f (4 lanes per 32-elem sub-block!)
+    R4_S_MOV_B32_LIT     53, 0xBE800000             ; -0.25f (4 lanes per 32-elem sub-block)
     R4_S_MOV_B32_LIT     54, 0x01010101
 
     ; Zero 4 token accumulators (v32..v35)
@@ -146,7 +146,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6, 6, 39
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
-    ; Load BOTH super-blocks in parallel (ZERO K-loop!)
+    ; Load BOTH super-blocks in parallel (zero K-loop)
     R4_GLOBAL_LOAD_B128  11, 1, 6, 0                ; v11..v14 = header (d, dmin, scales[12])
     R4_GLOBAL_LOAD_B64   20, 2, 6, 0                ; v20..v21 = qs[0..1]
     R4_GLOBAL_LOAD_B64   22, 3, 6, 0                ; v22..v23 = qh[0..1]
@@ -186,7 +186,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     18, R_VSRC(40), 18
     R4_V_MUL_F32_E32     19, R_VSRC(41), 19
 
-    ; Unpack 5-bit q_lo[0..1] (v24..v25) and q_hi[0..1] (v26..v27) ONCE!
+    ; Unpack 5-bit q_lo[0..1] (v24..v25) and q_hi[0..1] (v26..v27) ONCE
 %assign _j 0
 %rep 2
     R4_V_AND_B32_E32     (24 + _j), 51, (20 + _j)

@@ -1,10 +1,10 @@
 ; ============================================================================
 ; serving/kernels/k_cb_qkvg_rope_paged_kv.asm
 ; Single-Dispatch Ragged Continuous-Batching QKVG Split + Per-Head QK-Norm
-; + Per-Token RoPE/NoPE + Direct BF16 Paged KV Pool Scatter!
-; 8-Wave32/Token (block_x=256, 1 WG = 1 token -> 36x fewer WGs: 18432 -> 512!)
-; Precomputes RoPE cos/sin ONCE per wave instead of 18x per token!
-; 100% bit-exact with previous 1-wave/head version. Zero LDS, zero barriers!
+; + Per-Token RoPE/NoPE + Direct BF16 Paged KV Pool Scatter
+; 8-Wave32/Token (block_x=256, 1 WG = 1 token -> 36x fewer WGs: 18432 -> 512)
+; Precomputes RoPE cos/sin ONCE per wave instead of 18x per token
+; 100% bit-exact with previous 1-wave/head version. Zero LDS, zero barriers
 ;
 ; Kernarg (80B):
 ; +0x00: u64 qkvg_in (f32[M, 2*n_q + 2*n_kv, 64])
@@ -62,7 +62,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B64        30, 14, 0
     R4_S_WAIT_KMCNT      0
 
-    ; Advance qkvg_in, q_out, attn_gate_out to tok base ONCE!
+    ; Advance qkvg_in, q_out, attn_gate_out to tok base ONCE
     R4_S_MUL_I32         27, 25, 24                 ; tok * total_heads
     R4_S_LSHL_B32        27, 27, R_IMM(8)           ; * 256
     R4_S_ADD_CO_U32      4, 4, 27
@@ -85,7 +85,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B32        36, 16, 0                  ; s36 = phys_page
     R4_S_WAIT_KMCNT      0
 
-    ; Precompute RoPE cos (v14) & sin (v15) ONCE if is_full_attn == 0!
+    ; Precompute RoPE cos (v14) & sin (v15) ONCE if is_full_attn == 0
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC0    .no_rope_pre
     R4_V_CVT_F32_U32_E32 12, R_VSRC(0)

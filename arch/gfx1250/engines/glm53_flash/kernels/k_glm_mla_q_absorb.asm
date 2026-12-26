@@ -4,9 +4,9 @@
 ; Computes q_abs[h, r] = sum_{d=0..255} q[h, d] * W_K[h, d, r]
 ; where W_K[h] is rows (512*h .. 512*h + 255) of kv_b_proj (BF16 [32768, 512]).
 ; Parallelism: 1 WG (64 threads) per (h, r_blk) where r_blk in 0..7 (8*64 = 512).
-;   tgid = h * 8 + r_blk (0..511), each thread owns one r = r_blk*64 + tid!
-;   Loops d = 0..255: scalar-broadcast q[h, d], each thread reads W_K[h, d, r]!
-;   Coalesced BF16 reads across 64 consecutive r columns!
+;   tgid = h * 8 + r_blk (0..511), each thread owns one r = r_blk*64 + tid
+;   Loops d = 0..255: scalar-broadcast q[h, d], each thread reads W_K[h, d, r]
+;   Coalesced BF16 reads across 64 consecutive r columns
 ;
 ; Kernarg (24B):
 ;   +0x00: u64 q_abs_out  (f32[64, 512])
@@ -32,7 +32,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6, 6, 12
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
-    ; kvb_bf16 += h * 512 * 512 * 2 = h << 19 (524288 B per head!)
+    ; kvb_bf16 += h * 512 * 512 * 2 = h << 19 (524288 B per head)
     R4_S_LSHL_B32        12, 10, R_IMM(19)
     R4_S_ADD_CO_U32      8, 8, 12
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)

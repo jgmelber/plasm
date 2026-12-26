@@ -2,7 +2,7 @@
 // arch/gfx1151/engines/muse_glimmer/k_q4k_wmma_b16.s
 // Native RDNA3.5 (gfx1151) Wave32 Hardware WMMA Q4_K x Q8_1 GEMM (B = 1..16)
 //
-// Exact ABI & numerical match to arch/gfx1201/engines/muse_glimmer/kernels/k_q4k_wmma_b16.asm!
+// Exact ABI & numerical match to arch/gfx1201/engines/muse_glimmer/kernels/k_q4k_wmma_b16.asm
 // Accounts for gfx11 Wave32 WMMA register layouts:
 //   - A (X_q8) and B (W_q4k) take 4 VGPRs (16 int8s = full K=16) replicated across half-waves
 //   - C/D (8 VGPRs) stores interleaved rows: tok = (lane >> 4) + 2 * r (r = 0..7)
@@ -153,9 +153,9 @@ k_q4k_wmma_b16:
     v_and_b32_e32 v65, 15, v64
     v_lshrrev_b32_e32 v17, 4, v64
 
-    // v2 = v_lds_ld_a = col * 16 (full 16B K=16, replicated across half-waves!)
+    // v2 = v_lds_ld_a = col * 16 (full 16B K=16, replicated across half-waves)
     v_lshlrev_b32_e32 v2, 4, v65
-    // v3 = v_lds_ld_dx = 4096 + half * 64 (even/odd interleaved!)
+    // v3 = v_lds_ld_dx = 4096 + half * 64 (even/odd interleaved)
     v_lshlrev_b32_e32 v3, 6, v17
     v_add_nc_u32_e32 v3, 4096, v3
     // v4 = col * w_row_stride; v5 = v4 + 16
@@ -182,7 +182,7 @@ k_q4k_wmma_b16:
     v_add_nc_u32_e32 v1, v1, v19
 
     // Cooperative X (d_x, s_x) loads (all 128 threads, 1x b64/thread)
-    // Store even tokens at +0..+63, odd tokens at +64..+127!
+    // Store even tokens at +0..+63, odd tokens at +64..+127
     v_lshrrev_b32_e32 v64, 3, v0          // tok_d (0..15)
     v_and_b32_e32 v65, 7, v0              // sb8_d (0..7)
     v_mul_lo_u32 v7, v64, s14
@@ -214,7 +214,7 @@ k_q4k_wmma_b16:
     global_load_b128 v[60:63], v6, s[8:9] offset:160
     global_load_b64  v[64:65], v7, s[8:9]
 
-    // 2. Prefetch Q4_K header (v[20:23]) + g0 (v[24:31]) + g1 (v[66:73]) (5 loads in flight!)
+    // 2. Prefetch Q4_K header (v[20:23]) + g0 (v[24:31]) + g1 (v[66:73]) (5 loads in flight)
     global_load_b128 v[20:23], v4, s[6:7]
     global_load_b128 v[24:27], v5, s[6:7] offset:0
     global_load_b128 v[28:31], v5, s[6:7] offset:16
@@ -228,7 +228,7 @@ k_q4k_wmma_b16:
     s_waitcnt lgkmcnt(0)
     s_barrier
 
-    // 3. Unpack Q4_K header (4 qs loads remain in flight!)
+    // 3. Unpack Q4_K header (4 qs loads remain in flight)
     s_waitcnt vmcnt(4)
     v_cvt_f32_f16_e32 v17, v20
     v_lshrrev_b32_e32 v18, 16, v20
@@ -249,7 +249,7 @@ k_q4k_wmma_b16:
     v_mov_b32_e32 v21, v64
     v_mov_b32_e32 v22, v65
 
-    // 4. Ping-pong 4 Q4_K groups (16x WMMA per superblock!)
+    // 4. Ping-pong 4 Q4_K groups (16x WMMA per superblock)
     WMMA_Q4K_GROUP 0, v24, v25, v26, v27, v28, v29, v30, v31, 2
     global_load_b128 v[24:27], v5, s[6:7] offset:64
     global_load_b128 v[28:31], v5, s[6:7] offset:80
@@ -271,7 +271,7 @@ k_q4k_wmma_b16:
     s_cmp_lt_u32 s18, s17
     s_cbranch_scc1 .Lsb_loop
 
-    // Epilogue: tok = half + 2 * r (interleaved!), guarded by tok < B
+    // Epilogue: tok = half + 2 * r (interleaved), guarded by tok < B
     v_and_b32_e32 v64, 31, v0
     v_and_b32_e32 v65, 15, v64            // col
     v_lshrrev_b32_e32 v17, 4, v64         // v17 = tok = half (0 or 1)

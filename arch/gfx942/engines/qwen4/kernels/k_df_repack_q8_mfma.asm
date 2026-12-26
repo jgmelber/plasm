@@ -3,7 +3,7 @@
 ; Lossless Q8_0 -> Zero-LDS MFMA_Q8_128 Repack Kernel.
 ;
 ; Repacks row-major Q8_0 [M][K/32][34 B] into 128B-aligned MFMA_Q8_128 chunks
-; of EXACT same total byte size (M * K / 32 * 34 B, 0% size overhead!):
+; of EXACT same total byte size (M * K / 32 * 34 B, 0% size overhead):
 ;   Chunk (rb, kc) for rb in [0, M/16), kc in [0, K/128) at byte offset:
 ;     (rb * (K/128) + kc) * 2176
 ;   Inside each 2176 B (17 x 128 B) chunk:
@@ -31,7 +31,7 @@
 ;   +0x1C u32 reserved
 ;
 ; Launch: grid_x = (M / 16) * 256, block_x = 256 (4 waves), lds = 9216
-;   (4 waves x 2304 B wave-private LDS; ZERO s_barrier!).
+;   (4 waves x 2304 B wave-private LDS; zero s_barrier).
 ; ============================================================================
 bits 64
 %include "c4_extra_attn.inc"
@@ -196,10 +196,10 @@ times (256 - 64) db 0
     ; Read back in exact MFMA lane order (r=lane&15, g=lane>>4):
     C4_DS_READ_B32       32, 9, 0                   ; blk0 align prefix
     C4_DS_READ_B64       22, 9, 4                   ; blk0 bytes 4..11
-    C4_DS_READ_B64       24, 9, 36                  ; blk1 bytes 36..43 (aligned!)
+    C4_DS_READ_B64       24, 9, 36                  ; blk1 bytes 36..43 (aligned)
     C4_DS_READ_B32       33, 9, 68                  ; blk2 align prefix
     C4_DS_READ_B64       26, 9, 72                  ; blk2 bytes 72..79
-    C4_DS_READ_B64       28, 9, 104                 ; blk3 bytes 104..111 (aligned!)
+    C4_DS_READ_B64       28, 9, 104                 ; blk3 bytes 104..111 (aligned)
 
     ; Also read the 4 f16 scales (needed only on lanes 0..15, harmless on all):
     C4_DS_READ_B32       30, 8, 0                   ; d0 in [15:0]

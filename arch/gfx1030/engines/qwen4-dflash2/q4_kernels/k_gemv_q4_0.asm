@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0.asm - RDNA4 (gfx1201) DP4A 4-Row Q4_0 x Q8_1 GEMV
-; Computes 4 output rows/Wave32 sharing x_q8_1 in registers + Zero-LDS DPP!
+; Computes 4 output rows/Wave32 sharing x_q8_1 in registers + Zero-LDS DPP
 ; Kernarg (32B): { u64 y, u64 W_q4_0, u64 x_q8_1, u32 M, u32 K } (M%4==0, K%256==0)
 ; Launch: block_x = 32, grid_x = (M / 4) * 32 = M * 8
 ; ============================================================================

@@ -137,7 +137,7 @@ times (256 - 64) db 0
     R4_V_LSHRREV_B32_E32 4, R_IMM(4), 2
     R4_S_WAIT_KMCNT      0
 
-    ; Guard BEFORE any block_table or RowMeta reads!
+    ; Guard BEFORE any block_table or RowMeta reads
     R4_S_CMP_EQ_U32      42, R_NEG(1)
     R4_S_CBRANCH_SCC1    .done
     R4_S_CMP_EQ_U32      41, R_IMM(0)
@@ -148,8 +148,8 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .done
 
     R4_S_MOV_B32         25, 40                     ; s25 = q_base
-    R4_S_ADD_CO_U32      14, 40, 41                 ; s14 = q_base + q_len (bounds Q0 loads strictly to q_len!)
-    R4_S_MOV_B32         28, 42                     ; s28 = seq_slot (single sequence per tile!)
+    R4_S_ADD_CO_U32      14, 40, 41                 ; s14 = q_base + q_len (bounds Q0 loads strictly to q_len)
+    R4_S_MOV_B32         28, 42                     ; s28 = seq_slot (single sequence per tile)
 
     ; Issue uniform scalar block_table load (cached in K$, overlaps with RowMeta vector load)
     R4_S_MOV_B32         29, 21                     ; default phys_blk = blk when bt == NULL
@@ -165,7 +165,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B32        29, 32, 0                  ; s29 = bt[seq_slot * bt_stride + blk] (KMCNT)
 .t4_bt_contig:
 
-    ; Load per-row score_blocks ONLY for lane < q_len (<= 16) while block_table S_LOAD is in flight
+    ; Load per-row score_blocks only for lane < q_len (<= 16) while block_table S_LOAD is in flight
     R4_V_ADD_NC_U32_E32  5, 25, 2                   ; v5 = q_base + lane
     R4_V_MOV_B32_E32     8, R_IMM(0)                ; v8 = sb_r
     R4_V_CMP_GT_U32_E32  41, 2                      ; lane < q_len
@@ -217,7 +217,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        25, 22, R_IMM(4)
 %endif
 
-    ; Every wave checks all 16*Q_TILES_PER_WG queries directly from RowMeta (zero LDS barriers!)
+    ; Every wave checks all 16*Q_TILES_PER_WG queries directly from RowMeta (zero LDS barriers)
     R4_V_ADD_NC_U32_E32  5, 25, 2                   ; v5 = q_base + lane
     R4_V_MOV_B32_E32     8, R_IMM(0)                ; v8 = sb
     R4_V_MOV_B32_E32     9, R_IMM(0)                ; v9 = seq_slot
@@ -318,7 +318,7 @@ times (256 - 64) db 0
         %assign i i+1
     %endrep
 
-    ; Pipelined 4x WMMA (K = 128 = 4 x 32): wait only for the current ks's 2 loads!
+    ; Pipelined 4x WMMA (K = 128 = 4 x 32): wait only for the current ks's 2 loads
     %assign ks 0
     %rep 4
         R4_S_WAIT_LOADCNT (6 - 2*ks)
@@ -358,7 +358,7 @@ times (256 - 64) db 0
     R4_V_MAX_NUM_F32_E32 15, R_VSRC(12), 15
 %endif
 
-    ; Publish wave's 16 (or 32) per-query maxima to LDS (lanes 0..15 only), then ONE barrier!
+    ; Publish wave's 16 (or 32) per-query maxima to LDS (lanes 0..15 only), then ONE barrier
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 4                ; l_half == 0 (lanes 0..15)
     R4_S_AND_SAVEEXEC_B32 34, S_VCC_LO
 %if Q_TILES_PER_WG == 2
@@ -376,7 +376,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 34
     R4_S_BARRIER
 
-    ; Wave 0 reduces Q0 (q_base + 0..15); wave 1 reduces Q1 (q_base + 16..31) in parallel!
+    ; Wave 0 reduces Q0 (q_base + 0..15); wave 1 reduces Q1 (q_base + 16..31) in parallel
     R4_S_CMP_EQ_U32      24, R_IMM(0)
     R4_S_CBRANCH_SCC1    .red_q0
 %if Q_TILES_PER_WG == 2

@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_q4k.asm - RDNA4 (gfx1201) Deduplicated B=4 MoE Q4_K
-; Reads W_gate[e,row] & W_up[e,row] ONCE for all tokens t in uniq_mask[u]!
+; Reads W_gate[e,row] & W_up[e,row] ONCE for all tokens t in uniq_mask[u]
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 out_f32      (ACT_EXP_GATE[4, 8, 512])
@@ -126,7 +126,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     1, R_VSRC(1), 3
     R4_V_MUL_F32_E32     1, R_VSRC(1), 2
 
-    ; dst = out_f32 + (tok * 4096 + slot_t * 512 + row) * 4 (4-bit nibble slot!)
+    ; dst = out_f32 + (tok * 4096 + slot_t * 512 + row) * 4 (4-bit nibble slot)
     %if (%1) == 0
         R4_S_AND_B32     18, 37, R_IMM(7)
     %else
@@ -153,7 +153,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B256       28, 0, 32                  ; s[28:29]=u_ids, s[30:31]=u_mask, s[32:33]=u_slots, s34=K, s35=exp_stride
     R4_S_WAIT_KMCNT      0
 
-    ; Load e = uniq_ids[u]; early-exit in 3 cycles if unused (0xFFFFFFFF)!
+    ; Load e = uniq_ids[u]; early-exit in 3 cycles if unused (0xFFFFFFFF)
     R4_S_LSHR_B32        39, 2, R_IMM(9)            ; s39 = u (0..31)
     R4_S_LSHL_B32        39, 39, R_IMM(2)           ; u * 4
     R4_S_ADD_CO_U32      28, 28, 39
@@ -231,7 +231,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         15, R_IMM(0)
 
 .sb_loop:
-    ; Load W_gate & W_up super-blocks ONCE for ALL active tokens!
+    ; Load W_gate & W_up super-blocks ONCE for ALL active tokens
     R4_S_LOAD_B128       20, 6, 0                   ; gate hdr -> s20..23
     R4_S_LOAD_B128       40, 8, 0                   ; up hdr   -> s40..43
     R4_GLOBAL_LOAD_B32   6, 3, 6, 16                ; v6  = gate qs
@@ -247,7 +247,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; Unpack gate (v40/v41) & up (v42/v43) nibbles ONCE!
+    ; Unpack gate (v40/v41) & up (v42/v43) nibbles ONCE
     R4_V_AND_B32_E32     40, 51, 6
     R4_V_LSHRREV_B32_E32 41, R_IMM(4), 6
     R4_V_AND_B32_E32     41, 51, 41
@@ -255,7 +255,7 @@ times (256 - 64) db 0
     R4_V_LSHRREV_B32_E32 43, R_IMM(4), 19
     R4_V_AND_B32_E32     43, 51, 43
 
-    ; Reuse W across all active tokens in uniq_mask (s36)!
+    ; Reuse W across all active tokens in uniq_mask (s36)
     Q4K_DEDUP_TOK        0, 10, 32, 36
     Q4K_DEDUP_TOK        1, 54, 33, 37
     Q4K_DEDUP_TOK        2, 56, 34, 38

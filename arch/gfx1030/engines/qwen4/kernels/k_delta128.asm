@@ -64,7 +64,7 @@ times (256 - 64) db 0
 
     R4_V_LSHLREV_B32_E32 20, R_IMM(2), 0            ; v20 = j * 4
 
-    ; 1. Load q[hk, j] and k[hk, j] (GGUF _LinearAttentionVReorderBase tiled order: hk = hv & 15!)
+    ; 1. Load q[hk, j] and k[hk, j] (GGUF _LinearAttentionVReorderBase tiled order: hk = hv & 15)
     R4_S_AND_B32         22, 2, R_IMM(15)           ; s22 = hk = hv % 16
     R4_S_LSHL_B32        23, 22, R_IMM(9)           ; hk * 512
     R4_S_ADD_CO_U32      24, 6, 23
@@ -243,14 +243,14 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     12, R_VSRC(12), 4          ; out * inv_rms
     R4_V_MUL_F32_E32     12, R_VSRC(12), 14         ; * ssm_norm
 
-    ; Qwen4 GDN output gate = sigmoid(z) (NOT silu!)
+    ; Qwen4 GDN output gate = sigmoid(z) (NOT silu)
     R4_V_MUL_F32_LIT     15, 0xBFB8AA3B, 15
     R4_V_EXP_F32_E32     15, R_VSRC(15)
     R4_V_ADD_F32_E32     15, R_F1, 15
     R4_V_RCP_F32_E32     15, R_VSRC(15)             ; sigmoid(z)
     R4_V_MUL_F32_E32     12, R_VSRC(12), 15
 
-    ; Fused Q8_1 quantization directly into gdn_out_q8 (s[4:5])!
+    ; Fused Q8_1 quantization directly into gdn_out_q8 (s[4:5])
     ; gid = hv * 128 + j in v1 (dead), val = v12
     R4_S_LSHL_B32        36, 2, R_IMM(7)
     R4_V_ADD_NC_U32_E32  1, 36, 0

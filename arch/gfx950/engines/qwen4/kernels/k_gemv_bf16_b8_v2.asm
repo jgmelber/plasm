@@ -5,19 +5,19 @@
 ; Key architectural wins over k_gemv_bf16_b8 / k_gemv_bf16_b8_fast:
 ;   1. K_wave = 512 per wave64 (KSPLIT=4 for K=2048, KSPLIT=8 for K=4096):
 ;      ALL 8 tokens of X[0..7][k_wave..k_wave+511] (bf16 RNE) fit permanently
-;      in 32 VGPRs (v32..v63)! ZERO X global loads, ZERO X conversions, and
-;      ZERO LDS reads inside the entire row/tile compute loop!
+;      in 32 VGPRs (v32..v63) zero X global loads, zero X conversions, and
+;      zero LDS reads inside the entire row/tile compute loop
 ;   2. Cold-HBM W prefetch overlapped with X prologue (PIPE=4): issues the first
-;      4 W rows (4 KiB/wave) BEFORE loading X, hiding cold-HBM startup latency!
+;      4 W rows (4 KiB/wave) BEFORE loading X, hiding cold-HBM startup latency
 ;   3. 100% coalesced 1024-byte-per-row W loads (global_load_dwordx4 across
 ;      64 lanes = 8 contiguous 128B cache lines per row, CPOL_NT so cold W
-;      never evicts shared X from L2!). ZERO W-LDS transpose!
+;      never evicts shared X from L2). zero W-LDS transpose
 ;   4. Pure register-to-register v_dot2c_f32_bf16 (RG=2 rows x 8 tokens = 16
-;      accumulators -> exact 64-lane DPP/permlane reduce-scatter, ZERO LDS!)
+;      accumulators -> exact 64-lane DPP/permlane reduce-scatter, zero LDS)
 ;      with 4-deep W prefetch (6-8 KiB in flight/wave, 96 VGPRs = 5 WGs/CU).
 ;   5. Zero-tail M2 fusion (e.g. ssm_ba 64x2048 fused into qkvz 12288x2048):
 ;      distributes M2 in 2-row slices across WGs 0..(M2/2 - 1) so all 256 CUs
-;      finish in ONE single wave (TILE_M=48 -> 256 WGs exact for qkvz+ssm_ba)!
+;      finish in ONE single wave (TILE_M=48 -> 256 WGs exact for qkvz+ssm_ba)
 ;
 ; Compile-time parameters:
 ;   -DKSPLIT=4|8              (4: K=2048, block=256; 8: K=4096, block=512)
@@ -26,7 +26,7 @@
 ;   -DCMAX=0|1                (1: optional fused 128-row cmax, requires TILE_M=128)
 ;   -DPIPE=2|4                (W prefetch depth in 2-row groups; 4 needs TILE_M>=8)
 ;
-; Kernarg (96 B, first 68 B identical to k_gemv_bf16_b8.asm!):
+; Kernarg (96 B, first 68 B identical to k_gemv_bf16_b8.asm):
 ;   +0x00 u64 Y           f32 output base (matrix 1)
 ;   +0x08 u64 W           bf16 weights [M][K] (matrix 1)
 ;   +0x10 u64 X           f32 input base
@@ -96,7 +96,7 @@ bits 64
 %endif
 
 %define N_GRP       (TILE_M / 2)
-%define ROW_STRIDE  36                  ; 9 dwords -> coprime with 32 banks (zero bank conflicts!)
+%define ROW_STRIDE  36                  ; 9 dwords -> coprime with 32 banks (zero bank conflicts)
 %define W_SLICE     (TILE_M * ROW_STRIDE)
 %define LDS_SZ      (KSPLIT * W_SLICE)
 
@@ -109,7 +109,7 @@ bits 64
 %define V_LDSWC     5                   ; running LDS write addr inside tile (+= 72 per 2-row grp)
 %define V_TMP       6                   ; v6..v15 (10 scratch VGPRs)
 %define V_ACC       16                  ; v16..v31 (16 accumulators: t*2 + r)
-%define V_X         32                  ; v32..v63 (ALL 8 tokens x 8 bf16 permanently resident!)
+%define V_X         32                  ; v32..v63 (ALL 8 tokens x 8 bf16 permanently resident)
 %define V_WB0       64                  ; v64..v71 (2 rows of W, buffer 0)
 %define V_WB1       72                  ; v72..v79 (2 rows of W, buffer 1)
 %if PIPE == 4
@@ -230,7 +230,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; Prologue: load kernargs + overlap first W prefetch with X preload!
+; Prologue: load kernargs + overlap first W prefetch with X preload
 ; ============================================================================
     C4_S_LOAD_DWORDX8    4, 0, 0                    ; s[4:5]=Y1, s[6:7]=W1, s[8:9]=X, s[10:11]=cmax
     C4_S_LOAD_DWORDX8    12, 0, 32                  ; s12=M1, s13=K, s14=n_tok, s15=ldx, s16=ldy1, s17=x_h1, s18=y1_h1, s19=cmax_stride
@@ -255,7 +255,7 @@ times (256 - 64) db 0
 
     ; n_tiles1 = ceil(M1 / TILE_M)
 %if TILE_M == 48 || TILE_M == 24
-    C4_S_MOV_B32         29, 12                     ; s29 = M1 (row limit!)
+    C4_S_MOV_B32         29, 12                     ; s29 = M1 (row limit)
 %else
     C4_S_ADD_U32_LIT     29, 12, (TILE_M - 1)
     C4_S_LSHR_B32        29, 29, R_IMM(TILE_SH)     ; s29 = n_tiles1
@@ -284,7 +284,7 @@ times (256 - 64) db 0
 %endif
     C4_S_CSELECT_B32     30, R_IMM(1), R_IMM(0)     ; s30 = has_m1_tile0 (1 or 0)
 
-    ; If no M1 work AND (tgid*2 >= M2), exit immediately without loading X!
+    ; If no M1 work AND (tgid*2 >= M2), exit immediately without loading X
     C4_S_CMP_LG_U32      30, R_IMM(0)
     C4_S_CBRANCH_SCC1    .has_work
     C4_S_LSHL_B32        52, 2, R_IMM(1)
@@ -293,7 +293,7 @@ times (256 - 64) db 0
 .has_work:
 
 %if PIPE == 4
-    ; ---- PREFETCH FIRST 4 COLD-HBM W ROWS INTO V_WB2/V_WB3 *BEFORE* X LOADS! ----
+    ; ---- PREFETCH FIRST 4 COLD-HBM W ROWS INTO V_WB2/V_WB3 *BEFORE* X LOADS ----
     C4_S_CMP_EQ_U32      30, R_IMM(0)
     C4_S_CBRANCH_SCC1    .skip_wpref
     C4_S_MOV_B32         43, R_IMM(0)
@@ -303,12 +303,12 @@ times (256 - 64) db 0
 .skip_wpref:
 %endif
 
-    ; X_wave = X + wave * 2048 (512 f32 per wave!)
+    ; X_wave = X + wave * 2048 (512 f32 per wave)
     C4_S_LSHL_B32        52, 28, R_IMM(11)
     C4_S_ADD_U32         8, 8, 52
     C4_S_ADDC_U32        9, 9, R_IMM(0)
 
-    ; ---- Preload ALL 8 tokens of X into V_X (v32..v63) ONCE per WG! ----
+    ; ---- Preload ALL 8 tokens of X into V_X (v32..v63) ONCE per WG ----
     C4_S_SUB_U32         52, 14, R_IMM(1)           ; s52 = n_tok - 1
     LOAD_X_TOK           (V_X + 0),   0
     LOAD_X_TOK           (V_X + 8),   1
@@ -316,17 +316,17 @@ times (256 - 64) db 0
     LOAD_X_TOK           (V_X + 24),  3
     LOAD_X_TOK           (V_WB0 + 0), 4
     LOAD_X_TOK           (V_WB1 + 0), 5
-    C4_S_WAITCNT_VMCNT   4                          ; W(g=0,1) + X(0..3) ready!
+    C4_S_WAITCNT_VMCNT   4                          ; W(g=0,1) + X(0..3) ready
     CVT_X_TOK            (V_X + 0),   (V_X + 0)
     CVT_X_TOK            (V_X + 4),   (V_X + 8)
     CVT_X_TOK            (V_X + 8),   (V_X + 16)
     CVT_X_TOK            (V_X + 12),  (V_X + 24)
-    C4_S_WAITCNT_VMCNT   0                          ; X(4..5) ready!
+    C4_S_WAITCNT_VMCNT   0                          ; X(4..5) ready
     CVT_X_TOK            (V_X + 16),  (V_WB0 + 0)
     CVT_X_TOK            (V_X + 20),  (V_WB1 + 0)
     LOAD_X_TOK           (V_WB0 + 0), 6
     LOAD_X_TOK           (V_WB1 + 0), 7
-    C4_S_WAITCNT_VMCNT   0                          ; X(6..7) ready!
+    C4_S_WAITCNT_VMCNT   0                          ; X(6..7) ready
     CVT_X_TOK            (V_X + 24),  (V_WB0 + 0)
     CVT_X_TOK            (V_X + 28),  (V_WB1 + 0)
 
@@ -334,14 +334,14 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .do_m2
 
 %if PIPE == 4
-    ; ---- First tile fast entry: V_WB2 (g=0) and V_WB3 (g=1) are ALREADY READY! ----
+    ; ---- First tile fast entry: V_WB2 (g=0) and V_WB3 (g=1) are ALREADY READY ----
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
     ZERO_ACC16
     C4_S_MOV_B32         43, R_IMM(2)
     ISSUE_W2             V_WB0, 43                  ; g=2 in flight
     C4_S_MOV_B32         43, R_IMM(3)
     ISSUE_W2             V_WB1, 43                  ; g=3 in flight
-    ; Compute g=0 (V_WB2) IMMEDIATELY with ZERO wait!
+    ; Compute g=0 (V_WB2) IMMEDIATELY with zero wait
     COMPUTE_W2           V_WB2
   %if N_GRP > 4
     C4_S_MOV_B32         43, R_IMM(4)
@@ -350,7 +350,7 @@ times (256 - 64) db 0
     REDUCE16
     STORE_LDS_PARTIAL
     ZERO_ACC16
-    ; Compute g=1 (V_WB3) IMMEDIATELY with ZERO wait!
+    ; Compute g=1 (V_WB3) IMMEDIATELY with zero wait
     COMPUTE_W2           V_WB3
   %if N_GRP > 4
     C4_S_MOV_B32         43, R_IMM(5)
@@ -372,7 +372,7 @@ times (256 - 64) db 0
     STORE_LDS_PARTIAL
     C4_S_BRANCH          .tile_bar
   %else
-    ; N_GRP >= 8 (multiple of 4): g=2..5 are in flight in V_WB0, V_WB1, V_WB2, V_WB3!
+    ; N_GRP >= 8 (multiple of 4): g=2..5 are in flight in V_WB0, V_WB1, V_WB2, V_WB3
     C4_S_MOV_B32         43, R_IMM(6)
     C4_S_BRANCH          .gloop4_mid
   %endif
@@ -419,7 +419,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32         43, R_IMM(4)
 .gloop4_mid:
     ; Entry invariant: 4 groups (g_iss-4 .. g_iss-1) in flight in V_WB0, V_WB1, V_WB2, V_WB3.
-    ; For first tile entry (g_iss=6), g_iss+2 can be == N_GRP, so check per half-pair (2 groups)!
+    ; For first tile entry (g_iss=6), g_iss+2 can be == N_GRP, so check per half-pair (2 groups)
 .gloop4:
     C4_S_CMP_LT_U32      43, R_IMM(N_GRP)
     C4_S_CBRANCH_SCC0    .gdrain4
@@ -482,7 +482,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .tile_bar
 
 .gdrain4_hi:
-    ; V_WB2, V_WB3, V_WB0, V_WB1 in flight (in that age order!)
+    ; V_WB2, V_WB3, V_WB0, V_WB1 in flight (in that age order)
     C4_S_WAITCNT_VMCNT   6
     COMPUTE_W2           V_WB2
     REDUCE16
@@ -684,7 +684,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 48
 
 %elif TILE_M == 24
-    ; block_x = 256: r = tid & 31 (use r < 24), t = tid >> 5 (0..7) -> single pass!
+    ; block_x = 256: r = tid & 31 (use r < 24), t = tid >> 5 (0..7) -> single pass
     C4_V_AND_B32         (V_TMP + 0), R_IMM(31), V_TID        ; r (0..31)
     C4_V_LSHRREV_B32     (V_TMP + 1), R_IMM(5), V_TID         ; t (0..7)
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 56, R_VSRC(V_TMP + 0), R_IMM(24)
@@ -777,7 +777,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .tile_loop
 
 ; ============================================================================
-; Optional zero-tail M2 fusion (e.g. ssm_ba 64x2048 distributed 2 rows/WG!)
+; Optional zero-tail M2 fusion (e.g. ssm_ba 64x2048 distributed 2 rows/WG)
 ; ============================================================================
 .do_m2:
     C4_S_LSHL_B32        42, 2, R_IMM(1)            ; r2 = tgid * 2

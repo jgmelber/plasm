@@ -127,7 +127,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Outer loop over 128-elem K-blocks (kb = 0 .. K/128 - 1)
-    ; Stages x_h[0..n_tok-1, kb*128..+127] into 2 KiB LDS once per 8 K-tiles!
+    ; Stages x_h[0..n_tok-1, kb*128..+127] into 2 KiB LDS once per 8 K-tiles
     ; ========================================================================
 .kb_loop:
     ; Cooperative load: wave t (< n_tok) loads 256B of x_h[t, kb*128..+127] -> LDS[t*256]
@@ -137,7 +137,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
     R4_DS_STORE_B64      43, 30, 0
 .skip_xh_ld:
-    ; Prefetch first trellis tile of this K-block while syncing LDS!
+    ; Prefetch first trellis tile of this K-block while syncing LDS
     R4_GLOBAL_LOAD_B32   47, 3, 6, 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
@@ -162,7 +162,7 @@ times (256 - 64) db 0
 
     ; Shuffle w0 = shfl(w1, (lane + 31) & 31)
     R4_DS_BPERMUTE_B32   6, 4, 47                   ; v6 = w0
-    ; Load tok 0 x0, x1 from LDS in parallel with bpermute!
+    ; Load tok 0 x0, x1 from LDS in parallel with bpermute
     R4_DS_LOAD_B32       30, 41, 0                  ; tok0 x0
     R4_DS_LOAD_B32       31, 41, 16                 ; tok0 x1
     R4_S_WAIT_DSCNT      0
@@ -231,7 +231,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      27, R_IMM(8)
     R4_S_CBRANCH_SCC1    .kt_loop
 
-    ; Barrier before next kb overwrites LDS x_h!
+    ; Barrier before next kb overwrites LDS x_h
     R4_S_BARRIER
     R4_S_ADD_CO_U32      26, 26, R_IMM(1)
     R4_S_CMP_LT_U32      26, 17

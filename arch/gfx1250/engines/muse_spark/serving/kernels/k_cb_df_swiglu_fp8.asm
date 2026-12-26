@@ -12,11 +12,11 @@
 ;
 ; 1 WG = 1 token m, 256 threads/WG (8 Wave32s), 14 elements/thread for inter_pg=3584
 ; (generalized: loops in strides of 256*4 = 1024 elems -> 1-pass in registers for
-; inter_pg <= 4096, storing up to 16 F32s in v[16..31]!)
-; For inter_pg = 3584 (TP8): 3584 / 256 = 14 elems/thread!
+; inter_pg <= 4096, storing up to 16 F32s in v[16..31])
+; For inter_pg = 3584 (TP8): 3584 / 256 = 14 elems/thread
 ; Chunk 0..2: 4 elems/thread (B128 load, 1024 elems/chunk -> 3072 elems)
 ; Chunk 3: 2 elems/thread (B64 load, 512 elems -> 3584 elems)
-; Total: 14 F32s in v[16..29], ZERO second HBM4 read!
+; Total: 14 F32s in v[16..29], zero second HBM4 read
 ;
 ; Kernarg (40B):
 ; +0x00: u64 out_fp8 (u8[M, inter_pg])
@@ -109,7 +109,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     4, R_IMM(0)                ; v4 = amax = 0.0f
 
 %ifdef MS_SPX_TP4
-    ; TP4: block_x = 512 (16 Wave32s), inter_pg = 7168 -> 3x 2048-elem chunks + 1x 1024-elem chunk = 14 elems/thread!
+    ; TP4: block_x = 512 (16 Wave32s), inter_pg = 7168 -> 3x 2048-elem chunks + 1x 1024-elem chunk = 14 elems/thread
     R4_GLOBAL_LOAD_B128  16, 1, 8,  0
     R4_GLOBAL_LOAD_B128  32, 1, 16, 0
     R4_GLOBAL_LOAD_B128  20, 1, 8,  8192
@@ -121,7 +121,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
 %else
     ; Load 3 full chunks of 1024 elems (4 F32s/thread each -> v[16..27]) + 1 half chunk of 512 elems (2 F32s/thread -> v[28..29])
-    ; Total = 3584 elems (exact TP8 DF_INTER_PER_GPU!)
+    ; Total = 3584 elems (exact TP8 DF_INTER_PER_GPU)
     ; Chunk 0 (off 0): gate -> v[16..19], up -> v[32..35]
     R4_GLOBAL_LOAD_B128  16, 1, 8,  0
     R4_GLOBAL_LOAD_B128  32, 1, 16, 0

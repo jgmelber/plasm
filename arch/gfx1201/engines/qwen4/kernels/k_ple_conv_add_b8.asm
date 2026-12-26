@@ -2,8 +2,8 @@
 ; qwen4-dflash2/q4_kernels/k_ple_conv_add_b8.asm - RDNA4 (gfx1201) 8-Token PLE Conv+Add
 ;
 ; Replaces 8x k_copy_f32 + 8x k_ple_conv_add (16 serialized dispatches + 16 barriers)
-; with ONE single dispatch! Holds all 9 history slots + 8 normed inputs in VGPRs v8..v24
-; and writes all 8 hidden outputs + all 8 checkpoint states st_out[0..7] in one pass!
+; with ONE single dispatch. Holds all 9 history slots + 8 normed inputs in VGPRs v8..v24
+; and writes all 8 hidden outputs + all 8 checkpoint states st_out[0..7] in one pass
 ;
 ; Kernarg (112B):
 ;   +0x00: u64 hidden_base  (ACT_RES_HC, stride 0x8000 per token)
@@ -22,7 +22,7 @@ RDNA4_KERNEL_DESC 256, 112, 0, 32, 0, 0x80
 times (256 - 64) db 0
 
 ; Process token _t (0..7) with checkpoint pointer in SGPR pair _st_sbase:
-;   Sliding window [h0..h8, n0..n7] lives in VGPRs v8..v24!
+;   Sliding window [h0..h8, n0..n7] lives in VGPRs v8..v24
 %macro PLE_CONV_STEP 2              ; tok_idx (0..7), st_sbase
     %assign _t  (%1)
     %assign _off (_t * 0x8000)
@@ -74,7 +74,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 2, R_IMM(2), 1             ; v2 = ch * 4 (f32 offset)
     R4_V_LSHLREV_B32_E32 3, R_IMM(3), 1             ; v3 = ch * 8 (4 * f16 offset)
 
-    ; Load 4 F16 conv weights + 9 initial history slots + 8 normed inputs in parallel!
+    ; Load 4 F16 conv weights + 9 initial history slots + 8 normed inputs in parallel
     R4_GLOBAL_LOAD_U16   4,  3, 12, 0
     R4_GLOBAL_LOAD_U16   5,  3, 12, 2
     R4_GLOBAL_LOAD_U16   6,  3, 12, 4

@@ -180,7 +180,7 @@ def q8_1_block(k, val, lane, xaddr, vt, sbase):
 # ------------------------------------------------------------------------------------------------
 GDN_TB = 16  # tokens per LDS block
 GDN_QN, GDN_KN, GDN_VL, GDN_GB = 0x0000, 0x2000, 0x4000, 0x5000
-GDN_LDS = 0x5100  # 20,736 B (<= 32 KiB -> no R9700 1 WG/CU LDS cliff; 64 WGs fill all 64 CUs!)
+GDN_LDS = 0x5100  # 20,736 B (<= 32 KiB -> no R9700 1 WG/CU LDS cliff; 64 WGs fill all 64 CUs)
 S0 = 128  # S[i] (row i of this lane's column j) lives in v[128 + i]
 
 

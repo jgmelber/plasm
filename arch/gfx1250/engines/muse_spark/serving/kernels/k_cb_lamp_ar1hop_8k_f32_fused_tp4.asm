@@ -7,7 +7,7 @@
 ; + Parallel Self-Clear + Deterministic 0..3 AllReduce -> F32[M, 8192]
 ;
 ; Replaces k_cb_lamp_bcast8k_bf16 + k_cb_lamp_ar1hop_8k_f32 in DFlash2
-; small-batch (c=1..4): 1x XGMI RTT (parallel 3-peer poll), -11 launches/step!
+; small-batch (c=1..4): 1x XGMI RTT (parallel 3-peer poll), -11 launches/step
 ;
 ; Kernarg (104B):
 ; +0x00..+0x1F: u64 rs_inbox[0..3]
@@ -94,7 +94,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 1, R_IMM(4), 0             ; v1 = tid * 16 (BF16 off)
     R4_V_LSHLREV_B32_E32 2, R_IMM(5), 0             ; v2 = tid * 32 (F32 off)
 
-    ; Step 1: Load local B128 -> v[40..43] (kept intact for entire kernel -> zero WAR hazard!)
+    ; Step 1: Load local B128 -> v[40..43] (kept intact for entire kernel -> zero WAR hazard)
     G1250_S_WAIT_ALU 0x1f9f  ; gfx1250 hazard: va_vdst(1)
     R4_GLOBAL_LOAD_B128  40, 1, 4, 0
 
@@ -103,7 +103,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     24, 0x0000FFFF
     R4_S_MOV_B32_LIT     25, 0x00008000
 
-    ; Precompute all 4 peer inbox offsets in v[28..31] while local_in load is in flight!
+    ; Precompute all 4 peer inbox offsets in v[28..31] while local_in load is in flight
     R4_S_ADD_CO_U32      18, 10, 16                 ; rs_slot_off + bf16_chunk_off
     %assign _p 0
     %rep 4
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     34, 0x80008000
     R4_V_MOV_B32_LIT     35, 0x80008000
 
-    ; Step 4: PARALLEL 3-Peer Poll (1x XGMI RTT!) + Parallel Self-Clear!
+    ; Step 4: PARALLEL 3-Peer Poll (1x XGMI RTT) + Parallel Self-Clear
 .spin:
     %assign _p 0
     %rep 4

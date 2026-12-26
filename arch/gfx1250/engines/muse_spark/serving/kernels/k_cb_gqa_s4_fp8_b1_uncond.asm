@@ -2,7 +2,7 @@
 ; TP4 B8 multi-tile full attention, gfx1250. Same 112-byte arguments,
 ; split ranges and unnormalized FP32 O / (log2 max, sum) layout as CK96 (late.bin).
 ;
-; Bucket 1 cuts applied (ZERO Bucket 2 / approximate changes):
+; Bucket 1 cuts applied (zero Bucket 2 / approximate changes):
 ;   B1-1: Eliminate lane_half=1 zeroing of P (-20 v_*/32k) via 4096 B zeroed LDS V pad
 ;         at LDS[26624..30719] (fits in 33792 B, zeroed once before divergent .merge branch).
 ;   B1-2: Exact-tree row-sum P via 6x 8B VOPD v_dual_add_f32 (-12 v_*/32k).
@@ -260,7 +260,7 @@ bits 64
 %macro FRAGMENT 6  ; query offset, Q, Q scale, running max, sum, O
     %if %2 == 16
         R4_S_WAIT_DSCNT 0
-        ; B1-9: v[24:25] = (q_scale, static v_tr_addr), no v_mov v14,v24 needed!
+        ; B1-9: v[24:25] = (q_scale, static v_tr_addr), no v_mov v14,v24 needed
         %assign _r 0
         %rep 4
             PK_BCAST_MUL 80,24,(160+_r)
@@ -409,13 +409,13 @@ bits 64
     X16 75,73
     X16 78,76
     X16 79,77
-    ; B1-1: NO lane_half=1 zeroing needed! LDS V pad for lane>=16 is +0.0 FP8.
+    ; B1-1: NO lane_half=1 zeroing needed. LDS V pad for lane>=16 is +0.0 FP8.
 
     %if %2 == 16
         R4_S_WAIT_DSCNT 0
     %endif
     ; B1-4: Double-buffered PV WMMA across v[88:95] (d=0,2) and v[64:71] (d=1,3), P in v[72:79]
-    ; Zero v_nop! Every WMMA->VALU consumer gap >= 1 (1, 5, 5, 4).
+    ; Zero v_nop. Every WMMA->VALU consumer gap >= 1 (1, 5, 5, 4).
     WMMA_ZERO 88, 80, 72
     WMMA_ZERO 64, 160, 72
     %assign _q 0
@@ -709,7 +709,7 @@ times (256 - 64) db 0
     ZERO_VECTOR 112,32
 
     ; B1-1: Zero 4096 B at LDS[ZERO_LDS_BASE..ZERO_LDS_BASE+4095] across ALL 8 waves
-    ; BEFORE the wave-divergent s24 < s48 branch to .merge! (v[32:35] are already 0.)
+    ; BEFORE the wave-divergent s24 < s48 branch to .merge (v[32:35] are already 0.)
     R4_S_LSHL_B32        30, 3, R_IMM(9)            ; wave_id * 512
     R4_V_LSHLREV_B32_E32 14, R_IMM(4), 0            ; lane_id * 16
     R4_V_ADD_NC_U32_E32  14, 30, 14                 ; tid * 16

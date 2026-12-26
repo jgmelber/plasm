@@ -133,14 +133,14 @@ static void test_max_tasks_bound(void) {
     CHECK(dsv41_moe_max_tasks_shared_bound(96U, 6U, 384U) == 402U, "shared_bound(96,6,384) == 402");
     CHECK(dsv41_moe_max_tasks_shared_bound(96U, 3U, 128U) == 144U, "shared_bound(96,3,128) == 144");
 
-    /* Adversarial tightness test: M=96, top_k=6, E=384 can actually reach EXACTLY 396 tasks!
+    /* Adversarial tightness test: M=96, top_k=6, E=384 can actually reach exactly 396 tasks
      * Give every expert 0..383 at least 1 pick (384 picks), then concentrate the remaining
      * 576 - 384 = 192 picks onto expert 0 -> expert 0 has 193 picks -> ceil(193/16)=13 tasks,
-     * plus 383 single-pick experts -> 383 + 13 = 396 == dsv41_moe_max_tasks(96, 6, 384)!
+     * plus 383 single-pick experts -> 383 + 13 = 396 == dsv41_moe_max_tasks(96, 6, 384)
      * (Wait: with distinct experts per token, expert 0 can get at most M=96 picks, so put
      * 96 on expert 0, 96 on expert 1 -> 1+95=96? Wait: 96+96=192 extra picks -> distribute
      * 16 extra picks across 12 experts: 12 experts get 17 picks each (2 tasks each = 24),
-     * 372 experts get 1 pick each (372 tasks) -> 372 + 24 = 396 exact!)
+     * 372 experts get 1 pick each (372 tasks) -> 372 + 24 = 396 exact)
      */
     const uint32_t M = 96U, top_k = 6U, E = 384U;
     int32_t *ids = (int32_t *)malloc((size_t)M * top_k * sizeof(int32_t));
@@ -763,7 +763,7 @@ static void test_implicit_shared_fp8_fusion(void) {
      * H=256, I_local=576, E=4, top_k=2:
      *   - dsv41_moe_build_tasks_ex(..., emit_shared=1) invariants
      *   - Implicit sh_M=0 == non-shared bit-identical (sh_w* untouched even when NULL)
-     *   - Implicit sh_M=20 fused routed+shared (ZERO extra tasks[] entries!)
+     *   - Implicit sh_M=20 fused routed+shared (zero extra tasks[] entries)
      *   - Mode 3 with push_add2_ptr=0 pushes exact canonical BF16(routed + shared)
      *   - Mode 3 error-guard (n_tasks=0 / 0xFFFFFFFF) still sets *err=1 & pushes 0x00000000
      */

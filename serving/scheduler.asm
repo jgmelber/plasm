@@ -1003,7 +1003,7 @@ sched_build_batch_rr:
     jmp     .dec_loop
 
     ; ========================================================================
-    ; PASS 2: Admit WAITING requests -> PREFILLING (with RadixAttention hit!)
+    ; PASS 2: Admit WAITING requests -> PREFILLING (with RadixAttention hit)
     ; ========================================================================
 .pass2_admit:
     mov     eax, [rsp + 0x00]
@@ -1065,7 +1065,7 @@ sched_build_batch_rr:
     jne     .admit_next
 .admit_have_slot:
 
-    ; Ensure at least 1 free page in both pools before admitting (backpressure!)
+    ; Ensure at least 1 free page in both pools before admitting (backpressure)
     mov     rdi, [r12 + Scheduler.full_pool]
     call    kv_pool_free_count
     mov     r14d, eax
@@ -1113,7 +1113,7 @@ sched_build_batch_rr:
     add     edx, [rbp + SchedReq.gen_toks]  ; replay excludes the pending input token
     cmp     edx, KV_PAGE_SIZE
     jbe     .admit_done_match               ; need > 16 tokens to leave >= 1 uncached token
-    dec     edx                             ; match up to replay end - 1 so final token runs!
+    dec     edx                             ; match up to replay end - 1 so final token runs
     mov     rcx, [rsp + 0x10]               ; out_full_pages
     mov     r8,  [rsp + 0x18]               ; out_swa_pages
     lea     r9,  [rsp + 0x08]               ; &last_node
@@ -1461,7 +1461,7 @@ sched_build_batch_rr:
 %endif
     mov     rdi, r12
     mov     esi, ebx
-    xor     ecx, ecx                        ; allow_preempt = 0 (shrink chunk instead!)
+    xor     ecx, ecx                        ; allow_preempt = 0 (shrink chunk instead)
     mov     r8, r13
     call    sched_ensure_pages
     test    eax, eax
@@ -1578,7 +1578,7 @@ sched_build_batch_rr:
     inc     dword [r13 + SchedBatch.n_prefill_reqs]
     add     [r13 + SchedBatch.n_prefill_toks], r14d
 
-    ; Selective LM head: only if this chunk completes the prompt!
+    ; Selective LM head: only if this chunk completes the prompt
     mov     edx, [rbp + SchedReq.prefill_done]
     add     edx, r14d
     mov     eax, [rbp + SchedReq.prompt_len]

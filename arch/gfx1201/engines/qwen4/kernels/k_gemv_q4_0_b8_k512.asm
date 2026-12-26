@@ -3,10 +3,10 @@
 ;
 ; Specifically targets ffn_down_shexp (M=2048, K=512, 40x/step):
 ;   - 1 Wave32 (block_x=32) computes 2 rows in parallel:
-;       row_in_wave = lane >> 4 (0..1), blk = lane & 15 (0..15) -> 32/32 lanes active!
-;   - Each lane handles 1 full Q4_0 block (32 elems) with b128 loads -> ZERO K-loop!
-;   - 2x fewer WGs (1024 WGs), 0 B LDS, ZERO barriers, 4-step DPP ONLY (zero ds_bpermute!)
-;   - 48 VGPRs (max occupancy!), single-read W_q4_0 with double-buffered 2-token streaming.
+;       row_in_wave = lane >> 4 (0..1), blk = lane & 15 (0..15) -> 32/32 lanes active
+;   - Each lane handles 1 full Q4_0 block (32 elems) with b128 loads -> zero K-loop
+;   - 2x fewer WGs (1024 WGs), 0 B LDS, zero barriers, 4-step DPP only (zero ds_bpermute)
+;   - 48 VGPRs (max occupancy), single-read W_q4_0 with double-buffered 2-token streaming.
 ;
 ; Kernarg (48B, identical to k_gemv_q4_0_b8.asm):
 ;   +0x00: u64 y_base, +0x08: u64 W_q4_0, +0x10: u64 x_q8_1_base
@@ -155,11 +155,11 @@ times (256 - 64) db 0
     Q4_B128_1PASS_TOK    8, 24, 26, 30
     Q4_B128_1PASS_TOK    9, 34, 36, 40
 
-    ; 4-step DPP reduction per 16-lane row (lanes 0..15 -> 0, lanes 16..31 -> 16, ZERO ds_bpermute!)
+    ; 4-step DPP reduction per 16-lane row (lanes 0..15 -> 0, lanes 16..31 -> 16, zero ds_bpermute)
     DPP_RED4_16LANE      1, 2, 4, 5
     DPP_RED4_16LANE      6, 7, 8, 9
 
-    ; Lanes 0 and 16 (blk == 0) store 2 contiguous rows x 8 tokens!
+    ; Lanes 0 and 16 (blk == 0) store 2 contiguous rows x 8 tokens
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 11
     R4_S_AND_SAVEEXEC_B32 14, S_VCC_LO
     R4_S_LSHL_B32        17, 2, R_IMM(3)            ; tgid * 8 bytes (2 floats)

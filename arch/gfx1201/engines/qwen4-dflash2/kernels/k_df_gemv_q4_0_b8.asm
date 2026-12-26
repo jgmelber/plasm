@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_gemv_q4_0_b8.asm - RDNA4 (gfx1201) 8-Token DP4A Q4_0xQ8_1
 ;
-; Reads every Q4_0 weight ONCE for all 8 block tokens (two 4-token passes per weight load)!
+; Reads every Q4_0 weight ONCE for all 8 block tokens (two 4-token passes per weight load)
 ; Uses 2 lanes/block -> 512 elems/iter. Requires K % 512 == 0.
 ;
 ; Kernarg (48B):
@@ -117,7 +117,7 @@ times (256 - 64) db 0
     Q4_B4_TOK            4, 32, 34, 36
     Q4_B4_TOK            5, 38, 40, 42
 
-    ; Load tokens 4..7 reusing unpacked Q4_0 weights in v14, v[16:19]!
+    ; Load tokens 4..7 reusing unpacked Q4_0 weights in v14, v[16:19]
     R4_GLOBAL_LOAD_B64   20, 10, 28, 0
     R4_GLOBAL_LOAD_B64   22, 11, 28, 0
     R4_GLOBAL_LOAD_B64   24, 11, 28, 16

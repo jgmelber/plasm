@@ -1,5 +1,5 @@
 ; ============================================================================
-; ck78_recv_1wg.asm — P1 / A1: 1-WG/Token Attention Tail Receiver (ZERO L2 Barriers)
+; ck78_recv_1wg.asm — P1 / A1: 1-WG/Token Attention Tail Receiver (zero L2 Barriers)
 ;
 ; Receives 3 remote peers' 128B-aligned BF16 slices pushed by d3_o_push_n64.asm
 ; into own_rs_inbox + reads local rank's slice from local_in, then executes:
@@ -8,9 +8,9 @@
 ;     + finite poll cap + peer-visible SCOPE_SYS sticky health/abort word
 ;   - Immediate same-round B128_SYS self-clear of own_rs_inbox back to 0x80008000
 ;   - Exact deterministic rank 0, 1, 2, 3 FP32 AllReduce sum
-;   - Weightless post_attn_norm (exact 4-quarter tree in 128B LDS, ZERO L2 barriers!)
+;   - Weightless post_attn_norm (exact 4-quarter tree in 128B LDS, zero L2 barriers)
 ;   - res_gate_attn (in-place x_hidden update)
-;   - Zero-centered pre_ffn_norm (exact 4-quarter tree in 128B LDS, ZERO L2 barriers!)
+;   - Zero-centered pre_ffn_norm (exact 4-quarter tree in 128B LDS, zero L2 barriers)
 ;     -> RNE BF16 pack -> out_bf16
 ;
 ; Bit-exactness proof vs baseline k_cb_lamp_ar1hop_attn_tail_4wg_tp4_burst_min.bin:
@@ -20,7 +20,7 @@
 ;   into v[5..8], reduced per-wave via identical R4_WAVE32_SUM_F32, reduced per-
 ;   quarter via identical 8-wave balanced binary tree + sign-bit clear (& 0x7FFFFFFF),
 ;   and combined across quarters as (q0 + q1) + (q2 + q3) in LDS — 100% bit-identical
-;   to baseline on EVERY FP32 add, mul, fmac, exp, rcp, rsq, and RNE BF16 pack!
+;   to baseline on EVERY FP32 add, mul, fmac, exp, rcp, rsq, and RNE BF16 pack
 ;
 ; Target: gfx1250-strict, Wave32, block_x=256 (8 waves/WG), grid_x=M*256
 ;         LDS=288 B (0..127 post_attn, 128..255 pre_ffn, 256..287 wg abort), 96 VGPRs
@@ -251,7 +251,7 @@ times (256 - 64) db 0
         %assign _p _p + 1
     %endrep
 
-    ; --- Phase 1: Load local rank ONCE (overlaps with first peer poll!) ---
+    ; --- Phase 1: Load local rank ONCE (overlaps with first peer poll) ---
     ; Register layout in v[16..79]: quarter _q (0..3), rank _p (0..3) -> v[16 + _q*16 + _p*4 .. +3]
     %assign _p 0
     %rep 4
@@ -341,7 +341,7 @@ times (256 - 64) db 0
     R4_S_NOP             15
     R4_S_BRANCH          .spin_all
 
-    ; --- Bounded timeout / peer-abort path (deadlock-free across WG and all 4 ranks!) ---
+    ; --- Bounded timeout / peer-abort path (deadlock-free across WG and all 4 ranks) ---
 .abort_rt:
     R4_S_MOV_B32         66, R_IMM(1)               ; code 1 = realtime timeout
     R4_S_BRANCH          .abort_record
@@ -360,7 +360,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      66, R_IMM(3)
     R4_S_CBRANCH_SCC1    .ab_skip_flag
     R4_V_MOV_B32_E32     13, R_IMM(1)
-    G1250_GLOBAL_STORE_B32_SYS 0, 13, 16, 0         ; health[0] = 1 (wake all peers!)
+    G1250_GLOBAL_STORE_B32_SYS 0, 13, 16, 0         ; health[0] = 1 (wake all peers)
 .ab_skip_flag:
     R4_S_LSHL_B32        39, 22, R_IMM(2)           ; my_rank * 4
     R4_V_MOV_B32_E32     13, 39
@@ -514,14 +514,14 @@ times (256 - 64) db 0
         %assign _q _q + 1
     %endrep
 
-    ; Prefetch pre_ffn_w into v[64..79] behind pre_ffn_norm reduction!
+    ; Prefetch pre_ffn_w into v[64..79] behind pre_ffn_norm reduction
     %assign _q 0
     %rep 4
         R4_GLOBAL_LOAD_B128 (64 + _q*4), 3, 14, (_q * 4096)
         %assign _q _q + 1
     %endrep
 
-    ; --- Phase 5: ZC pre_ffn_norm (exact 4-quarter LDS[128..255], ZERO L2 barriers!) -> out_bf16 ---
+    ; --- Phase 5: ZC pre_ffn_norm (exact 4-quarter LDS[128..255], zero L2 barriers) -> out_bf16 ---
     WAVE32_SUM_4Q
 
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 1

@@ -146,7 +146,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
     ; Common RMSNorm + NEOX RoPE (s[30:31]=src, s[32:33]=norm_w, s26=pos)
-    ; Muse Glimmer DFlash-2 uses LLAMA_ROPE_TYPE_NEOX (pairs (l, l+64) and (l+32, l+96))!
+    ; Muse Glimmer DFlash-2 uses LLAMA_ROPE_TYPE_NEOX (pairs (l, l+64) and (l+32, l+96))
 .do_norm_rope_inplace:
 .do_norm_rope_f16:
     R4_V_LSHLREV_B32_E32 2, R_IMM(2), 0             ; v2 = lane * 4
@@ -214,7 +214,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      22, R_IMM(0)
     R4_S_CBRANCH_SCC1    .store_f16
 
-    ; Mode 1 (DRAFT): store F32 in-place to s[30:31] (coalesced!)
+    ; Mode 1 (DRAFT): store F32 in-place to s[30:31] (coalesced)
     R4_GLOBAL_STORE_B32  2, 4, 30, 0
     R4_GLOBAL_STORE_B32  2, 6, 30, 128
     R4_GLOBAL_STORE_B32  2, 5, 30, 256

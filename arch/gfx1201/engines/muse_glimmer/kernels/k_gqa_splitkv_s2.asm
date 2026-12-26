@@ -1,13 +1,13 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_splitkv_s2.asm
-; Split-KV Flash-GQA Stage 2: Online-Softmax Merge + Sigmoid Gate + Q8_1!
-; (Pure NASM, 0 LDS, 24 VGPRs -> auto-translates cleanly to gfx1151!)
+; Split-KV Flash-GQA Stage 2: Online-Softmax Merge + Sigmoid Gate + Q8_1
+; (Pure NASM, 0 LDS, 24 VGPRs -> auto-translates cleanly to gfx1151)
 ;
 ; For each (row = 0..B-1, h = 0..31):
 ;   Merges n_splits partial outputs (O_part, m_part, l_part) using exact
 ;   online softmax with S_LOG2E = 1/sqrt(128) * log2(e) = 0x3E0295B5,
 ;   divides by l_tot, multiplies by sigmoid(Gate[row, h, d]), and quantizes
-;   the 128 dims (4 Wave32s = 4 Q8_1 blocks) directly into ACT_ATTN_Q8!
+;   the 128 dims (4 Wave32s = 4 Q8_1 blocks) directly into ACT_ATTN_Q8
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 out_q8     (Q8_1[B, 128], stride 5120 B)

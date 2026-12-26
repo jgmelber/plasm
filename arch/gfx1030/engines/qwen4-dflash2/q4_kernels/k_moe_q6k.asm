@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_q6k.asm - RDNA4 (gfx1201) DP4A Batched 8-Expert Q6_K GEMV
-; Uses hardware V_DOT4_I32_I8 (Q6_K x Q8_1) with branchless SWAR 6-bit->i8x4!
+; Uses hardware V_DOT4_I32_I8 (Q6_K x Q8_1) with branchless SWAR 6-bit->i8x4
 ; GGML Q6_K super-block (256 elems, 210 bytes):
 ;   +0: ql[128], +128: qh[64], +192: scales[16] (i8), +208: d (fp16)
 ; ============================================================================
@@ -10,7 +10,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 56, 0, 32, 0, 0x80
 times (256 - 64) db 0
 
-; Process half n (0 or 1, 128 elems = 4 quadrants * 32 elems) in 1 pass of 32 lanes!
+; Process half n (0 or 1, 128 elems = 4 quadrants * 32 elems) in 1 pass of 32 lanes
 ; q = lane >> 3 (0..3), l = lane & 7 (0..7)
 ;   v21 = (q&1)*32 + l*4        (ql offset within half)
 ;   v22 = l*4                   (qh offset within half)
@@ -27,7 +27,7 @@ times (256 - 64) db 0
     %assign _x_off  (_n * 160)
 
     %if _n == 0
-        R4_GLOBAL_LOAD_U16 4, 2, 6, 208             ; overlap d load with Half 0!
+        R4_GLOBAL_LOAD_U16 4, 2, 6, 208             ; overlap d load with Half 0
     %endif
     R4_GLOBAL_LOAD_B32   5, 21, 6, _ql_off          ; ql4
     R4_GLOBAL_LOAD_B32   6, 22, 6, _qh_off          ; qh4
@@ -60,7 +60,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     10, 53, 10                 ; s53 = 0x1F1F1F1F
     R4_V_OR_B32_E32      10, R_VSRC(10), 11         ; v10 = q6_i8x4
 
-    ; DP4A 4 signed int8 MACs!
+    ; DP4A 4 signed int8 MACs
     R4_V_DOT4_I32_I8     10, R_VSRC(10), R_VSRC(9), R_IMM(0)
     R4_V_CVT_F32_I32_E32 10, R_VSRC(10)
     R4_V_CVT_F32_I32_E32 7, R_VSRC(7)               ; float(sc)

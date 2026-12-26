@@ -3,11 +3,11 @@
 ; Q4_0 x Q8_1 LM Head (B=8 tokens, K=2048) + Fused Local Argmax
 ;
 ; 1,940 WGs (R=128), block_x = 64 (2 Wave32s), <= 40 VGPRs, 8192 B LDS:
-;   - Reads 286 MB Q4_0 output.weight ONCE from GDDR6 for ALL 8 verify tokens!
-;   - 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems, ZERO K-loop!
+;   - Reads 286 MB Q4_0 output.weight ONCE from GDDR6 for ALL 8 verify tokens
+;   - 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems, zero K-loop
 ;   - Streams 8 tokens' L1-pinned Q8_1 blocks (20 KiB total) in 4 pairs of 2 tokens
-;     against the unpacked Q4_0 weights in v3, v4..v11 -> stays at 40 VGPRs!
-;   - Prefetches row r+1 weights BEFORE final Wave32 DPP reduction + LDS store!
+;     against the unpacked Q4_0 weights in v3, v4..v11 -> stays at 40 VGPRs
+;   - Prefetches row r+1 weights BEFORE final Wave32 DPP reduction + LDS store
 ;   - 1 barrier after 128 rows -> parallel 64-lane argmax across all 8 tokens ->
 ;     lane 0 writes partials_val[t * n_chunks + tgid] & partials_idx[t * n_chunks + tgid]
 ;
@@ -165,14 +165,14 @@ times (256 - 64) db 0
     R4_S_MOV_B32         29, R_IMM(0)               ; lds_row_off = r * 32
 
     ; ========================================================================
-    ; Main 128-row loop (reads W_q4_0 ONCE per row for ALL 8 tokens!)
+    ; Main 128-row loop (reads W_q4_0 ONCE per row for ALL 8 tokens)
     ; ========================================================================
 .row_loop:
     ; Load tok 0, 1 while waiting for W(r)
     LOAD_2TOK_X          10, 22
     R4_S_WAIT_LOADCNT    0
 
-    ; Unpack d_w (f16 -> f32) and qs[0..3] -> q_lo (v4..v7), q_hi (v8..v11) ONCE!
+    ; Unpack d_w (f16 -> f32) and qs[0..3] -> q_lo (v4..v7), q_hi (v8..v11) ONCE
     R4_V_CVT_F32_F16_E32 3, R_VSRC(3)
     R4_V_LSHRREV_B32_E32 8,  R_IMM(4), 4
     R4_V_LSHRREV_B32_E32 9,  R_IMM(4), 5
@@ -195,10 +195,10 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
     Q4_2TOK_COMP         14, 15
 
-    ; Reduce & LDS-store tokens 0..3 at +0..+12 (keeps v3..v11 intact!)
+    ; Reduce & LDS-store tokens 0..3 at +0..+12 (keeps v3..v11 intact)
     RED4_AND_LDS_STORE   0
 
-    ; Tokens 4, 5 -> v12, v13 (reusing unpacked W in v3, v4..v11!)
+    ; Tokens 4, 5 -> v12, v13 (reusing unpacked W in v3, v4..v11)
     LOAD_2TOK_X          32, 34
     R4_S_WAIT_LOADCNT    0
     Q4_2TOK_COMP         12, 13
@@ -208,7 +208,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
     Q4_2TOK_COMP         14, 15
 
-    ; Prefetch row r+1 weights BEFORE Wave32 reduction of tokens 4..7!
+    ; Prefetch row r+1 weights BEFORE Wave32 reduction of tokens 4..7
     R4_S_ADD_CO_U32      18, 18, R_IMM(1)
     R4_S_CMP_LT_U32      18, 17
     R4_S_CBRANCH_SCC0    .no_prefetch
@@ -226,7 +226,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .row_loop
 
     ; ========================================================================
-    ; Single Barrier + Parallel 64-lane Local Argmax over 128 rows (ALL 8 tokens!)
+    ; Single Barrier + Parallel 64-lane Local Argmax over 128 rows (ALL 8 tokens)
     ; ========================================================================
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER

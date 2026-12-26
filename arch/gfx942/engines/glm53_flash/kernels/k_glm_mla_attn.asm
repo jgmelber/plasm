@@ -1,6 +1,6 @@
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_mla_attn.asm - CDNA4 MLA Latent Attention
-; 1 Wave64 per head h = s2 (0..63), ZERO LDS!
+; 1 Wave64 per head h = s2 (0..63), zero LDS
 ; Kernarg (40B): +00 o_lat, +08 q_abs, +10 c_kv_cur, +18 kv_cache, +20 pos
 ; Launch: block_x = 64, grid_x = 64 * 64, lds_bytes = 0
 ; ============================================================================

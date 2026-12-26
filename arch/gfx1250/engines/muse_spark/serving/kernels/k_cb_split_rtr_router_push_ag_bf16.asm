@@ -2,13 +2,13 @@
 ; serving/kernels/k_cb_split_rtr_router_push_ag_bf16.asm
 ; MEGA-FUSED B5+B6:
 ; - Waves 0..1 (tid 0..63): Pack preexp[m, 256..767] -> local cb_p2p_a[m]
-; + Direct 7-Peer Lamport AG Push (B128_SYS)!
+; + Direct 7-Peer Lamport AG Push (B128_SYS)
 ; - Wave 2 (tid 64..95): 100% IN PARALLEL computes exact Muse Spark 256-Expert
 ; Top-8 Router + Optional Profile-Guided EP8 Remap directly from rp_in[m, 0..255]
-; -> topk_ids[m, 0..7] + topk_weights[m, 0..7]!
+; -> topk_ids[m, 0..7] + topk_weights[m, 0..7]
 ; Eliminates standalone B6 (k_moe_router_muse_remap, -62 dispatches/step),
 ; eliminates router_logits HBM4 round-trip (-124 MiB/step), and lets B7+B8
-; start immediately after B5!
+; start immediately after B5
 ;
 ; Kernarg (144B, 16B-aligned):
 ; +0x00..+0x3F: u64 ag_inbox[0..7]
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         55, 21
     R4_S_MOV_B32         60, R_IMM(1)
 .tp4_h0_sk_b3:
-    ; Burst 3 slices at once (s, s+1, s+2) into v[22..45] behind ONE s_wait_loadcnt 0!
+    ; Burst 3 slices at once (s, s+1, s+2) into v[22..45] behind ONE s_wait_loadcnt 0
     R4_S_ADD_CO_U32      61, 60, R_IMM(2)
     R4_S_CMP_LT_U32      61, 52
     R4_S_CBRANCH_SCC0    .tp4_h0_sk_lp
@@ -523,7 +523,7 @@ times (256 - 64) db 0
     %endrep
 
     ; Broadcast single winning ID (s20) and fetch its unbiased weight (v6) from lane (s20 & 31)
-    ; BEFORE deleting from candidates (prevents deleting 2 tied experts + saves 32 bpermutes/tok!)
+    ; BEFORE deleting from candidates (prevents deleting 2 tied experts + saves 32 bpermutes/tok)
     R4_V_READFIRSTLANE_B32 20, 5
     R4_S_AND_B32         24, 20, R_IMM(31)
     R4_S_LSHL_B32        24, 24, R_IMM(2)

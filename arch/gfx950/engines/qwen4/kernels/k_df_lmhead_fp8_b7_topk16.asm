@@ -1,27 +1,27 @@
 ; ============================================================================
 ; qwen4/kernels/k_df_lmhead_fp8_b7_topk16.asm - CDNA4 (gfx950)
 ; Ultra-Fast 248K FP8 E4M3FN DFlash2 Draft-Only LM Head (M=248320, K=2048, B=7)
-; with Fused Single-Barrier wg_max-Filtered Exact Top-16 Extraction!
+; with Fused Single-Barrier wg_max-Filtered Exact Top-16 Extraction
 ;
 ; Architecture:
 ;   1. Strided Persistent GEMM (512 WGs x 4 waves/WG = 2 WGs/CU on 256 CUs,
-;      ~6.7-6.9 TB/s HBM3E!):
+;      ~6.7-6.9 TB/s HBM3E):
 ;      - Strided across 8 HBM3E stacks (rb = tgid*4 + w + iter*2048) for max BW.
 ;      - MFMA-packed W_fp8 (508.56 MB) + BF16 per-128-K W_scale (7.95 MB) built
-;        once at boot by k_repack_bf16_to_fp8.asm (ZERO LDS transpose!).
+;        once at boot by k_repack_bf16_to_fp8.asm (zero LDS transpose).
 ;      - On-the-fly X_f32[7][2048] -> E4M3FN + F32 scales in 16.5 KiB LDS.
-;      - Stores <=512 rows x 7 tokens into 14 KiB LDS_OUT (0 global writes!)
+;      - Stores <=512 rows x 7 tokens into 14 KiB LDS_OUT (0 global writes)
 ;        while tracking per-lane running (V_WMAX, V_WITER) at zero extra cost.
 ;   2. Stage 1 (~0.2 us): Reduce (V_WMAX, V_WITER) -> 7 floats wg_max[t][tgid]
-;      + 7 u32 wg_key[t][tgid] = (min_iter << 9) | tgid (exact strided order!).
+;      + 7 u32 wg_key[t][tgid] = (min_iter << 9) | tgid (exact strided order).
 ;   3. Stage 2 (~3 us): Single 2-level tgid>>5 grid barrier; last-arriving WG
 ;      prefetches both tokens' wg_max via 2x DWORDX4 and runs batched 8-way
 ;      s_bcnt1 binary search with early-exit on cnt==16 -> (thresh[t], cut[t]).
 ;   4. Stage 3 (~1.5 us): Wave 0 loads thresh/cut ONCE on 7 lanes -> 7-bit
 ;      surv_mask; ~400/512 WGs exit immediately; EXACT 16 surviving WGs/token
-;      overlap surv_slot atomic + 1-element fast path (zero WAVE64_RED!).
+;      overlap surv_slot atomic + 1-element fast path (zero WAVE64_RED).
 ;   5. Stage 4 (~1.0 us): 16th surviving WG per token runs on-demand DWORDX2
-;      16->1 merge (4-op ROW16_RED, zero LDS!) -> DF_ST_TV[7][16] & DF_ST_TI[7][16]!
+;      16->1 merge (4-op ROW16_RED, zero LDS) -> DF_ST_TV[7][16] & DF_ST_TI[7][16]
 ;
 ; Compile-time options:
 ;   -DNWAVES=4|8      (default 4: block_x=256, n_wg=512)
@@ -34,8 +34,8 @@
 ;   +0x10 u64 W_fp8       MFMA-packed E4M3FN [M/16][16][2][64][16 B] (508.56 MB)
 ;   +0x18 u64 W_scale     BF16 [M/16][4][16][4] (7.95 MB)
 ;   +0x20 u64 X_f32       f32 [7][2048] (DF_ST_X + 8192, stride 8192 B)
-;   +0x28 u64 scr_pv      scratch (>= 24 KiB -> fits directly in DF_ST_PV 28 KiB!)
-;   +0x30 u64 scr_pi      scratch (>= 24 KiB -> fits directly in DF_ST_PI 28 KiB!)
+;   +0x28 u64 scr_pv      scratch (>= 24 KiB -> fits directly in DF_ST_PV 28 KiB)
+;   +0x30 u64 scr_pi      scratch (>= 24 KiB -> fits directly in DF_ST_PI 28 KiB)
 ;   +0x38 u64 ctr         monotonic counters (>= 2176 B -> DF_ST_CTR+0x1000, zeroed once)
 ;   +0x40 u32 M           248320 (multiple of 16; <= n_wg * 512 in fused mode)
 ;   +0x44 u32 K           2048
@@ -107,7 +107,7 @@ bits 64
   %define LDS_SZ 16896
 %endif
 
-; ---- VGPR Map (96 VGPRs -> 5 waves/SIMD = 20 waves/CU!) ----
+; ---- VGPR Map (96 VGPRs -> 5 waves/SIMD = 20 waves/CU) ----
 %define V_LANE  1               ; lane (0..63)
 %define V_R     2               ; lane & 15 (0..15)
 %define V_G     3               ; lane >> 4 (0..3)
@@ -117,18 +117,18 @@ bits 64
 %define V_BP0   7               ; (16*g)*4 (ds_bpermute base)
 %define V_YOFF  8               ; MODE_LOGITS: r*out_stride*4+16*g; FUSED: r*2048+w*64+16*g
 %define V_WMAX  9               ; FUSED: running per-lane max across tiles (-inf init)
-%define V_S0    10              ; unpacked F32 scale quad (10..13, even!)
+%define V_S0    10              ; unpacked F32 scale quad (10..13, even)
 %define V_T0    14              ; scratch (14..15)
 %define V_W0    16              ; W_fp8 double-buf 0 (16..23)
 %define V_W1    24              ; W_fp8 double-buf 1 (24..31)
 %define V_X0    32              ; X_fp8 double-buf 0 (32..39)
 %define V_WS    40              ; W_scale BF16 quad packed (40..41)
 %define V_WSP   42              ; W_scale bpermute temp (42..43)
-%define V_XS    48              ; Preloaded X_scale[0..15] for token min(r,6) (48..63, even!)
-%define V_ACC   64              ; F32 logit accumulator [0..3] (64..67, even!)
-%define V_P0    68              ; MFMA batch acc 0..3 (68..83, 4-aligned!)
+%define V_XS    48              ; Preloaded X_scale[0..15] for token min(r,6) (48..63, even)
+%define V_ACC   64              ; F32 logit accumulator [0..3] (64..67, even)
+%define V_P0    68              ; MFMA batch acc 0..3 (68..83, 4-aligned)
 %define V_X1    84              ; X_fp8 double-buf 1 (84..91)
-%define V_WITER 92              ; FUSED: tile iter achieving V_WMAX (exact strided tie-break!)
+%define V_WITER 92              ; FUSED: tile iter achieving V_WMAX (exact strided tie-break)
 %define NVGPR   96
 %define NSGPR   64
 
@@ -232,7 +232,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ---- Preload ALL 16 X_scale[min(r,6), 0..15] into V_XS (v[48..63]) ONCE EVER! ----
+    ; ---- Preload ALL 16 X_scale[min(r,6), 0..15] into V_XS (v[48..63]) ONCE EVER ----
     C4_V_MIN_U32         10, R_IMM(6), V_R
     C4_V_LSHLREV_B32     11, R_IMM(6), 10
     C4_V_LSHL_ADD_U32    V_XR, R_VSRC(V_G), R_IMM(4), R_VSRC(11)
@@ -242,7 +242,7 @@ times (256 - 64) db 0
     C4_DS_READ_B128      (V_XS + 12), 11, (LDS_XS + 48)
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; ---- Strided Persistent Tile Loop Setup (6.88 TB/s across all 8 HBM3E stacks!) ----
+    ; ---- Strided Persistent Tile Loop Setup (6.88 TB/s across all 8 HBM3E stacks) ----
     C4_V_MOV_B32_LIT     V_WMAX, 0xFF800000
     C4_V_MOV_B32         V_WITER, R_IMM(8)          ; 8 = no valid tile yet
     C4_S_LSHR_B32        30, 20, R_IMM(4)           ; s30 = n_tiles (15520)
@@ -289,7 +289,7 @@ times (256 - 64) db 0
 %endif
 
     ; ========================================================================
-    ; Main Strided Tile Loop (16 rows x 2048 K per iter, 6.88 TB/s!)
+    ; Main Strided Tile Loop (16 rows x 2048 K per iter, 6.88 TB/s)
     ; ========================================================================
 .tile_loop:
     C4_GLOBAL_LOAD_DWORDX2 V_WS, V_L8, 10, 0, CPOL_NT
@@ -367,7 +367,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 48
   %endif
 %elifdef FUSED_TOPK
-    ; Track running (V_WMAX, V_WITER) — strict > keeps smallest iter on ties!
+    ; Track running (V_WMAX, V_WITER) — strict > keeps smallest iter on ties
     C4_V_MAX3_F32        V_T0, R_VSRC(V_ACC + 0), R_VSRC(V_ACC + 1), R_VSRC(V_ACC + 2)
     C4_V_MAX_F32         V_T0, R_VSRC(V_T0), (V_ACC + 3)
     C4_V_CMP_GT_F32      R_VSRC(V_T0), V_WMAX
@@ -403,7 +403,7 @@ times (256 - 64) db 0
 ;     v1=V_LANE, v2=V_R, v9=V_WMAX, v92=V_WITER
 ; ============================================================================
 
-; Reusable exact 16-round extractor over 512 elems (used ONLY for cnt_ge >= 2 in Stage 3!)
+; Reusable exact 16-round extractor over 512 elems (used only for cnt_ge >= 2 in Stage 3)
 %macro EXTRACT_TOP16_512 1
     C4_V_MAX3_F32        32, R_VSRC(16), R_VSRC(17), R_VSRC(18)
     C4_V_MAX3_F32        33, R_VSRC(19), R_VSRC(20), R_VSRC(21)
@@ -414,7 +414,7 @@ times (256 - 64) db 0
 .ex_rnd_%1:
     C4_V_MOV_B32         34, R_VSRC(32)
     C4_WAVE64_RED        C4_RED_MAX_F32, 34, 35
-    ; Early-exit the instant vmax < thresh[t] (v68)!
+    ; Early-exit the instant vmax < thresh[t] (v68)
     C4_V_CMP_E64         C4_OP_CMP_LT_F32, 30, R_VSRC(34), R_VSRC(68)
     C4_S_AND_B32         30, 30, R_IMM(1)
     C4_S_CMP_LG_U32      30, R_IMM(0)
@@ -479,7 +479,7 @@ times (256 - 64) db 0
 %endmacro
 
     ; ---- STAGE 1: Reduce (V_WMAX, V_WITER) across g=0..3 & 4 waves ----
-    ; Pairwise max keeping smallest V_WITER on equal V_WMAX!
+    ; Pairwise max keeping smallest V_WITER on equal V_WMAX
     C4_V_MOV_B32         14, R_VSRC(V_WMAX)
     C4_V_MOV_B32         15, R_VSRC(V_WITER)
     C4_HAZ_DPP
@@ -518,12 +518,12 @@ times (256 - 64) db 0
     C4_DS_WRITE_B32      13, V_WITER, LDS_KEY
     C4_S_MOV_B64         S_EXEC, 30
     C4_S_WAITCNT_LGKMCNT 0
-    C4_S_BARRIER                                    ; synchronizes LDS_OUT, LDS_XS, LDS_KEY!
+    C4_S_BARRIER                                    ; synchronizes LDS_OUT, LDS_XS, LDS_KEY
 
     C4_V_MOV_B32_LIT     10, 0xFF800000             ; v10 = -inf
     C4_V_MOV_B32_LIT     11, 0xFFFFFFFF             ; v11 = 0xFFFFFFFF
 
-    ; Wave 0: reduce 4 wave (max, iter) -> wg_max[0..6] & wg_key = (min_iter << 9) | tgid!
+    ; Wave 0: reduce 4 wave (max, iter) -> wg_max[0..6] & wg_key = (min_iter << 9) | tgid
     C4_S_CMP_EQ_U32      24, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s2_wait_bar
 
@@ -549,12 +549,12 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32_E64 20, R_VSRC(20), R_VSRC(20 + _w), 32
 %assign _w (_w + 1)
 %endrep
-    ; wg_key = (min_iter << 9) | tgid (strictly monotonic with min global_row of max!)
+    ; wg_key = (min_iter << 9) | tgid (strictly monotonic with min global_row of max)
     C4_V_LSHLREV_B32     20, R_IMM(9), 20
     C4_V_OR_B32          20, 2, 20                  ; v20 = wg_key[lane] (0..4607)
     C4_DS_WRITE_B32      12, 16, LDS_XS             ; save wg_max[0..6]
     C4_DS_WRITE_B32      12, 20, LDS_KEY            ; save wg_key[0..6]
-    ; Write wg_max -> scr_pv[t*2048 + tgid*4] AND wg_key -> scr_pi[t*2048 + tgid*4] (CPOL_SC1!)
+    ; Write wg_max -> scr_pv[t*2048 + tgid*4] AND wg_key -> scr_pi[t*2048 + tgid*4] (CPOL_SC1)
     C4_S_LSHL_B32        26, 2, R_IMM(2)
     C4_V_LSHLREV_B32     14, R_IMM(11), V_LANE
     C4_V_ADD_U32         14, 26, 14
@@ -575,7 +575,7 @@ times (256 - 64) db 0
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 27, R_VSRC(16)
     C4_S_LSHR_B32        56, 27, R_IMM(5)
-    C4_S_ADD_U32         56, 56, R_IMM(1)           ; s56 = target_gen = (old1 >> 5) + 1!
+    C4_S_ADD_U32         56, 56, R_IMM(1)           ; s56 = target_gen = (old1 >> 5) + 1
 
     C4_S_AND_B32         27, 27, R_IMM(31)
     C4_S_CMP_EQ_U32      27, R_IMM(31)
@@ -617,7 +617,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .s2_spin
     C4_S_MOV_B64         S_EXEC, 30
 
-    ; Non-leader Wave 0 ONLY (lanes 0..6): load thresh & cut ONCE -> 7-bit surv_mask!
+    ; Non-leader Wave 0 only (lanes 0..6): load thresh & cut ONCE -> 7-bit surv_mask
     C4_V_CMP_GT_U32      R_IMM(7), V_LANE
     C4_S_AND_SAVEEXEC_B64 30, S_VCC
     C4_DS_READ_B32       16, 12, LDS_XS             ; my wg_max[0..6]
@@ -656,10 +656,10 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .done
     C4_S_BRANCH          .stage3
 
-    ; ---- LEADER ONLY (1 WG, all 4 waves): prefetch BOTH tokens' wg_max & bsearch! ----
+    ; ---- leader only (1 WG, all 4 waves): prefetch BOTH tokens' wg_max & bsearch ----
 .s2_leader:
     C4_V_LSHLREV_B32     13, R_IMM(4), V_LANE       ; v13 = lane * 16
-    ; Prefetch Token 0 (t = w) into v[16..23] AND Token 1 (t = w+4, if <7) into v[48..55] IN PARALLEL!
+    ; Prefetch Token 0 (t = w) into v[16..23] AND Token 1 (t = w+4, if <7) into v[48..55] IN PARALLEL
     C4_V_LSHLREV_B32     24, R_IMM(2), V_LANE       ; 4*lane
     C4_S_MOV_B32_LIT     26, 256
     C4_V_ADD_U32         28, 26, 24                 ; 256 + 4*lane
@@ -684,7 +684,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORDX4 20, 13, 50, 1024, CPOL_SC1
     C4_S_MOV_B64         S_EXEC, 30
 
-    ; Overlap Token 1 (t = w+4) loads -> v[48..55] for waves 0, 1, 2!
+    ; Overlap Token 1 (t = w+4) loads -> v[48..55] for waves 0, 1, 2
     C4_S_CMP_LT_U32      24, R_IMM(3)
     C4_S_CBRANCH_SCC0    .s2_pf_done
     C4_S_ADD_U32_LIT     50, 50, 8192               ; +4 * 2048
@@ -711,7 +711,7 @@ times (256 - 64) db 0
 %assign _j (_j + 1)
 %endrep
 
-    ; Batched 8-way s_bcnt1 binary search + early-exit when cnt == 16!
+    ; Batched 8-way s_bcnt1 binary search + early-exit when cnt == 16
     C4_S_MOV_B32         27, R_IMM(0)
     C4_S_MOV_B32_LIT     28, 0x80000000
 .s2_bsearch:
@@ -738,7 +738,7 @@ times (256 - 64) db 0
     C4_S_CMP_LG_U32      28, R_IMM(0)
     C4_S_CBRANCH_SCC1    .s2_bsearch
 
-    ; Rare exact-tie path: load wg_key[t][0..n_wg-1] from scr_pi -> 12-bit bsearch for cut[t]!
+    ; Rare exact-tie path: load wg_key[t][0..n_wg-1] from scr_pi -> 12-bit bsearch for cut[t]
     C4_S_LSHL_B32        29, 25, R_IMM(11)          ; t * 2048
     C4_S_ADD_U32         50, 16, 29
     C4_S_ADDC_U32        51, 17, R_IMM(0)
@@ -804,7 +804,7 @@ times (256 - 64) db 0
 
 .s2_bs_exact16:
     C4_S_MOV_B32         27, 29
-    C4_S_MOV_B32_LIT     34, 8191                   ; accepts all 16 WGs with u >= cand!
+    C4_S_MOV_B32_LIT     34, 8191                   ; accepts all 16 WGs with u >= cand
 
 .s2_cvt_thr:
     C4_S_AND_B32         28, 27, 26
@@ -818,7 +818,7 @@ times (256 - 64) db 0
 .s2_thr_ok:
     C4_V_MOV_B32         34, 35                     ; v34 = exact f32 thresh[t]
 
-    ; Save thresh[t] & cut[t] to global ctr AND LDS_THR / LDS_CUT!
+    ; Save thresh[t] & cut[t] to global ctr AND LDS_THR / LDS_CUT
     C4_S_LSHL_B32        26, 25, R_IMM(2)
     C4_V_MOV_B32         14, 26
     C4_V_MOV_B32         15, 34
@@ -833,7 +833,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         25, 25, R_IMM(4)
     C4_S_CMP_LT_U32      25, R_IMM(7)
     C4_S_CBRANCH_SCC0    .s2_ldr_done
-    ; Copy prefetched Token 1 v[48..55] -> v[16..23] (ZERO memory wait!)
+    ; Copy prefetched Token 1 v[48..55] -> v[16..23] (zero memory wait)
 %assign _k 0
 %rep 8
     C4_V_MOV_B32         (16 + _k), R_VSRC(48 + _k)
@@ -851,7 +851,7 @@ times (256 - 64) db 0
     C4_V_MOV_B32         15, 56
     C4_V_CMP_EQ_U32      R_IMM(0), V_LANE
     C4_S_AND_SAVEEXEC_B64 30, S_VCC
-    C4_GLOBAL_STORE_DWORD 14, 15, 18, 0, CPOL_SC1   ; RELEASE ALL 511 WAITING WGs!
+    C4_GLOBAL_STORE_DWORD 14, 15, 18, 0, CPOL_SC1   ; RELEASE ALL 511 WAITING WGs
     C4_S_MOV_B64         S_EXEC, 30
     ; Compute Leader's own 7-bit surv_mask from LDS_XS / LDS_KEY / LDS_THR / LDS_CUT
     C4_V_CMP_GT_U32      R_IMM(7), V_LANE
@@ -885,12 +885,12 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .done
 
     ; ========================================================================
-    ; STAGE 3 & 4: EXACT 16 Surviving WGs (1-elem fast path!) + On-Demand DWORDX2 Merge!
+    ; STAGE 3 & 4: EXACT 16 Surviving WGs (1-elem fast path) + On-Demand DWORDX2 Merge
     ; ========================================================================
 .stage3:
     C4_V_LSHLREV_B32     71, R_IMM(6), V_LANE       ; v71 = lane * 64
-    C4_S_LSHL_B32        57, 22, R_IMM(6)           ; s57 = n_wg * 64 (strided row_step!)
-    C4_S_LSHL_B32        58, 2,  R_IMM(6)           ; s58 = tgid * 64 (strided base_row!)
+    C4_S_LSHL_B32        57, 22, R_IMM(6)           ; s57 = n_wg * 64 (strided row_step)
+    C4_S_LSHL_B32        58, 2,  R_IMM(6)           ; s58 = tgid * 64 (strided base_row)
     C4_S_LSHL_B32        59, 23, R_IMM(2)           ; s59 = out_stride * 4
     C4_S_MOV_B32_LIT     60, 0x4000
 
@@ -901,7 +901,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .s3_next
 
-    ; Overlap surv_slot[t] atomic (ctr + 0x480 + t*64) with LDS_OUT loads & extraction!
+    ; Overlap surv_slot[t] atomic (ctr + 0x480 + t*64) with LDS_OUT loads & extraction
     C4_S_LSHL_B32        26, 25, R_IMM(6)
     C4_S_ADD_U32_LIT     26, 26, 0x480
     C4_V_MOV_B32         14, 26
@@ -924,7 +924,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Compute strided global_row = tgid*64 + lane + j*(n_wg*64), mask >= M, batch 8-way cnt_ge!
+    ; Compute strided global_row = tgid*64 + lane + j*(n_wg*64), mask >= M, batch 8-way cnt_ge
     C4_V_MOV_B32         38, R_VSRC(10)
     C4_V_MOV_B32         39, R_VSRC(11)
     C4_V_ADD_U32         24, 58, V_LANE
@@ -940,7 +940,7 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32     (24 + _j), R_VSRC(11), (24 + _j)
 %assign _j (_j + 1)
 %endrep
-    ; Batch ALL 8 v_cmp_ge_f32 into s[30..45] before ANY s_bcnt1 (1 stall instead of 8!)
+    ; Batch ALL 8 v_cmp_ge_f32 into s[30..45] before ANY s_bcnt1 (1 stall instead of 8)
 %assign _j 0
 %rep 8
     C4_V_CMP_E64         OP_CMP_GE_F32, (30 + 2 * _j), R_VSRC(16 + _j), R_VSRC(68)
@@ -954,10 +954,10 @@ times (256 - 64) db 0
 %assign _j (_j + 1)
 %endrep
 
-    ; Fast 1-element path (~94% of surviving WGs -> ZERO WAVE64_RED!)
+    ; Fast 1-element path (~94% of surviving WGs -> zero WAVE64_RED)
     C4_S_CMP_EQ_U32      46, R_IMM(1)
     C4_S_CBRANCH_SCC0    .s3_multi
-    ; Find the single hit across j = 0..7 using precomputed masks s[30..45]!
+    ; Find the single hit across j = 0..7 using precomputed masks s[30..45]
 %assign _j 0
 %rep 8
     C4_S_OR_B32          47, (30 + 2 * _j), (31 + 2 * _j)
@@ -1001,7 +1001,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 30
     C4_S_WAITCNT_VMCNT   0
 
-    ; Increment monotonic surv_done[t]; 16th arriver runs on-demand DWORDX2 Stage 4!
+    ; Increment monotonic surv_done[t]; 16th arriver runs on-demand DWORDX2 Stage 4
     C4_S_LSHL_B32        26, 25, R_IMM(6)
     C4_S_ADD_U32_LIT     26, 26, 0x640
     C4_V_MOV_B32         14, 26
@@ -1017,7 +1017,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      27, R_IMM(15)
     C4_S_CBRANCH_SCC0    .s3_next
 
-    ; ---- STAGE 4: Ultra-Fast On-Demand DWORDX2 16->1 Merge (ZERO LDS, 4x fewer SC1 loads!) ----
+    ; ---- STAGE 4: Ultra-Fast On-Demand DWORDX2 16->1 Merge (zero LDS, 4x fewer SC1 loads) ----
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 48, R_VSRC(V_LANE), R_IMM(16)
     C4_S_LSHL_B32        26, 25, R_IMM(10)
     C4_S_ADD_U32         26, 26, 60
@@ -1026,7 +1026,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         52, 16, 26
     C4_S_ADDC_U32        53, 17, R_IMM(0)
 
-    ; Load ONLY elem 0 & elem 1 per list (256 B total vs 2048 B -> 4x less SC1 traffic!)
+    ; Load only elem 0 & elem 1 per list (256 B total vs 2048 B -> 4x less SC1 traffic)
     C4_V_MOV_B32         40, R_VSRC(10)
     C4_V_MOV_B32         41, R_VSRC(10)
     C4_V_MOV_B32         42, R_VSRC(11)
@@ -1041,7 +1041,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32         28, R_IMM(0)
 .s4_round:
     C4_V_MOV_B32         45, R_VSRC(40)
-    C4_ROW16_RED         C4_RED_MAX_F32, 45, 46     ; 4 DPP ops!
+    C4_ROW16_RED         C4_RED_MAX_F32, 45, 46     ; 4 DPP ops
     C4_V_CMP_E64         OP_CMP_EQ_F32, 30, R_VSRC(40), R_VSRC(45)
     C4_S_AND_B64         30, 30, 48
     C4_S_SUB_U32         32, 30, R_IMM(1)
@@ -1058,26 +1058,26 @@ times (256 - 64) db 0
     C4_S_AND_SAVEEXEC_B64 34, 30
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 32, R_VSRC(42)           ; s32 = winning idx
-    ; Shift lookahead -> head (ZERO memory load when lookahead v41 == -inf!)
+    ; Shift lookahead -> head (zero memory load when lookahead v41 == -inf)
     C4_V_MOV_B32         40, R_VSRC(41)
     C4_V_MOV_B32         42, R_VSRC(43)
     C4_V_MOV_B32         41, R_VSRC(10)
     C4_V_MOV_B32         43, R_VSRC(11)
-    ; Only fetch next lookahead if new head (v40) != -inf AND head_off + 4 < 64!
+    ; Only fetch next lookahead if new head (v40) != -inf AND head_off + 4 < 64
     C4_V_ADD_U32         44, R_IMM(4), 44
     C4_V_CMP_E64         C4_OP_CMP_NE_U32, 36, R_VSRC(40), R_VSRC(10)
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 38, R_VSRC(44), R_IMM(64)
     C4_S_AND_B64         36, 36, 38
     C4_S_OR_B32          38, 36, 37
     C4_S_CMP_EQ_U32      38, R_IMM(0)
-    C4_S_CBRANCH_SCC1    .s4_no_fetch               ; TAKEN ~94% OF ROUNDS -> ZERO SC1 LOAD!
+    C4_S_CBRANCH_SCC1    .s4_no_fetch               ; TAKEN ~94% OF ROUNDS -> zero SC1 LOAD
     C4_V_ADD_U32         46, R_VSRC(71), 44
     C4_GLOBAL_LOAD_DWORD 41, 46, 50, 0, CPOL_SC1
     C4_GLOBAL_LOAD_DWORD 43, 46, 52, 0, CPOL_SC1
 .s4_no_fetch:
     C4_S_MOV_B64         S_EXEC, 34
 
-    ; Record (v45=vmax, s32=win_idx) into lane s28 while any rare fetch completes!
+    ; Record (v45=vmax, s32=win_idx) into lane s28 while any rare fetch completes
     C4_V_MOV_B32         46, 32
     C4_V_CMP_EQ_U32      28, V_LANE
     C4_V_CNDMASK_B32     38, R_VSRC(38), 45
@@ -1088,7 +1088,7 @@ times (256 - 64) db 0
     C4_S_CMP_LT_U32      28, R_IMM(16)
     C4_S_CBRANCH_SCC1    .s4_round
 
-    ; Final store -> out_tv/out_ti + t*(out_stride*4) + lane*4 (lanes 0..15, CPOL_SC1!)
+    ; Final store -> out_tv/out_ti + t*(out_stride*4) + lane*4 (lanes 0..15, CPOL_SC1)
     C4_S_MUL_I32         26, 25, 59
     C4_S_ADD_U32         50, 4, 26
     C4_S_ADDC_U32        51, 5, R_IMM(0)

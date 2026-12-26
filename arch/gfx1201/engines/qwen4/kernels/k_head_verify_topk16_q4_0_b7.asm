@@ -2,12 +2,12 @@
 ; qwen4/kernels/k_head_verify_topk16_q4_0_b7.asm - RDNA4 (gfx1201)
 ; 64-CU Parallel Exact Q4_0 Rescore for 2-bit Head Screen (7 slots x 256 cands)
 ;
-; 1 Wave32 per (slot in 0..6, cand in 0..255) = 1,792 Wave32s across 64 CUs!
+; 1 Wave32 per (slot in 0..6, cand in 0..255) = 1,792 Wave32s across 64 CUs
 ;   - Loads row_id = hot_rows[slot * 256 + cand]
-;   - Computes exact Q4_0 x Q8_1 dot over K=2048 (2 blocks/lane, single load wave!)
+;   - Computes exact Q4_0 x Q8_1 dot over K=2048 (2 blocks/lane, single load wave)
 ;   - Lane 0 stores (logit, row_id) at out_{val,idx}[slot * 1024 + cand]
 ;   - Lanes 1..3 pad out_val[slot * 1024 + cand + lane*256] = -2^99 so the
-;     existing DF_KSLOT_TOPK16_S2 reduces all 7 x 1024 -> exact Top-16 in <8 us!
+;     existing DF_KSLOT_TOPK16_S2 reduces all 7 x 1024 -> exact Top-16 in <8 us
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 out_val    (f32[7 * 1024], DF_ST_TOPK_PVAL)
@@ -129,7 +129,7 @@ times (256 - 64) db 0
     R4_V_FMA_F32         24, R_VSRC(24), R_VSRC(6), R_VSRC(7)
     R4_V_FMAC_F32_E32    28, R_VSRC(4), 24          ; v28 = acc0 + acc1
 
-    ; Wave32 sum -> lane 0 has exact logit!
+    ; Wave32 sum -> lane 0 has exact logit
     R4_WAVE32_SUM_F32    28, 29
 
     ; out_val/out_idx base for (slot, cand) = slot * 4096 + cand * 4
@@ -142,7 +142,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
     ; Lanes 0..3 write offsets {0, 1024, 2048, 3072}:
-    ;   lane 0 -> (logit, row_id); lanes 1..3 -> (-2^99, 0) to pad 1024 for TOPK16_S2!
+    ;   lane 0 -> (logit, row_id); lanes 1..3 -> (-2^99, 0) to pad 1024 for TOPK16_S2
     R4_V_CMP_GT_U32_E32  R_IMM(4), 0                ; lane < 4
     R4_S_AND_SAVEEXEC_B32 22, S_VCC_LO
     R4_V_LSHLREV_B32_E32 25, R_IMM(10), 0           ; lane * 1024

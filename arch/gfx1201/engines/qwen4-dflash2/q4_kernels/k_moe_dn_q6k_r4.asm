@@ -2,8 +2,8 @@
 ; qwen4/kernels/k_moe_dn_q6k_r4.asm - RDNA4 (gfx1201) R=4 MoE Down Q6_K (B=4)
 ; High-throughput B=4 kernel (K=512 = 2 super-blocks):
 ;   - R=4 rows/WG -> 512 WGs (8 WGs/CU across 64 CUs)
-;   - 16 lanes/SB -> each lane maps to ONE exact 16-elem scale sub-block!
-;   - ZERO sb_loop AND ZERO half_loop: entire K=512 in ONE pass!
+;   - 16 lanes/SB -> each lane maps to ONE exact 16-elem scale sub-block
+;   - zero sb_loop and zero half_loop: entire K=512 in ONE pass
 ;   - global_load_b128 for Q6_K ql, Q6_K qh, and Q8_1 qx
 ;   - x_q8 & topk_w preloaded ONCE per expert, reused across all 4 rows
 ;   - Double-buffered staggered s_wait_loadcnt 4 across rows R0, R1, R2, R3
@@ -87,7 +87,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      48, 8, 14
     R4_S_ADD_CO_CI_U32   49, 9, R_IMM(0)
 
-    ; Issue x_q8 (2 loads) + R0 (4 loads) + R1 (4 loads) simultaneously!
+    ; Issue x_q8 (2 loads) + R0 (4 loads) + R1 (4 loads) simultaneously
     R4_GLOBAL_LOAD_B32   10, 5, 48, 0               ; dx
     R4_GLOBAL_LOAD_B128  11, 6, 48, 0               ; qx[0..3]
 
@@ -101,7 +101,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_I8    36, 3, 18, 0               ; R1 sc -> B
     R4_GLOBAL_LOAD_U16   37, 4, 18, 0               ; R1 d  -> B
     R4_S_WAIT_KMCNT      0
-    R4_S_WAIT_LOADCNT    4                          ; topk_w + x_q8 + R0 ready!
+    R4_S_WAIT_LOADCNT    4                          ; topk_w + x_q8 + R0 ready
 
     Q6K_DN_R4_COMPUTE    16, 20, 24, 25, (48 + (%1) * 4 + 0)
 
@@ -109,7 +109,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  20, 2, 20, 0
     R4_GLOBAL_LOAD_I8    24, 3, 20, 0
     R4_GLOBAL_LOAD_U16   25, 4, 20, 0
-    R4_S_WAIT_LOADCNT    4                          ; R1 ready!
+    R4_S_WAIT_LOADCNT    4                          ; R1 ready
 
     Q6K_DN_R4_COMPUTE    28, 32, 36, 37, (48 + (%1) * 4 + 1)
 
@@ -117,11 +117,11 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  32, 2, 22, 0
     R4_GLOBAL_LOAD_I8    36, 3, 22, 0
     R4_GLOBAL_LOAD_U16   37, 4, 22, 0
-    R4_S_WAIT_LOADCNT    4                          ; R2 ready!
+    R4_S_WAIT_LOADCNT    4                          ; R2 ready
 
     Q6K_DN_R4_COMPUTE    16, 20, 24, 25, (48 + (%1) * 4 + 2)
 
-    R4_S_WAIT_LOADCNT    0                          ; R3 ready!
+    R4_S_WAIT_LOADCNT    0                          ; R3 ready
 
     Q6K_DN_R4_COMPUTE    28, 32, 36, 37, (48 + (%1) * 4 + 3)
 %%skip_t:
@@ -151,7 +151,7 @@ times (256 - 64) db 0
 %assign _v (_v + 1)
 %endrep
 
-    ; Per-lane static offsets (16 lanes/SB -> each lane = 1 exact 16-elem scale sub-block!)
+    ; Per-lane static offsets (16 lanes/SB -> each lane = 1 exact 16-elem scale sub-block)
     ;   sb = lane >> 4 (0..1), s_idx = lane & 15 (0..15)
     ;   half = s_idx >> 3 (0..1), q_quad = (s_idx >> 1) & 3 (0..3), p = s_idx & 1 (0..1)
     R4_V_LSHRREV_B32_E32 42, R_IMM(4), 0            ; sb (0..1)

@@ -1,8 +1,8 @@
 ; ============================================================================
 ; ergo/kernels/k_ergo_moe_q4_ind.asm - Fast 32-WG GPU-Indirect Dynamic MXFP4 Quant
 ;
-; Only 32 WGs (block_x = 128, 1 WG per 128 elems of 4096) — 8x fewer WGs!
-; Each WG loops slot = 0..7 in scalar, skipping remote experts (-1) in 2 cycles!
+; Only 32 WGs (block_x = 128, 1 WG per 128 elems of 4096) — 8x fewer WGs
+; Each WG loops slot = 0..7 in scalar, skipping remote experts (-1) in 2 cycles
 ;
 ; Kernarg (32B):
 ;   +0x00: u64 out_fp4    (u8[8, 2048])
@@ -21,7 +21,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=fp4, s[6:7]=scale, s[8:9]=x, s[10:11]=rids
     R4_S_WAIT_KMCNT      0
 
-    ; Load all 8 router_ids at once via 1 scalar B256 load -> s[20:27]!
+    ; Load all 8 router_ids at once via 1 scalar B256 load -> s[20:27]
     R4_S_LOAD_B256       20, 10, 0
     R4_S_WAIT_KMCNT      0
 
@@ -30,7 +30,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     14, 0x7FFFFFFF             ; abs mask
     R4_S_MOV_B32_LIT     15, 254
 
-    ; Unrolled 8-slot scalar check (skips remote slots in 2 cycles, ZERO extra WGs!)
+    ; Unrolled 8-slot scalar check (skips remote slots in 2 cycles, zero extra WGs)
 %assign _s 0
 %rep 8
     R4_S_CMP_LT_U32      (20 + _s), R_IMM(64)

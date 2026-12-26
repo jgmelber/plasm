@@ -157,7 +157,7 @@ times (256 - 64) db 0
 %else
     R4_S_CMP_EQ_U32      24, 20
 %endif
-    ; Prefetch x_hidden (v[64..95]) + res_gate_w (v[96..111]) + pre_ffn_w (v[112..127]) behind AG load/poll!
+    ; Prefetch x_hidden (v[64..95]) + res_gate_w (v[96..111]) + pre_ffn_w (v[112..127]) behind AG load/poll
     %assign _pc 0
     %rep 4
     R4_GLOBAL_LOAD_B128  (64 + _pc * 8 + 0), 3, 8,  (_pc * 1024 + 0)
@@ -222,7 +222,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      38, R_IMM(0)
     R4_S_CBRANCH_SCC0    .delay
 
-    ; Clear own AG inbox slot back to 0x80008000 immediately (overlaps with unpack & norm!)
+    ; Clear own AG inbox slot back to 0x80008000 immediately (overlaps with unpack & norm)
     R4_V_MOV_B32_LIT     56, 0x80008000
     R4_V_MOV_B32_LIT     57, 0x80008000
     R4_V_MOV_B32_LIT     58, 0x80008000
@@ -264,7 +264,7 @@ times (256 - 64) db 0
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
     ; --- Phase 2: post_attn_norm + res_gate_attn + store x_hidden + sum_sq_pre ---
-    ; (x_hidden in v[64..95] and res_gate_w in v[96..111] already prefetched behind AG poll!)
+    ; (x_hidden in v[64..95] and res_gate_w in v[96..111] already prefetched behind AG poll)
     R4_V_MOV_B32_E32     4, R_IMM(0)
 
     %assign _c 0
@@ -308,7 +308,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     5, 18, 5
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
-    ; --- Phase 3: pre_ffn_norm (ZC) -> RNE BF16 -> out_bf16 (pre_ffn_w prefetched in v[112..127]!) ---
+    ; --- Phase 3: pre_ffn_norm (ZC) -> RNE BF16 -> out_bf16 (pre_ffn_w prefetched in v[112..127]) ---
     %assign _c 0
     %rep 4
     %assign _j 0

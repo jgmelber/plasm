@@ -2,18 +2,18 @@
 ; serving/kernels/k_cb_qkvg_rope_paged_kv_fp8.asm
 ; Single-Dispatch Ragged Continuous-Batching QKVG Split + Per-Head QK-Norm
 ; + Per-Token RoPE/NoPE + Direct Per-(Token,Head) OCP FP8 E4M3 Paged KV Pool
-; Scatter + Companion F32 Scale Table!
+; Scatter + Companion F32 Scale Table
 ;
 ; Optimized TP4 fast path (n_q == 32, n_kv == 4 -> 72 heads / 8 waves = 9 heads/wave):
 ;   - Hoists all 9 head loads (18 global_load_b32) into v[24..41] behind ONE
 ;     s_wait_loadcnt 0 (V9 -> V1), overlapped with tok_meta, block_table, RoPE
-;     cos/sin, and repack address setup!
+;     cos/sin, and repack address setup
 ;   - Moves block-table scalar load wait (s_wait_kmcnt 0) to first KV use
 ;     (fully overlapped behind V1 + Gate stores + Q RMSNorm/RoPE/stores).
 ;   - Batches 4 Q (+ 1 K on waves 0..3, or + 1 V amax on waves 4..7) wave
 ;     reductions behind ONE s_wait_dscnt 0, uses DPP for KV amax (5 DS waits ->
 ;     1 DS wait, overlapped on K wave with Q RoPE/stores; batched with Q on V
-;     wave), and overlaps FP8 repack bpermutes with scale store + KV addr math!
+;     wave), and overlaps FP8 repack bpermutes with scale store + KV addr math
 ;   - Preserves bit-for-bit identical FP32/FP8 arithmetic & generic fallback
 ;     for all non-(32,4) shapes (including TP8 n_q=16, n_kv=2).
 ;
@@ -73,7 +73,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .tok_ok:
 
-    ; Issue tok_meta[tok] load immediately so it overlaps with base-ptr & constant prep!
+    ; Issue tok_meta[tok] load immediately so it overlaps with base-ptr & constant prep
     R4_S_LSHL_B32        27, 25, R_IMM(3)
     R4_S_ADD_CO_U32      14, 14, 27
     R4_S_ADD_CO_CI_U32   15, 15, R_IMM(0)
@@ -123,7 +123,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      8, 8, 27
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)             ; s[8:9]   = gate_out + (tok*32 + w)*256
 
-    ; Hoist ALL 9 head pairs (18 global_load_b32) BEFORE tok_meta/RoPE/any load wait!
+    ; Hoist ALL 9 head pairs (18 global_load_b32) BEFORE tok_meta/RoPE/any load wait
     %assign _hi 0
     %rep 9
     R4_GLOBAL_LOAD_B32   (24 + _hi * 2),     1, 40, (_hi * 2048)
@@ -132,7 +132,7 @@ times (256 - 64) db 0
     %endrep
 
     ; Wait for tok_meta (s30=seq_pos, s31=req_slot) and immediately issue block_table load
-    ; WITHOUT waiting on kmcnt — defer phys_page wait to first KV use!
+    ; WITHOUT waiting on kmcnt — defer phys_page wait to first KV use
     R4_S_WAIT_KMCNT      0
     R4_S_LSHR_B32        34, 30, R_IMM(4)           ; logical_page
     R4_S_MUL_I32         35, 31, 22                 ; req_slot * max_pages_req
@@ -140,7 +140,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        35, 35, R_IMM(2)
     R4_S_ADD_CO_U32      16, 16, 35
     R4_S_ADD_CO_CI_U32   17, 17, R_IMM(0)
-    R4_S_LOAD_B32        36, 16, 0                  ; s36 = phys_page (in flight until KV store!)
+    R4_S_LOAD_B32        36, 16, 0                  ; s36 = phys_page (in flight until KV store)
 
     ; Precompute bpermute addresses & constants under vector + block_table load latency
     R4_V_AND_B32_E32     16, R_IMM(7), 0
@@ -158,7 +158,7 @@ times (256 - 64) db 0
     R4_V_XOR_B32_E32     23, R_IMM(16), 0
     R4_V_LSHLREV_B32_E32 23, R_IMM(2), 23           ; v23 = (lane ^ 16) * 4 for amax bperm
 
-    ; Precompute RoPE cos (v14) & sin (v15) ONCE if is_full_attn == 0 (still under V1!)
+    ; Precompute RoPE cos (v14) & sin (v15) ONCE if is_full_attn == 0 (still under V1)
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC0    .tp4_no_rope_pre
     R4_V_CVT_F32_U32_E32 12, R_VSRC(0)
@@ -171,7 +171,7 @@ times (256 - 64) db 0
     R4_V_SIN_F32_E32     15, R_VSRC(13)             ; v15 = sin
 .tp4_no_rope_pre:
 
-    ; Single vector load wait for ALL 9 heads (slice 0)!
+    ; Single vector load wait for ALL 9 heads (slice 0)
     R4_S_WAIT_LOADCNT    0
 
     ; Fused Split-K F32 reduction (bit-exact sequential s = 1..split_k-1)
@@ -200,7 +200,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .tp4_sk_lp
 .tp4_sk_done:
 
-    ; Fire all 4 AttnGate stores immediately (h5..h8 -> v[34..41], zero math!)
+    ; Fire all 4 AttnGate stores immediately (h5..h8 -> v[34..41], zero math)
     R4_GLOBAL_STORE_B32  1, 34, 8, 0
     R4_GLOBAL_STORE_B32  1, 35, 8, 128
     R4_GLOBAL_STORE_B32  1, 36, 8, 2048
@@ -245,7 +245,7 @@ times (256 - 64) db 0
     R4_DS_BPERMUTE_B32   10, 22, 5
 
     ; Wave-uniform branch: waves 0..3 own K head (batch 5th RMSNorm bperm);
-    ; waves 4..7 own V head (batch V amax bperm with Q0..Q3!).
+    ; waves 4..7 own V head (batch V amax bperm with Q0..Q3).
     R4_S_CMP_LT_U32      26, R_IMM(4)
     R4_S_CBRANCH_SCC0    .tp4_v_prep
 
@@ -259,7 +259,7 @@ times (256 - 64) db 0
     R4_DS_BPERMUTE_B32   11, 22, 6
     R4_S_WAIT_DSCNT      0                          ; D1: drains Q0..Q3 + K0 sums
 
-    ; Finish K0 RMSNorm + RoPE now so K0 amax bpermute overlaps with Q0..Q3 finish!
+    ; Finish K0 RMSNorm + RoPE now so K0 amax bpermute overlaps with Q0..Q3 finish
     R4_V_ADD_F32_E32     6, R_VSRC(6), 11
     R4_V_READFIRSTLANE_B32 32, 6
     R4_V_MOV_B32_E32     6, 32
@@ -280,7 +280,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     33, R_VSRC(13)
 .tp4_k_rope_done:
 
-    ; Launch K0 amax DPP + bpermute (in flight while Q0..Q3 finish!)
+    ; Launch K0 amax DPP + bpermute (in flight while Q0..Q3 finish)
     R4_V_AND_B32_E32     6, 37, 32
     R4_V_AND_B32_E32     12, 37, 33
     R4_V_MAX_NUM_F32_E32 6, R_VSRC(6), 12
@@ -292,7 +292,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .tp4_q_finish
 
 .tp4_v_prep:
-    ; --- V wave (w = 4..7): batch V0 amax bpermute with Q0..Q3 behind D1! ---
+    ; --- V wave (w = 4..7): batch V0 amax bpermute with Q0..Q3 behind D1 ---
     R4_V_AND_B32_E32     6, 37, 32
     R4_V_AND_B32_E32     12, 37, 33
     R4_V_MAX_NUM_F32_E32 6, R_VSRC(6), 12
@@ -371,7 +371,7 @@ times (256 - 64) db 0
     ; Select K vs V pool pointers (K wave drains its overlapped amax bpermute here)
     R4_S_CMP_LT_U32      26, R_IMM(4)
     R4_S_CBRANCH_SCC0    .tp4_sel_v
-    R4_S_WAIT_DSCNT      0                          ; D2 (K wave only; overlapped with Q0..Q3!)
+    R4_S_WAIT_DSCNT      0                          ; D2 (K wave only; overlapped with Q0..Q3)
     R4_S_MOV_B32         33, 26                     ; kv_h = w
     R4_S_MOV_B32         42, 10                     ; k_pool
     R4_S_MOV_B32         43, 11
@@ -386,7 +386,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         45, 51
 
 .tp4_kv_store:
-    ; Deferred block-table scalar wait at FIRST KV use!
+    ; Deferred block-table scalar wait at FIRST KV use
     R4_S_WAIT_KMCNT      0
     R4_S_MOV_B32_LIT     34, 0xFFFFFFFF
     R4_S_CMP_EQ_U32      36, 34
@@ -406,7 +406,7 @@ times (256 - 64) db 0
     R4_V_CNDMASK_B32_E32 7, R_VSRC(7), 6            ; v7 = inv_scale
 
     ; Scale, HW OCP FP8 E4M3 convert, and launch 4 repack bpermutes EARLY
-    ; so they overlap with scale-store + KV address math!
+    ; so they overlap with scale-store + KV address math
     R4_V_MUL_F32_E32     2, R_VSRC(32), 7
     R4_V_MUL_F32_E32     3, R_VSRC(33), 7
     G1250_V_CVT_PK_FP8_F32_LO 4, 2, 3
@@ -442,7 +442,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      42, 42, 34
     R4_S_ADD_CO_CI_U32   43, 43, R_IMM(0)
 
-    ; Drain 4 repack bpermutes, pack 64B across lanes 0..15, store!
+    ; Drain 4 repack bpermutes, pack 64B across lanes 0..15, store
     R4_S_WAIT_DSCNT      0                          ; D3 (K) / D2 (V)
     R4_V_PERM_B32        8,  R_VSRC(9),  R_VSRC(8),  R_VSRC(20)
     R4_V_PERM_B32        10, R_VSRC(11), R_VSRC(10), R_VSRC(20)

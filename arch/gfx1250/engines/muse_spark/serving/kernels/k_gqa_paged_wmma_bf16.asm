@@ -8,7 +8,7 @@
 ; block_table[req_slot * max_pages_req + ((t >> 4) & page_idx_mask)]
 ; - Supports ragged multi-request batches via tok_meta_ptr[tok] = (seq_pos, req_slot)
 ; - Supports both Full Attention (is_full_attn=1) and SWA window=2048 (is_full_attn=0)
-; with exact 16-aligned page lookup + unaligned SWA lower-bound masking!
+; with exact 16-aligned page lookup + unaligned SWA lower-bound masking
 ; - Preserves 100% of k_gqa_verify_fused_1k_bf16's exact 2-term BF16 WMMA,
 ; double-buffered 2-slot LDS V-transpose, interleaved V_EXP+O-rescale,
 ; and parallel 2-stage LDS merge (SPLITS=8 default, -DSPLITS=16 variant).
@@ -274,7 +274,7 @@ times (256 - 64) db 0
     ; Strides & constants
     R4_S_LSHL_B32        25, 18, R_IMM(7)           ; s25 = kv_stride = kv_heads_pg * 128
     R4_S_LSHL_B32        41, 18, R_IMM(11)          ; s41 = page_bytes = 16 * kv_stride
-    R4_S_LSHL_B32        47, 18, R_IMM(10)          ; s47 = 8 * kv_stride (moved to s46 below!)
+    R4_S_LSHL_B32        47, 18, R_IMM(10)          ; s47 = 8 * kv_stride (moved to s46 below)
     R4_S_MOV_B32_LIT     26, 0x00007FFF
     R4_S_MOV_B32_LIT     27, 0xFFFF0000
     R4_S_MOV_B32_LIT     28, 0x07060302
@@ -288,7 +288,7 @@ times (256 - 64) db 0
     ; Causal & SWA bounds:
     ; t_end = seq_pos + 1 (s23)
     ; t_start_true = is_full_attn ? 0 : max(0, t_end - 2048) (s48)
-    ; t_start_aligned = t_start_true & ~15 (s24) -> guarantees 16-aligned page lookup!
+    ; t_start_aligned = t_start_true & ~15 (s24) -> guarantees 16-aligned page lookup
     R4_S_ADD_CO_U32      23, 46, R_IMM(1)           ; s23 = t_end = seq_pos + 1
     R4_S_MOV_B32         46, 47                     ; s46 = 8 * kv_stride
     R4_S_MOV_B32         48, R_IMM(0)               ; s48 = t_start_true = 0
@@ -308,9 +308,9 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        31, 31, R_IMM(5)
     R4_S_ADD_CO_U32      31, 31, R_IMM(SPLIT_ROUND)
     R4_S_LSHR_B32        31, 31, R_IMM(SPLIT_SHIFT)
-    R4_S_LSHL_B32        31, 31, R_IMM(5)           ; s31 = split_size (multiple of 32!)
+    R4_S_LSHL_B32        31, 31, R_IMM(5)           ; s31 = split_size (multiple of 32)
     R4_S_MUL_I32         30, 3, 31
-    R4_S_ADD_CO_U32      24, 24, 30                 ; s24 = t_cur (16-aligned!)
+    R4_S_ADD_CO_U32      24, 24, 30                 ; s24 = t_cur (16-aligned)
 
     R4_V_MOV_B32_E32     8, 29
     R4_V_MOV_B32_E32     9, R_IMM(0)
@@ -351,7 +351,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  88, 14, 6, 160
     R4_GLOBAL_LOAD_B128  92, 14, 6, 176
 
-    ; Advance k_pool & v_pool base once by kv_h * 128 (invariant across loop!)
+    ; Advance k_pool & v_pool base once by kv_h * 128 (invariant across loop)
     R4_S_LSHL_B32        30, 21, R_IMM(7)
     R4_S_ADD_CO_U32      8,  8,  30
     R4_S_ADD_CO_CI_U32   9,  9,  R_IMM(0)

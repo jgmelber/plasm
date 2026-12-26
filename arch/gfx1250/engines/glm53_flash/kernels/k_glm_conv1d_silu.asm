@@ -6,7 +6,7 @@
 ;   2. Write back st[c, 0..3] = {s0, s1, s2, s3}
 ;   3. Dot with BF16 weight w[c, 0..3]:
 ;      y = s0*w0 + s1*w1 + s2*w2 + s3*w3
-;   4. Apply SiLU: x[c] = y * sigmoid(y) (in-place!)
+;   4. Apply SiLU: x[c] = y * sigmoid(y) (in-place)
 ;
 ; Kernarg (32B):
 ;   +0x00: u64 x_inout   (f32[dim], in-place)
@@ -51,7 +51,7 @@ times (256 - 64) db 0
 
     ; Unpack 4 BF16 weights -> v[14:17]
     R4_V_LSHLREV_B32_E32 14, R_IMM(16), 12
-    R4_V_AND_B32_E32     15, 14, 12                 ; wait: s14 is 0xFFFF0000!
+    R4_V_AND_B32_E32     15, 14, 12                 ; wait: s14 is 0xFFFF0000
     R4_V_LSHLREV_B32_E32 16, R_IMM(16), 13
     R4_V_AND_B32_E32     17, 14, 13
 

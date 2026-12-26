@@ -668,7 +668,7 @@ _start:
     cmp ecx, 8
     jb .ar_ptrs
     mov dword [r14 + 0x48], 128
-    ; Launch on all 8 GPUs simultaneously to test 8-GPU DPX dispatch!
+    ; Launch on all 8 GPUs simultaneously to test 8-GPU DPX dispatch
     xor r12d, r12d
 .ar_gpu_lp:
     cmp r12d, K3_TP_SIZE

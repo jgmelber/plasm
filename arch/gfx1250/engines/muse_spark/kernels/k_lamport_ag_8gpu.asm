@@ -3,7 +3,7 @@
 ; Zero-Barrier 8-GPU Lamport Data-as-Flag Push-Memory AllGather (BF16 Wire)
 ; Target: gfx1250, Wave32
 ;
-; Protocol (3-slot Lamport inbox ring per GPU, ZERO k_xgmi_barrier_8gpu!):
+; Protocol (3-slot Lamport inbox ring per GPU, zero k_xgmi_barrier_8gpu):
 ; Each GPU r = 0..7 owns a 3-slot inbox ring of size 3 * 8 * (B*slice_dim*2)
 ; bytes in XGMI P2P VRAM (kfd_mgpu_alloc_vram_p2p), pre-initialized to
 ; SENT2 = 0x80008000 (two BF16 -0.0 sentinels per dword).

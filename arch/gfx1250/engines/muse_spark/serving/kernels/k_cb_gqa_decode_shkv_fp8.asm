@@ -145,9 +145,9 @@ bits 64
 %endif
 %define P7X_NW (P7X_T * 4)
 %define V_ROW_STRIDE    68                          ; 64B FP8 + 4B bank-pad
-%define V_WAVE_STRIDE   (32 * V_ROW_STRIDE)         ; 2176 B/wave (>= 2112 B epilogue!)
+%define V_WAVE_STRIDE   (32 * V_ROW_STRIDE)         ; 2176 B/wave (>= 2112 B epilogue)
 %define WAVE_LDS        (2 * V_WAVE_STRIDE)         ; 4352 B/wave: V staging; epilogue head A | head B
-%define LDS_BYTES       (4 * WAVE_LDS)              ; 17408 B total (zero barriers!)
+%define LDS_BYTES       (4 * WAVE_LDS)              ; 17408 B total (zero barriers)
 
 %macro G1250_V_READLANE_B32_IMM 3 ; sdst, vsrc, lane_imm (0..31)
     dd (0xD7600000 | ((%1) & 0x7F))
@@ -658,7 +658,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   43, 43, R_IMM(0)
 
     ; FP8 KV strides & constants
-    R4_S_LSHL_B32        25, 18, R_IMM(6)           ; s25 = kv_stride = kv_heads_pg * 64 (also scale_page_stride!)
+    R4_S_LSHL_B32        25, 18, R_IMM(6)           ; s25 = kv_stride = kv_heads_pg * 64 (also scale_page_stride)
     R4_S_LSHL_B32        41, 18, R_IMM(10)          ; s41 = page_bytes = 16 * kv_stride (2048B for TP8)
     R4_S_MOV_B32_LIT     26, 0x43DC0000             ; 440.0f
     R4_S_MOV_B32_LIT     27, 0x3B14F209             ; 1.0f / 440.0f
@@ -949,7 +949,7 @@ times (256 - 64) db 0
 
     R4_S_CMP_EQ_U32      97, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wave_init_done
-    ; Initialize per-wave softmax & O accumulators (m = -1e30f for NaN-free empty-row safety!)
+    ; Initialize per-wave softmax & O accumulators (m = -1e30f for NaN-free empty-row safety)
     R4_V_MOV_B32_LIT     8, 0xF149F2CA              ; m = -1e30f
     R4_V_MOV_B32_E32     9, R_IMM(0)                ; l = 0.0f
     %assign _r 32
@@ -1051,7 +1051,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     15, 26, 15
     R4_V_CNDMASK_B32_E32 15, R_VSRC(15), 11         ; v15 = inv_q_scale
 
-    ; Quantize Q -> FP8 E4M3 in v[16:23] (8 VGPRs!)
+    ; Quantize Q -> FP8 E4M3 in v[16:23] (8 VGPRs)
     %assign _p 0
     %rep 8
     R4_V_MUL_F32_E32     (64 + 4*_p + 0), R_VSRC(64 + 4*_p + 0), 15
@@ -1637,7 +1637,7 @@ times (256 - 64) db 0
     %endrep
 %endif
 
-    ; Sum P (unscaled!) -> update l = l * alpha + l_tile
+    ; Sum P (unscaled) -> update l = l * alpha + l_tile
     R4_V_ADD_F32_E32     14, R_VSRC(64), 65
     R4_V_ADD_F32_E32     15, R_VSRC(66), 67
     R4_V_ADD_F32_E32     11, R_VSRC(68), 69
@@ -1700,7 +1700,7 @@ times (256 - 64) db 0
 %endif
 
 
-    ; Compute per-row pv_max across all 32 keys (Pv >= 0 always!) -> p_scale[0..7] in s[32:39]
+    ; Compute per-row pv_max across all 32 keys (Pv >= 0 always) -> p_scale[0..7] in s[32:39]
     R4_V_MAX_NUM_F32_E32 11, R_VSRC(64), 65
     R4_V_MAX_NUM_F32_E32 14, R_VSRC(66), 67
     R4_V_MAX_NUM_F32_E32 15, R_VSRC(68), 69
@@ -1756,7 +1756,7 @@ times (256 - 64) db 0
     %endrep
 %endif
 
-    ; Quantize Pv -> FP8 E4M3 in v[64:71] (lane_half=0 holds all 32 keys, lane_half=1 zeroed!)
+    ; Quantize Pv -> FP8 E4M3 in v[64:71] (lane_half=0 holds all 32 keys, lane_half=1 zeroed)
 %ifdef P7X_PK
     %assign _r 0
     %rep 4
@@ -1847,7 +1847,7 @@ times (256 - 64) db 0
     PV_ACC_T             56, 96
 %endif
 %else
-    ; Pipelined 4 d-tiles: overlap next PV_LOAD_DT between WMMA and FMAC (hides WMMA RAW + LDS latency!)
+    ; Pipelined 4 d-tiles: overlap next PV_LOAD_DT between WMMA and FMAC (hides WMMA RAW + LDS latency)
     PV_LOAD_DT           0
     R4_S_WAIT_DSCNT      0
     PV_PERM_WMMA

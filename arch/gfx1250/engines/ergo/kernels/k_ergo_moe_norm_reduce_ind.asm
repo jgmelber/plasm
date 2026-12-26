@@ -10,7 +10,7 @@
 ;      - Computes inv_rms = rsqrt(mean(moe_out[slot]^2) + 1e-12) * w
 ;      - Accumulates routed_out[i] += moe_out[slot, i] * inv_rms * exp_out_norm[local_id, i]
 ;
-; Replaces k_ergo_zero_f32 + up to 8 k_ergo_expert_norm_accum launches with ONE launch!
+; Replaces k_ergo_zero_f32 + up to 8 k_ergo_expert_norm_accum launches with ONE launch
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 routed_out   (f32[8192])
@@ -60,10 +60,10 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        20, 19, R_IMM(2)
     R4_S_ADD_CO_U32      26, 10, 20
     R4_S_ADD_CO_CI_U32   27, 11, R_IMM(0)
-    R4_S_LOAD_B32        23, 26, 0                  ; s23 = local_id (s[26:27] even-aligned!)
+    R4_S_LOAD_B32        23, 26, 0                  ; s23 = local_id (s[26:27] even-aligned)
     R4_S_ADD_CO_U32      26, 12, 20
     R4_S_ADD_CO_CI_U32   27, 13, R_IMM(0)
-    R4_S_LOAD_B32        24, 26, 0                  ; s24 = weight_f32 (s[26:27] even-aligned!)
+    R4_S_LOAD_B32        24, 26, 0                  ; s24 = weight_f32 (s[26:27] even-aligned)
     R4_S_WAIT_KMCNT      0
 
     R4_S_CMP_LT_U32      23, R_IMM(64)

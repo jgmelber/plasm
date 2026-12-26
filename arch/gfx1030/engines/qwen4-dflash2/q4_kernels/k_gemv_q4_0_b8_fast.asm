@@ -1,10 +1,10 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q4_0_b8_fast.asm - RDNA4 (gfx1201) 2-Wave b128 B=8 Q4_0
-; block_x = 64 (2 Wave32s): 64 lanes x 1 Q4_0 block (32 elems) = 2048 elems/iter!
-;   - ZERO K-loop for K=2048 (GDN QKVZ, QSA Q/K/V, Shexp G/U)
+; block_x = 64 (2 Wave32s): 64 lanes x 1 Q4_0 block (32 elems) = 2048 elems/iter
+;   - zero K-loop for K=2048 (GDN QKVZ, QSA Q/K/V, Shexp G/U)
 ;   - Only 2 iters for K=4096 (ssm_out, attn_out)
-;   - Reads W_q4_0 ONCE from GDDR6 for all 8 tokens!
-;   - global_load_b128 for weights & Q8_1 activations, 48 VGPRs (max occupancy!)
+;   - Reads W_q4_0 ONCE from GDDR6 for all 8 tokens
+;   - global_load_b128 for weights & Q8_1 activations, 48 VGPRs (max occupancy)
 ;   - 64 bytes LDS (1 barrier at end to combine Wave 0 + Wave 1 for all 8 tokens)
 ;
 ; Kernarg (48B):
@@ -91,7 +91,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
     R4_S_MOV_B32_LIT     27, 0xC1000000             ; -8.0f
 
-    ; 8 accumulators in v[1, 2, 4, 5] (tok 0..3) and v[6, 7, 8, 9] (tok 4..7) -> 48 VGPRs!
+    ; 8 accumulators in v[1, 2, 4, 5] (tok 0..3) and v[6, 7, 8, 9] (tok 4..7) -> 48 VGPRs
     R4_V_MOV_B32_E32     1, R_IMM(0)
     R4_V_MOV_B32_E32     2, R_IMM(0)
     R4_V_MOV_B32_E32     4, R_IMM(0)
@@ -131,7 +131,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     18, 26, 18
     R4_V_AND_B32_E32     19, 26, 19
 
-    ; Double-buffered 2-token streaming over unpacked W!
+    ; Double-buffered 2-token streaming over unpacked W
     Q4_B128_TOK          1, 24, 26, 30
     R4_GLOBAL_LOAD_B64   24, 10, 20, 0              ; tok 2
     R4_GLOBAL_LOAD_B128  26, 10, 20, 8

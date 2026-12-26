@@ -6,8 +6,8 @@
 ;   - Reuses x_f32 across 4 rows (4x less x bandwidth)
 ;   - K >= 256 (multiple of 256): 4 x GLOBAL_LOAD_B128 (8 BF16/lane = 256 K/iter)
 ;     + 2 x GLOBAL_LOAD_B128 for x -> 6 x B128 loads in flight with overlapped
-;     S_WAIT_LOADCNT 3/2/1/0!
-;   - K == 128: 1-shot 4 x GLOBAL_LOAD_B64 + 1 x GLOBAL_LOAD_B128 (zero loop!)
+;     S_WAIT_LOADCNT 3/2/1/0
+;   - K == 128: 1-shot 4 x GLOBAL_LOAD_B64 + 1 x GLOBAL_LOAD_B128 (zero loop)
 ;
 ; Kernarg (32B):
 ;   +0x00: u64 y_out    (f32[N])
@@ -71,7 +71,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 2, R_IMM(5), 0             ; v2 = lane * 32 (8 F32 = 32 B)
 
 .k256_lp:
-    ; Issue 6 x GLOBAL_LOAD_B128 in parallel!
+    ; Issue 6 x GLOBAL_LOAD_B128 in parallel
     R4_GLOBAL_LOAD_B128  8,  2, 6,  0               ; v[8:11]  = x[0..3]
     R4_GLOBAL_LOAD_B128  12, 2, 6,  16              ; v[12:15] = x[4..7]
     R4_GLOBAL_LOAD_B128  16, 1, 8,  0               ; v[16:19] = W0 (8 BF16)
@@ -91,7 +91,7 @@ times (256 - 64) db 0
         %endrep
     %endmacro
 
-    R4_S_WAIT_LOADCNT    0                          ; all 6 B128 loads ready (out-of-order safe!)
+    R4_S_WAIT_LOADCNT    0                          ; all 6 B128 loads ready (out-of-order safe)
     ACC_8BF16            4, 16
     ACC_8BF16            5, 20
     ACC_8BF16            6, 24

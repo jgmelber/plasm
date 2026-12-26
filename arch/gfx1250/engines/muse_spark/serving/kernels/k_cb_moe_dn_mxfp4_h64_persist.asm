@@ -1,9 +1,9 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_dn_mxfp4_h64_persist.asm  (persistent M_TILE=64 MXFP4 down-projection)
 ;   [h64] M_TILE=32 compute on the M_TILE=64 slot layout (Agent C item 3) Persistent Active-Only High-BW Grouped MoE MXFP4 down_proj Kernel
-;   (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64!)
+;   (2x MXFP4 weight reuse per tile -> ~34% less HBM4 weight traffic at c=32/64)
 ;   Target: gfx1250 ( Wave32, 4 waves/WG, N_TILE=128, SCALE_MODE=2, STAGES=3)
-;   100% identical 96B kernarg ABI to k_cb_moe_dn_mxfp4_persist.asm!
+;   100% identical 96B kernarg ABI to k_cb_moe_dn_mxfp4_persist.asm
 ;   [atdm] A via TDM into a WG-shared LDS ring (one s_barrier per K stage + one per item), ds_load A fragments
 ;   Launch: block_x = 128, grid_x = 288 * 128, lds_bytes = 92160, vgprs = 96
 ; ============================================================================

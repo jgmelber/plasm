@@ -20,7 +20,7 @@
 ; - inactive entries (-1, 0.0f) -> slots u_cnt .. 31
 ; - Downstream k_moe_grouped_gu_swiglu_n64_q4, k_moe_grouped_dn_n64, and
 ; k_moe_b8_norm_scatter can launch with num_slots = 16 (or 12) instead of
-; 32 (2x fewer WGs, zero changes to downstream kernels!).
+; 32 (2x fewer WGs, zero changes to downstream kernels).
 ;
 ; Kernarg (32B — 100% drop-in compatible with k_moe_dedup_b8.asm):
 ; +0x00: u64 compact_ids_out (i32[32]: e in 0..u_cnt-1, -1 in u_cnt..31)

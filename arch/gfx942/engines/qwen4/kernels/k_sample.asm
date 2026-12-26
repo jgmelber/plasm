@@ -484,7 +484,7 @@ times (256 - 64) db 0
     C4_V_CMP_E64         C4_OP_CMP_LT_F32, 36, R_VSRC(113), 63
     C4_S_AND_B64         36, 36, S_EXEC
     C4_S_MOV_B32         64, 26
-    C4_S_CBRANCH_SCC1    .store                     ; ACCEPTED! (exact prob min(1, p_d/q_d))
+    C4_S_CBRANCH_SCC1    .store                     ; ACCEPTED (exact prob min(1, p_d/q_d))
 .dfq_reject:
     ; Subtract q(id_r) from p_r for all 16 draft candidates, then clamp max(0, p_r - q_r)
     C4_S_MOV_B32         48, R_IMM(0)
@@ -499,7 +499,7 @@ times (256 - 64) db 0
     C4_S_CMP_LT_U32      48, R_IMM(16)
     C4_S_CBRANCH_SCC1    .dfq_sub
     C4_V_MAX_F32         107, R_IMM(0), 107         ; max(0, p_r - q_r)
-    C4_S_MOV_B32         62, R_IMM(32)              ; rd = none (already subtracted q!)
+    C4_S_MOV_B32         62, R_IMM(32)              ; rd = none (already subtracted q)
     C4_S_BRANCH          .resample
 .no_dfq:
 %endif

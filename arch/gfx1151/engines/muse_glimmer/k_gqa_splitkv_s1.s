@@ -5,12 +5,12 @@
 // ============================================================================
 // arch/gfx1151/engines/muse_glimmer/k_gqa_splitkv_s1.s
 // Native RDNA3.5 (gfx1151) 8-Wave Cooperative BQ=8 Split-KV Flash-GQA Stage 1
-// (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV, 32B-XOR K LDS!)
+// (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV, 32B-XOR K LDS)
 //
 // Accelerates BOTH:
 //   1. Single-slot B=16 DFlash-2 verify (n_splits=16/32 -> 64/128 WGs, 8x KV reuse
-//      instead of 16x unshared scalar reads -> ~2x 16K-128K decode on Strix Halo!)
-//   2. 16K-128K Global Prefill (n_splits=4 -> 512 WGs @ PF_C=512, 0 stragglers!)
+//      instead of 16x unshared scalar reads -> ~2x 16K-128K decode on Strix Halo)
+//   2. 16K-128K Global Prefill (n_splits=4 -> 512 WGs @ PF_C=512, 0 stragglers)
 //
 // Kernarg (64B):
 //   +0x00: u64 O_part       (float[n_splits, B, 32, 128], split_stride = B * 16384 B)
@@ -235,7 +235,7 @@ k_gqa_splitkv_s1:
     s_lshr_b32 s2,  s2, s57                // s2 = base_tgid
 
     s_lshr_b32 s39, s2, 1
-    s_lshl_b32 s39, s39, 3                 // s39 = r0 = (base_tgid >> 1) * 8 (BQ=8!)
+    s_lshl_b32 s39, s39, 3                 // s39 = r0 = (base_tgid >> 1) * 8 (BQ=8)
     s_and_b32  s18, s2, 1                  // s18 = kvh (0 or 1)
 
     v_lshrrev_b32_e32 v144, 5, v0
@@ -739,7 +739,7 @@ k_gqa_splitkv_s1:
     s_cbranch_scc1 .Lfb_loop
 
     // =========================================================================
-    // SPLIT-KV EPILOGUE: store (m, l) to ml_part + unnormalized O to O_part!
+    // SPLIT-KV EPILOGUE: store (m, l) to ml_part + unnormalized O to O_part
     // =========================================================================
 .Lsplit_epilogue:
     v_and_b32_e32     v144, 31, v0

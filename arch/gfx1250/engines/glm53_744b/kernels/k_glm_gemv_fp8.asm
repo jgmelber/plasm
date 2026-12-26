@@ -4,15 +4,15 @@
 ; Computes y[m] = sum_{kb=0..K/128-1} S[(m>>7)*(K>>7) + kb] *
 ;                 dot(e4m3fn(W[m, kb*128..+127]), x[kb*128..+127])
 ;
-; High-bandwidth B=1 microarchitecture (ZERO LDS, native v_cvt_pk_f32_fp8):
+; High-bandwidth B=1 microarchitecture (zero LDS, native v_cvt_pk_f32_fp8):
 ;   - 4 output rows per Wave32 (m = tgid*4 .. m+3), all sharing x_f32 and the
-;     exact same scalar block scale row (since 4 | 128, (m>>7) is identical!).
+;     exact same scalar block scale row (since 4 | 128, (m>>7) is identical).
 ;   - 256 K-elements per iteration (2 FP8 blocks of 128):
 ;       * Lanes 0..15  cover block kb   (8 FP8 bytes/lane = 128 bytes)
 ;       * Lanes 16..31 cover block kb+1 (8 FP8 bytes/lane = 128 bytes)
 ;       * 4 x GLOBAL_LOAD_B64 (1024B of W/wave/iter) + 2 x GLOBAL_LOAD_B128_DEV (x)
 ;       * 1 x S_LOAD_B64 loads both block scales; v_cndmask selects per-lane scale.
-;   - Native hardware v_cvt_pk_f32_fp8_e32 (1 instruction per 2 FP8 weights!).
+;   - Native hardware v_cvt_pk_f32_fp8_e32 (1 instruction per 2 FP8 weights).
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 y_out    (f32[M])

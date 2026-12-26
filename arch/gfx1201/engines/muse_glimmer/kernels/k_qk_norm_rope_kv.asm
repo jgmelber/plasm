@@ -1,9 +1,9 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_qk_norm_rope_kv.asm
-; Per-head QK-RMSNorm (HD=128, eps=1e-5) + conditional NORM RoPE (SWA only!)
-; + Continuous-Batching Multi-Slot F16 KV Cache Store!
+; Per-head QK-RMSNorm (HD=128, eps=1e-5) + conditional NORM RoPE (SWA only)
+; + Continuous-Batching Multi-Slot F16 KV Cache Store
 ;
-; 1 Wave32 (32 lanes, 0 LDS, 0 barriers!) per (row, h):
+; 1 Wave32 (32 lanes, 0 LDS, 0 barriers) per (row, h):
 ;   - Stride 64 WGs per row: row = tgid >> 6, h = tgid & 63 (h >= 34 exits)
 ;   - Reads per-row metadata from row_meta[row] = {u32 pos, u32 slot}
 ;   - h = 0..31  : Q head h inside qkvg[row, 0..4095] (updated in-place, F32)
@@ -11,7 +11,7 @@
 ;                  converted to IEEE-754 RNE FP16 and stored into:
 ;                  K_cache[slot * slot_bytes + cache_slot * 512 + kvh * 256]
 ;                  V_cache[slot * slot_bytes + cache_slot * 512 + kvh * 256]
-;   - 100% batch-invariant & 100% translatable to gfx1151!
+;   - 100% batch-invariant & 100% translatable to gfx1151
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 qkvg         (float[B, 8704], stride 34816 B)
@@ -29,7 +29,7 @@ bits 64
 %include "rdna4_gfx12.inc"
 %include "mg_tp.inc"
 
-; VOP1: v_cvt_f16_f32_e32 vdst, src0 (op=0x0A, identical on gfx12 & gfx11, RNE!)
+; VOP1: v_cvt_f16_f32_e32 vdst, src0 (op=0x0A, identical on gfx12 & gfx11, RNE)
 %macro R4_V_CVT_F16_F32_E32 2
     dd (0x7E001400 | (((%1) & 0xFF) << 17) | ((%2) & 0x1FF))
 %endmacro
@@ -85,7 +85,7 @@ times (256 - 64) db 0
     ; --- KV head kvh = h - 32 (0 or 1) ---
     R4_S_SUB_CO_U32      25, 2, R_IMM(MG_LNQ)       ; kvh
     R4_S_LSHL_B32        26, 25, R_IMM(9)           ; kvh * 512 (F32 input stride)
-    R4_S_LSHL_B32        30, 25, R_IMM(8)           ; kvh * 256 (F16 cache stride!)
+    R4_S_LSHL_B32        30, 25, R_IMM(8)           ; kvh * 256 (F16 cache stride)
 
     ; K_in = qkvg + 16384 + kvh*512; V_in = K_in + 1024
     R4_S_MOV_B32_LIT     27, MG_L_K_OFF
@@ -96,7 +96,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      26, 22, 27
     R4_S_ADD_CO_CI_U32   27, 23, R_IMM(0)           ; s[26:27] = V_in
 
-    ; cache_slot = is_swa ? (cur_pos & 4095) : cur_pos  (4096-entry ring avoids B=16 overwrite!)
+    ; cache_slot = is_swa ? (cur_pos & 4095) : cur_pos  (4096-entry ring avoids B=16 overwrite)
     R4_S_MOV_B32         28, 20
     R4_S_CMP_EQ_U32      18, R_IMM(0)
     R4_S_CBRANCH_SCC1    .slot_ready
@@ -122,7 +122,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   10, 1, 12, 256
     R4_S_WAIT_LOADCNT    0
 
-    ; Pack V to FP16 (RNE) and store to V_cache at lane*4 and 128 + lane*4!
+    ; Pack V to FP16 (RNE) and store to V_cache at lane*4 and 128 + lane*4
     R4_S_MOV_B32_LIT     31, 0xFFFF
     R4_V_CVT_F16_F32_E32 12, R_VSRC(12)
     R4_V_CVT_F16_F32_E32 13, R_VSRC(13)
@@ -165,7 +165,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     7, R_VSRC(7), 12
     R4_V_MUL_F32_E32     7, R_VSRC(7), 11
 
-    ; Apply NORM RoPE ONLY if is_swa != 0
+    ; Apply NORM RoPE only if is_swa != 0
     R4_S_CMP_EQ_U32      18, R_IMM(0)
     R4_S_CBRANCH_SCC1    .store_out
 

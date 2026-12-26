@@ -1047,12 +1047,12 @@ static int test_fp8_gqa_fused(void) {
     *(uint32_t *)(kam + 0x24) = 1;
     kfd_mgpu_enqueue(0, k_mrg[0], kam, M * q_h * 32, 32, 0);
 
-    // 2. Fused single-split (n_splits=0 -> direct out_bf16 with gate in ml_part slot!)
+    // 2. Fused single-split (n_splits=0 -> direct out_bf16 with gate in ml_part slot)
     uint8_t *ka2 = (uint8_t *)alloc_ka(0, 112);
     memcpy(ka2, ka1, 112);
     *(uint64_t *)(ka2 + 0x00) = (uint64_t)out_fus;
     *(uint64_t *)(ka2 + 0x20) = (uint64_t)gate;
-    *(uint32_t *)(ka2 + 0x44) = 0; // fused!
+    *(uint32_t *)(ka2 + 0x44) = 0; // fused
     kfd_mgpu_enqueue(0, k_gqa[0], ka2, n_tiles * kv_h * 256, 256, 17408);
     kfd_mgpu_sync_all();
 
@@ -1080,7 +1080,7 @@ static int test_moe_dn_m32_m16spec(void) {
     void *k_dn[NG];
     load_kern_4("k_cb_moe_dn_mxfp4_m32_persist.bin", k_dn);
 
-    // 4 active slots with valid_rows = 7, 16 (M16 fast path!) and 17, 32 (M32 path!)
+    // 4 active slots with valid_rows = 7, 16 (M16 fast path) and 17, 32 (M32 path)
     const uint32_t n_act = 4, M = 32, N = 4096, K = 4096;
     const uint32_t a_slot_b  = M * (K / 2);
     const uint32_t as_slot_b = M * (K / 32);
@@ -1106,7 +1106,7 @@ static int test_moe_dn_m32_m16spec(void) {
     for (uint32_t s = 0; s < 4; s++) {
         uint32_t e = s & 1;
         eloc_var[s]  = e | (vrs[s] << 8);
-        eloc_full[s] = e | (32u << 8); // forces M32 path for reference comparison!
+        eloc_full[s] = e | (32u << 8); // forces M32 path for reference comparison
     }
     nact_v[0] = n_act;
     memset(C_m16, 0, (size_t)n_act * M * N * 4);
@@ -1165,7 +1165,7 @@ static int test_lamp_ar1hop(void) {
     load_kern_4("k_cb_lamp_ar1hop_8k_f32.bin", k_ar_f32);
     load_kern_4("k_cb_lamp_ar1hop_attn_tail_bf16.bin", k_ar_tail);
 
-    const uint32_t M = 64; // max 1-hop M!
+    const uint32_t M = 64; // max 1-hop M
     void *rs_in[NG], *p2p_a[NG], *out_f32[NG], *xhid[NG], *xbf16[NG], *w1[NG], *w2[NG];
     for (int g = 0; g < NG; g++) {
         rs_in[g]   = kfd_mgpu_alloc_vram_p2p(g, 192ULL << 20);
@@ -1192,7 +1192,7 @@ static int test_lamp_ar1hop(void) {
             for (uint32_t m = 0; m < M; m++)
                 for (uint32_t c = 0; c < 8192; c++) {
                     uint16_t v = f32_to_bf16_rne(0.25f * (float)(g + 1) + 0.01f * sinf((float)(m * 13 + c)));
-                    if ((m + c) % 97 == 0) v = 0x8000u; // test -0.0 sanitization!
+                    if ((m + c) % 97 == 0) v = 0x8000u; // test -0.0 sanitization
                     in[m * 8192 + c] = v;
                 }
         }
@@ -1233,7 +1233,7 @@ static int test_lamp_ar1hop(void) {
                 if (e > 1e-5f) errs++;
             }
         }
-        // Verify EVERY byte written to rs_in[g][slot][p][0..M*16384) was self-cleared back to 0x80008000!
+        // Verify EVERY byte written to rs_in[g][slot][p][0..M*16384) was self-cleared back to 0x80008000
         for (int g = 0; g < NG; g++) {
             uint8_t *base = (uint8_t *)rs_in[g] + slot;
             for (int p = 0; p < NG; p++) {
@@ -1309,7 +1309,7 @@ static int test_lamp_ar1hop(void) {
             for (uint32_t c = 0; c < 8192; c++) {
                 float s = 0.0f;
                 for (int p = 0; p < NG; p++) s += bf16_to_f32(bf16_san(((uint16_t *)p2p_a[p])[m * 8192 + c]));
-                y[c] = s; // 1-hop reduces directly in F32 (no intermediate BF16 quantization!)
+                y[c] = s; // 1-hop reduces directly in F32 (no intermediate BF16 quantization)
                 ssq += y[c] * y[c];
             }
             float irms = 1.0f / sqrtf(ssq / 8192.0f + 1e-8f);

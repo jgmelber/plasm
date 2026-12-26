@@ -130,7 +130,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     6, R_IMM(0)
     R4_DS_LOAD_B32       7, 6, 0
     R4_S_WAIT_DSCNT      0
-    R4_S_BARRIER                                    ; all waves must read LDS[0] before wave 0 overwrites LDS[0]!
+    R4_S_BARRIER                                    ; all waves must read LDS[0] before wave 0 overwrites LDS[0]
     R4_V_MUL_F32_LIT     7, 0x3B800000, 7           ; / 256.0f (1/256 = 0x3B800000)
     R4_V_ADD_F32_LIT     7, 0x358637BD, 7           ; + 1e-6f
     R4_V_RSQ_F32_E32     7, R_VSRC(7)
@@ -142,7 +142,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Threads 64..255: pass through untouched!
+    ; Threads 64..255: pass through untouched
     R4_V_CMP_LE_U32_E32  R_IMM(64), 0               ; vcc_lo = (64 <= d)
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .skip_pass

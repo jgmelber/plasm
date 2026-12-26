@@ -3,11 +3,11 @@
 ; TRUE Single-Read B=8 MoE Gate+Up+SwiGLU + Inline Q8_1 Quant (Q4_K)
 ; 48 VGPRs, 1024 B LDS, block_x = 256 (8 Wave32s x 4 rows = 32 contiguous rows)
 ;
-; Eliminates FP32 ACT_EXP_GATE global writes + 40 k_quant_q8_1 dispatches + 40 barriers!
+; Eliminates FP32 ACT_EXP_GATE global writes + 40 k_quant_q8_1 dispatches + 40 barriers
 ;   - Each WG owns (u = tgid >> 4, blk = tgid & 15) -> 32 contiguous rows [blk*32..blk*32+31]
 ;   - 8 Wave32s each compute 4 rows using 100%-coalesced b128 single-read Q4_K loads
 ;   - Lane 0 of each wave writes SwiGLU(g, u) to LDS[tok * 128 + local_row * 4] (1024 B)
-;   - After 1 WG barrier, Wave 0 runs WAVE32_QUANT_Q8_1 per active token directly to ACT_EXP_G_Q8!
+;   - After 1 WG barrier, Wave 0 runs WAVE32_QUANT_Q8_1 per active token directly to ACT_EXP_G_Q8
 ;
 ; Same 64-byte kernarg ABI as k_moe_gu_q4k_b8_sr.asm (arg0 = out_q8_1 instead of out_f32).
 ; Launch: block_x = 256, grid_x = 64 * 16 * 256, lds_bytes = 1024
@@ -343,7 +343,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Only Wave 0 quantizes & stores Q8_1 blocks for all active tokens!
+    ; Only Wave 0 quantizes & stores Q8_1 blocks for all active tokens
     R4_S_CMP_EQ_U32      46, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wave0_quant
     R4_S_ENDPGM

@@ -4,14 +4,14 @@
 ;
 ; Two modes in one binary (selected by ring_end):
 ;   Pass 1 (ring_end != 0xFFFFFFFF): Split-KV S=8, grid_x = (B * 16 * 8) * 32
-;     - 1,024 Wave32s (16 waves/CU on R9700!), 0 LDS, 0 WG barriers!
+;     - 1,024 Wave32s (16 waves/CU on R9700), 0 LDS, 0 WG barriers
 ;     - split = tgid & 7, qh = tgid >> 3 (tok = qh >> 4, h = qh & 15)
-;     - Strided k_idx = split, split+8, ... < total_keys (<= 256 iters/wave!)
+;     - Strided k_idx = split, split+8, ... < total_keys (<= 256 iters/wave)
 ;     - Writes unnormalized acc[128] -> out_f32 (PACC[tgid]) and [m, l] -> out_q8 (PML[tgid])
 ;   Pass 2 (ring_end == 0xFFFFFFFF): Combine 8 splits, grid_x = (B * 16) * 32
 ;     - Reads PACC from K_ring (s[14:15]) and PML from V_ring (s[16:17])
 ;     - Exact log-sum-exp merge over s=0..7 (skips l_s==0), divides by l_tot
-;     - Writes optional out_f32 and/or 4x inline WAVE32_QUANT_Q8_1 to out_q8!
+;     - Writes optional out_f32 and/or 4x inline WAVE32_QUANT_Q8_1 to out_q8
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 out_f32    (Pass1: PACC; Pass2: optional f32 out)
@@ -22,7 +22,7 @@
 ;   +0x28: u64 K_ring     (Pass1: K_ring; Pass2: PACC)
 ;   +0x30: u64 V_ring     (Pass1: V_ring; Pass2: PML)
 ;   +0x38: u32 ring_begin
-;   +0x3C: u32 ring_end   (0xFFFFFFFF => Pass 2 Combine!)
+;   +0x3C: u32 ring_end   (0xFFFFFFFF => Pass 2 Combine)
 ; Launch: block_x = 32, lds_bytes = 0, 32 VGPRs
 ; ============================================================================
 bits 64

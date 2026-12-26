@@ -7,14 +7,14 @@
 ; Key optimizations:
 ; 1. 64-WG 2Q-per-Wave register-shared KV (B=8 TP8 -> 64 WGs, B=16 TP8 -> 128 WGs):
 ; - Each Wave32 holds 2 Q heads sharing 1 kv_h -> 2x fewer KV global loads
-; and 2x fewer BF16 unpacks, balancing L2/TCP bandwidth and CU compute!
-; - ZERO inner-loop S_BARRIERs; 2-bank software-pipelined 4-token KV prefetch!
-; - Overlaps Head 0 DS_BPERMUTE latency with Head 1 dot+DPP compute!
+; and 2x fewer BF16 unpacks, balancing L2/TCP bandwidth and CU compute
+; - zero inner-loop S_BARRIERs; 2-bank software-pipelined 4-token KV prefetch
+; - Overlaps Head 0 DS_BPERMUTE latency with Head 1 dot+DPP compute
 ; 2. 1-Pass Fused 2-Stage Parallel LDS Tree Merge (4.5 KiB @ sp8, 8.75 KiB @ sp16):
-; - Stage 1: Waves 0..7 merge 2 heads x 4 groups in parallel!
-; - Stage 2: Waves 0..1 finalize both heads (O-Norm + sigmoid + RNE BF16) in parallel!
+; - Stage 1: Waves 0..7 merge 2 heads x 4 groups in parallel
+; - Stage 2: Waves 0..1 finalize both heads (O-Norm + sigmoid + RNE BF16) in parallel
 ; 3. Completely DELETES #4 k_gqa_splitkv_merge_bf16_w8g, ws.sk_partials traffic, and
-; 62 AQL bar=1 dispatches/step!
+; 62 AQL bar=1 dispatches/step
 ;
 ; Build variants (default SPLITS=16, override with -DSPLITS=8):
 ; SPLITS=8: block_x = 256, grid_x = (B * (q_heads_pg / 2)) * 256, lds_bytes = 4608
@@ -83,7 +83,7 @@ bits 64
 %endmacro
 
 ; Full 4-token step across BOTH Q heads sharing unpacked K0..K3 and V0..V3,
-; overlapping Head 0 DS_BPERMUTE with Head 1 dot+DPP!
+; overlapping Head 0 DS_BPERMUTE with Head 1 dot+DPP
 %macro KV_BATCH4_2Q 2 ; k_base, v_base
     ; 1. Unpack K0..K3 ONCE into v[35:42]
     R4_V_LSHLREV_B32_E32 35, R_IMM(16), (%1)+0
@@ -127,7 +127,7 @@ bits 64
     R4_DS_BPERMUTE_B32   49, 18, 45
     R4_DS_BPERMUTE_B32   50, 18, 46
 
-    ; 3. Head 1 dot + 4-way DPP -> v[51:54] (COMPLETELY hides Head 0 DS_BPERMUTE latency!)
+    ; 3. Head 1 dot + 4-way DPP -> v[51:54] (completely hides Head 0 DS_BPERMUTE latency)
     R4_V_MUL_F32_E32     51, R_VSRC(8), 35
     R4_V_FMAC_F32_E32    51, R_VSRC(9), 36
     R4_V_MUL_F32_E32     52, R_VSRC(8), 37
@@ -154,7 +154,7 @@ bits 64
     R4_V_ADD_F32_DPP     53, 53, 53, 0x0168
     R4_V_ADD_F32_DPP     54, 54, 54, 0x0168
 
-    ; Finish Head 0 scores (bpermutes already ready!)
+    ; Finish Head 0 scores (bpermutes already ready)
     R4_S_WAIT_DSCNT      0
     R4_V_ADD_F32_E32     43, R_VSRC(43), 47
     R4_V_ADD_F32_E32     44, R_VSRC(44), 48
@@ -171,8 +171,8 @@ bits 64
     R4_DS_BPERMUTE_B32   49, 18, 53
     R4_DS_BPERMUTE_B32   50, 18, 54
 
-    ; 4. Head 0 m_new + 5x V_SUB + 5x V_EXP_F32 INTERLEAVED with V0..V3 unpack!
-    ; (Simultaneously hides Head 1 DS_BPERMUTE latency AND Head 0 V_EXP_F32 trans latency!)
+    ; 4. Head 0 m_new + 5x V_SUB + 5x V_EXP_F32 INTERLEAVED with V0..V3 unpack
+    ; (Simultaneously hides Head 1 DS_BPERMUTE latency AND Head 0 V_EXP_F32 trans latency)
     R4_V_MAX_NUM_F32_E32 43, 40, 6
     R4_V_MAX_NUM_F32_E32 43, 41, 43
     R4_V_MAX_NUM_F32_E32 43, 42, 43
@@ -191,7 +191,7 @@ bits 64
     R4_V_LSHLREV_B32_E32 39, R_IMM(16), (%2)+2
     R4_V_AND_B32_E32     40, 31, (%2)+2
 
-    ; Wait for Head 1 DS_BPERMUTE (already ready!) and finish Head 1 scores -> s[44:47]
+    ; Wait for Head 1 DS_BPERMUTE (already ready) and finish Head 1 scores -> s[44:47]
     R4_S_WAIT_DSCNT      0
     R4_V_ADD_F32_E32     51, R_VSRC(51), 47
     R4_V_ADD_F32_E32     52, R_VSRC(52), 48
@@ -210,7 +210,7 @@ bits 64
     R4_V_AND_B32_E32     42, 31, (%2)+3
     R4_V_EXP_F32_E32     48, R_VSRC(48)             ; p0_3
 
-    ; 5. Head 1 m_new + subs + 5x V_EXP_F32 interleaved with Head 0 rescale + V-FMA!
+    ; 5. Head 1 m_new + subs + 5x V_EXP_F32 interleaved with Head 0 rescale + V-FMA
     R4_V_MAX_NUM_F32_E32 51, 44, 12
     R4_V_MAX_NUM_F32_E32 51, 45, 51
     R4_V_MAX_NUM_F32_E32 51, 46, 51
@@ -296,7 +296,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
 
     ; head_idx0 = tgid * 2; decompose -> (tok = s20, q_h0 = s21)
-    R4_S_LSHL_B32        28, 2, R_IMM(1)            ; s28 = head_idx0 (preserved!)
+    R4_S_LSHL_B32        28, 2, R_IMM(1)            ; s28 = head_idx0 (preserved)
     R4_S_MOV_B32         20, R_IMM(0)
     R4_S_MOV_B32         21, 28
 .div_lp:
@@ -314,7 +314,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .tok_ok:
 
-    R4_S_LSHR_B32        22, 21, R_IMM(3)           ; s22 = kv_h (shared by both Q heads!)
+    R4_S_LSHR_B32        22, 21, R_IMM(3)           ; s22 = kv_h (shared by both Q heads)
     R4_S_LSHL_B32        19, 18, R_IMM(7)           ; s19 = kv_stride
     R4_S_LSHL_B32        27, 18, R_IMM(9)           ; s27 = 4 * kv_stride
 
@@ -396,7 +396,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     8,  33, 8
     R4_V_MUL_F32_E32     9,  33, 9
 
-    ; --- Software-Pipelined 2-Bank 4-Token KV Loop (2 Q heads share 1 KV load!) ---
+    ; --- Software-Pipelined 2-Bank 4-Token KV Loop (2 Q heads share 1 KV load) ---
     R4_S_CMP_EQ_U32      25, R_IMM(0)
     R4_S_CBRANCH_SCC1    .tail
 
@@ -453,7 +453,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .tail_lp
 
     ; ========================================================================
-    ; Fused 2-Stage Parallel LDS Tree Merge (BOTH Q heads in parallel!)
+    ; Fused 2-Stage Parallel LDS Tree Merge (BOTH Q heads in parallel)
     ; ========================================================================
 .split_store:
     R4_S_MOV_B32_LIT     33, SLOT_STRIDE
@@ -478,7 +478,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Stage 1: Waves 0..7 merge 2 heads x 4 groups in parallel!
+    ; Stage 1: Waves 0..7 merge 2 heads x 4 groups in parallel
     R4_S_CMP_LT_U32      3, R_IMM(8)
     R4_S_CBRANCH_SCC0    .stage2_bar
 
@@ -532,8 +532,8 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      37, R_IMM(GROUP_SZ)
     R4_S_CBRANCH_SCC1    .merge1_lp
 
-    ; Waves with g==0 (wave 0 for h=0, wave 4 for h=1) keep group 0 in (v4,v5,v6,v7)!
-    ; Only waves with g!=0 store to LDS!
+    ; Waves with g==0 (wave 0 for h=0, wave 4 for h=1) keep group 0 in (v4,v5,v6,v7)
+    ; Only waves with g!=0 store to LDS
     R4_S_AND_B32         32, 3, R_IMM(3)
     R4_S_CMP_EQ_U32      32, R_IMM(0)
     R4_S_CBRANCH_SCC1    .stage2_bar
@@ -553,8 +553,8 @@ times (256 - 64) db 0
 
 .stage2_bar:
     R4_S_BARRIER
-    ; Stage 2: Wave 0 (h=0) and Wave 4 (h=1) finalize both heads in parallel!
-    ; They already hold g=0 in (v4, v5, v6, v7), so only merge g=1, 2, 3!
+    ; Stage 2: Wave 0 (h=0) and Wave 4 (h=1) finalize both heads in parallel
+    ; They already hold g=0 in (v4, v5, v6, v7), so only merge g=1, 2, 3
     R4_S_CMP_LT_U32      3, R_IMM(8)
     R4_S_CBRANCH_SCC0    .exit_early
     R4_S_AND_B32         32, 3, R_IMM(3)
@@ -576,7 +576,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     34, HEAD_LDS_STRIDE
     R4_S_MUL_I32         29, 30, 34                 ; h * HEAD_LDS_STRIDE
     R4_S_MOV_B32_LIT     33, GROUP_STRIDE
-    R4_S_ADD_CO_U32      29, 29, 33                 ; start at g = 1!
+    R4_S_ADD_CO_U32      29, 29, 33                 ; start at g = 1
     R4_V_MOV_B32_E32     16, 29
     R4_V_ADD_NC_U32_E32  17, 29, 1
     R4_S_MOV_B32         37, R_IMM(1)

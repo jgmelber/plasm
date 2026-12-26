@@ -1,10 +1,10 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_iq4xs_r4.asm - RDNA4 (gfx1201) R=4 MoE Gate+Up+SwiGLU IQ4_XS
 ; High-throughput B=4 (up to B=6) kernel:
-;   - R=4 rows/WG, 8 lanes/SB (each lane = 1 full 32-elem sub-block b=0..7!)
-;   - 4 SBs (1024 elems) per Wave32 in ONE pass (only 2 iters for K=2048!)
+;   - R=4 rows/WG, 8 lanes/SB (each lane = 1 full 32-elem sub-block b=0..7)
+;   - 4 SBs (1024 elems) per Wave32 in ONE pass (only 2 iters for K=2048)
 ;   - global_load_b128 for IQ4_XS qs and Q8_1 qx_lo/qx_hi; b64 for IQ4_XS hdr
-;   - 8x dot4 accumulated into 1 i32 per 32-elem sub-block (1 cvt + 1 fmac!)
+;   - 8x dot4 accumulated into 1 i32 per 32-elem sub-block (1 cvt + 1 fmac)
 ;   - Double-buffered staggered s_wait_loadcnt 2 across G0,U0,G1,U1,G2,U2,G3,U3
 ;   - 48 VGPRs (16 waves/SIMD max occupancy, 0 LDS)
 ;

@@ -103,7 +103,7 @@ def test_rmsnorm_gemma(kfd):
 def test_gemv_mxfp8(kfd):
     rng = np.random.default_rng(3)
     M, K = 8, 256
-    # Generate non-NaN FP8 bytes (including subnormals 0x00..0x07 and 0x80..0x87!)
+    # Generate non-NaN FP8 bytes (including subnormals 0x00..0x07 and 0x80..0x87)
     W = rng.integers(0, 255, size=(M, K), dtype=np.uint8)
     W = np.where((W & 0x7F) == 0x7F, 0x7E, W).astype(np.uint8)
     S = rng.integers(120, 134, size=(M, K // 32), dtype=np.uint8)
@@ -275,7 +275,7 @@ def test_qk_norm_rope_kv_and_gqa(kfd):
     np.testing.assert_allclose(kck_got[pos], k_ref, atol=2e-5, rtol=2e-5)
     np.testing.assert_allclose(kcv_got[pos], v.astype(np.float64), atol=0.0, rtol=0.0)
 
-    # Now test GQA decode over 0..pos!
+    # Now test GQA decode over 0..pos
     kg = kfd.load_kernel(BIN_DIR / "k_gqa_decode.bin")
     out_b = kfd.alloc(n_q * hd * 4)
     gqa_args = (out_b.va, q_b.va, kck_b.va, kcv_b.va, pos, n_q, n_kv)
@@ -583,7 +583,7 @@ def test_lamport_ar_8gpu_res(kfd):
     inbox_bytes = 3 * slot_bytes
     res = rng.standard_normal(N).astype(np.float32)
     parts = [rng.standard_normal(N).astype(np.float32) for _ in range(ranks)]
-    parts[0][0] = np.float32(-0.0)  # exercise -0.0f sentinel sanitization!
+    parts[0][0] = np.float32(-0.0)  # exercise -0.0f sentinel sanitization
     ref = res.astype(np.float64) + sum(p.astype(np.float64) for p in parts)
 
     # Allocate simulated peer inboxes initialized to SENT = 0x80000000

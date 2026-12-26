@@ -4,7 +4,7 @@
 ; Target: gfx1250, Wave32
 ;
 ; Computes: out_f32[i] = res_f32[i] + sum_{rank} in_local_r[i]
-; Exact F32 precision (ZERO BF16 wire rounding loss) using 3-slot Lamport
+; Exact F32 precision (zero BF16 wire rounding loss) using 3-slot Lamport
 ; inbox ring in XGMI P2P VRAM (kfd_mgpu_alloc_vram_p2p), pre-initialized to
 ; SENT = 0x80000000 (-0.0f).
 ;
@@ -116,7 +116,7 @@ times (256 - 64) db 0
 %endif
     R4_S_WAIT_KMCNT      0
 
-    ; Check optional RMSNorm BEFORE advancing norm_out by row offset!
+    ; Check optional RMSNorm BEFORE advancing norm_out by row offset
     R4_S_OR_B32          46, 18, 19
 
 %ifdef MM_T4_PAGED
@@ -398,7 +398,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 35
     R4_S_BARRIER
 
-    ; Load all 8 wave partials via two B128 loads; check bit 31 across all 8 waves uniformly!
+    ; Load all 8 wave partials via two B128 loads; check bit 31 across all 8 waves uniformly
     R4_V_MOV_B32_E32     10, R_IMM(0)
     R4_DS_LOAD_B128      4,  10, 0
     R4_DS_LOAD_B128      8,  10, 16
@@ -430,7 +430,7 @@ times (256 - 64) db 0
     R4_V_FMA_F32         3, R_VSRC(4), R_VSRC(5), 42
     R4_V_RSQ_F32_E32     3, R_VSRC(3)
 
-    ; Normalize all 6 iterations from VGPRs (ZERO global loads!) -> BF16 norm_out
+    ; Normalize all 6 iterations from VGPRs (zero global loads) -> BF16 norm_out
     R4_S_MOV_B32_LIT     36, 0xFFFF0000
     %assign _ni 0
     %rep 6
@@ -522,7 +522,7 @@ times (256 - 64) db 0
 %else
     ACT_LOAD4 4, 1, 8, 0
 %endif
-    R4_GLOBAL_LOAD_B128  8, 1, 6, 0                 ; v[8:11] = res (acc init!)
+    R4_GLOBAL_LOAD_B128  8, 1, 6, 0                 ; v[8:11] = res (acc init)
 
     ; msg_bytes = N * 4; push_off = cur_slot_bytes + my_rank * msg_bytes + f32_byte_off
     R4_S_LSHL_B32        33, 26, R_IMM(2)           ; s33 = msg_bytes = N * 4

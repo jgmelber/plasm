@@ -8,7 +8,7 @@
 ;   +0x20: u64 gate +0x28: u32 seq_len (base; token tok uses seq_len + tok)
 ;   +0x2C: f32 scale
 ;   +0x30: u64 ws   (was out_q8, unused): workspace, >= 0x8000 + B*2*32*8 KiB.
-;          ws[0 .. 4*B*2) = u32 counters, must be ZERO before the first launch
+;          ws[0 .. 4*B*2) = u32 counters, must be zero before the first launch
 ;          (the kernel leaves them zero again: atomic_inc wraps).
 ; Launch: block_x = 512, grid_x = B * 2 * 32 * 512 (B * 32768), lds = 40960.
 ;
@@ -157,7 +157,7 @@ times (256 - 64) db 0
     C4_S_SUB_U32         52, 14, 52                 ; tail = L - 4*V (0..5)
     C4_S_ADD_U32         46, 52, R_IMM(64)          ; 64 + tail for WG 31
     C4_S_CMP_EQ_U32      18, R_IMM(31)
-    C4_S_CSELECT_B32     46, 46, R_IMM(64)          ; WGs 0..30: 64 keys (1 sub-chunk!)
+    C4_S_CSELECT_B32     46, 46, R_IMM(64)          ; WGs 0..30: 64 keys (1 sub-chunk)
     C4_S_MOV_B32         48, R_IMM(0)               ; first sub-chunk
     C4_S_BRANCH          .idx_setup_done
 .idx_dense_setup:
@@ -264,7 +264,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD 62, 2, 50, 512, 0          ; blk_id
     C4_S_WAITCNT         0, 0
     C4_V_LSHL_ADD_U32    3, R_VSRC(62), R_IMM(2), R_VSRC(3) ; actual_key = blk_id*4 + sk
-    C4_V_AND_B32         2, R_IMM(3), 1             ; restore v2 = lane & 3 for v55 below!
+    C4_V_AND_B32         2, R_IMM(3), 1             ; restore v2 = lane & 3 for v55 below
 .idx_k_dense:
 %endif
     C4_V_LSHL_ADD_U32    54, R_VSRC(3), R_IMM(11), R_VSRC(57)   ; v54 = K offset
@@ -721,7 +721,7 @@ times (256 - 64) db 0
 %ifdef IDX
     C4_S_CMP_EQ_U32      55, R_IMM(0)
     C4_S_CBRANCH_SCC1    .idx_next_dense
-    ; WG 31 transitioning from gathered sub-chunk 0 to contiguous tail keys 4*V .. L-1!
+    ; WG 31 transitioning from gathered sub-chunk 0 to contiguous tail keys 4*V .. L-1
     C4_S_MOV_B32         55, R_IMM(0)
     C4_S_LSHL_B32        33, 49, R_IMM(12)          ; (4 * V) * 1024 bytes
     C4_S_ADD_U32         8, 8, 33

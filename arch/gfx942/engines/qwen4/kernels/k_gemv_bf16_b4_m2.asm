@@ -3,14 +3,14 @@
 ; Resident-X PIPE=3 packed f32 FMA BF16 Fused GEMV (qkvz + ssm_ba, B = 1..4).
 ;
 ; Native B=4 upgrade (replaces 2-dispatch BFX_CC2 + BFX_B4 AND beats MFMA):
-;   1. Register-resident B=4 X fits in ONLY 16 VGPRs (v32..v47): ZERO W-LDS
-;      staging, ZERO K-loop barriers, 100% compute efficiency on B=4!
+;   1. Register-resident B=4 X fits in only 16 VGPRs (v32..v47): zero W-LDS
+;      staging, zero K-loop barriers, 100% compute efficiency on B=4
 ;   2. PIPE=3 double/triple-buffered RG=4 W prefetch (12 dwordx4 W loads in
-;      flight, cold-HBM g=0..2 overlapped with X preload!), NVGPR=100,
-;      LDS = 4,096 B (17x smaller than MFMA's 70,656 B!).
+;      flight, cold-HBM g=0..2 overlapped with X preload), NVGPR=100,
+;      LDS = 4,096 B (17x smaller than MFMA's 70,656 B).
 ;   3. Zero-overhead single-barrier M2 (ssm_ba, 64 rows) fusion: 64 XCD-
 ;      balanced WGs ((tgid & 3) == 0 -> 8 WGs/XCD) each compute 1 row of W2
-;      overlapped with M1's final reduction and sharing M1's SINGLE s_barrier!
+;      overlapped with M1's final reduction and sharing M1's SINGLE s_barrier
 ;      General persistent fallback handles arbitrary M1, M2, n_wg, n_tok=1..4.
 ;
 ; Compile-time parameters:
@@ -56,14 +56,14 @@ bits 64
 %define W_CPOL      CPOL_NT
 %endif
 
-%define TILE_M      48                  ; 12288 / 256 = 48 rows/WG (exact!)
+%define TILE_M      48                  ; 12288 / 256 = 48 rows/WG (exact)
 %define N_GRP       12                  ; 48 / 4 = 12 4-row groups
 %define ROW_STRIDE  20                  ; 5 dwords (4 tokens + 1 pad, bank-conflict-free)
 %define W_SLICE     (TILE_M * ROW_STRIDE) ; 960 B/wave
 %define L_M2        (4 * W_SLICE)       ; 3,840 B (4 waves x 4 tokens x 4 B = 64 B -> 3904 B)
 %define LDS_SZ      4096
 
-; ---- VGPR allocation (96 VGPRs -> 5 WGs/CU max!) ----
+; ---- VGPR allocation (96 VGPRs -> 5 WGs/CU max) ----
 %define V_TID       0
 %define V_LANE      1
 %define V_LOFF      2                   ; lane * 16 (W / BF16-X byte offset)
@@ -149,7 +149,7 @@ times (256 - 64) db 0
 %assign %%d (%%d + 1)
 %endrep
     C4_HAZ_DOT
-    ; 64-lane sum of 4 values (v16..v19) -> lane 0 gets v16..v19!
+    ; 64-lane sum of 4 values (v16..v19) -> lane 0 gets v16..v19
 %assign %%t 0
 %rep 4
     C4_WAVE64_SUM_F32    (V_ACC + %%t), (V_TMP + 3)
@@ -185,7 +185,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; PROLOGUE: load kernargs + overlap cold-HBM W prefetch with X preload!
+; PROLOGUE: load kernargs + overlap cold-HBM W prefetch with X preload
 ; ============================================================================
     C4_S_LOAD_DWORDX8    4,  0, 0                   ; s[4:5]=Y1, s[6:7]=W1, s[8:9]=X
     C4_S_LOAD_DWORDX8    12, 0, 32                  ; s12=M1, s13=K, s14=n_tok, s15=ldx, s16=ldy1
@@ -217,7 +217,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        37, 7, R_IMM(0)
     C4_S_SUB_U32         39, 12, R_IMM(1)           ; s39 = M1 - 1
 
-    ; Determine if M2 fast-fused mode applies (WG-uniform!):
+    ; Determine if M2 fast-fused mode applies (WG-uniform):
     ; M2 > 0 && M2 <= 64 && n_wg >= 64 && M1 >= n_wg * TILE_M
     ; s35 = 1 if WG-uniform fast-fused M2 is active, else 0
     ; s38 = m2_fused_row (0..63 if this WG owns a fused M2 row on tile 0, else 0xFFFFFFFF)
@@ -234,7 +234,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .m2_chk_done
     C4_S_MOV_B32         35, R_IMM(1)
 %if XCD_BAL
-    ; 64 XCD-balanced WGs: (tgid & 3) == 0 -> m2_row = tgid >> 2 (8 WGs per XCD!)
+    ; 64 XCD-balanced WGs: (tgid & 3) == 0 -> m2_row = tgid >> 2 (8 WGs per XCD)
     C4_S_AND_B32         52, 2, R_IMM(3)
     C4_S_CMP_EQ_U32      52, R_IMM(0)
     C4_S_CBRANCH_SCC0    .m2_chk_done
@@ -244,7 +244,7 @@ times (256 - 64) db 0
 %endif
     C4_S_CMP_LT_U32      52, 21
     C4_S_CBRANCH_SCC0    .m2_chk_done
-    C4_S_MOV_B32         38, 52                     ; s38 = fused m2_row (0..M2-1)!
+    C4_S_MOV_B32         38, 52                     ; s38 = fused m2_row (0..M2-1)
 .m2_chk_done:
 
     ; Tile 0 row0 = tgid * 48
@@ -254,16 +254,16 @@ times (256 - 64) db 0
     C4_S_CMP_LE_U32      52, 12
     C4_S_CSELECT_B32     30, R_IMM(1), R_IMM(0)
 
-    ; ---- PREFETCH INITIAL COLD-HBM W1 (g=0) BEFORE X LOADS! ----
+    ; ---- PREFETCH INITIAL COLD-HBM W1 (g=0) BEFORE X LOADS ----
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .pre_w_done
     C4_S_MUL_I32         52, 42, 31
     C4_S_ADD_U32         44, 36, 52
     C4_S_ADDC_U32        45, 37, R_IMM(0)
-    ISSUE_W4_FAST        V_WB1                      ; g=0 in WB1 (safe for both BF16 & FP32 X!)
+    ISSUE_W4_FAST        V_WB1                      ; g=0 in WB1 (safe for both BF16 & FP32 X)
 .pre_w_done:
 
-    ; ---- Preload ALL 4 tokens of X into V_X (v32..v47) ONCE per WG! ----
+    ; ---- Preload ALL 4 tokens of X into V_X (v32..v47) ONCE per WG ----
 %if X_BF16
     C4_S_ADD_U32         8, 8, 33                   ; X + wave * 1024
     C4_S_ADDC_U32        9, 9, R_IMM(0)
@@ -272,21 +272,21 @@ times (256 - 64) db 0
     LOAD_X_TOK           (V_X + 4),  1
     LOAD_X_TOK           (V_X + 8),  2
     LOAD_X_TOK           (V_X + 12), 3
-    ; If fast tile 0, immediately issue g=1 (WB2) & g=2 (WB0) behind X loads!
+    ; If fast tile 0, immediately issue g=1 (WB2) & g=2 (WB0) behind X loads
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .x_wait_gen
     ISSUE_W4_FAST        V_WB2                      ; g=1 in flight
     ISSUE_W4_FAST        V_WB0                      ; g=2 in flight
-    C4_S_WAITCNT_VMCNT   8                          ; g=0 (WB1) + all 4 X ready!
+    C4_S_WAITCNT_VMCNT   8                          ; g=0 (WB1) + all 4 X ready
     C4_S_BRANCH          .tile0_fast_run
 .x_wait_gen:
     C4_S_WAITCNT_VMCNT   0
     C4_S_BRANCH          .tile_check
 %else
-    ; FP32 X -> convert into V_X (v32..v47) using V_WB0 as temp; issue g=1 into V_WB2!
+    ; FP32 X -> convert into V_X (v32..v47) using V_WB0 as temp; issue g=1 into V_WB2
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .pre_w1_skip
-    ISSUE_W4_FAST        V_WB2                      ; g=1 in WB2 while FP32 X loads!
+    ISSUE_W4_FAST        V_WB2                      ; g=1 in WB2 while FP32 X loads
 .pre_w1_skip:
     C4_S_LSHL_B32        52, 28, R_IMM(11)          ; wave * 2048
     C4_S_ADD_U32         8, 8, 52
@@ -304,16 +304,16 @@ times (256 - 64) db 0
     CVT_X_TOK            (V_X + 12),  (V_WB0 + 8)
     C4_S_CMP_EQ_U32      30, R_IMM(1)
     C4_S_CBRANCH_SCC0    .tile_check
-    ISSUE_W4_FAST        V_WB0                      ; g=2 in WB0!
+    ISSUE_W4_FAST        V_WB0                      ; g=2 in WB0
 %endif
 
 ; ============================================================================
-; FAST PATH TILE 0 (12 groups PIPE=3 + overlapped single-barrier fused M2!)
+; FAST PATH TILE 0 (12 groups PIPE=3 + overlapped single-barrier fused M2)
 ; ============================================================================
 .tile0_fast_run:
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
     ZERO_ACC16
-    ; Invariant at entry: WB1=g0 (ready!), WB2=g1 (in flight), WB0=g2 (in flight)
+    ; Invariant at entry: WB1=g0 (ready), WB2=g1 (in flight), WB0=g2 (in flight)
 %assign _g 0
 %rep N_GRP
   %assign _slot ((_g + 1) % 3)                      ; 0->WB1, 1->WB2, 2->WB0
@@ -334,7 +334,7 @@ times (256 - 64) db 0
   %endif
     COMPUTE_W4           _CUR
   %if _g == (N_GRP - 4)
-    ; Issue 1-row M2 cold load into v96..v99 BEFORE g=11 so it hides behind g=9, g=10, g=11!
+    ; Issue 1-row M2 cold load into v96..v99 BEFORE g=11 so it hides behind g=9, g=10, g=11
     C4_S_CMP_LT_U32      38, 21
     C4_S_CBRANCH_SCC0    .no_m2_pre
     C4_S_MUL_I32         52, 38, 31
@@ -355,7 +355,7 @@ times (256 - 64) db 0
 %assign _g (_g + 1)
 %endrep
 
-    ; If this WG owns a fused M2 row, v96..v99 is ALREADY READY (0 stall!) -> write L_M2 BEFORE s_barrier!
+    ; If this WG owns a fused M2 row, v96..v99 is ALREADY READY (0 stall) -> write L_M2 BEFORE s_barrier
     C4_S_CMP_LT_U32      38, 21
     C4_S_CBRANCH_SCC0    .fast_epi_bar
     COMPUTE_M2_ROW       V_M2
@@ -363,7 +363,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; 4-wave parallel epilogue: wave t (< n_tok) stores 48 floats of Y1 (+ 1 float of Y2 if fused!)
+    ; 4-wave parallel epilogue: wave t (< n_tok) stores 48 floats of Y1 (+ 1 float of Y2 if fused)
     C4_S_CMP_LT_U32      28, 14
     C4_S_CBRANCH_SCC0    .fast_tile0_next
     C4_S_MOV_B64         48, S_EXEC
@@ -414,7 +414,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 48
 
 .fast_tile0_next:
-    ; Check if another persistent M1 tile exists (0 for M1 <= 12288 & n_wg=256!)
+    ; Check if another persistent M1 tile exists (0 for M1 <= 12288 & n_wg=256)
     C4_S_MUL_I32_LIT     52, 20, TILE_M
     C4_S_ADD_U32         42, 42, 52
     C4_S_CMP_LT_U32      42, 12
@@ -422,7 +422,7 @@ times (256 - 64) db 0
     C4_S_BARRIER                                    ; ensure epilogue LDS reads done before next tile
 
 ; ============================================================================
-; GENERAL / PERSISTENT M1 LOOP (handles tail M1, odd M1, persistent n_wg!)
+; GENERAL / PERSISTENT M1 LOOP (handles tail M1, odd M1, persistent n_wg)
 ; ============================================================================
 .tile_check:
     C4_S_CMP_LT_U32      42, 12
@@ -515,7 +515,7 @@ times (256 - 64) db 0
 .check_gen_m2:
     C4_S_CMP_EQ_U32      21, R_IMM(0)
     C4_S_CBRANCH_SCC1    .exit
-    ; Fast-fused already handled all M2 rows uniformly across WGs when s35 == 1!
+    ; Fast-fused already handled all M2 rows uniformly across WGs when s35 == 1
     C4_S_CMP_EQ_U32      35, R_IMM(1)
     C4_S_CBRANCH_SCC1    .exit
 .do_gen_m2:

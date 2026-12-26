@@ -4,12 +4,12 @@
 ; Computes y_f32[n] = dot(dequant_fp8(W[n,:], S[n/128, k/128]), x_f32[:])
 ; Optimizations:
 ;   - Uses native gfx1250 V_CVT_PK_F32_FP8 (1 cycle per 2 OCP E4M3FN bytes,
-;     ZERO LDS, ZERO LUT bank conflicts!)
+;     zero LDS, zero LUT bank conflicts)
 ;   - 4 output rows per Wave32 (n0 = tgid_x * 4 .. n0+3): all 4 rows share the
-;     EXACT same scale row (n0 / 128) and reuse x_f32!
+;     EXACT same scale row (n0 / 128) and reuse x_f32
 ;   - Main loop (512 K/iter): 4 x GLOBAL_LOAD_B128 (16 FP8/lane) + 1 x scale
 ;     load (each lane's 16 elements lie in 1 exact 128-element scale block
-;     blk + (lane >> 3)!) + 2 sub-chunks of 2 x GLOBAL_LOAD_B128 for x!
+;     blk + (lane >> 3)) + 2 sub-chunks of 2 x GLOBAL_LOAD_B128 for x
 ;   - Tail loop (128 K/iter): handles any remaining K multiple of 128 (e.g. K=256).
 ;
 ; Kernarg (48B, identical ABI — fp8_lut unused):
@@ -62,7 +62,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      22, 20, 15                 ; s[22:23] = W3
     R4_S_ADD_CO_CI_U32   23, 21, R_IMM(0)
 
-    ; S += (n0 / 128) * (K / 128) * 4 (all 4 rows share same scale row!)
+    ; S += (n0 / 128) * (K / 128) * 4 (all 4 rows share same scale row)
     R4_S_LSHR_B32        17, 15, R_IMM(7)           ; s17 = K / 128 (total scale blocks)
     R4_S_LSHR_B32        16, 2,  R_IMM(7)           ; n0 / 128
     R4_S_MUL_I32         16, 16, 17
@@ -90,7 +90,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 3, R_IMM(2), 3             ; v3 = (lane >> 3) * 4 (scale byte off)
 
 .k512_lp:
-    ; Issue 4 x W B128 + 1 x scale B32 + first 2 x x B128 in parallel!
+    ; Issue 4 x W B128 + 1 x scale B32 + first 2 x x B128 in parallel
     R4_GLOBAL_LOAD_B128  16, 1, 8,  0               ; W0 (16 FP8 = 4 dwords)
     R4_GLOBAL_LOAD_B128  20, 1, 18, 0               ; W1
     R4_GLOBAL_LOAD_B128  24, 1, 20, 0               ; W2

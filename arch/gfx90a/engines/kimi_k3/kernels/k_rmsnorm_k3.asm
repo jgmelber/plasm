@@ -3,7 +3,7 @@
 ;
 ; Supports all Kimi K3 & DSpark dims (multiple of 64: 64, 128, 512, 1536, 3584, 7168).
 ; flags bit 0 == 0: BF16 weights; flags bit 0 == 1: F32 weights.
-; Single Wave64 (block_x = 64) per token, lds_bytes = 0 (pure DPP reduction!).
+; Single Wave64 (block_x = 64) per token, lds_bytes = 0 (pure DPP reduction).
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 y_out (f32[B, dim])

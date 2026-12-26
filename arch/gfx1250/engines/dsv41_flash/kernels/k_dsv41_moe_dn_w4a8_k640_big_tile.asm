@@ -15,24 +15,24 @@
 ;   - Workgroup geometry:
 ;       block_x = 256 (8 Wave32s per WG: wave_id = 0..7, lane_id = 0..31)
 ;       n_wgs_per_task = H >> 9 (= 10 for H = 5120)
-;       grid_x = n_tasks_bound * 10 * 256 (10 WGs/task instead of 80 WGs/task!)
+;       grid_x = n_tasks_bound * 10 * 256 (10 WGs/task instead of 80 WGs/task)
 ;       Each wave owns 64 output cols (4 x 16x16 WMMA tiles simultaneously):
-;         n_base = n_grp * 512 + wave_id * 64  (10 * 512 = 5120 EXACT!)
+;         n_base = n_grp * 512 + wave_id * 64  (10 * 512 = 5120 EXACT)
 ;   - 8x reduction in MID global bandwidth & 8x fewer WGs dispatched:
 ;       All 256 threads cooperatively load ALL 5 K-steps of MID [16, 640] FP8
 ;       (640 x 16B = 10,240 B) + MID_scale [16, 20] UE8M0 (80 dwords = 320 B)
 ;       ONCE into bank-conflict-free padded LDS (stride 144 B/row -> 0/32 bank
-;       conflicts on BOTH ds_store_b128 and WMMA ds_load_b128!):
+;       conflicts on BOTH ds_store_b128 and WMMA ds_load_b128):
 ;         * Rounds 0 & 1 (all 8 waves): 2x global_load_b128 -> ds_store_b128
 ;           (waves 0..3: ks=0,2; waves 4..7: ks=1,3)
 ;         * Round 2: waves 0..3 load ks=4 FP8 (1x global_load_b128 -> ds_store_b128);
 ;           waves 4..6 load ks=0..4 scales (1x global_load_b32 -> pre-apply
-;           V_PERM_B32(0x03010200) ONCE -> ds_store_b32, 0/32 bank conflicts!).
-;       ONE s_barrier_signal/wait syncs LDS (with W2 ks=0 loads already in flight!).
+;           V_PERM_B32(0x03010200) ONCE -> ds_store_b32, 0/32 bank conflicts).
+;       ONE s_barrier_signal/wait syncs LDS (with W2 ks=0 loads already in flight).
 ;   - Single-pass 4-subtile unrolled K=0..4 compute loop (96 VGPRs = 6 granules):
-;       * Reads A(ks) from LDS ONCE per K-step and reuses across all 4 WMMAs!
+;       * Reads A(ks) from LDS ONCE per K-step and reuses across all 4 WMMAs
 ;       * Overlaps W2(ks+1) sub0..sub3 prefetching across WMMA0..WMMA3 with
-;         0 pointer advances & 0 XCNT waits in K-loop!
+;         0 pointer advances & 0 XCNT waits in K-loop
 ;       * Unmasked fast-path epilogue for full 16-token tasks (zero EXEC churn,
 ;         zero per-row XCNT waits), plus exact masked early-exit path for n_toks<16.
 ;
@@ -58,7 +58,7 @@ bits 64
 ; W2 16xK128-Tiled Load Macros (subtiles 0..3 -> v[32..63] + scales v[8..11])
 ; Each 16-row block has 5 K-steps: data tile = 1024 B (2 x 512 B planes),
 ; scale tile = 64 B. Base pointers s[36:47], s[64:67] & offsets v3, v4 are
-; invariant across all 5 K-steps -> ZERO XCNT WAR & ZERO pointer adds!
+; invariant across all 5 K-steps -> zero XCNT WAR & zero pointer adds
 ; ============================================================================
 %macro DN_BIG_LOAD_W2_SUB0 1 ; ks (0..4)
     G1250_GLOBAL_LOAD_B128_NT 32, 3, 36, ((%1) * 1024)
@@ -115,7 +115,7 @@ bits 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP8_FP4 80, 16, 48, 80, 7, 10
 
 %if (%2) != 0
-    ; 4 VALUs elapsed since WMMA0 (perm9, WMMA1, perm10, WMMA2) -> B_s0 WAR-free!
+    ; 4 VALUs elapsed since WMMA0 (perm9, WMMA1, perm10, WMMA2) -> B_s0 WAR-free
     DN_BIG_LOAD_W2_SUB0  ((%1) + 1)                 ; loadcnt = 6 (B_s3(ks)[3] + B_s0(ks+1)[3])
     R4_S_WAIT_LOADCNT    3                          ; B_s3(ks) ready, B_s0(ks+1)[3] in flight
 %else
@@ -125,13 +125,13 @@ bits 64
     G1250_V_WMMA_SCALE_F32_16X16X128_FP8_FP4 88, 16, 56, 88, 7, 11
 
 %if (%2) != 0
-    ; 4 VALUs elapsed since WMMA1 (perm10, WMMA2, perm11, WMMA3) -> B_s1 WAR-free!
+    ; 4 VALUs elapsed since WMMA1 (perm10, WMMA2, perm11, WMMA3) -> B_s1 WAR-free
     DN_BIG_LOAD_W2_SUB1  ((%1) + 1)                 ; loadcnt = 6
     R4_V_NOP
-    R4_V_NOP                                        ; 4 VALUs elapsed since WMMA2 -> B_s2 WAR-free!
+    R4_V_NOP                                        ; 4 VALUs elapsed since WMMA2 -> B_s2 WAR-free
     DN_BIG_LOAD_W2_SUB2  ((%1) + 1)                 ; loadcnt = 9
     R4_V_NOP
-    R4_V_NOP                                        ; 4 VALUs elapsed since WMMA3 -> B_s3 & A WAR-free!
+    R4_V_NOP                                        ; 4 VALUs elapsed since WMMA3 -> B_s3 & A WAR-free
     DN_BIG_LOAD_W2_SUB3  ((%1) + 1)                 ; loadcnt = 12
 %else
     ; Final K-step: 4 VALUs before epilogue reads Acc0..Acc3 (v[64..95])
@@ -163,7 +163,7 @@ _dn_big_code_start:
     R4_S_LSHR_B32        3, 3, R_IMM(5)             ; s3 = wave_id (0..7)
     R4_V_AND_B32_E32     0, R_IMM(31), 0            ; v0 = lane_id (0..31)
 
-    ; WG-uniform out_mode guard: ONLY Mode 0 (PICK_F32) or Mode 2 (ATOMIC_F32) allowed!
+    ; WG-uniform out_mode guard: only Mode 0 (PICK_F32) or Mode 2 (ATOMIC_F32) allowed
     R4_S_CMP_EQ_U32      27, R_IMM(DSV41_MOE_DN_OUT_PICK_F32)
     R4_S_CBRANCH_SCC1    .mode_ok
     R4_S_CMP_EQ_U32      27, R_IMM(DSV41_MOE_DN_OUT_ATOMIC_F32)
@@ -190,7 +190,7 @@ _dn_big_code_start:
     ; Decompose tgid (s2) -> (task_id = s30, n_grp = s31): fast exact reciprocal for divisor 10
     R4_S_CMP_EQ_U32      32, R_IMM(10)
     R4_S_CBRANCH_SCC0    .div_general
-    R4_S_MOV_B32_LIT     72, 0xCCCCCCCD             ; ceil(2^35 / 10): exact for ALL u32!
+    R4_S_MOV_B32_LIT     72, 0xCCCCCCCD             ; ceil(2^35 / 10): exact for ALL u32
     G1250_S_MUL_HI_U32   30, 2, 72
     R4_S_LSHR_B32        30, 30, R_IMM(3)           ; s30 = tgid / 10
     R4_S_MUL_I32         72, 30, 32
@@ -207,7 +207,7 @@ _dn_big_code_start:
     R4_S_BRANCH          .div_lp
 .div_done:
 
-    ; WG-uniform bounds check: task_id < actual_n_tasks (BEFORE any LDS/global access!)
+    ; WG-uniform bounds check: task_id < actual_n_tasks (BEFORE any LDS/global access)
     R4_S_CMP_LT_U32      30, 20
     R4_S_CBRANCH_SCC0    .early_exit
 
@@ -296,14 +296,14 @@ _dn_big_code_start:
     R4_GLOBAL_LOAD_B128  16, 13, 8, 0
     R4_GLOBAL_LOAD_B128  20, 13, 8, 256
 
-    ; Round 2: Waves 0..3 load ks=4 FP8 (off=512); Waves 4..6 load ALL 80 scale dwords!
+    ; Round 2: Waves 0..3 load ks=4 FP8 (off=512); Waves 4..6 load ALL 80 scale dwords
     R4_S_CMP_LT_U32      3, R_IMM(4)
     R4_S_CBRANCH_SCC0    .mid_load_scales
     R4_GLOBAL_LOAD_B128  24, 13, 8, 512
     R4_S_BRANCH          .mid_loads_issued
 .mid_load_scales:
     R4_S_CMP_LT_U32      3, R_IMM(7)
-    R4_S_CBRANCH_SCC0    .mid_loads_issued          ; Wave 7 needs no Round 2 load!
+    R4_S_CBRANCH_SCC0    .mid_loads_issued          ; Wave 7 needs no Round 2 load
     ; Waves 4..6: ks_raw = (wave_id - 4) * 2 + lane_half (0..5), row = lane_row (0..15)
     R4_V_MOV_B32_E32     29, 72                     ; n_toks - 1
     R4_V_CMP_LT_U32_E32  72, 1                      ; vcc = (n_toks - 1 < lane_row)
@@ -316,14 +316,14 @@ _dn_big_code_start:
     R4_V_LSHLREV_B32_E32 31, R_IMM(2), 31           ; ks_clamped * 4
     R4_V_MUL_LO_U32      15, R_VSRC(29), 24         ; row_clamped * mid_s_stride
     R4_V_ADD_NC_U32_E32  15, R_VSRC(15), 31         ; v15 = v_sc_g
-    ; v7 = v_sc_lds = ks_raw * 64 + lane_row * 4 (0/32 bank conflicts across all 32 lanes!)
+    ; v7 = v_sc_lds = ks_raw * 64 + lane_row * 4 (0/32 bank conflicts across all 32 lanes)
     R4_V_LSHLREV_B32_E32 7,  R_IMM(6), 30           ; ks_raw * 64
     R4_V_LSHLREV_B32_E32 31, R_IMM(2), 1            ; lane_row * 4
     R4_V_ADD_NC_U32_E32  7,  R_VSRC(7), 31
     R4_GLOBAL_LOAD_B32   12, 15, 10, 0
 .mid_loads_issued:
 
-    ; --- Hide W2 pointer setup, LDS read offsets, & Acc zeroing under MID load latency! ---
+    ; --- Hide W2 pointer setup, LDS read offsets, & Acc zeroing under MID load latency ---
     ; n_base (s69) = n_grp * 512 + wave_id * 64
     R4_S_LSHL_B32        69, 31, R_IMM(9)
     R4_S_LSHL_B32        72, 3,  R_IMM(6)
@@ -401,11 +401,11 @@ _dn_big_code_start:
 .mid_store_scales:
     R4_S_CMP_LT_U32      3, R_IMM(7)
     R4_S_CBRANCH_SCC0    .mid_stored
-    R4_V_PERM_B32        12, R_VSRC(12), R_VSRC(12), 32 ; pre-permute sA ONCE in LDS!
+    R4_V_PERM_B32        12, R_VSRC(12), R_VSRC(12), 32 ; pre-permute sA ONCE in LDS
     R4_DS_STORE_B32      7, 12, DN_BIG_SCALE_LDS_BASE
 .mid_stored:
 
-    ; Prefetch ALL 4 subtiles of W2(ks=0) BEFORE barrier so W2 latency overlaps LDS/barrier!
+    ; Prefetch ALL 4 subtiles of W2(ks=0) BEFORE barrier so W2 latency overlaps LDS/barrier
     DN_BIG_LOAD_W2_SUB0  0
     DN_BIG_LOAD_W2_SUB1  0
     DN_BIG_LOAD_W2_SUB2  0
@@ -439,7 +439,7 @@ _dn_big_code_start:
     ; --- Mode 0: Deterministic per-pick F32 store ---
     R4_S_CMP_GE_U32      34, R_IMM(16)
     R4_S_CBRANCH_SCC0    .ep_m0_partial
-    ; Mode 0 fast path (n_toks == 16): all 32 lanes active, 8 disjoint vaddrs, 0 XCNT stalls!
+    ; Mode 0 fast path (n_toks == 16): all 32 lanes active, 8 disjoint vaddrs, 0 XCNT stalls
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 2                ; vcc = (lane_half == 0)
     %assign _i 0
     %rep 8
@@ -489,7 +489,7 @@ _dn_big_code_start:
     ; --- Mode 2: Device-coherent Atomic F32 scatter into out_ptr[tok * H + col] ---
     R4_S_CMP_GE_U32      34, R_IMM(16)
     R4_S_CBRANCH_SCC0    .ep_m2_partial
-    ; Mode 2 fast path (n_toks == 16): all 32 lanes active, 8 disjoint vaddrs, 0 XCNT stalls!
+    ; Mode 2 fast path (n_toks == 16): all 32 lanes active, 8 disjoint vaddrs, 0 XCNT stalls
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 2                ; vcc = (lane_half == 0)
     %assign _i 0
     %rep 8

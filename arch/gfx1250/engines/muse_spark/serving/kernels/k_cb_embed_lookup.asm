@@ -36,8 +36,8 @@ times (256 - 64) db 0
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=out, s[6:7]=embed, s[8:9]=tok_ids, s10=dim, s11=M
     R4_S_WAIT_KMCNT      0
 
-    ; For dim=8192: C = dim >> 9 = 16 (power of 2!). Generalize via shift if dim==8192 else loop.
-    ; Here dim is always 8192 (C=16 -> b = tgid >> 4, c = tgid & 15)!
+    ; For dim=8192: C = dim >> 9 = 16 (power of 2). Generalize via shift if dim==8192 else loop.
+    ; Here dim is always 8192 (C=16 -> b = tgid >> 4, c = tgid & 15)
     R4_S_LSHR_B32        12, 2, R_IMM(4)            ; s12 = b = tgid / 16
     R4_S_AND_B32         13, 2, R_IMM(15)           ; s13 = c = tgid & 15
 
@@ -54,7 +54,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
 
     ; 64-bit src offset = (u64)tok_id * (dim * 2) + c * 1024
-    ; For dim=8192, dim*2 = 16384 = 1 << 14!
+    ; For dim=8192, dim*2 = 16384 = 1 << 14
     R4_S_LSHL_B32        16, 15, R_IMM(14)          ; lo32 = tok_id << 14
     R4_S_LSHR_B32        17, 15, R_IMM(18)          ; hi32 = tok_id >> 18
     R4_S_LSHL_B32        18, 13, R_IMM(10)          ; c * 1024

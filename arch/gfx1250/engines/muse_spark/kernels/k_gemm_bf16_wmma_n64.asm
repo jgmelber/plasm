@@ -8,7 +8,7 @@
 ; Optimization over k_gemm_bf16_wmma_sk.asm (1-wave N_TILE=16):
 ; - 4 waves/WG share A_tile[16, 32] (1024 B) in LDS: each of 128 threads
 ; cooperatively loads 8 bytes (GLOBAL_LOAD_B64) per K=32 step -> eliminates
-; 75% of A global memory loads!
+; 75% of A global memory loads
 ; - Each wave computes its own 16x16 B tile (n_base = (wg_n*4 + wave_id)*16),
 ; covering 64 output columns per WG with 2-stage double-buffered B loads
 ; (Bank 0: v[16:23], Bank 1: v[40:47], 48 VGPRs/wave).

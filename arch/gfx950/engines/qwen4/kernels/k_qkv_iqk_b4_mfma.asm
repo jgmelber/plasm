@@ -3,15 +3,15 @@
 ; Resident-X PIPE=3 v_dot2c Fused Q + K + V + IQK GEMV (B = 1..4).
 ;
 ; Native B=4 upgrade (replaces 2-dispatch BFX_CC2 AND beats MFMA):
-;   1. Register-resident B=4 X fits in ONLY 16 VGPRs (v32..v47): ZERO W-LDS
-;      staging, ZERO K-loop barriers, 100% compute efficiency on B=4!
+;   1. Register-resident B=4 X fits in only 16 VGPRs (v32..v47): zero W-LDS
+;      staging, zero K-loop barriers, 100% compute efficiency on B=4
 ;   2. 100% XCD-balanced single-barrier 256-WG decomposition (1 WG/CU):
 ;      - Every WG computes 32 rows of Q (256 x 32 = 8192)
 ;      - Every WG computes 4 rows of K (even tgid) or V (odd tgid) (128 x 4 = 512 each)
 ;      - WGs 0..159 (20/XCD) compute 4 rows of IQK (160 x 4 = 640)
-;      All 3 projections flow seamlessly through ONE PIPE=3 loop (zero bubbles!)
-;      and share ONE SINGLE s_barrier + 1-pass 40-lane coalesced epilogue!
-;   3. NVGPR = 96 (5 WGs/CU), LDS = 3,200 B (22x smaller than MFMA's 69,632 B!).
+;      All 3 projections flow seamlessly through ONE PIPE=3 loop (zero bubbles)
+;      and share ONE SINGLE s_barrier + 1-pass 40-lane coalesced epilogue
+;   3. NVGPR = 96 (5 WGs/CU), LDS = 3,200 B (22x smaller than MFMA's 69,632 B).
 ;
 ; Compile-time parameters:
 ;   -DX_BF16=1|0    (1: BF16 X input [default]; 0: FP32 X input)
@@ -51,12 +51,12 @@ bits 64
 %define W_CPOL      CPOL_NT
 %endif
 
-%define TILE_TOT    40                  ; 32 Q + 4 K/V + 4 IQK rows in LDS!
+%define TILE_TOT    40                  ; 32 Q + 4 K/V + 4 IQK rows in LDS
 %define ROW_STRIDE  20                  ; 5 dwords (4 tokens + 1 pad)
 %define W_SLICE     (TILE_TOT * ROW_STRIDE) ; 800 B/wave
-%define LDS_SZ      (4 * W_SLICE)       ; 3,200 B!
+%define LDS_SZ      (4 * W_SLICE)       ; 3,200 B
 
-; ---- VGPR allocation (96 VGPRs -> 5 WGs/CU!) ----
+; ---- VGPR allocation (96 VGPRs -> 5 WGs/CU) ----
 %define V_TID       0
 %define V_LANE      1
 %define V_LOFF      2                   ; lane * 16
@@ -213,7 +213,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; PROLOGUE: load 112 B kernargs, pick K vs V, compute row bases, prefetch Q!
+; PROLOGUE: load 112 B kernargs, pick K vs V, compute row bases, prefetch Q
 ; ============================================================================
     C4_S_LOAD_DWORDX8    4,  0, 0                   ; s[4:5]=YQ, s[6:7]=WQ, s[8:9]=YK, s[10:11]=WK
     C4_S_LOAD_DWORDX8    12, 0, 32                  ; s[12:13]=YV, s[14:15]=WV, s[16:17]=YIQK, s[18:19]=WIQK
@@ -241,11 +241,11 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
 
     ; Select K (s[8:9], s[10:11]) vs V (s[12:13], s[14:15]) into s[8:9]=YKV, s[10:11]=WKV
-    ; and compute s34=q_row0, s35=kv_row0, s36=iqk_row0!
+    ; and compute s34=q_row0, s35=kv_row0, s36=iqk_row0
     C4_S_LSHL_B32        34, 2, R_IMM(5)            ; s34 = q_row0 = tgid * 32
     C4_S_LSHL_B32        36, 2, R_IMM(2)            ; s36 = iqk_row0 = tgid * 4
 %if XCD_BAL
-    ; Even tgid -> K, odd tgid -> V (16 K + 16 V WGs per XCD = 100% XCD-balanced!)
+    ; Even tgid -> K, odd tgid -> V (16 K + 16 V WGs per XCD = 100% XCD-balanced)
     C4_S_LSHR_B32        35, 2, R_IMM(1)
     C4_S_LSHL_B32        35, 35, R_IMM(2)           ; s35 = kv_row0 = (tgid >> 1) * 4
     C4_S_AND_B32         52, 2, R_IMM(1)
@@ -264,13 +264,13 @@ times (256 - 64) db 0
     C4_S_MOV_B64         8,  12                     ; YKV = YV
     C4_S_MOV_B64         10, 14                     ; WKV = WV
 .is_k:
-    ; s[12:15] are now free!
+    ; s[12:15] are now free
     C4_S_LSHL_B32        31, 25, R_IMM(1)           ; s31 = 2 * K (4096)
     C4_S_LSHL_B32        33, 32, R_IMM(10)          ; s33 = wave * 1024
 
     ; Check if HOT PATH applies: q_row0 + 32 <= MQ && kv_row0 + 4 <= MKV
     ; AND (MIQK == 0 || iqk_row0 >= MIQK || iqk_row0 + 4 <= MIQK)
-    ; (TRUE for 100% of WGs on MQ=8192, MKV=512, MIQK=640 or 0!)
+    ; (TRUE for 100% of WGs on MQ=8192, MKV=512, MIQK=640 or 0)
     C4_S_MOV_B32         12, R_IMM(0)               ; s12 = is_hot
     C4_S_ADD_U32         52, 34, R_IMM(32)
     C4_S_CMP_LE_U32      52, 22
@@ -278,7 +278,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         52, 35, R_IMM(4)
     C4_S_CMP_LE_U32      52, 23
     C4_S_CBRANCH_SCC0    .hot_chk_done
-    ; Check IQK: either iqk_row0 >= MIQK (no IQK on this WG) or iqk_row0 + 4 <= MIQK (full 4 rows!)
+    ; Check IQK: either iqk_row0 >= MIQK (no IQK on this WG) or iqk_row0 + 4 <= MIQK (full 4 rows)
     C4_S_MOV_B32         13, R_IMM(0)               ; s13 = has_iqk (0 or 1)
     C4_S_CMP_LT_U32      36, 24
     C4_S_CBRANCH_SCC0    .hot_ok
@@ -290,7 +290,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32         12, R_IMM(1)
 .hot_chk_done:
 
-    ; ---- PREFETCH Q g=0 INTO V_WB1 BEFORE X LOADS! ----
+    ; ---- PREFETCH Q g=0 INTO V_WB1 BEFORE X LOADS ----
     C4_S_CMP_EQ_U32      12, R_IMM(1)
     C4_S_CBRANCH_SCC0    .pre_w_done
     C4_S_MUL_I32         52, 34, 31
@@ -300,7 +300,7 @@ times (256 - 64) db 0
     ISSUE_W4_FAST        V_WB1                      ; Q g=0
 .pre_w_done:
 
-    ; ---- Preload ALL 4 tokens of X into V_X (v32..v47) ONCE per WG! ----
+    ; ---- Preload ALL 4 tokens of X into V_X (v32..v47) ONCE per WG ----
 %if X_BF16
     C4_S_ADD_U32         20, 20, 33                 ; X + wave * 1024
     C4_S_ADDC_U32        21, 21, R_IMM(0)
@@ -313,7 +313,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .x_wait_gen
     ISSUE_W4_FAST        V_WB2                      ; Q g=1
     ISSUE_W4_FAST        V_WB0                      ; Q g=2
-    C4_S_WAITCNT_VMCNT   8                          ; Q g=0 + all 4 X ready!
+    C4_S_WAITCNT_VMCNT   8                          ; Q g=0 + all 4 X ready
     C4_S_BRANCH          .hot_run
 .x_wait_gen:
     C4_S_WAITCNT_VMCNT   0
@@ -321,7 +321,7 @@ times (256 - 64) db 0
 %else
     C4_S_CMP_EQ_U32      12, R_IMM(1)
     C4_S_CBRANCH_SCC0    .pre_w1_skip
-    ISSUE_W4_FAST        V_WB2                      ; Q g=1 while FP32 X loads!
+    ISSUE_W4_FAST        V_WB2                      ; Q g=1 while FP32 X loads
 .pre_w1_skip:
     C4_S_LSHL_B32        52, 32, R_IMM(11)          ; wave * 2048
     C4_S_ADD_U32         20, 20, 52
@@ -339,11 +339,11 @@ times (256 - 64) db 0
     CVT_X_TOK            (V_X + 12),  (V_WB0 + 8)
     C4_S_CMP_EQ_U32      12, R_IMM(1)
     C4_S_CBRANCH_SCC0    .gen_run
-    ISSUE_W4_FAST        V_WB0                      ; Q g=2!
+    ISSUE_W4_FAST        V_WB0                      ; Q g=2
 %endif
 
 ; ============================================================================
-; HOT PATH: Seamless PIPE=3 across 8 Q groups + 1 K/V group + (0 or 1) IQK!
+; HOT PATH: Seamless PIPE=3 across 8 Q groups + 1 K/V group + (0 or 1) IQK
 ; ============================================================================
 .hot_run:
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
@@ -363,32 +363,32 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   8
   %endif
     COMPUTE_W4           _CUR
-    ISSUE_W4_FAST        _CUR                       ; issues Q g+3 (g=3,4,5,6,7!)
+    ISSUE_W4_FAST        _CUR                       ; issues Q g+3 (g=3,4,5,6,7)
     REDUCE16
     STORE_LDS
     ZERO_ACC16
 %assign _g (_g + 1)
 %endrep
 
-    ; g=5 (WB0): after computing Q g=5, prefetch K/V (g=8) into WB0!
+    ; g=5 (WB0): after computing Q g=5, prefetch K/V (g=8) into WB0
     C4_S_WAITCNT_VMCNT   8
     COMPUTE_W4           V_WB0
-    ISSUE_W4_BASE        V_WB0, 10, 35              ; WKV[kv_row0..+3] into WB0!
+    ISSUE_W4_BASE        V_WB0, 10, 35              ; WKV[kv_row0..+3] into WB0
     REDUCE16
     STORE_LDS
     ZERO_ACC16
 
-    ; g=6 (WB1): if has_iqk (s13==1), prefetch IQK (g=9) into WB1!
+    ; g=6 (WB1): if has_iqk (s13==1), prefetch IQK (g=9) into WB1
     C4_S_WAITCNT_VMCNT   8
     COMPUTE_W4           V_WB1
     C4_S_CMP_EQ_U32      13, R_IMM(1)
     C4_S_CBRANCH_SCC0    .hot_no_iqk_tail
-    ISSUE_W4_BASE        V_WB1, 18, 36              ; WIQK[iqk_row0..+3] into WB1!
+    ISSUE_W4_BASE        V_WB1, 18, 36              ; WIQK[iqk_row0..+3] into WB1
     REDUCE16
     STORE_LDS
     ZERO_ACC16
 
-    ; With IQK: drain Q g=7 (WB2), K/V g=8 (WB0), IQK g=9 (WB1)!
+    ; With IQK: drain Q g=7 (WB2), K/V g=8 (WB0), IQK g=9 (WB1)
     C4_S_WAITCNT_VMCNT   8
     COMPUTE_W4           V_WB2                      ; Q g=7
     REDUCE16
@@ -406,7 +406,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .hot_epi_bar
 
 .hot_no_iqk_tail:
-    ; Without IQK: drain Q g=7 (WB2) & K/V g=8 (WB0)!
+    ; Without IQK: drain Q g=7 (WB2) & K/V g=8 (WB0)
     REDUCE16
     STORE_LDS
     ZERO_ACC16
@@ -420,7 +420,7 @@ times (256 - 64) db 0
     REDUCE16
     STORE_LDS
 
-; ---- SINGLE BARRIER + 1-PASS 40-LANE COALESCED EPILOGUE (Q + K/V + IQK!) ----
+; ---- SINGLE BARRIER + 1-PASS 40-LANE COALESCED EPILOGUE (Q + K/V + IQK) ----
 .hot_epi_bar:
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
@@ -434,7 +434,7 @@ times (256 - 64) db 0
     C4_V_CMP_GT_U32      52, V_LANE                 ; lane < 36 or 40
     C4_S_AND_SAVEEXEC_B64 48, S_VCC
 
-    ; ALL 36..40 lanes read their 4 K-splits from LDS in parallel!
+    ; ALL 36..40 lanes read their 4 K-splits from LDS in parallel
     C4_V_MUL_LO_U32      V_TMP, R_VSRC(V_LANE), R_IMM(ROW_STRIDE)
     C4_S_LSHL_B32        52, 32, R_IMM(2)
     C4_V_ADD_U32         V_TMP, 52, V_TMP
@@ -489,7 +489,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; GENERAL / TAIL PATH (arbitrary MQ <= 8192, MKV <= 512, MIQK <= 1024!)
+; GENERAL / TAIL PATH (arbitrary MQ <= 8192, MKV <= 512, MIQK <= 1024)
 ; ============================================================================
 .gen_run:
     C4_V_MOV_B32         V_LDSWC, R_VSRC(V_LDSW)
@@ -583,7 +583,7 @@ times (256 - 64) db 0
     C4_S_SUB_U32         52, 23, 35
     C4_S_MIN_U32         52, 52, R_IMM(4)
     C4_VOP2              0x36, (V_TMP + 1), R_IMM(32), V_LANE ; v_subrev_u32: lane - 32
-    C4_V_CMP_GT_U32      52, (V_TMP + 1)            ; unsigned wrap filters lanes < 32 too!
+    C4_V_CMP_GT_U32      52, (V_TMP + 1)            ; unsigned wrap filters lanes < 32 too
     C4_S_AND_SAVEEXEC_B64 48, S_VCC
     C4_S_MUL_I32         52, 32, 29
     C4_S_LSHL_B32        53, 35, R_IMM(2)

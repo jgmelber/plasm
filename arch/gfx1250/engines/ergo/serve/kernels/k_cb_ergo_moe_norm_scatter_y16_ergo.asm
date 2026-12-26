@@ -34,7 +34,7 @@ bits 64
 
 %define WAIT_VA_VDST    G1250_S_WAIT_ALU 0x0f9f
 
-; Proper gfx1250 16-VGPR granularity: 112 VGPRs -> (7-1)=6 -> rsrc1=0xc00f0006 (4 WGs/CU!)
+; Proper gfx1250 16-VGPR granularity: 112 VGPRs -> (7-1)=6 -> rsrc1=0xc00f0006 (4 WGs/CU)
 G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x0000
 
     R4_S_MOV_B32         2, S_TTMP9
@@ -69,7 +69,7 @@ G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0
 
     R4_S_MOV_B32_LIT     46, 0x39000000             ; 1.0f / 8192.0f
 
-    ; Pre-issue ALL valid tile_local_e[slot >> 4] loads into s[48:55] before the k=0..7 loop!
+    ; Pre-issue ALL valid tile_local_e[slot >> 4] loads into s[48:55] before the k=0..7 loop
     %assign _p 0
     %rep 8
     R4_S_LSHR_B32        36, (20 + _p), R_IMM(31)
@@ -90,7 +90,7 @@ G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0
     %assign _a _a + 1
     %endrep
     WAIT_VA_VDST                                    ; gfx1250 hazard fix: v1/v2/v12/v13 -> VMEM/DS
-    R4_S_WAIT_KMCNT      0                          ; all tile_local_e[] arrived!
+    R4_S_WAIT_KMCNT      0                          ; all tile_local_e[] arrived
 
     %assign _k 0
     %rep 8
@@ -120,7 +120,7 @@ G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0
     R4_GLOBAL_LOAD_B128  (48 + 4*_i), 1, 40, (4096 * _i)
     %assign _i _i + 1
     %endrep
-    ; Wait for x (8 exp_norm loads stay in flight during sum_sq reduction!)
+    ; Wait for x (8 exp_norm loads stay in flight during sum_sq reduction)
     R4_S_WAIT_LOADCNT    8
 
     ; bf16 -> f32 in place: v[16+4i] = (c0, c1), v[17+4i] = (c2, c3) -> v[16+4i .. 19+4i]
@@ -186,7 +186,7 @@ G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0
     %assign _k _k + 1
     %endrep
 
-    ; Hardware RNE BF16 pack (16 instructions instead of 176!)
+    ; Hardware RNE BF16 pack (16 instructions instead of 176)
     %assign _j 0
     %rep 16
     G1250_V_CVT_PK_BF16_F32 (16 + _j), R_VSRC(80 + 2*_j), R_VSRC(81 + 2*_j)
@@ -194,7 +194,7 @@ G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0
     %endrep
     WAIT_VA_VDST                                    ; gfx1250 hazard fix: VALU v[16:31] -> VMEM store
 
-    ; 8x B64 coalesced stores (instead of 16x B32!)
+    ; 8x B64 coalesced stores (instead of 16x B32)
     %assign _i 0
     %rep 8
     G1250_GLOBAL_STORE_B64 2, (16 + 2*_i), 4, (2048 * _i)

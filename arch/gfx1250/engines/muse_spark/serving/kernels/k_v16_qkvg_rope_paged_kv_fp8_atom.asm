@@ -3,9 +3,9 @@
 ; Extended TP4/Generic Single-Dispatch QKVG Split + Per-Head QK-Norm +
 ; RoPE/NoPE + Dual Paged FP8 KV Scatter:
 ;   1. Unmodified Plasm 16-token OCP FP8 E4M3 KV + per-(tok,head) F32 scales
-;      (bit-for-bit identical to k_cb_qkvg_rope_paged_kv_fp8.asm!)
+;      (bit-for-bit identical to k_cb_qkvg_rope_paged_kv_fp8.asm)
 ;   2. Optional ATOM 256-token Head-Major T3b-i Preshuffled FP8 KV (unit scale 1.0)
-;      + FP8 Q (e4m3[M, 32, 64]) + BF16 Gate (bf16[M, 32, 64]) on TP4!
+;      + FP8 Q (e4m3[M, 32, 64]) + BF16 Gate (bf16[M, 32, 64]) on TP4
 ;
 ; SPDX-License-Identifier: MIT
 ; Note: ATOM T3b-i 256-token KV page swizzle geometry adapted from AITER
@@ -189,8 +189,8 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
 
     ; Compute scalar flag s65 = 1 iff BOTH atom_q_fp8_out != 0 && atom_gate_bf16_out != 0
-    ; (active ATOM Q8 full layer -> skip dead legacy FP32 q_rot & attn_gate stores, -2 MiB/rank/step!
-    ;  Prefill / fallback pass 0 -> emit full legacy FP32 q_rot & attn_gate stores identically to v15!)
+    ; (active ATOM Q8 full layer -> skip dead legacy FP32 q_rot & attn_gate stores, -2 MiB/rank/step
+    ;  Prefill / fallback pass 0 -> emit full legacy FP32 q_rot & attn_gate stores identically to v15)
     R4_S_MOV_B32         65, R_IMM(0)
     R4_S_OR_B32          62, 56, 57
     R4_S_CBRANCH_SCC0    .tp4_skip_flag_done
@@ -199,7 +199,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         65, R_IMM(1)
 .tp4_skip_flag_done:
 
-    ; Fire all 4 F32 AttnGate stores ONLY when legacy FP32 path needs them (s65 == 0)
+    ; Fire all 4 F32 AttnGate stores only when legacy FP32 path needs them (s65 == 0)
     R4_S_CMP_EQ_U32      65, R_IMM(0)
     R4_S_CBRANCH_SCC0    .tp4_skip_legacy_gate
     R4_GLOBAL_STORE_B32  1, 34, 8, 0
@@ -379,7 +379,7 @@ times (256 - 64) db 0
     %endrep
 .tp4_q_rope_done:
 
-    ; Scale Q0..Q3 by qk_scale (always retained for atom_q_fp8!); skip dead legacy F32 q_rot stores when s65==1!
+    ; Scale Q0..Q3 by qk_scale (always retained for atom_q_fp8); skip dead legacy F32 q_rot stores when s65==1
     %assign _qi 0
     %rep 4
     R4_V_MUL_F32_E32     (24 + _qi * 2), 23, (24 + _qi * 2)
@@ -436,7 +436,7 @@ times (256 - 64) db 0
     G1250_V_CVT_PK_FP8_F32_LO 4, 2, 3
 
     ; Canonical decode of the just-packed Plasm FP8 * exact stored F32 scale into v[32:33]:
-    ; guarantees 100% bit-identical ATOM KV bytes between cold Stage A3 write and Radix Repack!
+    ; guarantees 100% bit-identical ATOM KV bytes between cold Stage A3 write and Radix Repack
     G1250_V_CVT_PK_F32_FP8_LO 32, 4
     R4_V_MUL_F32_E32     32, R_VSRC(5), 32
     R4_V_MUL_F32_E32     33, R_VSRC(5), 33
@@ -556,7 +556,7 @@ times (256 - 64) db 0
     R4_S_AND_B32         60, 60, R_IMM(63)          ; tau = t & 63
 
     ; Convert canonically-decoded Plasm FP8*scale v[32:33] to unit-scale OCP FP8 E4M3FN
-    ; (100% bit-identical to k_v16_plasm16_to_atom256_repack.asm!)
+    ; (100% bit-identical to k_v16_plasm16_to_atom256_repack.asm)
     G1250_V_CVT_PK_FP8_F32_LO 4, 32, 33
 
     ; Branch K waves (w < 4) vs V waves (w >= 4)
@@ -621,7 +621,7 @@ times (256 - 64) db 0
 
     ; Per-lane V swizzle offset for d0 = lane (0..31):
     ;   v42 = ((lane >> 4) << 10) + ((lane & 15) << 4)
-    ;   d1 = lane + 32 is at v42 + 2048!
+    ;   d1 = lane + 32 is at v42 + 2048
     R4_V_LSHRREV_B32_E32 42, R_IMM(4), 0
     R4_V_LSHLREV_B32_E32 42, R_IMM(10), 42
     R4_V_AND_B32_E32     43, R_IMM(15), 0

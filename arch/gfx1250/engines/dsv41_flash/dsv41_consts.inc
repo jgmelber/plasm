@@ -258,7 +258,7 @@ struc Dsv41Layer
     .idx_wqb_s:             resq 1      ; +0x0D8 E8M0 [128, 40]
     .idx_weights_proj:      resq 1      ; +0x0E0 BF16 [32, 5120]
 
-    ; Engram (L1 & L14 only; embed tables in pinned host RAM!)
+    ; Engram (L1 & L14 only; embed tables in pinned host RAM)
     .engram_embed_w_host:   resq 1      ; +0x0E8 HOST PINNED FP8 [rows/tp, 256]
     .engram_embed_s_host:   resq 1      ; +0x0F0 HOST PINNED E8M0 [rows/tp, 8]
     .engram_wkv_w:          resq 1      ; +0x0F8 HBM FP8  [25600, 6144]

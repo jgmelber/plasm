@@ -217,7 +217,7 @@ times (256 - 64) db 0
     R4_S_SUB_CO_U32      36, 19, 32                 ; s36 = ctx_n
     R4_S_ADD_CO_U32      36, 36, 23
     R4_S_SUB_CO_U32      36, 36, R_IMM(1)           ; ctx_n + n_splits - 1
-    ; Use v20, v21 as scratch for DSPARK_UDIV_MOD (v[2:5] holds Q!)
+    ; Use v20, v21 as scratch for DSPARK_UDIV_MOD (v[2:5] holds Q)
     DSPARK_UDIV_MOD         36, 23, 37, 38, 34, 20, 21 ; s37 = chunk = ceil(ctx_n / n_splits)
     R4_S_MUL_I32         38, 29, 37                 ; s38 = split * chunk
     R4_S_ADD_CO_U32      32, 32, 38                 ; s32 = split_lo = ctx_start + split * chunk

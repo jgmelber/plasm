@@ -4,7 +4,7 @@
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ar1hop_8k_f32.asm
 ; 1-Hop Direct 4-GPU Lamport BF16 AllReduce -> F32[M, 8192] + Self-Clear (M <= 64)
-; Used by DFlash2 small-batch (c=1..8) to eliminate 11 RS+AG hops/step!
+; Used by DFlash2 small-batch (c=1..8) to eliminate 11 RS+AG hops/step
 ;
 ; Kernarg (48B, identical ABI to k_cb_lamp_ag_8k_f32.asm):
 ; +0x00: u64 own_rs_inbox (cb_lamp_rs[my_rank])

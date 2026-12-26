@@ -364,7 +364,7 @@ stop_workers:
     ret
 
 ; --- Helper: load_ep4_layer_field(rdi=src, rsi=total_bytes, edx=layer_idx, ecx=field_off) ---
-; Splits contiguous [256, ...] into 4 equal EP4 shards and copies to all 4 GPUs IN PARALLEL!
+; Splits contiguous [256, ...] into 4 equal EP4 shards and copies to all 4 GPUs IN PARALLEL
 load_ep4_layer_field:
     push    rbx
     push    r12
@@ -402,7 +402,7 @@ load_ep4_layer_field:
     cmp     ebx, ERGO_TP_SIZE
     jl      .alloc_lp
 
-    ; 2. Kick workers 1..3 & run GPU 0 on main thread simultaneously!
+    ; 2. Kick workers 1..3 & run GPU 0 on main thread simultaneously
     mov     qword [g_job_done], 0
     sfence
     inc     qword [g_job_gen]
@@ -1011,7 +1011,7 @@ dispatch_tensor:
     mov     rsi, r15
     mov     edx, r13d
     mov     ecx, ErgoLayer.dense_up
-    call    load_ep4_layer_field            ; identical contiguous 4-way split!
+    call    load_ep4_layer_field            ; identical contiguous 4-way split
     jmp     .d_done
 
 .d_dense_down:

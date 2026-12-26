@@ -1,11 +1,11 @@
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_head_verify_topk16_chunk_q4_0_b7.asm - RDNA4 (gfx1201)
-; Exact Q4_0 Top-H Chunk Verifier (4-Way Split: 32 Rows/WG -> 4x Occupancy!)
+; Exact Q4_0 Top-H Chunk Verifier (4-Way Split: 32 Rows/WG -> 4x Occupancy)
 ;
 ; Splits each 128-row chunk across 4 WGs (32 rows/WG) so H=8 launches
 ; 7 * 8 * 4 = 224 WGs (3.5 WGs/CU) instead of 56 WGs (<1 WG/CU), cutting
 ; serial loop iterations 4x (32 vs 128) and LDS 4x (256 B vs 1024 B) while
-; preserving the exact out_val/out_idx[B * H * 128] layout!
+; preserving the exact out_val/out_idx[B * H * 128] layout
 ;
 ; Kernarg (56B) - identical ABI:
 ;   +0x00: u64 out_val       (f32[B * H * 128], stride H*128*4 B/tok)
@@ -76,10 +76,10 @@ times (256 - 64) db 0
     R4_V_MUL_LO_U32      1,  R_VSRC(0), R_IMM(18)   ; v1 = tid * 18
     R4_V_MUL_LO_U32      16, R_VSRC(0), R_IMM(40)   ; v16 = tid * 40
     R4_V_LSHRREV_B32_E32 2,  R_IMM(5), 0            ; v2 = wave (0 or 1)
-    R4_V_LSHLREV_B32_E32 2,  R_IMM(7), 2            ; v2 = wave * 128 (32 f32s per wave!)
+    R4_V_LSHLREV_B32_E32 2,  R_IMM(7), 2            ; v2 = wave * 128 (32 f32s per wave)
     R4_V_MOV_B32_LIT     17, 0xC1000000             ; v17 = -8.0f
 
-    ; Load token t's Q8_1 block ONCE into v18..v27!
+    ; Load token t's Q8_1 block ONCE into v18..v27
     R4_GLOBAL_LOAD_B64   18, 16, 10, 0
     R4_GLOBAL_LOAD_B128  20, 16, 10, 8
     R4_GLOBAL_LOAD_B128  24, 16, 10, 24
@@ -89,7 +89,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  4, 1, 8, 2
     R4_S_WAIT_LOADCNT    0
 
-    ; Precompute v19 = -8.0f * sx ONCE!
+    ; Precompute v19 = -8.0f * sx ONCE
     R4_V_MUL_F32_E32     19, R_VSRC(17), 19
 
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
@@ -124,7 +124,7 @@ times (256 - 64) db 0
     R4_V_FMA_F32         12, R_VSRC(12), R_VSRC(18), R_VSRC(19)
     R4_V_MUL_F32_E32     12, R_VSRC(3),  12
 
-    ; Prefetch row r+1 BEFORE Wave32 reduction!
+    ; Prefetch row r+1 BEFORE Wave32 reduction
     R4_S_ADD_CO_U32      27, 27, R_IMM(1)
     R4_S_CMP_LT_U32      27, 22
     R4_S_CBRANCH_SCC0    .no_pf
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .row_lp
 
 .done_rows:
-    ; Single barrier, Wave0 (tid < 32) sums Wave0 + Wave1 for all 32 rows, coalesced global store!
+    ; Single barrier, Wave0 (tid < 32) sums Wave0 + Wave1 for all 32 rows, coalesced global store
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 

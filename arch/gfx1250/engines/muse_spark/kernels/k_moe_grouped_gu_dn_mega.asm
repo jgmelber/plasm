@@ -1,17 +1,17 @@
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_dn_mega.asm
 ; True Single-Kernel Persistent MoE Gate+Up+SwiGLU+MXFP4Quant + Down-Proj
-; Mega-Kernel (GFX1250 / gfx1250, ZERO R4_S_BARRIER, ZERO 2nd AQL Dispatch!)
+; Mega-Kernel (GFX1250 / gfx1250, zero R4_S_BARRIER, zero 2nd AQL Dispatch)
 ;
 ; Architecture:
-; - Eliminates the 3-XCC bar=1 EOP drain + 2nd CP launch/prolog!
+; - Eliminates the 3-XCC bar=1 EOP drain + 2nd CP launch/prolog
 ; - Zero CU spin-contention: ALL PERSIST_WGS WGs execute Phase 1 (GU) FIRST,
-; and ONLY AFTER a WG finishes its assigned Phase 1 GU tiles does it enter
-; Phase 2 (DN) — overlapping DN of already-finished slots with remaining GU!
-; - Private Per-Wave Non-Overlapping LDS Partitioning (ZERO S_BARRIER!):
+; and only after a WG finishes its assigned Phase 1 GU tiles does it enter
+; Phase 2 (DN) — overlapping DN of already-finished slots with remaining GU
+; - Private Per-Wave Non-Overlapping LDS Partitioning (zero S_BARRIER):
 ; Each wave w owns [w * 19456 .. w * 19456 + 19455]:
 ; Phase 1 (GU): 2-stage TDM (2 * 9728 B = 19,456 B/wave)
-; Phase 2 (DN): 3-stage TDM (3 * 4864 B = 14,592 B/wave <= 19,456 B!)
+; Phase 2 (DN): 3-stage TDM (3 * 4864 B = 14,592 B/wave <= 19,456 B)
 ; For WAVES_PER_WG=4 (block_x=128): LDS = 77,824 B (76 KiB -> 4 WGs/CU = 384 WGs)
 ; For WAVES_PER_WG=2 (block_x=64) : LDS = 38,912 B (38 KiB -> 8 WGs/CU = 768 WGs)
 ; - Phase 1 (GU):
@@ -19,18 +19,18 @@
 ; quantization, stores out_fp4 + out_scale with scope:SCOPE_DEV, waits
 ; storecnt 0, then Lane 0 of EVERY wave executes global_atomic_add_u32(+1)
 ; with scope:SCOPE_DEV on slot_done_flags[slot] (N_gu/32 = 128 increments/slot).
-; - Phase 2 (DN — in the EXACT SAME kernel!):
+; - Phase 2 (DN — in the EXACT SAME kernel):
 ; Persistent loop over (slot, wg_n). Issues TDM stages 0 & 1 (Wd + Wds)
 ; BEFORE polling, then each wave independently polls
-; gu_done[slot] >= gen_target (gen_target = N_gu/32 = 128, CONSTANT forever!),
-; executes CU-scope global_inv (dw1=0x00000000, zero L2 penalty!), and
+; gu_done[slot] >= gen_target (gen_target = N_gu/32 = 128, CONSTANT forever),
+; executes CU-scope global_inv (dw1=0x00000000, zero L2 penalty), and
 ; runs the 3-stage TDM down_proj K-loop writing F32 or BF16 to C_base.
 ; After s_wait_storecnt 0, Lane 0 of EVERY DN wave executes
 ; old = global_atomic_add_u32_rtn(+1, SCOPE_DEV) on dn_done[slot]
-; (= slot_done_flags + (slot + num_slots) * 4). ONLY the single wave
+; (= slot_done_flags + (slot + num_slots) * 4). only the single wave
 ; that gets old == (N_dn/32 - 1) zeros BOTH dn_done[slot] and
-; gu_done[slot] with SCOPE_DEV -> ZERO CPU PCIe BAR writes, 100%
-; --ib-replay compatible, works with arbitrary varying n_active!
+; gu_done[slot] with SCOPE_DEV -> zero CPU PCIe BAR writes, 100%
+; --ib-replay compatible, works with arbitrary varying n_active
 ;
 ; Kernarg ABI (144 B = 0x90, 16-byte aligned):
 ; +0x00: u64 mid_fp4 (Phase 1 out_fp4, Phase 2 A_base)
@@ -46,7 +46,7 @@
 ; +0x50: u64 Wds_base (down scales)
 ; +0x58: u64 local_ids (int32_t[num_slots]; w_table at +w_table_off)
 ; +0x60: u64 slot_done_flags (u32[2*num_slots] in VRAM: gu_done[0..num_slots-1],
-; dn_done[0..num_slots-1] at +num_slots*4; zeroed once at startup!)
+; dn_done[0..num_slots-1] at +num_slots*4; zeroed once at startup)
 ; +0x68: u32 M (batch size, e.g. 8)
 ; +0x6C: u32 N_gu (intermediate dim: GU N = DN K, e.g. 4096)
 ; +0x70: u32 K_gu (hidden dim: GU K = DN N, e.g. 4096)
@@ -55,7 +55,7 @@
 ; +0x7C: u32 W_dn_exp_stride (Wd expert byte stride)
 ; +0x80: u32 Ws_dn_exp_stride (Wds expert byte stride)
 ; +0x84: u32 w_table_off (bit31=bf16_out, bits30:0=byte off from local_ids)
-; +0x88: u32 gen_target (CONSTANT N_gu / 32 = 128 forever; self-reset to 0 in Phase 2!)
+; +0x88: u32 gen_target (CONSTANT N_gu / 32 = 128 forever; self-reset to 0 in Phase 2)
 ; +0x8C: u32 num_slots (e.g. 16 or 32; 0 defaults to 32)
 ; ============================================================================
 bits 64
@@ -70,7 +70,7 @@ bits 64
 %endif
 
 %ifndef PERSIST_WGS
-%define PERSIST_WGS     288             ; 3 WGs/CU x 96 CUs = 288 (unanimous #1 across n_act=6,8,10,12!)
+%define PERSIST_WGS     288             ; 3 WGs/CU x 96 CUs = 288 (unanimous #1 across n_act=6,8,10,12)
 %endif
 
 %ifndef POLL_SLEEP
@@ -78,7 +78,7 @@ bits 64
 %endif
 
 %ifndef PHASE2_REV
-%define PHASE2_REV      1               ; 1 = reverse WG order in Phase 2 to balance GU+DN tail waves!
+%define PHASE2_REV      1               ; 1 = reverse WG order in Phase 2 to balance GU+DN tail waves
 %endif
 
 %if WAVES_PER_WG == 2
@@ -160,7 +160,7 @@ bits 64
     dd ((((%4) & 0xFFFFFF) << 8) | ((%2) & 0xFF))
 %endmacro
 
-; CU-scope global_inv (invalidates CU L0/vL1 only, zero L2 stall!)
+; CU-scope global_inv (invalidates CU L0/vL1 only, zero L2 stall)
 %macro G1250_GLOBAL_INV_CU 0
     dd 0xEE0AC07C
     dd 0x00000000
@@ -374,7 +374,7 @@ bits 64
 %endmacro
 
 ; ============================================================================
-; Kernel Descriptor & Entry (144 B kernarg, ZERO R4_S_BARRIER!)
+; Kernel Descriptor & Entry (144 B kernarg, zero R4_S_BARRIER)
 ; ============================================================================
 GFX1250_KERNEL_DESC 256, 144, LDS_TOTAL_BYTES, VGPR_COUNT, 0, 0x80
 times (256 - 64) db 0
@@ -420,7 +420,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p1_div_lp
 .p1_div_done:
 
-    ; Done with Phase 1 once slot >= num_slots -> immediately enter Phase 2!
+    ; Done with Phase 1 once slot >= num_slots -> immediately enter Phase 2
     R4_S_CMP_LT_U32      29, 74
     R4_S_CBRANCH_SCC0    .phase2_start
 
@@ -431,7 +431,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B32        31, 20, 0
     R4_S_WAIT_KMCNT      0
 
-    ; Skip dead slot (e_local < 0) — supports BOTH compacted and sparse local_ids!
+    ; Skip dead slot (e_local < 0) — supports BOTH compacted and sparse local_ids
     R4_S_LSHR_B32        28, 31, R_IMM(31)
     R4_S_CMP_EQ_U32      28, R_IMM(0)
     R4_S_CBRANCH_SCC0    .p1_next_task
@@ -887,7 +887,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p1_ep_row_lp
 
 .p1_tile_done:
-    ; Ensure all SCOPE_DEV stores from this wave are globally visible at L2 before signaling!
+    ; Ensure all SCOPE_DEV stores from this wave are globally visible at L2 before signaling
     R4_S_WAIT_STORECNT   0
 
     ; Lane 0 of EVERY wave executes global_atomic_add_u32(+1, SCOPE_DEV) on slot_done_flags[slot]
@@ -914,13 +914,13 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p1_persist_lp
 
     ; ========================================================================
-    ; PHASE 2: Persistent Down-Proj (3-Stage TDM, Zero-Barrier Per-Wave Poll!)
-    ; Reuses each wave's OWN private 19,456 B LDS slice -> ZERO S_BARRIER!
+    ; PHASE 2: Persistent Down-Proj (3-Stage TDM, Zero-Barrier Per-Wave Poll)
+    ; Reuses each wave's OWN private 19,456 B LDS slice -> zero S_BARRIER
     ; ========================================================================
 .phase2_start:
 %if PHASE2_REV != 0
     R4_S_MOV_B32_LIT     2, (PERSIST_WGS - 1)
-    R4_S_SUB_CO_U32      2, 2, 73                   ; s2 = (PERSIST_WGS - 1) - tgid (balances GU+DN tail!)
+    R4_S_SUB_CO_U32      2, 2, 73                   ; s2 = (PERSIST_WGS - 1) - tgid (balances GU+DN tail)
 %else
     R4_S_MOV_B32         2, 73                      ; s2 = task_id = tgid
 %endif
@@ -959,7 +959,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p2_div_lp
 .p2_div_done:
 
-    ; Done with Phase 2 once slot >= num_slots!
+    ; Done with Phase 2 once slot >= num_slots
     R4_S_CMP_LT_U32      25, 74
     R4_S_CBRANCH_SCC0    .mega_exit
 
@@ -1081,8 +1081,8 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      12, 12, 32
     R4_S_ADD_CO_CI_U32   13, 13, R_IMM(0)
 
-    ; Per-Wave 3-Stage LDS Base Addresses INSIDE wave's OWN private 19,456 B slice!
-    ; (ZERO cross-wave LDS aliasing -> ZERO S_BARRIER between Phase 1 & Phase 2!)
+    ; Per-Wave 3-Stage LDS Base Addresses INSIDE wave's OWN private 19,456 B slice
+    ; (zero cross-wave LDS aliasing -> zero S_BARRIER between Phase 1 & Phase 2)
     R4_S_MOV_B32_LIT     62, WAVE_LDS_BYTES
     R4_S_MUL_I32         56, 29, 62                 ; s56 = W_stage0 (wave_id * 19456)
     R4_S_MOV_B32_LIT     62, W_STAGE_BYTES
@@ -1161,7 +1161,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      24, R_IMM(1)
     R4_S_CBRANCH_SCC0    .p2_k_multi
     ISSUE_TDM_DN_STAGE   0
-    ; Poll slot_done_flags[slot] >= gen_target (overlapped with TDM stage 0!)
+    ; Poll slot_done_flags[slot] >= gen_target (overlapped with TDM stage 0)
     R4_S_LOAD_B64        64, 0, 0x60
     R4_S_LOAD_B32        66, 0, 0x88
     R4_S_WAIT_KMCNT      0
@@ -1188,12 +1188,12 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p2_k_done
 
 .p2_k_multi:
-    ; Issue TDM stages 0 & 1 (Wd + Wds) BEFORE polling!
+    ; Issue TDM stages 0 & 1 (Wd + Wds) BEFORE polling
     ISSUE_TDM_DN_STAGE   0
     ISSUE_TDM_DN_STAGE   1
     R4_S_SUB_CO_U32      24, 24, R_IMM(2)
 
-    ; Per-Wave Zero-Barrier Slot-Done Poll (overlapped with TDM stages 0 & 1!)
+    ; Per-Wave Zero-Barrier Slot-Done Poll (overlapped with TDM stages 0 & 1)
     R4_S_LOAD_B64        64, 0, 0x60                ; s[64:65]=slot_done_flags
     R4_S_LOAD_B32        66, 0, 0x88                ; s66=gen_target
     R4_S_WAIT_KMCNT      0
@@ -1384,11 +1384,11 @@ times (256 - 64) db 0
 .p2_ep_done:
     R4_S_WAIT_STORECNT   0
 
-    ; Race-free in-kernel Phase-2 self-reset (ZERO R4_S_BARRIER, ZERO CPU BAR writes!):
+    ; Race-free in-kernel Phase-2 self-reset (zero R4_S_BARRIER, zero CPU BAR writes):
     ; Lane 0 of EVERY DN wave executes old = global_atomic_add_u32_rtn(+1, SCOPE_DEV)
     ; on dn_done[slot] (= slot_done_flags + (slot + num_slots) * 4).
-    ; ONLY the single wave that gets old == (N_dn/32 - 1) zeros BOTH dn_done[slot]
-    ; and gu_done[slot] (= slot_done_flags + slot * 4) with SCOPE_DEV!
+    ; only the single wave that gets old == (N_dn/32 - 1) zeros BOTH dn_done[slot]
+    ; and gu_done[slot] (= slot_done_flags + slot * 4) with SCOPE_DEV
     R4_S_LOAD_B64        64, 0, 0x60                ; s[64:65] = slot_done_flags
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          67, 64, 65
@@ -1415,7 +1415,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      67, 68
     R4_S_CBRANCH_SCC0    .p2_skip_self_reset
 
-    ; Last DN wave for this slot: zero BOTH dn_done[slot] and gu_done[slot] at L2!
+    ; Last DN wave for this slot: zero BOTH dn_done[slot] and gu_done[slot] at L2
     R4_V_MOV_B32_E32     8, R_IMM(0)
     G1250_GLOBAL_STORE_B32_DEV 7, 8, 64, 0          ; dn_done[slot] = 0
     G1250_GLOBAL_STORE_B32_DEV 10, 8, 64, 0         ; gu_done[slot] = 0

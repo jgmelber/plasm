@@ -2,10 +2,10 @@
 ; arch/gfx1250/engines/ergo/ergo_main.asm
 ; Zero-libc 4x gfx1250 SPX TP4/EP4 Zero-Host-Sync Runner for Amazon Ergo (1.1T MXFP4)
 ;
-; Phase 3b Zero-Host-Sync Architecture (1 single kfd_mgpu_sync_all per token!):
+; Phase 3b Zero-Host-Sync Architecture (1 single kfd_mgpu_sync_all per token):
 ;   - 1-launch B=1 BF16 2-Row GEMV with fused relu2+BF16 epilogue (k_ergo_gemv_bf16)
 ;   - 4-in-1 fused post_norm + spherical residual blend + next_norm + BF16 (k_ergo_blend_norm)
-;   - GPU-Indirect parallel hardware OCP MXFP4 WMMA MoE (ZERO host sync after router!)
+;   - GPU-Indirect parallel hardware OCP MXFP4 WMMA MoE (zero host sync after router)
 ;   - 1-Hop Zero-Host-Sync 4-GPU FP32 Lamport AllReduce (k_ergo_lamport_ar_4gpu)
 ;   - 4-thread parallel SSE2 64B PCIe H2D shard loader
 ; ============================================================================
@@ -570,7 +570,7 @@ disp_gemv_bf16:
     pop     rbx
     ret
 
-; disp_gemv_bf16_nobar: identical to disp_gemv_bf16 but bar=0 (overlaps with prior kernel!)
+; disp_gemv_bf16_nobar: identical to disp_gemv_bf16 but bar=0 (overlaps with prior kernel)
 disp_gemv_bf16_nobar:
     push    rbx
     push    r12
@@ -612,7 +612,7 @@ disp_gemv_bf16_nobar:
     ret
 
 ; disp_blend_norm(edi=gpu, rsi=br_in, rdx=post_w, rcx=bc, r8=rc, r9=next_w)
-; Updates gpu.res_f32 in-place and writes gpu.norm_f32 & gpu.x_bf16!
+; Updates gpu.res_f32 in-place and writes gpu.norm_f32 & gpu.x_bf16
 disp_blend_norm:
     push    rbp
     push    rbx
@@ -759,7 +759,7 @@ disp_lamport_ar_4gpu_all:
     pop     rbp
     ret
 
-; --- ZERO-HOST-SYNC 64-Layer Forward Pass: ergo_step(edi=token_id, esi=pos) -> eax ---
+; --- zero-host-sync 64-Layer Forward Pass: ergo_step(edi=token_id, esi=pos) -> eax ---
 ergo_step:
     push    rbp
     push    rbx
@@ -818,11 +818,11 @@ ergo_step:
     cmp     ebx, ERGO_TP_SIZE
     jl      .init_norm_lp
 
-    ; 2. 64 Transformer Layers — ZERO HOST SYNCS!
+    ; 2. 64 Transformer Layers — zero host syncs
     xor     r14d, r14d                      ; il = 0..63
 .layer_lp:
 
-    ; --- Attention Sub-layer (x_bf16 already holds pre-attn normalized input!) ---
+    ; --- Attention Sub-layer (x_bf16 already holds pre-attn normalized input) ---
     xor     ebx, ebx
 .attn_gpu:
     mov     edi, ebx
@@ -833,7 +833,7 @@ ergo_step:
     call    ergo_get_layer
     mov     r15, rax
 
-    ; 1. Fused QKV (1 launch!)
+    ; 1. Fused QKV (1 launch)
     mov     edi, ebx
     mov     rsi, [rbp + ErgoGpuState.qkv_f32]
     mov     rdx, [rbp + ErgoGpuState.x_bf16]
@@ -874,7 +874,7 @@ ergo_step:
     xor     r9d, r9d
     call    kfd_mgpu_enqueue
 
-    ; 3. GQA Decode (outputs attn_out_bf16 directly — eliminates f32_to_bf16 launch!)
+    ; 3. GQA Decode (outputs attn_out_bf16 directly — eliminates f32_to_bf16 launch)
     mov     edi, ebx
     mov     esi, 56
     call    alloc_ka
@@ -901,7 +901,7 @@ ergo_step:
     xor     r9d, r9d
     call    kfd_mgpu_enqueue
 
-    ; 4. O-Proj (1 launch!)
+    ; 4. O-Proj (1 launch)
     mov     edi, ebx
     mov     rsi, [rbp + ErgoGpuState.wo_partial_f32]
     mov     rdx, [rbp + ErgoGpuState.attn_out_bf16]
@@ -915,7 +915,7 @@ ergo_step:
     cmp     ebx, ERGO_TP_SIZE
     jl      .attn_gpu
 
-    ; 5. 1-Hop 4-GPU Lamport AllReduce (ZERO host sync!)
+    ; 5. 1-Hop 4-GPU Lamport AllReduce (zero host sync)
     mov     edi, ERGO_HIDDEN
     mov     esi, ErgoGpuState.wo_partial_f32
     call    disp_lamport_ar_4gpu_all
@@ -947,7 +947,7 @@ ergo_step:
     test    r14d, r14d
     jnz     .moe_ffn
 
-    ; === Layer 0 Dense FFN (2 launches + 1 Lamport AR!) ===
+    ; === Layer 0 Dense FFN (2 launches + 1 Lamport AR) ===
     xor     ebx, ebx
 .l0_gpu:
     mov     edi, ebx
@@ -998,7 +998,7 @@ ergo_step:
     call    ergo_get_layer
     mov     r15, rax
 
-    ; Stage A: shared_up, router_gemv, quant_mxfp4 (all acq=AGENT for 100% L1 coherency!)
+    ; Stage A: shared_up, router_gemv, quant_mxfp4 (all acq=AGENT for 100% L1 coherency)
     mov     edi, ebx
     mov     rsi, [rbp + ErgoGpuState.ffn_mid_bf16]
     mov     rdx, [rbp + ErgoGpuState.x_bf16]
@@ -1069,7 +1069,7 @@ ergo_step:
     xor     r9d, r9d
     call    kfd_mgpu_enqueue
 
-    ; GPU-Indirect up_proj + fused relu2 (all local hits in parallel, ZERO host sync!)
+    ; GPU-Indirect up_proj + fused relu2 (all local hits in parallel, zero host sync)
     mov     edi, ebx
     mov     esi, 64
     call    alloc_ka
@@ -1117,7 +1117,7 @@ ergo_step:
     mov     r9d, 16
     call    kfd_mgpu_enqueue
 
-    ; GPU-Indirect down_proj (all local hits in parallel!)
+    ; GPU-Indirect down_proj (all local hits in parallel)
     mov     edi, ebx
     mov     esi, 64
     call    alloc_ka
@@ -1172,7 +1172,7 @@ ergo_step:
     cmp     ebx, ERGO_TP_SIZE
     jl      .moe_gpu
 
-    ; 1-Hop Packed 4-GPU Lamport AllReduce (N=16384, ZERO host sync!)
+    ; 1-Hop Packed 4-GPU Lamport AllReduce (N=16384, zero host sync)
     mov     edi, (ERGO_HIDDEN * 2)
     mov     esi, ErgoGpuState.ffn_packed_partial_f32
     call    disp_lamport_ar_4gpu_all
@@ -1251,7 +1251,7 @@ ergo_step:
     cmp     r14d, ERGO_N_LAYER
     jl      .layer_lp
 
-    ; 3. TP4 LM Head (x_bf16 ALREADY holds final_norm(res)!) + Local Argmax
+    ; 3. TP4 LM Head (x_bf16 ALREADY holds final_norm(res)) + Local Argmax
     xor     ebx, ebx
 .lm_gpu:
     mov     edi, ebx
@@ -1292,7 +1292,7 @@ ergo_step:
     cmp     ebx, ERGO_TP_SIZE
     jl      .lm_gpu
 
-    ; THE ONLY HOST SYNC IN THE ENTIRE 64-LAYER FORWARD PASS!
+    ; the only host sync in the entire 64-LAYER FORWARD PASS
     call    kfd_mgpu_sync_all
 
     ; Host 4-GPU global argmax

@@ -132,7 +132,7 @@ bits 64
     R4_S_CMP_EQ_U32      38, R_IMM(0)
     R4_S_CBRANCH_SCC0    .dly_c%1
 
-    ; Immediately clear all 3 remote peers' RS inbox slots back to 0x80008000!
+    ; Immediately clear all 3 remote peers' RS inbox slots back to 0x80008000
     %assign _p 0
     %rep 4
     R4_S_CMP_EQ_U32      20, R_IMM(_p)

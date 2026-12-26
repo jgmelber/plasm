@@ -1,9 +1,9 @@
 ; ============================================================================
 ; qwen4/kernels/k_hc_comb_norm.asm - RDNA4 (gfx1201) Fused HC Combine + Next
-;   Grouped RMSNorm + Inline Wave32 Q8_1 Quantizer!
+;   Grouped RMSNorm + Inline Wave32 Q8_1 Quantizer
 ;
-; Eliminates 79 serial AQL barriers + 79 x 128 KiB VRAM roundtrips per step!
-; Keeps all 8 updated res_hc values/thread in VGPRs v24..v31 across RMSNorm!
+; Eliminates 79 serial AQL barriers + 79 x 128 KiB VRAM roundtrips per step
+; Keeps all 8 updated res_hc values/thread in VGPRs v24..v31 across RMSNorm
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 res_hc       (float[B, 4, 2048], updated in-place)
@@ -156,7 +156,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_LIT     7, 0x358637BD, 7           ; + 1e-6f
     R4_V_RSQ_F32_E32     7, R_VSRC(7)               ; v7 = inv_rms
 
-    ; --- Pass 2: Normalize cached v24..v31 -> out_xn (F32) + out_xn_q8 (Q8_1)! ---
+    ; --- Pass 2: Normalize cached v24..v31 -> out_xn (F32) + out_xn_q8 (Q8_1) ---
 %assign _k 0
 %rep 8
     %assign _off (_k * 1024)

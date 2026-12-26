@@ -1,30 +1,30 @@
 ; ============================================================================
 ; qwen4/kernels/k_ple_l1_fused_b8.asm - CDNA4 (gfx950) Zero-Atomic Single-
 ; Dispatch Fused Layer-1 PLE (B = 8):
-;   Replaces ALL 3 Layer-1 PLE dispatches (~20.9 us -> ~10-12 us, -9-10 us/step!):
+;   Replaces ALL 3 Layer-1 PLE dispatches (~20.9 us -> ~10-12 us, -9-10 us/step):
 ;     1. KSLOT_BF16_B8_Q   (g_ple_key [8192][2048] @ ACT_PLE_EMB, 32 MB, 256 WGs)
 ;     2. KSLOT_BF16_B8_Q   (g_ple_val [2048][2048] @ ACT_PLE_EMB,  8 MB,  64 WGs)
 ;     3. KSLOT_PLE_FUSED_B8 (3x HC_NORM + PLE_GATE + PLE_CONV8 + 8x ST_PLE_CONV)
 ;
 ; Zero-Atomic Architecture:
-;   - ZERO global_atomic_add_f32 and ZERO global_atomic_add (eliminates all
-;     256-way cross-XCD atomic thrashing!).
+;   - zero global_atomic_add_f32 and zero global_atomic_add (eliminates all
+;     256-way cross-XCD atomic thrashing).
 ;   - Phase 1 (256 WGs x 4 waves): reads ACT_PLE_EMB ONCE, computes 32 rows of
-;     ple_key + 8 rows of ple_val via MFMA, keeps ple_key in registers (ZERO
-;     ACT_PLE_KEY global write/read!), computes per-WG partial sums
+;     ple_key + 8 rows of ple_val via MFMA, keeps ple_key in registers (zero
+;     ACT_PLE_KEY global write/read), computes per-WG partial sums
 ;     (ssk[8], ssr[8], dot[8], ssv[8] = 128 B = 2 cachelines/WG) -> writes to
 ;     private scratch slot (CPOL_SC1), stores ple_val (64 KiB, CPOL_SC1), and
 ;     writes wg_flag[tgid] = sense (CPOL_SC1).
 ;   - Zero-Atomic Barrier & 4-Wave Parallel Reduction on WG 0:
 ;     * WG 0 Wave 0 polls all 256 wg_flags in 4 coalesced loads.
 ;     * ALL 4 waves of WG 0 pull all 32 KiB of partial sums in 8 coalesced
-;       GLOBAL_LOAD_DWORDX4 (CPOL_SC1) per wave (1 single RTT!), reduce 64 WGs
+;       GLOBAL_LOAD_DWORDX4 (CPOL_SC1) per wave (1 single RTT), reduce 64 WGs
 ;       via v_pk_add_f32 + DPP/permlane, compute all 32 (gate, inv_rms_gated),
-;       store 256 B to scratch + 0x18000, and broadcast go_flag = sense!
+;       store 256 B to scratch + 0x18000, and broadcast go_flag = sense
 ;   - Phase 2 (256 WGs, 32 ch/WG): Wave 3 (which already prefetched w_conv,
-;     w_nc, hist_in, res_hc BEFORE the barrier!) loads ple_val & gate/inv_rms,
-;     runs zero-shift conv8, updates res_hc[0..7], and ALL 4 waves (1024 waves!)
-;     stream all 8 ST_PLE_CONV checkpoints with CPOL_NT!
+;     w_nc, hist_in, res_hc BEFORE the barrier) loads ple_val & gate/inv_rms,
+;     runs zero-shift conv8, updates res_hc[0..7], and ALL 4 waves (1024 waves)
+;     stream all 8 ST_PLE_CONV checkpoints with CPOL_NT
 ;
 ; Kernarg (120 B <= 128 B KSLOT_KERNARG_STRIDE):
 ;   +0x00 u64 res_hc      ACT_RES_HC     (h1 at +h1_off, or +131072 if h1_off==0)
@@ -38,16 +38,16 @@
 ;   +0x28 u64 w_nk        g_ple_nk       (f32[4][2048])
 ;   +0x30 u64 w_nq        g_ple_nq       (f32[4][2048])
 ;   +0x38 u64 w_nc        g_ple_nc       (f32[4][2048])
-;   +0x40 u64 hist_in     g_ple_cur      (f32[9][8192], stride 0x8000; PREG_RD!)
+;   +0x40 u64 hist_in     g_ple_cur      (f32[9][8192], stride 0x8000; PREG_RD)
 ;   +0x48 u64 w_conv_f16  g_ple_conv     (f16[8192][4])
 ;   +0x50 u64 hist_out0   g_b4_bases[0] + ST_PLE_CONV
 ;   +0x58 u64 hist_stride 0x04000000 (ST_SLOT_STRIDE)
 ;   +0x60 u64 h1_off      ACT_H1_OFF (0x2A000000), or 0 for contiguous B=8
 ;   +0x68 u32 eps         RMSNorm epsilon (0x358637BD = 1e-6f)
 ;   +0x6C u32 pad         0
-;   +0x70 u64 ctr         1280 B zeroed once at boot (monotonic sense, never needs reset!):
+;   +0x70 u64 ctr         1280 B zeroed once at boot (monotonic sense, never needs reset):
 ;                           +0x000..+0x3FF wg_flag[256] (1024 B)
-;                           +0x440         go_flag (own 64B cacheline!)
+;                           +0x440         go_flag (own 64B cacheline)
 ;
 ; Launch: grid_x = 256 * 256 (65536), block_x = 256 (4 wave64), lds = 78848
 ; ============================================================================
@@ -66,7 +66,7 @@ bits 64
 %define SCR_GATE    0x18000             ; 32 x 8 B = 256 B
 %define CTR_GO      0x440               ; go_flag on its own 64B cacheline (1088)
 
-; VGPR map (232 VGPRs total = 2 waves/SIMD!)
+; VGPR map (232 VGPRs total = 2 waves/SIMD)
 %define V_LANE      0
 %define V_R         1
 %define V_G         2
@@ -160,7 +160,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; PROLOGUE: Load kernargs, FIRE X (ple_emb) + W_key (32 rows)!
+; PROLOGUE: Load kernargs, FIRE X (ple_emb) + W_key (32 rows)
 ; ============================================================================
     C4_S_LOAD_DWORDX8    4,  0, 0x00                ; s[4:5]=res_hc, s[6:7]=ple_emb, s[8:9]=w_key, s[10:11]=w_val
     C4_S_LOAD_DWORDX2    12, 0, 0x20                ; s[12:13]=scratch
@@ -312,7 +312,7 @@ times (256 - 64) db 0
     MFMA_16STEPS         (V_ACC + 8)
     PF_HAZ_MFMA
 
-    ; Wave 0 lane 0 prefetches old go_flag (vmcnt==0, before ANY WG writes wg_flag!)
+    ; Wave 0 lane 0 prefetches old go_flag (vmcnt==0, before ANY WG writes wg_flag)
     C4_S_CMP_EQ_U32      66, R_IMM(0)
     C4_S_CBRANCH_SCC0    .no_oldg
     C4_S_MOV_B64         68, S_EXEC
@@ -323,7 +323,7 @@ times (256 - 64) db 0
 .no_oldg:
 
     ; ========================================================================
-    ; PHASE 1 EPILOGUE: ZERO ATOMICS! Private 128 B/WG partial sums!
+    ; PHASE 1 EPILOGUE: zero ATOMICS. Private 128 B/WG partial sums
     ; ========================================================================
     C4_S_LSHL_B32        52, 66, R_IMM(10)
     C4_S_ADD_U32_LIT     52, 52, LDS_W_END
@@ -339,7 +339,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      66, R_IMM(2)
     C4_S_CBRANCH_SCC1    .w2_val
 
-    ; ---- WAVES 0 & 1: Fire w_nk/w_nq/res_hc loads FIRST, hide L2 latency behind REDUCE_KS_F4! ----
+    ; ---- WAVES 0 & 1: Fire w_nk/w_nq/res_hc loads FIRST, hide L2 latency behind REDUCE_KS_F4 ----
     C4_S_LOAD_DWORDX2    18, 0, 0x28                ; w_nk
     C4_S_LOAD_DWORDX2    20, 0, 0x30                ; w_nq
     C4_S_LSHR_B32        24, 2, R_IMM(6)            ; c = tgid >> 6
@@ -377,7 +377,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORDX4 72, 33, 28, 0, 0         ; res_hc tok 4..7
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
 
-    ; Hidden under w_nk/w_nq/res_hc flight: read & reduce Key Block b from LDS!
+    ; Hidden under w_nk/w_nq/res_hc flight: read & reduce Key Block b from LDS
     C4_S_MUL_I32_LIT     52, 66, EPI_BLK_SZ
     C4_S_ADD_U32_LIT     52, 52, LDS_W_END
     C4_V_ADD_U32         (V_TMP + 0), 52, V_LOFF
@@ -410,7 +410,7 @@ times (256 - 64) db 0
     C4_RED_PL16          C4_RED_ADD_F32, 50, 53
     C4_RED_PL32          C4_RED_ADD_F32, 50, 53
 
-    ; Wave 1 stores its 24 partial floats to LDS[96..191]; Wave 0 stores V_OLD_GO to LDS[224] for WG0 Waves 1..3!
+    ; Wave 1 stores its 24 partial floats to LDS[96..191]; Wave 0 stores V_OLD_GO to LDS[224] for WG0 Waves 1..3
     C4_S_CMP_EQ_U32      66, R_IMM(0)
     C4_S_CBRANCH_SCC1    .w0_pub_oldg
     C4_V_LSHLREV_B32     54, R_IMM(2), V_LANE       ; tok * 4
@@ -432,7 +432,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BRANCH          .p1_sync
 
-    ; ---- WAVE 2: Reduce Val Block -> store ple_val (SC1) + write ssv[0..7] to LDS[192..223]! ----
+    ; ---- WAVE 2: Reduce Val Block -> store ple_val (SC1) + write ssv[0..7] to LDS[192..223] ----
 .w2_val:
     C4_S_MOV_B32_LIT     52, (LDS_W_END + 2 * EPI_BLK_SZ)
     C4_V_ADD_U32         (V_TMP + 0), 52, V_LOFF
@@ -468,10 +468,10 @@ times (256 - 64) db 0
     C4_S_MOV_B32         S_EXEC_HI, R_IMM(0)
     C4_DS_WRITE_B32      46, 40, 192                ; ssv[0..7] -> LDS[192..223]
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
-    C4_S_WAITCNT         0, 0                       ; ple_val SC1 store + LDS write done!
+    C4_S_WAITCNT         0, 0                       ; ple_val SC1 store + LDS write done
     C4_S_BRANCH          .p1_sync
 
-    ; ---- WAVE 3: Prefetch ALL Phase-2 read-only inputs BEFORE the grid barrier! ----
+    ; ---- WAVE 3: Prefetch ALL Phase-2 read-only inputs BEFORE the grid barrier ----
 .w3_prefetch:
     C4_S_LOAD_DWORDX2    14, 0, 0x38                ; w_nc
     C4_S_LOAD_DWORDX2    16, 0, 0x40                ; hist_in
@@ -516,12 +516,12 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
 
 ; ============================================================================
-; ZERO-ATOMIC 256-WG SC1 BARRIER + 4-WAVE PARALLEL WG-0 REDUCTION!
+; zero-atomic 256-WG SC1 BARRIER + 4-WAVE PARALLEL WG-0 REDUCTION
 ; ============================================================================
 .p1_sync:
-    C4_S_BARRIER                                    ; Waves 0,1,2 LDS + ple_val SC1 done!
+    C4_S_BARRIER                                    ; Waves 0,1,2 LDS + ple_val SC1 done
 
-    ; Wave 0 combines Wave 0 + Wave 1 + Wave 2 partial sums & stores 128 B in ONE DWORDX4 (AoS float4[8])!
+    ; Wave 0 combines Wave 0 + Wave 1 + Wave 2 partial sums & stores 128 B in ONE DWORDX4 (AoS float4[8])
     C4_S_CMP_EQ_U32      66, R_IMM(0)
     C4_S_CBRANCH_SCC0    .non_w0_bar
 
@@ -536,13 +536,13 @@ times (256 - 64) db 0
     C4_DS_READ_B32       44, 40, 96                 ; w1 ssk
     C4_DS_READ_B32       45, 40, 128                ; w1 ssr
     C4_DS_READ_B32       46, 40, 160                ; w1 dot
-    C4_DS_READ_B32       51, 40, 192                ; w2 ssv -> v51 (completes 4-aligned v[48:51]!)
+    C4_DS_READ_B32       51, 40, 192                ; w2 ssv -> v51 (completes 4-aligned v[48:51])
     C4_S_WAITCNT_LGKMCNT 0
     C4_V_ADD_F32         48, R_VSRC(48), 44         ; total ssk[tok]
     C4_V_ADD_F32         49, R_VSRC(49), 45         ; total ssr[tok]
     C4_V_ADD_F32         50, R_VSRC(50), 46         ; total dot[tok]
 
-    ; ONE SINGLE coalesced DWORDX4 SC1 store (128 B = 2 full 64B cachelines!) -> scratch + SCR_PART + tgid*128!
+    ; ONE SINGLE coalesced DWORDX4 SC1 store (128 B = 2 full 64B cachelines) -> scratch + SCR_PART + tgid*128
     C4_S_LSHL_B32        52, 2, R_IMM(7)            ; tgid * 128
     C4_S_ADD_U32_LIT     52, 52, SCR_PART
     C4_S_ADD_U32         56, 12, 52
@@ -550,14 +550,14 @@ times (256 - 64) db 0
     C4_GLOBAL_STORE_DWORDX4 V_LOFF, 48, 56, 0, CPOL_SC1
     C4_S_WAITCNT_VMCNT   0
 
-    ; Write wg_flag[tgid] = sense (CPOL_SC1, ZERO atomics!)
+    ; Write wg_flag[tgid] = sense (CPOL_SC1, zero atomics)
     C4_S_MOV_B32         S_EXEC_LO, R_IMM(1)
     C4_S_LSHL_B32        52, 2, R_IMM(2)            ; tgid * 4
     C4_V_MOV_B32         40, 52
     C4_V_MOV_B32         41, 67
     C4_GLOBAL_STORE_DWORD 40, 41, 64, 0, CPOL_SC1
 
-    ; WG 0 Wave 0 enters 4-wave independent poll+reduce; WGs 1..255 spin on CTR_GO!
+    ; WG 0 Wave 0 enters 4-wave independent poll+reduce; WGs 1..255 spin on CTR_GO
     C4_S_CMP_EQ_U32      2, R_IMM(0)
     C4_S_CBRANCH_SCC1    .wg0_w0_enter
 
@@ -580,7 +580,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .wg0_poll_and_red
 
 .non_w0_bar:
-    ; Non-WG0 Waves 1..3 go straight to .wait_go_bar; WG 0 Waves 1..3 read sense from LDS[224] and poll their own stream!
+    ; Non-WG0 Waves 1..3 go straight to .wait_go_bar; WG 0 Waves 1..3 read sense from LDS[224] and poll their own stream
     C4_S_CMP_EQ_U32      2, R_IMM(0)
     C4_S_CBRANCH_SCC0    .wait_go_bar
     C4_V_MOV_B32         128, R_IMM(0)
@@ -590,8 +590,8 @@ times (256 - 64) db 0
     C4_V_READFIRSTLANE_B32 67, R_VSRC(96)
     C4_S_ADD_U32         67, 67, R_IMM(1)           ; s67 = sense
 
-    ; ---- WG 0 ALL 4 WAVES (c = s66 = 0..3): INDEPENDENTLY poll ONLY 64 wg_flags of stream c -> ZERO barrier before loads! ----
-    ; Uses ONLY v96..v128 (100% disjoint from Wave 3's prefetched v4..v5, v8, v20..v37!)
+    ; ---- WG 0 ALL 4 WAVES (c = s66 = 0..3): INDEPENDENTLY poll only 64 wg_flags of stream c -> zero barrier before loads ----
+    ; Uses only v96..v128 (100% disjoint from Wave 3's prefetched v4..v5, v8, v20..v37)
 .wg0_poll_and_red:
     C4_S_LSHL_B32        52, 66, R_IMM(8)           ; c * 256 (64 flags * 4 B)
     C4_S_ADD_U32         58, 64, 52
@@ -603,7 +603,7 @@ times (256 - 64) db 0
     C4_V_CMP_GT_U32      67, 96                     ; vcc != 0 iff any flag in stream c < sense
     C4_S_CBRANCH_VCCNZ   .wg0_lpoll
 
-    ; Stream c's 64 WGs ALL arrived! Pull 8 KiB in 8 coalesced DWORDX4 (1 RTT)!
+    ; Stream c's 64 WGs ALL arrived. Pull 8 KiB in 8 coalesced DWORDX4 (1 RTT)
     C4_S_LSHL_B32        52, 66, R_IMM(13)          ; c * 8192
     C4_S_ADD_U32_LIT     52, 52, SCR_PART
     C4_S_ADD_U32         56, 12, 52
@@ -644,7 +644,7 @@ times (256 - 64) db 0
 %assign _j (_j + 1)
 %endrep
 
-    ; Lanes 0..7 (tok=0..7) of Wave c store AoS (ssk, ssr, dot, ssv_c) -> LDS[c*128 + tok*16]!
+    ; Lanes 0..7 (tok=0..7) of Wave c store AoS (ssk, ssr, dot, ssv_c) -> LDS[c*128 + tok*16]
     C4_S_LSHL_B32        52, 66, R_IMM(7)           ; c * 128
     C4_V_ADD_U32         128, 52, V_LOFF
     C4_S_MOV_B32_LIT     52, 0xFF
@@ -655,7 +655,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; Waves 1..3 of WG 0 wait at .wait_go_bar; Wave 0 computes exact (gate, inv_rms_gated) & publishes go_flag!
+    ; Waves 1..3 of WG 0 wait at .wait_go_bar; Wave 0 computes exact (gate, inv_rms_gated) & publishes go_flag
     C4_S_CMP_EQ_U32      66, R_IMM(0)
     C4_S_CBRANCH_SCC0    .wait_go_bar
 
@@ -671,9 +671,9 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_V_ADD_F32         47, R_VSRC(47), 48
     C4_V_ADD_F32         49, R_VSRC(49), 50
-    C4_V_ADD_F32         47, R_VSRC(47), 49         ; total sum_sq_val[tok] across all 256 WGs!
+    C4_V_ADD_F32         47, R_VSRC(47), 49         ; total sum_sq_val[tok] across all 256 WGs
 
-    ; Exact k_ple_fused_b8 math!
+    ; Exact k_ple_fused_b8 math
     C4_V_MUL_F32_LIT     44, 0x3A000000, 44
     C4_V_ADD_F32         44, 63, 44
     C4_V_RSQ_F32         44, R_VSRC(44)
@@ -730,7 +730,7 @@ times (256 - 64) db 0
 
 ; ============================================================================
 ; PHASE 2: Wave 3 runs Conv8 + res_hc update + stages 2 KiB LDS;
-;          ALL 4 waves (1024 waves!) stream all 8 ST_PLE_CONV checkpoints!
+;          ALL 4 waves (1024 waves) stream all 8 ST_PLE_CONV checkpoints
 ; ============================================================================
 .phase2_start:
     C4_S_LOAD_DWORDX2    24, 0, 0x50                ; hist_out0
@@ -797,7 +797,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
 
-    ; Release Waves 0, 1, 2 IMMEDIATELY to stream ST_PLE_CONV[0..5] while Wave 3 runs HSEQ_CONV + res_hc!
+    ; Release Waves 0, 1, 2 IMMEDIATELY to stream ST_PLE_CONV[0..5] while Wave 3 runs HSEQ_CONV + res_hc
 .p2_ckpt_bar:
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
@@ -805,10 +805,10 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      66, R_IMM(3)
     C4_S_CBRANCH_SCC0    .p2_stream_ckpts
 
-    ; ---- WAVE 3 (overlapped with Waves 0..2 ST_PLE_CONV writes!): Pipelined 8-token HSEQ_CONV + res_hc! ----
+    ; ---- WAVE 3 (overlapped with Waves 0..2 ST_PLE_CONV writes): Pipelined 8-token HSEQ_CONV + res_hc ----
     C4_S_MOV_B32         S_EXEC_LO, R_NEG(1)        ; lanes 0..31
     C4_S_MOV_B32         S_EXEC_HI, R_IMM(0)
-    ; Compute all 8 conv pre-activations (v60..v67) first so exp/rcp run back-to-back with ZERO stalls!
+    ; Compute all 8 conv pre-activations (v60..v67) first so exp/rcp run back-to-back with zero stalls
 %macro HSEQ_PRE 1
 %assign %%k0 (%1)
 %assign %%k1 (%1 + 3)

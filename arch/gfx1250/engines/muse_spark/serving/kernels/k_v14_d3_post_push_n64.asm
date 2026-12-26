@@ -5,7 +5,7 @@
 ; Split-K reduction (((((((s0+s1)+s2)+s3)+s4)+s5)+s6)+s7) + RNE BF16 pack +
 ; -0.0 (0x8000 -> 0x0000) sentinel sanitization + 128B-aligned 3-peer B128_SYS
 ; direct push to ag_inbox[p][slot][my_rank] + local write to local_out.
-; Eliminates 512 KiB sk_partials global write/read, ZERO atomics, ZERO L2 flush!
+; Eliminates 512 KiB sk_partials global write/read, zero atomics, zero L2 flush
 ;
 ; Geometry & 2x Activation Reuse:
 ;   - Grid: 32 N64 WGs (N/64 = 32) x 512 threads (16 waves/WG)
@@ -14,9 +14,9 @@
 ;       * ACC0 = v[80:87] (subtile t0), ACC1 = v[88:95] (subtile t1)
 ;       * Interleaved (kstep, t0) / (kstep, t1) across 3-panel TDM ring (6912B/wave)
 ;       * Each A strip (k=0..7) loaded ONCE into 3-stage A ring v[16:63] and reused
-;         across BOTH t0 and t1 (2x fewer A global loads!)
+;         across BOTH t0 and t1 (2x fewer A global loads)
 ;   - After K-loop + s_barrier, dead TDM scratch LDS[0..16383] is reused to stage
-;     8 rows x 8 splits x 64 cols x 4B = 16,384 B (total LDS = 110,592 B!).
+;     8 rows x 8 splits x 64 cols x 4B = 16,384 B (total LDS = 110,592 B).
 ;   - Waves 0..M-1 (lanes 0..7 = 8 x 16B = 128B full cache line) load all 8 splits
 ;     in one burst (16 x ds_load_b128 -> v[16:79]), reduce in strictly sequential
 ;     s0..s7 FP32 order, RNE BF16 pack + sanitize, push 3x B128_SYS to remote peers
@@ -108,7 +108,7 @@ bits 64
 
 ; Issue interleaved step p (0..15): k = p >> 1, sub = p & 1
 ;   sub == 0 (t0): TDM B(k, t0) via s[32:35] -> panel(p%3), plus 4x A(k) -> v[16 + 16*(k%3)]
-;   sub == 1 (t1): TDM B(k, t1) via s[72:75] -> panel(p%3) ONLY (reuses A(k)!)
+;   sub == 1 (t1): TDM B(k, t1) via s[72:75] -> panel(p%3) only (reuses A(k))
 %macro ISSUE_P 1
     %assign _ip (%1)
     %assign _ik (_ip >> 1)
@@ -303,7 +303,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Waves 0..M-1 each reduce 1 row (64 cols = 128B BF16) using lanes 0..7 (8 x 16B = 128B!)
+    ; Waves 0..M-1 each reduce 1 row (64 cols = 128B BF16) using lanes 0..7 (8 x 16B = 128B)
     R4_S_CMP_LT_U32      60, 10
     R4_S_CBRANCH_SCC0    .exit
 

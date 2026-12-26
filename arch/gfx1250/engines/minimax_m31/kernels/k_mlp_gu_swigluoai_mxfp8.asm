@@ -10,8 +10,8 @@
 ; High-occupancy 4-Wave32/WG (block_x = 128, 1024 K-elements/iter):
 ;   - 4x higher wave occupancy for Shared Expert (M=384 -> 1536 waves)
 ;   - Hardware native v_cvt_pk_f32_fp8_e32 / _e64 (2x FP8->F32 per op)
-;   - Reads x ONCE for both gate & up; only 6 iters for K=6144!
-;   - 32-byte LDS epilogue reduction across the 4 waves (ZERO barrier in K-loop)
+;   - Reads x ONCE for both gate & up; only 6 iters for K=6144
+;   - 32-byte LDS epilogue reduction across the 4 waves (zero barrier in K-loop)
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 out      (act[M])
@@ -66,7 +66,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      12, 12, 18
     R4_S_ADD_CO_CI_U32   13, 13, R_IMM(0)
 
-    ; 4 waves/WG: tid = 0..127 -> each thread owns 8 contiguous K-elements!
+    ; 4 waves/WG: tid = 0..127 -> each thread owns 8 contiguous K-elements
     ; W offset = tid * 8 B (1024 B/iter); S offset = tid >> 2 (32 B/iter); x offset = tid * 32 B (4096 B/iter)
     R4_S_LSHR_B32        19, 17, R_IMM(10)          ; n_iters = K / 1024
     R4_S_MOV_B32         20, R_IMM(0)               ; iter = 0

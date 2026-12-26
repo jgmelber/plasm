@@ -12,7 +12,7 @@
 ;     else:
 ;       local_ids[k] = -1, local_w[k] = 0.0f
 ;
-; 1 Wave32 (block_x = 32), ZERO LDS: each lane owns 4 experts e = lane + 32*j (j=0..3).
+; 1 Wave32 (block_x = 32), zero LDS: each lane owns 4 experts e = lane + 32*j (j=0..3).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 local_ids_out (i32[4])
@@ -60,7 +60,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        48, 3, R_IMM(9)            ; row * 512 (MM_LOGIT_BYTES)
     R4_S_ADD_CO_U32      8, 8, 48
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)
-    ; Check row_meta[row].seq_slot (+4): neutralize padded rows before any logit read!
+    ; Check row_meta[row].seq_slot (+4): neutralize padded rows before any logit read
     R4_S_LSHL_B32        28, 3, R_IMM(4)
     R4_S_ADD_CO_U32      28, 28, R_IMM(4)
     R4_S_ADD_CO_U32      28, 24, 28

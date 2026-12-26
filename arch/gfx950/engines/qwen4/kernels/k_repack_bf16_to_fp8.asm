@@ -6,14 +6,14 @@
 ; Output layouts (K = 2048 = 16 blocks of 128; M multiple of 16; N_TILES = M/16):
 ;   W_fp8   (M * 2048 B = 508.56 MB for M=248320):
 ;     [rb 0..N_TILES-1][kb 0..15][chunk 0..1][lane 0..63][16 B]
-;     Exact v_mfma_f32_16x16x128_f8f6f4 direct-load order (ZERO LDS transpose!):
+;     Exact v_mfma_f32_16x16x128_f8f6f4 direct-load order (zero LDS transpose):
 ;       lane = 16*g + r (r=row 0..15, g=0..3)
 ;       chunk 0 (+0):    row 16*rb+r, K = 128*kb + 16*g .. +15
 ;       chunk 1 (+1024): row 16*rb+r, K = 128*kb + 64 + 16*g .. +15
 ;   W_scale (M * 16 * 2 B = 7.95 MB for M=248320, BF16 upper-16 bits):
 ;     [rb 0..N_TILES-1][g 0..3][kb 0..15][i 0..3] (u16 BF16, rounded UP)
 ;     Exact single-GLOBAL_LOAD_DWORDX2 order: lane = 16*g + kb loads 4 BF16 scales
-;     for rows 16*rb + 4*g + (0..3) at K-block kb (512 B/tile = 4 cache lines!).
+;     for rows 16*rb + 4*g + (0..3) at K-block kb (512 B/tile = 4 cache lines).
 ;
 ; Kernarg (32 B):
 ;   +0x00 u64 W_fp8
@@ -23,7 +23,7 @@
 ;   +0x1C u32 K       (2048)
 ;
 ; Launch: block_x = 256 (4 waves/WG), grid_x = (M / 4) * 256 (M * 64),
-;         lds_bytes = 8192 (4 waves x 2048 B wave-private staging, ZERO barrier!).
+;         lds_bytes = 8192 (4 waves x 2048 B wave-private staging, zero barrier).
 ; ============================================================================
 bits 64
 %include "moe_common.inc"
@@ -78,7 +78,7 @@ times (256 - 64) db 0
 
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; W_bf16 base += rb*65536 + kb*256 (64-bit safe!)
+    ; W_bf16 base += rb*65536 + kb*256 (64-bit safe)
     C4_S_LSHL_B32        16, 13, R_IMM(16)
     C4_S_LSHR_B32        17, 13, R_IMM(16)
     C4_S_ADD_U32         8, 8, 16
@@ -145,7 +145,7 @@ times (256 - 64) db 0
     C4_V_MAX3_F32        42, R_VSRC(42), R_VSRC(43), R_VSRC(44)
     C4_V_AND_B32         43, 21, 39
     C4_V_MAX_F32         42, R_VSRC(43), 42
-    ; Reduce max across 16 lanes of this row (128 elements!)
+    ; Reduce max across 16 lanes of this row (128 elements)
     C4_ROW16_RED         C4_RED_MAX_F32, 42, 43
     ; scale_f32 = max(amax, 1e-10) * (1/448), ceiling to BF16 -> v(12 + _j)
     C4_V_MAX_F32         42, 22, 42
@@ -169,7 +169,7 @@ times (256 - 64) db 0
 %assign _j (_j + 1)
 %endrep
 
-    ; Intra-wave LDS readback (ZERO barrier!) -> 2 x 1024B coalesced FP8 stores (CPOL_NT)!
+    ; Intra-wave LDS readback (zero barrier) -> 2 x 1024B coalesced FP8 stores (CPOL_NT)
     C4_S_WAITCNT_LGKMCNT 0
     C4_DS_READ_B128      16, 9, 0
     C4_DS_READ_B128      20, 9, 1024

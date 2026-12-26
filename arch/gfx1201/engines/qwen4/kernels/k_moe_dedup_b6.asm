@@ -5,7 +5,7 @@
 ;   LDS+0x000: topk_ids[64]   (48 entries used for B=6)
 ;   LDS+0x100: uniq_ids[64]   (init 0xFFFFFFFF)
 ;   LDS+0x200: uniq_mask[64]  (init 0; bit t = 1 if token t selected this expert)
-;   LDS+0x300: uniq_slots[64] (init 0; 4-bit nibble t = slot 0..7 for token t!)
+;   LDS+0x300: uniq_slots[64] (init 0; 4-bit nibble t = slot 0..7 for token t)
 ;
 ; Kernarg (40B): { u64 topk_ids, u64 uniq_ids, u64 uniq_mask, u64 uniq_slots, u32 n_pairs }
 ;   n_pairs = B * 8 (32 for B=4, 40 for B=5, 48 for B=6)
@@ -82,7 +82,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        20, 14, R_IMM(3)           ; s20 = tok (0..5)
     R4_S_AND_B32         21, 14, R_IMM(7)           ; s21 = slot (0..7)
     R4_S_LSHL_B32        22, R_IMM(1), 20           ; 1 << tok
-    R4_S_LSHL_B32        23, 20, R_IMM(2)           ; tok * 4 (4-bit nibbles!)
+    R4_S_LSHL_B32        23, 20, R_IMM(2)           ; tok * 4 (4-bit nibbles)
     R4_S_LSHL_B32        21, 21, 23                 ; slot << (tok * 4)
 
     R4_DS_LOAD_B32       7, 5, 0x200                ; uniq_mask[j]
@@ -100,7 +100,7 @@ times (256 - 64) db 0
 
     ; Sort uniq_ids[0..u_cnt-1] ascending (paired with uniq_mask & uniq_slots)
     ; Guarantees deterministic ascending expert summation order in k_moe_dn_*_b128
-    ; across ALL batch sizes and peer tokens (100% bit-exact batch invariance!).
+    ; across ALL batch sizes and peer tokens (100% bit-exact batch invariance).
     R4_S_MOV_B32         14, R_IMM(1)               ; i = 1
 .sort_i:
     R4_S_CMP_LT_U32      14, 13                     ; i < u_cnt?

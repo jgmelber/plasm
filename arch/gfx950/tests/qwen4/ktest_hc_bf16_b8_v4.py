@@ -234,7 +234,7 @@ def build(out_dir: Path):
             meta[m["name"]][role] = offs
     (out_dir / "acc_meta.json").write_text(json.dumps(meta))
 
-    # Build 40-layer cold-HBM (338.2 MiB > 256 MiB MALL) benchmarks (220 launches, skip 20 -> 200 timed reps!)
+    # Build 40-layer cold-HBM (338.2 MiB > 256 MiB MALL) benchmarks (220 launches, skip 20 -> 200 timed reps)
     wd_sz = 260 * 8192 * 2
     wu_sz = 8192 * 256 * 2
     n_slots = 40

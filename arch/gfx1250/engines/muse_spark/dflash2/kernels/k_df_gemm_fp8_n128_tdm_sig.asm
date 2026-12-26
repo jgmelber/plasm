@@ -1,13 +1,13 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gemm_fp8_n128_tdm_sig.asm
 ; GFX1250 TDM Async DMA Wide-Tile (N_TILE=128, K_TILE=128 FP8 = 128 B/row)
-; Split-K W8A16 (FP8 E4M3 Weights x BF16 Activations) Dense WMMA Kernel!
-; (4-Wave/WG, 3-Stage TDM Ring in 54 KiB LDS, 64 VGPRs, ZERO Barriers!)
+; Split-K W8A16 (FP8 E4M3 Weights x BF16 Activations) Dense WMMA Kernel
+; (4-Wave/WG, 3-Stage TDM Ring in 54 KiB LDS, 64 VGPRs, zero Barriers)
 ;
 ; Computes:
 ; partials[k_slice, row, col] = scale_B[col] * (A_bf16[row, K_slice] . dequant(B_fp8[col, K_slice]))
 ;
-; HBM4 weight bandwidth reduction vs BF16, ZERO activation quantization error!
+; HBM4 weight bandwidth reduction vs BF16, zero activation quantization error
 ;
 ; Kernarg (64B):
 ; +0x00: u64 C_out (f32[split_k, M, N] partials; or f32[M, N] when split_k=1)
@@ -103,7 +103,7 @@ bits 64
     %endrep
 %endmacro
 
-; Consume 1 K_TILE=128 FP8 stage %1 from LDS (4 x K=32 BF16 WMMAs per subtile!)
+; Consume 1 K_TILE=128 FP8 stage %1 from LDS (4 x K=32 BF16 WMMAs per subtile)
 ; A[kh=0] is already in flight in A-Bank 0 (v[8:15]).
 ; Double-buffers A between Bank 0 (v[8:15]) and Bank 1 (v[48:55]).
 ; Guarantees R4_S_WAIT_DSCNT 0 before returning so LDS stage %1 is safe to overwrite.
@@ -135,7 +135,7 @@ bits 64
         R4_S_WAIT_DSCNT      0
         UNPACK_16FP8_TO_BF16 16, 56
 
-        ; Prefetch B[sub=1, kh] -> v[56:59] in parallel with sub=0 WMMA!
+        ; Prefetch B[sub=1, kh] -> v[56:59] in parallel with sub=0 WMMA
         R4_DS_LOAD_B128      56, 6, (B_SUBTILE_BYTES + _kh * 32)
 
         ; Wait for A[kh]: 2 loads left if kh < 3, else 0
@@ -146,7 +146,7 @@ bits 64
         %endif
         G1250_V_WMMA_F32_16X16X32_BF16 32, _ABANK, 16, 32
 
-        ; Wait for B[sub=1, kh], unpack -> B-Bank 1 (v[24:31]), run sub=1 WMMA!
+        ; Wait for B[sub=1, kh], unpack -> B-Bank 1 (v[24:31]), run sub=1 WMMA
         R4_S_WAIT_DSCNT      0
         UNPACK_16FP8_TO_BF16 24, 56
         G1250_V_WMMA_F32_16X16X32_BF16 40, _ABANK, 24, 40
@@ -279,11 +279,11 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        42, 30, R_IMM(16)          ; tensor_dim1 = rem_n (1..32)
     R4_S_MOV_B32_LIT     43, (128 << 16)            ; tile_dim0 = 128 B
     R4_S_MOV_B32         44, 30                     ; tile_dim1 = rem_n (1..32)
-    R4_S_MOV_B32         45, 12                     ; stride = K bytes (FP8!)
+    R4_S_MOV_B32         45, 12                     ; stride = K bytes (FP8)
     R4_S_MOV_B32         46, R_IMM(0)
     R4_S_MOV_B32         47, R_IMM(0)
 
-    ; Per-lane A gmem offset (BF16) and B LDS offset (FP8: 16B per lane_half!)
+    ; Per-lane A gmem offset (BF16) and B LDS offset (FP8: 16B per lane_half)
     R4_S_SUB_CO_U32      51, 10, 17
     R4_S_SUB_CO_U32      51, 51, R_IMM(1)
     R4_V_MOV_B32_E32     5, 51
@@ -294,7 +294,7 @@ times (256 - 64) db 0
     R4_V_MUL_LO_U32      3, R_VSRC(5), 19
     R4_V_ADD_NC_U32_E32  3, R_VSRC(3), 7            ; v3 = A gmem byte offset
 
-    R4_V_LSHLREV_B32_E32 7, R_IMM(4), 2             ; v7 = lane_half * 16 (B FP8 LDS offset!)
+    R4_V_LSHLREV_B32_E32 7, R_IMM(4), 2             ; v7 = lane_half * 16 (B FP8 LDS offset)
     R4_S_MOV_B32_LIT     51, B_LDS_ROW_STRIDE
     R4_V_MUL_LO_U32      4, R_VSRC(1), 51
     R4_V_ADD_NC_U32_E32  4, R_VSRC(4), 7            ; v4 = lane_row * 144 + lane_half * 16

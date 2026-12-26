@@ -6,7 +6,7 @@
 ; Runs symmetrically on ALL 8 GPUs (g = 0..7) after a single m_xgmi_barrier_all:
 ; - Gathers 8 per-GPU slices p0..p7 (each f32[B, slice_dim], where
 ; dim = 8 * slice_dim is 4096 for slice_dim=512 or 8192 for slice_dim=1024)
-; directly into VGPRs in ONE XGMI P2P pass (zero second-pass XGMI reads!).
+; directly into VGPRs in ONE XGMI P2P pass (zero second-pass XGMI reads).
 ; - Wave32 w = tid >> 5 (0..7) maps 1:1 to source GPU g = w (p_w), so every
 ; wave uses a single scalar base pointer s[10:11] = p_w with 100% coalesced
 ; 512B/wave GLOBAL_LOAD_B128 bursts (4 bursts for slice_dim=512, 8 for 1024).
@@ -231,7 +231,7 @@ times (256 - 64) db 0
 
     ; ------------------------------------------------------------------------
     ; Pass 1: 1-Shot XGMI AllGather into VGPRs v[16:31] (+ v[32:47] if 1024)
-    ; Issue all GLOBAL_LOAD_B128s back-to-back to hide XGMI latency!
+    ; Issue all GLOBAL_LOAD_B128s back-to-back to hide XGMI latency
     ; ------------------------------------------------------------------------
     R4_GLOBAL_LOAD_B128  16, 1, 10, 0
     R4_GLOBAL_LOAD_B128  20, 1, 10, 512
@@ -321,7 +321,7 @@ times (256 - 64) db 0
 
     ; ------------------------------------------------------------------------
     ; Pass 2: Normalize in registers + optional F32 & RNE BF16 stores
-    ; If INPUT_SCALED (s30 != 0) or WEIGHTLESS (s32 != 0): no weight loads!
+    ; If INPUT_SCALED (s30 != 0) or WEIGHTLESS (s32 != 0): no weight loads
     ; ------------------------------------------------------------------------
     R4_S_OR_B32          28, 30, 32
     R4_S_CMP_EQ_U32      28, R_IMM(0)

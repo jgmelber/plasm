@@ -11,7 +11,7 @@
 ; Together with k_reduce_router_dedup_b8.asm, collapses 7 prior dispatches
 ; (k_reduce_splitk, k_split_router_preexp_b8, k_moe_router_muse,
 ; k_moe_dedup_compact_b8, k_lamport_ag_8gpu_b128, k_rmsnorm_bf16_fused,
-; k_quant_mxfp4) down to just 2 dispatches per layer!
+; k_quant_mxfp4) down to just 2 dispatches per layer
 ;
 ; Algorithm (slice_dim = 512, full dim = 4096, 1 WG of 256 threads per token):
 ; 256 threads = 8 Wave32s = 1 Wave32 per source rank r = 0..7.
@@ -19,16 +19,16 @@
 ; elem = r * 512 + l * 16 .. +15 = tid * 16 .. +15.
 ;
 ; Phase 1 (Split-K Reduce + 2-Level Lamport B128 Push — Waves 0..1 / tid < 64 only):
-; 64 threads x 8 floats = 512 = slice_dim (wave-uniform, zero divergence!).
+; 64 threads x 8 floats = 512 = slice_dim (wave-uniform, zero divergence).
 ; Each thread tid = 0..63 reduces split_k slices of 8 F32s from
 ; sk_partials[k, b, col_offset + tid*8 .. +7] (2x-unrolled, 4 B128 loads in
 ; flight), RNE-packs to 4 sanitized BF16 dwords (v[16:19], -0.0 -> +0.0),
-; and pushes 16B to ONLY the 3 same-parity remote-package peers
+; and pushes 16B to only the 3 same-parity remote-package peers
 ; ((my_rank+2,+4,+6)&7) + self (inbox[my_rank]) via G1250_GLOBAL_STORE_B128_SYS
 ; .
 ;
 ; Phase 2 (Spin-Wait + Intra-Package DPX Forward + AllGather — ALL 256 threads):
-; Wave r (wave_id = 0..7), lane l (0..31) polls ONLY rank r in my_inbox
+; Wave r (wave_id = 0..7), lane l (0..31) polls only rank r in my_inbox
 ; at cur_slot_bytes + r*msg_bytes + b*1024 + l*32 (+0 and +16, 2x B128_SYS),
 ; unpacking 16 consecutive F32s directly into v[32:47].
 ; Same-parity waves ((my_rank ^ wave_id) & 1 == 0) immediately forward each
@@ -46,12 +46,12 @@
 ; at out_bf16[b, tid*16 .. +15].
 ;
 ; Phase 3c (Optional OCP MXFP4 Quant — if out_fp4 != 0, e.g. L1..60):
-; 2 adjacent threads {2k, 2k+1} = 1 MXFP4 block of 32 elements!
+; 2 adjacent threads {2k, 2k+1} = 1 MXFP4 block of 32 elements
 ; - Local max_abs across v[32:47] + 1-step DS_BPERMUTE (lane ^ 1)
 ; - Exact OCP E8M0 scale: e8m0 = max(exp(max_abs), 3) - 2
 ; - Branchless nearest-E2M1 quantize into 2 packed u32s (8B) -> out_fp4
 ; - 2-step DS_BPERMUTE (lane ^ 2, lane ^ 4) packs 4 E8M0 bytes -> lanes
-; 0,8,16,24 store 4B to out_scale (ZERO extra LDS!).
+; 0,8,16,24 store 4B to out_scale (zero extra LDS).
 ;
 ; Phase 3d (Reset (c + 2) % 3 slot of OWN local inbox):
 ; Each thread clears its own 32B (2x B128_SYS) in clr_slot -> {0x80008000 x 4},
@@ -230,7 +230,7 @@ bits 64
 %endmacro
 
 %if LAMP_INTER_FP8
-; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS!).
+; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS).
 %macro G1250_WAVE32_MAX_F32 4           ; v_val, v_lane, v_t0, v_t1
     %assign _xor 1
     %rep 5
@@ -512,8 +512,8 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     15, R_IMM(0)               ; v15 = 0 (LDS load base)
 
     ; ========================================================================
-    ; Phase 1: Split-K Reduce (sk) + Lamport B128 AG Push (Waves 0..1 ONLY!)
-    ; 64 threads x 8 floats = 512 = slice_dim (wave-uniform!)
+    ; Phase 1: Split-K Reduce (sk) + Lamport B128 AG Push (Waves 0..1 only)
+    ; 64 threads x 8 floats = 512 = slice_dim (wave-uniform)
     ; ========================================================================
     R4_S_CMP_LT_U32      52, R_IMM(2)
     R4_S_CBRANCH_SCC0    .phase2
@@ -576,7 +576,7 @@ times (256 - 64) db 0
     ; into s[32:37] overlapped with BF16 packing ALU
     R4_S_MOV_B32_LIT     24, 0x50
     R4_S_ADD_CO_U32      38, 0, 24
-    R4_S_ADD_CO_CI_U32   39, 1, R_IMM(0)            ; s[38:39] = &kernarg.inbox_p0 (preserves s[46:47]!)
+    R4_S_ADD_CO_CI_U32   39, 1, R_IMM(0)            ; s[38:39] = &kernarg.inbox_p0 (preserves s[46:47])
     %assign _k 0
     %rep 3
     R4_S_ADD_CO_U32      24, 18, R_IMM((_k + 1) * 2)
@@ -589,7 +589,7 @@ times (256 - 64) db 0
     %endrep
 
 %if LAMP_INTER_FP8
-    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction!)
+    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction)
     ; Wave 0 (tid 0..31) covers elems [0..255] -> scale_lo at +512
     ; Wave 1 (tid 32..63) covers elems [256..511] -> scale_hi at +516
     R4_V_AND_B32_E32     2, 64, 32
@@ -608,18 +608,18 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .p1_exp_ok
     R4_S_MOV_B32         76, R_IMM(8)
 .p1_exp_ok:
-    R4_S_SUB_CO_U32      76, 76, R_IMM(7)           ; s76 = e8m0 (1..248, never 0x80008000!)
+    R4_S_SUB_CO_U32      76, 76, R_IMM(7)           ; s76 = e8m0 (1..248, never 0x80008000)
     R4_S_MOV_B32_LIT     77, 254
     R4_S_SUB_CO_U32      77, 77, 76
     R4_S_LSHL_B32        77, 77, R_IMM(23)          ; s77 = inv_S = 2^(127 - e8m0)
 
-    ; Pack 8 reduced F32s -> 2 sanitized FP8 dwords in v[16:17] (8B = 1x B64_SYS, RESERVED!)
+    ; Pack 8 reduced F32s -> 2 sanitized FP8 dwords in v[16:17] (8B = 1x B64_SYS, RESERVED)
     G1250_PACK_4F32_TO_FP8_RO 16, 32, 33, 34, 35
     G1250_PACK_4F32_TO_FP8_RO 17, 36, 37, 38, 39
-    R4_V_MOV_B32_E32     18, 76                     ; v18 = {e8m0, 0, 0, 0} (RESERVED!)
+    R4_V_MOV_B32_E32     18, 76                     ; v18 = {e8m0, 0, 0, 0} (RESERVED)
 
-    ; Push offsets: payload at cur_slot + my_rank*msg_bytes + b*1024 + tid*8 (v3 RESERVED!)
-    ; scale at cur_slot + my_rank*msg_bytes + b*1024 + 512 + wave_id*4 (v19 RESERVED!)
+    ; Push offsets: payload at cur_slot + my_rank*msg_bytes + b*1024 + tid*8 (v3 RESERVED)
+    ; scale at cur_slot + my_rank*msg_bytes + b*1024 + 512 + wave_id*4 (v19 RESERVED)
     R4_S_MUL_I32         24, 18, 50                 ; s24 = my_rank * msg_bytes
     R4_S_ADD_CO_U32      24, 19, 24                 ; s24 = cur_slot_bytes + my_rank * msg_bytes
     R4_S_LSHL_B32        25, 2, R_IMM(10)           ; s25 = b * 1024
@@ -647,13 +647,13 @@ times (256 - 64) db 0
 .p1_skip_sc_st:
     R4_S_MOV_B32         S_EXEC_LO, 24
 %else
-    ; Pack 8 reduced F32s (v[32:39]) -> 4 sanitized BF16 dwords (v[16:19], RESERVED!)
+    ; Pack 8 reduced F32s (v[32:39]) -> 4 sanitized BF16 dwords (v[16:19], RESERVED)
     G1250_PACK_2F32_TO_BF16_SANITIZED 16, 32, 33, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 17, 34, 35, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 18, 36, 37, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 19, 38, 39, 4, 5, 28, 29, 30, 31
 
-    ; Push offset: cur_slot_bytes + my_rank * msg_bytes + b * 1024 + tid * 16 (v3 RESERVED!)
+    ; Push offset: cur_slot_bytes + my_rank * msg_bytes + b * 1024 + tid * 16 (v3 RESERVED)
     R4_S_MUL_I32         24, 18, 50                 ; s24 = my_rank * msg_bytes
     R4_S_ADD_CO_U32      24, 19, 24                 ; s24 = cur_slot_bytes + my_rank * msg_bytes
     R4_S_LSHL_B32        25, 2, R_IMM(10)           ; s25 = b * 1024
@@ -678,8 +678,8 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0                          ; ensure s[48:49] = my_inbox & s[46:47] = twin_inbox valid
 
 %if LAMP_INTER_FP8
-    ; v10 = wave_id * msg_bytes + b * 1024 + lane * 16 (FP8 payload base, reused in Phase 3d!)
-    ; v11 = wave_id * msg_bytes + b * 1024 + (lane >> 4) * 4 (FP8 scale base, reused in Phase 3d!)
+    ; v10 = wave_id * msg_bytes + b * 1024 + lane * 16 (FP8 payload base, reused in Phase 3d)
+    ; v11 = wave_id * msg_bytes + b * 1024 + (lane >> 4) * 4 (FP8 scale base, reused in Phase 3d)
     ; lanes 0..15 read scale_lo (+512, elems 0..255 from Phase 1 Wave 0)
     ; lanes 16..31 read scale_hi (+516, elems 256..511 from Phase 1 Wave 1)
     R4_S_MUL_I32         24, 52, 50                 ; s24 = wave_id * msg_bytes
@@ -694,7 +694,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  9,  19, 10                 ; v9 = cur_slot + base_rank_off
     R4_V_ADD_NC_U32_E32  53, 19, 11                 ; v53 = cur_slot + base_scale_off
 
-    ; Uniform wave check: s44 == 0 iff (my_rank & 1) == (wave_id & 1) (same-parity -> DPX forward!)
+    ; Uniform wave check: s44 == 0 iff (my_rank & 1) == (wave_id & 1) (same-parity -> DPX forward)
     R4_S_XOR_B32         44, 18, 52
     R4_S_AND_B32         44, 44, R_IMM(1)
     R4_S_MOV_B32_LIT     51, 0x04000000             ; s51 = spin-timeout guard (~1-2s)
@@ -765,15 +765,15 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        25, 2, R_IMM(10)           ; s25 = b * 1024
     R4_S_ADD_CO_U32      24, 24, 25
     R4_V_LSHLREV_B32_E32 5, R_IMM(5), 13            ; v5 = lane * 32
-    R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off (reused in Phase 3d!)
-    R4_V_ADD_NC_U32_E32  9,  19, 10                 ; v9 = cur_slot_bytes + base_rank_off (constant in Phase 2!)
+    R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off (reused in Phase 3d)
+    R4_V_ADD_NC_U32_E32  9,  19, 10                 ; v9 = cur_slot_bytes + base_rank_off (constant in Phase 2)
 
-    ; Uniform wave check: s44 == 0 iff (my_rank & 1) == (wave_id & 1) (same-parity -> DPX forward!)
+    ; Uniform wave check: s44 == 0 iff (my_rank & 1) == (wave_id & 1) (same-parity -> DPX forward)
     R4_S_XOR_B32         44, 18, 52
     R4_S_AND_B32         44, 44, R_IMM(1)
     R4_S_MOV_B32_LIT     51, 0x04000000             ; s51 = spin-timeout guard (~1-2s)
 
-    ; Disjoint vdata regs v[48:51] (half 0) & v[52:55] (half 1) for async DPX forwards!
+    ; Disjoint vdata regs v[48:51] (half 0) & v[52:55] (half 1) for async DPX forwards
     G1250_AG_SPIN_HALF   0, 0,  32, 48              ; elems [tid*16 + 0..7] -> v[32:39] (buf v[48:51])
     G1250_AG_SPIN_HALF   1, 16, 40, 52              ; elems [tid*16 + 8..15] -> v[40:47] (buf v[52:55])
 
@@ -785,12 +785,12 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3a: Zero-Centered pre_expert_norm (dim=4096, eps=s21)
-    ; Skipped if pre_norm_w == 0!
+    ; Skipped if pre_norm_w == 0
     ; ========================================================================
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_norm
 
-    ; Issue pre_norm_w loads early (v[48:55]) to hide latency behind LDS sum_sq!
+    ; Issue pre_norm_w loads early (v[48:55]) to hide latency behind LDS sum_sq
     R4_GLOBAL_LOAD_B128  48, 1, 12, 0               ; w_bf16[0..7]
     R4_GLOBAL_LOAD_B128  52, 1, 12, 16              ; w_bf16[8..15]
 
@@ -802,7 +802,7 @@ times (256 - 64) db 0
     %assign _j _j + 1
     %endrep
 
-    ; Reduce sum_sq across 8 Wave32s via 32B LDS (uses v[56:63], preserves v[48:55]!)
+    ; Reduce sum_sq across 8 Wave32s via 32B LDS (uses v[56:63], preserves v[48:55])
     R4_WAVE32_SUM_F32    2, 56
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 13
     R4_S_AND_SAVEEXEC_B32 24, S_VCC_LO
@@ -871,7 +871,7 @@ times (256 - 64) db 0
 .skip_bf16:
     ; ========================================================================
     ; Phase 3c: Optional OCP MXFP4 Quant + Store (if out_fp4 != 0, L1..60)
-    ; Preserves v[48:55] in case out_bf16 stores are still in flight!
+    ; Preserves v[48:55] in case out_bf16 stores are still in flight
     ; ========================================================================
     R4_S_CMP_EQ_U32      56, R_IMM(0)
     R4_S_CBRANCH_SCC1    .clr_slot

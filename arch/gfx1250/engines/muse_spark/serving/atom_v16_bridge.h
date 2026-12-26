@@ -11,8 +11,8 @@
  *   - ATOM/atom/models/muse_spark_ps11.py         (Muse Spark full-attn parameters)
  *
  * Linkable into BOTH:
- *   1. -static -nostdlib muse_spark_kfd (ZERO libc symbols, ZERO heap allocs)
- *   2. -DCPU_ONLY_CHECK v16_cpu_check   (ZERO KFD/DRI symbols, device-free bwrap)
+ *   1. -static -nostdlib muse_spark_kfd (zero libc symbols, zero heap allocs)
+ *   2. -DCPU_ONLY_CHECK v16_cpu_check   (zero KFD/DRI symbols, device-free bwrap)
  */
 #ifndef ATOM_V16_BRIDGE_H
 #define ATOM_V16_BRIDGE_H

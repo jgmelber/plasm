@@ -1,14 +1,14 @@
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_highbw_v2.asm
 ; Parameterized High-BW Grouped MoE MXFP4 Gate+Up+SwiGLU + In-Epilogue
-; OCP MXFP4 Quantization Kernel (GFX1250, ZERO Barriers!)
+; OCP MXFP4 Quantization Kernel (GFX1250, zero Barriers)
 ;
 ; Compile-time parameters (-D...):
 ; WAVES_PER_WG : 1 (N_TILE=32), 2 (N_TILE=64, default), 4 (N_TILE=128)
 ; STAGES : 2 or 3 (default 2)
 ; SCALE_MODE : 0 = per-stage TDM scales (4 TDM ops/stage)
 ; 2 = SCALE_PRELOAD: 2 upfront 32x(K/32) TDM ops for ALL
-; Wgs+Wus before K-loop -> ONLY 2 TDM ops/stage in K-loop!
+; Wgs+Wus before K-loop -> only 2 TDM ops/stage in K-loop
 ; (Requires K <= 4096, e.g. Muse Spark K=4096)
 ; TDM_FLAGS : TDM_FLAG_TH_NT (default) or TDM_FLAG_DEFAULT
 ; PERSIST_WGS : 0 (static grid, default) or >0 (persistent WG stride)
@@ -16,10 +16,10 @@
 ; Launch (default winner: WAVES_PER_WG=2, STAGES=2, SCALE_MODE=2, WS_PAD=0):
 ; block_x = 64 (2 Wave32s/WG, N_TILE = 64)
 ; grid_x = num_slots * (N / 64) * 64
-; lds_bytes = 53248 (52 KiB -> 6 WGs/CU = 576 resident WGs on 96 CUs!)
+; lds_bytes = 53248 (52 KiB -> 6 WGs/CU = 576 resident WGs on 96 CUs)
 ; vgprs = 80
-; ZERO R4_S_BARRIER anywhere in the kernel!
-; 100% identical 96B kernarg ABI & bit-exact output vs k_moe_grouped_gu_highbw!
+; zero R4_S_BARRIER anywhere in the kernel
+; 100% identical 96B kernarg ABI & bit-exact output vs k_moe_grouped_gu_highbw
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -183,14 +183,14 @@ bits 64
     %define _WSG1    (WS_G_OFF + WS_SUBTILE_BYTES)
     %define _WSU1    (WS_U_OFF + WS_SUBTILE_BYTES)
 %else
-    ; SCALE_MODE == 2: v8 already points to Wgs[0, k_tile] in LDS!
+    ; SCALE_MODE == 2: v8 already points to Wgs[0, k_tile] in LDS
     %define _WSG0    0
     %define _WSU0    WS_PRE_MAT_BYTES
     %define _WSG1    WS_PRE_SUB_BYTES
     %define _WSU1    (WS_PRE_MAT_BYTES + WS_PRE_SUB_BYTES)
 %endif
 
-    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving!
+    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving
     R4_DS_LOAD_B128      18, 7, 0
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, _WSG0
@@ -275,7 +275,7 @@ bits 64
     ISSUE_TDM_WU         %1
 %endif
 %if SCALE_MODE == 2
-    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B!
+    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B
 %endif
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 28
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 72, 36, 26, 72, 44, 35
@@ -507,13 +507,13 @@ times (256 - 64) db 0
     R4_S_MOV_B32         54, R_IMM(0)
     R4_S_MOV_B32         55, R_IMM(0)
 
-    ; Issue upfront Wgs + Wus preload into [s68 + WS_PRELOAD_OFF ..] IMMEDIATELY!
+    ; Issue upfront Wgs + Wus preload into [s68 + WS_PRELOAD_OFF ..] IMMEDIATELY
     R4_S_MOV_B32_LIT     65, WS_PRELOAD_OFF
     R4_S_ADD_CO_U32      37, 68, 65                 ; D0_Wgs[1] = s68 + WS_PRELOAD_OFF
     R4_S_MOV_B32_LIT     64, WS_PRE_MAT_BYTES
     R4_S_ADD_CO_U32      61, 37, 64                 ; D0_Wus[1] = s68 + WS_PRELOAD_OFF + WS_PRE_MAT_BYTES
-    G1250_TENSOR_LOAD_TO_LDS 36, 48, TDM_SCALE_FLAGS ; Wgs (32 x K/32 -> LDS, 1 op for ENTIRE K!)
-    G1250_TENSOR_LOAD_TO_LDS 60, 48, TDM_SCALE_FLAGS ; Wus (32 x K/32 -> LDS, 1 op for ENTIRE K!)
+    G1250_TENSOR_LOAD_TO_LDS 36, 48, TDM_SCALE_FLAGS ; Wgs (32 x K/32 -> LDS, 1 op for ENTIRE K)
+    G1250_TENSOR_LOAD_TO_LDS 60, 48, TDM_SCALE_FLAGS ; Wus (32 x K/32 -> LDS, 1 op for ENTIRE K)
 %endif
 
     ; Per-lane A/As gmem offsets & W/Ws LDS offsets

@@ -5,11 +5,11 @@
  *
  * Strictly CPU-only (zero GPU/KFD/HIP/DRM symbols).
  * Independently parses model.safetensors.index.json and individual .safetensors
- * shard headers via its own minimal JSON scanner + pread() (NEVER calling
+ * shard headers via its own minimal JSON scanner + pread() (never calling
  * dsv41_load_index / dsv41_pack_* / dsv41_repack_* / dsv41_unpack_*), unpacks
  * Dsv41Model's 4-rank VRAM/host buffers strictly according to each GPU kernel's
  * ABI/ISA layout contract, and proves bit-exact / numerical equivalence across
- * ALL 13 weight families and ALL 4 TP4 ranks (r = 0..3) on the REAL checkpoint!
+ * ALL 13 weight families and ALL 4 TP4 ranks (r = 0..3) on the REAL checkpoint
  * ============================================================================ */
 
 #define _POSIX_C_SOURCE 200809L
@@ -95,7 +95,7 @@ static float rand_normal_f32(uint64_t *rng) {
 }
 
 /* ============================================================================
- * 2. Independent Safetensors Index & Header Reader (ZERO calls to dsv41_weights)
+ * 2. Independent Safetensors Index & Header Reader (zero calls to dsv41_weights)
  * ============================================================================ */
 
 static int ind_pread_exact(int fd, void *buf, size_t n, uint64_t off) {

@@ -425,7 +425,7 @@
 
 ; ============================================================================
 ; VOPC — 32-bit Vector Compare -> vcc_lo ([31:25]=0x3E (0x7C), [24:17]=op, [16:9]=vsrc1, [8:0]=src0)
-;   NOTE: src0 is 9-bit (SGPR/imm/VGPR), vsrc1 is 8-bit VGPR!
+;   NOTE: src0 is 9-bit (SGPR/imm/VGPR), vsrc1 is 8-bit VGPR
 ; ============================================================================
 %macro R4_V_CMP_LT_F32_E32 2        ; src0, vsrc1 -> vcc_lo = (src0 < vsrc1)
     dd (0x7C020000 | (((%2) & 0xFF) << 9) | ((%1) & 0x1FF))
@@ -547,8 +547,8 @@
     dd (0xFF000000 | (((%4) & 0xFFFF) << 8) | ((%2) & 0xFF))
 %endmacro
 
-; R4_WAVE32_SUM_F32 vdst, vtmp — reduces vdst across all 32 lanes into lane 0!
-; Uses 4 single-cycle DPP ops (xor 1, 2, 4, 8) + 1 bpermute from lane 16 (1 wait!).
+; R4_WAVE32_SUM_F32 vdst, vtmp — reduces vdst across all 32 lanes into lane 0
+; Uses 4 single-cycle DPP ops (xor 1, 2, 4, 8) + 1 bpermute from lane 16 (1 wait).
 %macro R4_WAVE32_SUM_F32 2          ; vdst, vtmp
     R4_V_ADD_F32_DPP     %1, %1, %1, 0x00B1         ; quad_perm:[1,0,3,2] (xor 1)
     R4_V_ADD_F32_DPP     %1, %1, %1, 0x004E         ; quad_perm:[2,3,0,1] (xor 2)

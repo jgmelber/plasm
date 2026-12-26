@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-exl3/q4_extra/k_delta128_f32.asm - RDNA4 (gfx1201) GDN 128x128 (F32 Out)
 ; Identical to k_delta128.asm except stores FP32 float[4096] to gdn_out (s[4:5])
-; for EXL3 K=8 out_proj!
+; for EXL3 K=8 out_proj
 ; ============================================================================
 bits 64
 %include "rdna2_gfx1030.inc"
@@ -215,7 +215,7 @@ times (256 - 64) db 0
     R4_V_RCP_F32_E32     15, R_VSRC(15)
     R4_V_MUL_F32_E32     12, R_VSRC(12), 15
 
-    ; Store FP32 directly to gdn_out + hv*512 + j*4!
+    ; Store FP32 directly to gdn_out + hv*512 + j*4
     R4_S_ADD_CO_U32      4, 4, 23
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
     R4_GLOBAL_STORE_B32  20, 12, 4, 0

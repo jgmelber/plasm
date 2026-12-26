@@ -3,12 +3,12 @@
 
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_rs_push_ag_bf16.asm
-; Zero-Barrier Parallel-Poll Lamport BF16 Reduce-Scatter + Direct 7-Peer AG Push!
+; Zero-Barrier Parallel-Poll Lamport BF16 Reduce-Scatter + Direct 7-Peer AG Push
 ;
 ; Polls own rs_inbox[my_rank] in 2 parallel 4-peer batches (peers 0..3, then 4..7)
 ; with deterministic 0..7 F32 accumulation, immediately clears RS inbox slots to
 ; 0x80008000, RNE-packs to sanitized BF16, stores local_out (cb_p2p_b[my_rank]),
-; and pushes to all 7 remote peers' ag_inbox[p][ag_slot][my_rank][m, c]!
+; and pushes to all 7 remote peers' ag_inbox[p][ag_slot][my_rank][m, c]
 ;
 ; Kernarg (120B):
 ; +0x00..+0x3F: u64 ag_inbox[0..7]
@@ -69,8 +69,8 @@ bits 64
     R4_V_OR_B32_E32      (%1), R_VSRC(%1), 37
 %endmacro
 
-; Poll 4 peers [base .. base+3] in PARALLEL into v[12..27] (4 B128s = 16 dwords)!
-; If peer == my_rank, loads from local_in (s[18:19]); else polls own_rs_inbox (s[16:17])!
+; Poll 4 peers [base .. base+3] in PARALLEL into v[12..27] (4 B128s = 16 dwords)
+; If peer == my_rank, loads from local_in (s[18:19]); else polls own_rs_inbox (s[16:17])
 %macro POLL_4_PEERS_AND_ACC 1 ; base (0 or 4)
     ; Precompute the 4 inbox offsets in v[28..31]
     %assign _i 0
@@ -87,7 +87,7 @@ bits 64
 
 .spin_grp_%1:
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): the check of the poll before
-    ; Issue all 4 loads in parallel!
+    ; Issue all 4 loads in parallel
     %assign _i 0
     %rep 4
     R4_S_CMP_EQ_U32      22, R_IMM((%1) + _i)
@@ -128,7 +128,7 @@ bits 64
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC0    .dly_grp_%1
 
-    ; All 4 peers arrived! Immediately clear remote peers' RS inbox slots in parallel!
+    ; All 4 peers arrived. Immediately clear remote peers' RS inbox slots in parallel
     %assign _i 0
     %rep 4
     R4_S_CMP_EQ_U32      22, R_IMM((%1) + _i)
@@ -146,7 +146,7 @@ bits 64
     LAMP_POLL_TAIL       53, .spin_grp_%1
 
 .acc_grp_%1:
-    ; Accumulate all 4 peers in exact deterministic order!
+    ; Accumulate all 4 peers in exact deterministic order
     %assign _i 0
     %rep 4
     %if (%1) == 0 && _i == 0
@@ -298,7 +298,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; Parallel 4-peer poll & deterministic accumulation!
+    ; Parallel 4-peer poll & deterministic accumulation
     POLL_4_PEERS_AND_ACC 0
 %ifndef MS_SPX_TP4
     POLL_4_PEERS_AND_ACC 4

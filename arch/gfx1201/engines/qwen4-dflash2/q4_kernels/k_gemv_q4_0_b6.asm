@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0_b6.asm - RDNA4 (gfx1201) B64 4/5/6-Token DP4A Q4_0xQ8_1
-; Reads Q4_0 weights ONCE for all n_tok (4..6) tokens! 3+3 overlapped x-loads
-; keep VGPRs = 40 (strictly <= 48 VGPR occupancy cliff!).
+; Reads Q4_0 weights ONCE for all n_tok (4..6) tokens 3+3 overlapped x-loads
+; keep VGPRs = 40 (strictly <= 48 VGPR occupancy cliff).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 y_base, +0x08: u64 W_q4_0, +0x10: u64 x_q8_1_base
@@ -101,13 +101,13 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     16, 26, 16
     R4_V_AND_B32_E32     17, 26, 17
 
-    ; Compute tok 0, then overlap-load tok 3 into v20..25!
+    ; Compute tok 0, then overlap-load tok 3 into v20..25
     Q4_B6_TOK            1, 20, 22, 24
     R4_GLOBAL_LOAD_B64   20, 10, 22, 0
     R4_GLOBAL_LOAD_B64   22, 11, 22, 0
     R4_GLOBAL_LOAD_B64   24, 11, 22, 16
 
-    ; Compute tok 1, then conditionally overlap-load tok 4 into v26..31!
+    ; Compute tok 1, then conditionally overlap-load tok 4 into v26..31
     Q4_B6_TOK            2, 26, 28, 30
     R4_S_CMP_GE_U32      27, R_IMM(5)
     R4_S_CBRANCH_SCC0    .skip_ld4
@@ -116,7 +116,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   30, 11, 28, 16
 .skip_ld4:
 
-    ; Compute tok 2, then conditionally overlap-load tok 5 into v32..37!
+    ; Compute tok 2, then conditionally overlap-load tok 5 into v32..37
     Q4_B6_TOK            3, 32, 34, 36
     R4_S_CMP_GE_U32      27, R_IMM(6)
     R4_S_CBRANCH_SCC0    .skip_ld5
@@ -156,7 +156,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      15, 12
     R4_S_CBRANCH_SCC1    .blk_loop
 
-    ; Zero-LDS Wave32 DPP reduction across all 6 accumulators (1 DS wait!)
+    ; Zero-LDS Wave32 DPP reduction across all 6 accumulators (1 DS wait)
 %assign _v 1
 %rep 6
     R4_V_ADD_F32_DPP     _v, _v, _v, 0x00B1

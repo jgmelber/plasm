@@ -164,7 +164,7 @@ def emit_step(p_w, p_d, kh_d, st_d):
         ds_msb = 0x40 if p_d == 1 else 0x00
         di = 0
         if IL_MODE == 1:
-            # Spread all DS loads across first MI//2 rows (leave last MI//2 rows purely WMMA!)
+            # Spread all DS loads across first MI//2 rows (leave last MI//2 rows purely WMMA)
             slots = max(1, MI // 2)
             per = (len(dl) + slots - 1) // slots
             for i in range(MI):
@@ -175,7 +175,7 @@ def emit_step(p_w, p_d, kh_d, st_d):
                         di += 1
                 emit_wmma_range(p_w, [i])
         elif IL_MODE == 2:
-            # Lead with i=0 WMMA first (zero bubble!), then spread DS across i=1..MI//2, finish with pure WMMA!
+            # Lead with i=0 WMMA first (zero bubble), then spread DS across i=1..MI//2, finish with pure WMMA
             emit_wmma_range(p_w, [0])
             slots = max(1, MI // 2)
             per = (len(dl) + slots - 1) // slots
@@ -366,7 +366,7 @@ e(f"    R4_V_ADD_NC_U32_E32 {V_ST}, R_VSRC({V_ST}), {V_LR}")
 e(f"    R4_V_LSHLREV_B32_E32 {V_ST}, R_IMM(2), {V_ST}")
 e(f"    R4_S_MOV_B32_LIT {S_T1}, {ROWB}")
 
-# Prologue: issue NST-1 stages, zero accumulators in Banks 2 & 3 while TDM runs!
+# Prologue: issue NST-1 stages, zero accumulators in Banks 2 & 3 while TDM runs
 PRE_STAGES = NST - 1
 for st in range(PRE_STAGES):
     tdm_issue(st, f".pro{st}")
@@ -386,7 +386,7 @@ e(f"    R4_S_MOV_B32 {S_KI}, R_IMM(0)")
 e("    R4_S_WAIT_DSCNT 0")
 
 if NST == 2:
-    # Issue stage 1 TDM immediately (100% overlap!)
+    # Issue stage 1 TDM immediately (100% overlap)
     e(f"    R4_S_CMP_LT_U32 R_IMM(1), {S_NK}")
     e("    R4_S_CBRANCH_SCC0 .pro_no_st1")
     tdm_issue(1, ".pro_no_st1")
@@ -394,7 +394,7 @@ if NST == 2:
         nx = st ^ 1
         e(f".k{st}:")
         # At .k0 entry (both from prologue and from loop back-edge .k1):
-        # ensure hardware vgpr_msb matches `mode` by resetting to 0 at loop back-edge!
+        # ensure hardware vgpr_msb matches `mode` by resetting to 0 at loop back-edge
         for kh in range(3):
             p_w = kh & 1
             p_d = 1 - p_w
@@ -415,7 +415,7 @@ if NST == 2:
     msb(0)
     e("    R4_S_BRANCH .k0")
 else:
-    # NST == 3: 2 TDM stages in flight at all times!
+    # NST == 3: 2 TDM stages in flight at all times
     for st in range(3):
         nx = (st + 1) % 3
         rf = (st + 2) % 3

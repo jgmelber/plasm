@@ -2,7 +2,7 @@
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_moe_mxfp4_dn_accum.asm - CDNA2 Quark MXFP4
 ;   GPU-Indirect Down-Proj + Weighted Accumulation
 ; 1 Wave64 per output row m = s2 (0..4095), 2 FP4/lane = 128 K/iter (16 iters).
-; Kernarg (56B): identical to gfx1250!
+; Kernarg (56B): identical to gfx1250
 ; Launch: block_x = 64, grid_x = 4096 * 64, lds_bytes = 32
 ; ============================================================================
 bits 64

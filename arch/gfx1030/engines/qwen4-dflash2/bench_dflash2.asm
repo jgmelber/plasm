@@ -304,7 +304,7 @@ run_absorb_8:
 
     pop rax
     push rax
-    ; V = thn @ v_proj^T ([8, 256]) (parallel with K!)
+    ; V = thn @ v_proj^T ([8, 256]) (parallel with K)
     lea rdi,[rbx+ST_V]
     mov rsi,[rax+0x28]
     add rsi,r14
@@ -441,7 +441,7 @@ run_draft_b8:
     mov r9d,1
     call kfd_enqueue
 
-    ; 4. Q, K, V projections (K, V in parallel with Q!)
+    ; 4. Q, K, V projections (K, V in parallel with Q)
     mov rax,[rsp]
     lea rdi,[rbx+ST_Q]
     mov rsi,[rax+0x18]
@@ -627,7 +627,7 @@ run_draft_b8:
     mov r9d,1
     call kfd_enqueue
 
-    ; 12. gate & up ([8, 6144]) in parallel!
+    ; 12. gate & up ([8, 6144]) in parallel
     mov rax,[rsp]
     lea rdi,[rbx+ST_GATE]
     mov rsi,[rax+0x60]
@@ -709,7 +709,7 @@ run_draft_b8:
     cmp r15d,5
     jl .lyr_loop
 
-    ; Final RMSNorm on all 8 rows (rows 1..7 are x_final!) + fused Q8_1 -> ST_X_Q8
+    ; Final RMSNorm on all 8 rows (rows 1..7 are x_final) + fused Q8_1 -> ST_X_Q8
     ALLOC_KA r11
     lea rdx,[rbx+ST_X]
     mov [r11+0x00],rdx

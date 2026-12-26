@@ -3,7 +3,7 @@
 ; Zero-Barrier 8-GPU Lamport Data-as-Flag Push-Memory AllGather (Wide B128 BF16)
 ; Target: gfx1250, Wave32
 ;
-; Protocol (3-slot Lamport inbox ring per GPU, ZERO k_xgmi_barrier_8gpu!):
+; Protocol (3-slot Lamport inbox ring per GPU, zero k_xgmi_barrier_8gpu):
 ; Each GPU r = 0..7 owns a 3-slot inbox ring of size 3 * 8 * (B*slice_dim*2)
 ; bytes in XGMI P2P VRAM (kfd_mgpu_alloc_vram_p2p), pre-initialized to
 ; SENT2 = 0x80008000 (two BF16 -0.0 sentinels per dword).
@@ -14,7 +14,7 @@
 ; 4 dwords (16B = v[4:7]), and pushes into ALL 8 peer inboxes at:
 ; inbox_p[dst_r] + cur_slot_bytes + my_rank * msg_bytes + off
 ; using GLOBAL_STORE_B128 with th:TH_STORE_BYPASS scope:SCOPE_SYS
-; (4x fewer XGMI transactions than B32!).
+; (4x fewer XGMI transactions than B32).
 ; 2. Spin-Wait + Gather phase:
 ; Each thread polls its OWN local inbox (inbox_p[my_rank]) for all 8
 ; source ranks src_r = 0..7 using GLOBAL_LOAD_B128 with

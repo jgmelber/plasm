@@ -5,17 +5,17 @@
 ; Drop-in ABI-compatible replacement for k_head_screen_2bit_b8.asm:
 ;   - Exact same 48B kernarg, exact same W_2bit layout (69,632 B/chunk),
 ;     exact same launch (block_x = 128, grid_x = n_chunks * 128, lds = 2048),
-;     exact same partials_val[8 * n_chunks] / partials_idx[8 * n_chunks] output!
+;     exact same partials_val[8 * n_chunks] / partials_idx[8 * n_chunks] output
 ;   - 4 Wave32s/WG, each wave computes 2 x 16-row tiles (32 rows/wave = 128/WG)
 ;     using hardware v_wmma_i32_16x16x16_iu8 (neg_lo:[1,1,0], signed i8 x i8).
-;   - Zero-shuffle 2-bit -> WMMA B-fragment unpack (4 VALU ops per 16x16 tile!):
+;   - Zero-shuffle 2-bit -> WMMA B-fragment unpack (4 VALU ops per 16x16 tile):
 ;       W_2bit word w packs 16 codes:
 ;         (w >> 0) & 0x03030303 = [el 0..3],   (w >> 2) & 0x03030303 = [el 4..7]
 ;         (w >> 4) & 0x03030303 = [el 8..11],  (w >> 6) & 0x03030303 = [el 12..15]
 ;       With v_sh_lo = k_half*4 (0 or 4) and v_sh_hi = k_half*4 + 2 (2 or 6),
-;       lanes 0..15 unpack el 0..7 and lanes 16..31 unpack el 8..15 directly!
+;       lanes 0..15 unpack el 0..7 and lanes 16..31 unpack el 8..15 directly
 ;   - Group-factored -1.5 * sum(s_x) folded ONCE per 128-elem group (eliminates
-;     32 FP32 fmacs + 4 s_x loads per group per tile!).
+;     32 FP32 fmacs + 4 s_x loads per group per tile).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 partials_val  (f32[8 * n_chunks], stride n_chunks*4)
@@ -70,7 +70,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     46, 17, 46
     R4_V_AND_B32_E32     47, 17, 47
 %if %6 != 0
-    ; v_w_lo..v_w_hi are now dead -> overlap codes_hi prefetch!
+    ; v_w_lo..v_w_hi are now dead -> overlap codes_hi prefetch
     R4_GLOBAL_LOAD_B128  %6, 7, 8, %7
 %endif
     R4_S_WAIT_DSCNT      0
@@ -220,13 +220,13 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   44, 4, 10, 0               ; (d_x, s_x) (8B)
 .xld_done:
 
-    ; 2. Prefetch W scales + codes_lo for BOTH tiles (4 loads stay in flight!)
+    ; 2. Prefetch W scales + codes_lo for BOTH tiles (4 loads stay in flight)
     R4_GLOBAL_LOAD_U16   24, 6, 8, 0                ; Tile 0 scale (f16)
     R4_GLOBAL_LOAD_U16   25, 6, 8, 32               ; Tile 1 scale (f16)
     R4_GLOBAL_LOAD_B128  28, 7, 8, 256              ; Tile 0 codes_lo
     R4_GLOBAL_LOAD_B128  32, 7, 8, 512              ; Tile 1 codes_lo
 
-    ; 3. Wait ONLY for X loads (keep 4 W loads in flight!), store X to LDS
+    ; 3. Wait only for X loads (keep 4 W loads in flight), store X to LDS
     R4_S_WAIT_LOADCNT    4
     R4_S_CMP_LT_U32      15, R_IMM(2)
     R4_S_CBRANCH_SCC0    .xst_w2
@@ -245,7 +245,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; 4. Wait for W scales + codes_lo, convert scales & fold S_g ONCE per group!
+    ; 4. Wait for W scales + codes_lo, convert scales & fold S_g ONCE per group
     R4_S_WAIT_LOADCNT    0
     R4_DS_LOAD_B128      44, 26, 1152               ; S_g[0..3]
     R4_V_CVT_F32_F16_E32 24, R_VSRC(24)             ; scale0 -> f32
@@ -275,7 +275,7 @@ times (256 - 64) db 0
     WMMA_2BIT_TILE_B8    0, 28, 29, 24, 8,  0,  0
     WMMA_2BIT_TILE_B8    0, 32, 33, 25, 16, 0,  0
 
-    ; 6. Block 1 (elems 32..63) + overlapped prefetch of codes_hi!
+    ; 6. Block 1 (elems 32..63) + overlapped prefetch of codes_hi
     WMMA_2BIT_TILE_B8    1, 30, 31, 24, 8,  28, 2304
     WMMA_2BIT_TILE_B8    1, 34, 35, 25, 16, 32, 2560
 
@@ -297,7 +297,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .g_loop
 
     ; ========================================================================
-    ; Epilogue: 1-Barrier 16-Lane Argmax for all 8 tokens!
+    ; Epilogue: 1-Barrier 16-Lane Argmax for all 8 tokens
     ;   Lanes 0..15 hold Tile 0 (v8..v15) & Tile 1 (v16..v23) for tok 0..7.
     ; ========================================================================
     R4_V_AND_B32_E32     1, R_IMM(31), 0            ; v1 = lane (0..31)
@@ -364,11 +364,11 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; SINGLE barrier across all 4 waves for ALL 8 tokens!
+    ; SINGLE barrier across all 4 waves for ALL 8 tokens
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Lanes 0..7 (1 lane per token) reduce the 4 wave winners and write global partials!
+    ; Lanes 0..7 (1 lane per token) reduce the 4 wave winners and write global partials
     R4_V_CMP_GT_U32_E32  R_IMM(8), 0
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done

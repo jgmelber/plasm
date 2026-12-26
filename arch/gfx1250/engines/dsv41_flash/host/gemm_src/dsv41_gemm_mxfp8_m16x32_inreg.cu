@@ -15,7 +15,7 @@
 //       * 4x ds_store_b128 (WMMA acc[0..1] dump per wave)
 //       * 4x ds_load_b32   (cooperative 4-wave K-sum per row across all 32 lanes)
 //   - Fast path (kslices == 1 && a.epi.mode != EPI_NONE):
-//       ZERO global y write, ZERO global y read, ZERO global y zero, ZERO B_COUNTERS atomic!
+//       zero global y write, zero global y read, zero global y zero, zero B_COUNTERS atomic
 //       Each wave w in 0..3 owns rows r = w, w+4, ... < active_rows; its 32 lanes own
 //       cols 0..31 = 1 full 32-col MXFP8 / RoPE / PUSH block in ONE Wave32:
 //         * EPI_PUSH  : optional add2 (+ zero_after on add2 only), canonical bf16, DPP xor1 pack,
@@ -203,7 +203,7 @@ void dsv41_gemm_mxfp8_m16x32_inreg(dsv41_gemm_kargs a) {
 #pragma nounroll
     for (int s = s0; s < s_end; s += 4) {
         // Issue ALL 14 global loads (sw + bw0 + ax + sx + bw1) in one burst so HBM latency
-        // is never serialized between bw0 and bw1; WMMA 0 starts at wait_loadcnt(4) while bw1 finishes!
+        // is never serialized between bw0 and bw1; WMMA 0 starts at wait_loadcnt(4) while bw1 finishes
         int sw = *reinterpret_cast<const int*>(ws_p);
 
         const i32x4* p0 = reinterpret_cast<const i32x4*>(wp0 + lane_off);
@@ -254,7 +254,7 @@ void dsv41_gemm_mxfp8_m16x32_inreg(dsv41_gemm_kargs a) {
     *reinterpret_cast<f32x4*>(&s_red[wave][wr_r][(16 + wr_h * 8 + 4) ^ wr_swz]) = f32x4{acc1[4], acc1[5], acc1[6], acc1[7]};
     wg_barrier();
 
-    // Fast path: kslices == 1 (in-LDS/in-register reduction, ZERO global y round-trip on fused epi!)
+    // Fast path: kslices == 1 (in-LDS/in-register reduction, zero global y round-trip on fused epi)
     if (!atomic) {
         if (a.epi.mode != EPI_NONE) {
             for (int r = wave; r < active_r; r += 4) {

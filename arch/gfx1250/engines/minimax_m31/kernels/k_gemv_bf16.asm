@@ -38,7 +38,7 @@ times (256 - 64) db 0
 %ifdef MM_T4_PAGED
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = tgid
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=y, s[6:7]=W, s[8:9]=x, s10=M, s11=K
-    R4_S_LOAD_B128       24, 0, 32                  ; s[24:25]=head_gather, s26=n_head (4-aligned!)
+    R4_S_LOAD_B128       24, 0, 32                  ; s[24:25]=head_gather, s26=n_head (4-aligned)
     R4_S_WAIT_KMCNT      0
     R4_S_CMP_EQ_U32      26, R_IMM(0)
     R4_S_CBRANCH_SCC0    .t4_has_head

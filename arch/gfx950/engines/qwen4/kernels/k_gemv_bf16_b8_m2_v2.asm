@@ -2,20 +2,20 @@
 ; qwen4/kernels/k_gemv_bf16_b8_m2_v2.asm - CDNA4 (gfx950) XCD-Balanced
 ; Zero-M2-Tail 4-Chunk-Overlapped BF16 MFMA GEMV for M2 (12288+64 x 2048), B=1..8.
 ;
-; Drop-in 96 B kernarg ABI replacement for k_gemv_bf16_b8_mfma.asm on M2!
-; Binary size <= 9.5 KiB (fits existing 12 KiB KSLOT_BF16_B8_M2 directly!).
+; Drop-in 96 B kernarg ABI replacement for k_gemv_bf16_b8_mfma.asm on M2
+; Binary size <= 9.5 KiB (fits existing 12 KiB KSLOT_BF16_B8_M2 directly).
 ;
 ; Key upgrades over k_gemv_bf16_b8_mfma.asm (RB=3, KSPLIT=4):
 ;   1. XCD-Balanced ssm_ba (M2=64) distribution when n_wg=256:
 ;      - Maps m2_slot = (tgid & 31)*8 + (tgid >> 5) so the 32 M2 tiles (M2_ROWS=2)
 ;        or 64 M2 tiles (M2_ROWS=1) spread evenly across ALL 8 XCDs (4 or 8 WGs/XCD)
-;        instead of piling all 32 WGs onto XCD 0!
-;   2. ZERO ssm_ba tail after Block 2 (dedicated V_WM2 = v232..v239, NVGPR=240):
-;      - Issues M2_ROWS loads into V_WM2 right after X transpose (BEFORE Block 2!),
+;        instead of piling all 32 WGs onto XCD 0
+;   2. zero ssm_ba tail after Block 2 (dedicated V_WM2 = v232..v239, NVGPR=240):
+;      - Issues M2_ROWS loads into V_WM2 right after X transpose (BEFORE Block 2),
 ;        then stages & computes M2 BEFORE Block 2 while Block 2 is still in flight
-;        from cold HBM! Block 2 is the last block on ALL 256 WGs!
+;        from cold HBM. Block 2 is the last block on ALL 256 WGs
 ;   3. 4-chunk overlapped W staging (B0, B1, B2) + early epilogue ds_write_b128
-;      of B0, B1, and M2 overlapped with subsequent HBM flight!
+;      of B0, B1, and M2 overlapped with subsequent HBM flight
 ;   4. Supports BOTH -DX_BF16=0 (FP32 X drop-in) and -DX_BF16=1 (BF16 X for HC_v3),
 ;      -DM2_ROWS=1|2|4, -DXCD_BAL=1|0, and -DW_CPOL=2|0.
 ;
@@ -76,7 +76,7 @@ bits 64
 %define V_W1        160                 ; v160..v223 (B1)
 %define V_WA1       224                 ; v224..v227
 %define V_WA2       228                 ; v228..v231
-%define V_WM2       232                 ; v232..(232 + 4*M2_ROWS - 1) (<= v247!)
+%define V_WM2       232                 ; v232..(232 + 4*M2_ROWS - 1) (<= v247)
 %define NVGPR       (232 + 4 * M2_ROWS) ; 236 (M2_ROWS=1), 240 (M2_ROWS=2), 248 (M2_ROWS=4)
 %define NSGPR       64
 
@@ -296,7 +296,7 @@ times (256 - 64) db 0
     C4_S_LSHL_B32        31, 13, R_IMM(1)           ; 2 * K (4096 B)
     C4_S_LSHL_B32        32, 28, R_IMM(10)          ; wave * 1024
 
-    ; XCD-balanced m2_slot (s30): bijection (tgid&31)*8 + (tgid>>5) when n_wg==256!
+    ; XCD-balanced m2_slot (s30): bijection (tgid&31)*8 + (tgid>>5) when n_wg==256
 %if XCD_BAL
     C4_S_MOV_B32         30, 2
     C4_S_CMP_EQ_U32      20, R_IMM(256)
@@ -304,7 +304,7 @@ times (256 - 64) db 0
     C4_S_AND_B32         52, 2, R_IMM(31)
     C4_S_LSHL_B32        52, 52, R_IMM(3)
     C4_S_LSHR_B32        53, 2, R_IMM(5)
-    C4_S_ADD_U32         30, 52, 53                 ; s30 = m2_slot (evenly spreads across 8 XCDs!)
+    C4_S_ADD_U32         30, 52, 53                 ; s30 = m2_slot (evenly spreads across 8 XCDs)
 .slot_done:
 %else
     C4_S_MOV_B32         30, 2
@@ -384,7 +384,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .do_m2
 
 ; ============================================================================
-; Persistent tile loop for M1 (3 blocks = 48 rows) + EARLY ZERO-TAIL M2!
+; Persistent tile loop for M1 (3 blocks = 48 rows) + early zero-tail M2
 ; ============================================================================
 .tile_loop:
     C4_S_MUL_I32_LIT     42, 34, TILE_M
@@ -400,14 +400,14 @@ times (256 - 64) db 0
 %assign _i (_i + 1)
 %endrep
 
-    ; Pre-compute epilogue LDS write offset in V_TMP+0 (preserved across MFMAs!)
+    ; Pre-compute epilogue LDS write offset in V_TMP+0 (preserved across MFMAs)
     C4_S_LSHL_B32        52, 28, R_IMM(10)
     C4_S_ADD_U32_LIT     52, 52, LDS_W_END
     C4_V_ADD_U32         (V_TMP + 0), 52, V_LOFF
 
-    ; Check if this WG owns an XCD-balanced M2 slice on tile 0!
-    ; If YES: issue M2_ROWS into dedicated V_WM2 RIGHT NOW (BEFORE B2!) so M2
-    ; returns & computes BEFORE B2 -> ZERO tail after B2!!
+    ; Check if this WG owns an XCD-balanced M2 slice on tile 0
+    ; If YES: issue M2_ROWS into dedicated V_WM2 RIGHT NOW (BEFORE B2) so M2
+    ; returns & computes BEFORE B2 -> zero tail after B2
     C4_S_MOV_B32         46, R_IMM(0)
     C4_S_CMP_EQ_U32      34, 2
     C4_S_CBRANCH_SCC0    .path_no_m2
@@ -416,14 +416,14 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .path_no_m2
     C4_S_MOV_B32         46, R_IMM(1)
 
-    ; ---- PATH A (with XCD-balanced M2, 4 WGs/XCD): M2 issued BEFORE B2! ----
+    ; ---- PATH A (with XCD-balanced M2, 4 WGs/XCD): M2 issued BEFORE B2 ----
     C4_S_ADD_U32         40, 24, 32
     C4_S_ADDC_U32        41, 25, R_IMM(0)
     C4_S_SUB_U32         39, 21, R_IMM(1)
     LOAD_W_CLAMP         V_WM2, 47, M2_ROWS, 0, 40
     C4_S_SUB_U32         39, 12, R_IMM(1)
 
-    ; B0 4-chunk stage + early B2 prefetch into V_W0 (M2_ROWS trailing in vmcnt!)
+    ; B0 4-chunk stage + early B2 prefetch into V_W0 (M2_ROWS trailing in vmcnt)
     C4_S_WAITCNT_VMCNT   (28 + M2_ROWS)
     STAGE_W_PART         (V_W0 + 0),  4, 0
     C4_S_WAITCNT_VMCNT   (24 + M2_ROWS)
@@ -450,7 +450,7 @@ times (256 - 64) db 0
 .m2_b2_p1d:
     MFMA_16STEPS         (V_ACC + 0)
 
-    ; B1 4-chunk stage (16 B2 + M2_ROWS trailing behind B1!)
+    ; B1 4-chunk stage (16 B2 + M2_ROWS trailing behind B1)
     C4_S_WAITCNT_VMCNT   (28 + M2_ROWS)
     STAGE_W_PART         (V_W1 + 0),  4, 0
     C4_S_WAITCNT_VMCNT   (24 + M2_ROWS)
@@ -459,12 +459,12 @@ times (256 - 64) db 0
     STAGE_W_PART         (V_W1 + 32), 4, 8
     C4_S_WAITCNT_VMCNT   (16 + M2_ROWS)
     STAGE_W_PART         (V_W1 + 48), 4, 12
-    ; Early epilogue write of B0 hidden under B1 MFMA!
+    ; Early epilogue write of B0 hidden under B1 MFMA
     PF_HAZ_MFMA
     C4_DS_WRITE_B128     (V_TMP + 0), (V_ACC + 0), (0 * EPI_BLK_SZ)
     MFMA_16STEPS         (V_ACC + 4)
 
-    ; NOW compute M2 BEFORE B2 (M2 arrived BEFORE B2 -> ZERO tail after B2!)
+    ; NOW compute M2 BEFORE B2 (M2 arrived BEFORE B2 -> zero tail after B2)
     C4_V_MOV_B32         (V_ACC + 12), R_IMM(0)
     C4_V_MOV_B32         (V_ACC + 13), R_IMM(0)
     C4_V_MOV_B32         (V_ACC + 14), R_IMM(0)
@@ -475,7 +475,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B128     (V_TMP + 0), (V_ACC + 4), (1 * EPI_BLK_SZ)
     MFMA_16STEPS         (V_ACC + 12)
 
-    ; B2 4-chunk stage (LAST block!)
+    ; B2 4-chunk stage (LAST block)
     C4_S_WAITCNT_VMCNT   12
     STAGE_W_PART         (V_W0 + 0),  4, 0
     C4_S_WAITCNT_VMCNT   8
@@ -489,7 +489,7 @@ times (256 - 64) db 0
     MFMA_16STEPS         (V_ACC + 8)
     C4_S_BRANCH          .epi_sync
 
-    ; ---- PATH B (no M2 on this WG, 224/256 WGs): clean 4-chunk B0 -> B1 -> B2! ----
+    ; ---- PATH B (no M2 on this WG, 224/256 WGs): clean 4-chunk B0 -> B1 -> B2 ----
 .path_no_m2:
     C4_S_WAITCNT_VMCNT   28
     STAGE_W_PART         (V_W0 + 0),  4, 0
@@ -539,7 +539,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B128     (V_TMP + 0), (V_ACC + 4), (1 * EPI_BLK_SZ)
     MFMA_16STEPS         (V_ACC + 8)
 
-    ; ---- ONLY B2 LEFT TO WRITE BEFORE SINGLE BARRIER! ----
+    ; ---- only B2 LEFT TO WRITE BEFORE SINGLE BARRIER ----
 .epi_sync:
     PF_HAZ_MFMA
     C4_DS_WRITE_B128     (V_TMP + 0), (V_ACC + 8), (2 * EPI_BLK_SZ)

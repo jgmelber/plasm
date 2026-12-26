@@ -82,7 +82,7 @@ bits 64
     R4_V_MUL_F32_E32     15, 26, 15
     R4_V_CNDMASK_B32_E32 15, R_VSRC(15), 11         ; v15 = inv_q_scale
 
-    ; Quantize Q -> FP8 E4M3 in v[16:23] (8 VGPRs!)
+    ; Quantize Q -> FP8 E4M3 in v[16:23] (8 VGPRs)
     %assign _p 0
     %rep 8
     R4_V_MUL_F32_E32     (64 + 4*_p + 0), R_VSRC(64 + 4*_p + 0), 15
@@ -340,7 +340,7 @@ bits 64
         PA_MUL_SCALAR (%6+16+2*_q),(%6+16+2*_q),10
         %assign _q _q+1
     %endrep
-    ; Sum P (unscaled!) -> update l = l * alpha + l_tile
+    ; Sum P (unscaled) -> update l = l * alpha + l_tile
     R4_V_ADD_F32_E32     14, R_VSRC(64), 65
     R4_V_ADD_F32_E32     15, R_VSRC(66), 67
     R4_V_ADD_F32_E32     11, R_VSRC(68), 69
@@ -483,7 +483,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B256       4,  0, 0                   ; s[4:5]=O_part, s[6:7]=q_rot, s[8:9]=k_pool, s[10:11]=v_pool
     R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=ml_part, s14=max_pages_req, s15=n_tiles,
                                                     ; s16=is_full_attn, s17=q_heads_pg, s18=kv_heads_pg, s19=page_idx_mask
-    R4_S_LOAD_B64        60, 0, 64                  ; s60=M_total, s61=n_splits (0 = fused single-split BF16!)
+    R4_S_LOAD_B64        60, 0, 64                  ; s60=M_total, s61=n_splits (0 = fused single-split BF16)
     R4_S_LOAD_B64        42, 0, 72                  ; s[42:43] = block_table_ptr
     R4_S_LOAD_B64        52, 0, 80                  ; s[52:53] = attn_tiles_ptr
     R4_S_LOAD_B128       64, 0, 88                  ; s[64:65]=k_scale_pool, s[66:67]=v_scale_pool

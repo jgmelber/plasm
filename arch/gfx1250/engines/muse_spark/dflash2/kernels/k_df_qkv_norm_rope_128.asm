@@ -12,7 +12,7 @@
 ; [n_q_heads .. n_q_heads+n_kv_heads-1] -> K (k_norm + RoPE -> out_k)
 ; [n_q_heads+n_kv_heads .. H_tot-1] -> V (copy-only -> out_v)
 ;
-; 100% BIT-EXACT with separate k_df_qk_norm_rope_128 dispatches, ZERO LDS!
+; 100% BIT-EXACT with separate k_df_qk_norm_rope_128 dispatches, zero LDS
 ;
 ; Kernarg (96B):
 ; +0x00: u64 out_q (float[n_tok, n_q_heads, 128], NULL if n_q_heads==0)
@@ -79,7 +79,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; Optional bar=0 atomic-flag wait BEFORE per-wave tok<n_tok exit (barrier-safe!)
+    ; Optional bar=0 atomic-flag wait BEFORE per-wave tok<n_tok exit (barrier-safe)
     R4_S_OR_B32          25, 22, 23
     R4_S_CMP_EQ_U32      25, R_IMM(0)
     R4_S_CBRANCH_SCC1    .qk_pipe_done
@@ -119,7 +119,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .div_lp
 .div_done:
 
-    ; Bounds guard: tok < n_tok (OOB waves still signal sig_flag_ptr!)
+    ; Bounds guard: tok < n_tok (OOB waves still signal sig_flag_ptr)
     R4_S_CMP_LT_U32      28, 16
     R4_S_CBRANCH_SCC1    .tok_ok
     R4_S_BRANCH          .qk_sig_and_exit
@@ -217,7 +217,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 8, R_IMM(16), 8
     R4_V_LSHLREV_B32_E32 9, R_IMM(16), 9
 
-    ; Bit-exact 4-quarter RMSNorm sum_sq = ((w0 + w1) + (w2 + w3)), ZERO LDS!
+    ; Bit-exact 4-quarter RMSNorm sum_sq = ((w0 + w1) + (w2 + w3)), zero LDS
     R4_V_MUL_F32_E32     10, R_VSRC(2), 2
     R4_WAVE32_SUM_F32    10, 14
     R4_V_READFIRSTLANE_B32 35, 10                   ; s35 = w0
@@ -255,7 +255,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 8            ; v4 = x_norm[l+64]
     R4_V_MUL_F32_E32     5, R_VSRC(5), 9            ; v5 = x_norm[l+96]
 
-    ; NeoX split-half RoPE (head_dim=128, theta=500000.0), ZERO LDS!
+    ; NeoX split-half RoPE (head_dim=128, theta=500000.0), zero LDS
     ; pos = base_pos + tok
     R4_S_ADD_CO_U32      35, 19, 28
     R4_V_CVT_F32_U32_E32 11, 35                     ; v11 = (float)pos

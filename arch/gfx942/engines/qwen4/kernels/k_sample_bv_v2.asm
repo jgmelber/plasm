@@ -17,19 +17,19 @@
 ; Launch: block_x = 256 (4 wave64/WG), grid_x = (n_draft + 1) * 256, lds = 33792
 ;
 ; Key speedups vs k_sample_bv.bin (1 wave64/WG, 15.60 us):
-;   1. 4-wave parallel Step A (cmax): each wave loads <= 8 chunks/lane (vs 31!),
+;   1. 4-wave parallel Step A (cmax): each wave loads <= 8 chunks/lane (vs 31),
 ;      runs 4-SIMD parallel BITONIC_KEY64 for a tighter LB = max_w(LB_w), and
 ;      compacts into 4 contention-free wave LDS slices.
 ;   2. 4-wave parallel Step C (ns <= 32 chunks): contiguous ascending quarters
-;      (<= 8 chunks/wave!), 1-burst <= 8 DWORDX2 loads, 100% unrolled scan with
-;      ZERO S_SET_GPR_IDX_ON pipeline flushes!
+;      (<= 8 chunks/wave), 1-burst <= 8 DWORDX2 loads, 100% unrolled scan with
+;      zero S_SET_GPR_IDX_ON pipeline flushes
 ;   3. Step D: fast 15-stage BITONIC_KV32 exit when nc <= 32 (skips 6 stages
 ;      + permlane32_swap); 21-stage BITONIC_KV64 when 32 < nc <= 64.
 ;   4. Step E & Stage 2 (.bv_sy1/.bv_sy2): 5-step 32-lane DPP prefix sum
-;      replacing K-iter scalar V_READLANE loops (~20x faster!).
+;      replacing K-iter scalar V_READLANE loops (~20x faster).
 ;   5. Stage 2: 1-pass 3-lane VALU Philox4x32-10 (all 9 uniforms overlapped
-;      behind p/q SC1 loads = 0 us cost!) + fully unrolled hazard-interleaved
-;      .bv_qsub (0 redundant C4_HAZ_READLANE!).
+;      behind p/q SC1 loads = 0 us cost) + fully unrolled hazard-interleaved
+;      .bv_qsub (0 redundant C4_HAZ_READLANE).
 ; ============================================================================
 bits 64
 %include "cdna3_gfx942.inc"
@@ -68,7 +68,7 @@ bits 64
 %define LDS_CK    0x0400        ; 4 x 4096 B = 16384 B (wave w at +w*4096)
 %define LDS_CI    0x4400        ; 4 x 4096 B = 16384 B (wave w at +w*4096)
 
-; VGPR map (104 VGPRs total vs 160!)
+; VGPR map (104 VGPRs total vs 160)
 %define V_CM      8             ; v8..v15: <= 8 chunk-max keys per wave
 %define V_E       16            ; v16..v31: <= 8 chunks x 2 (DWORDX2) per wave
 ; Stage 1 sorted top-K (Wave 0): v50=keys, v51=ids, v52=logits, v53=weights
@@ -76,7 +76,7 @@ bits 64
 %define V_SI      51
 %define V_SL      52
 %define V_SW      53
-; Stage 2 (Wave 0 last-arriver ONLY; Stage 1 dead)
+; Stage 2 (Wave 0 last-arriver only; Stage 1 dead)
 %define V_BV_P    64            ; v64..v79: 8 pairs (p_id, p_prob)
 %define V_BV_Q    80            ; v80..v93: 7 pairs (q_id, q_prob)
 
@@ -177,8 +177,8 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32_E64 %2, R_VSRC(%2), R_VSRC(%4), 36
 %endmacro
 
-; 32-lane + optional 64-lane (key desc, id asc) bitonic sort!
-; If s_nc <= 32, skips final 6 stages (15 stages vs 21, ZERO permlane32_swap)!
+; 32-lane + optional 64-lane (key desc, id asc) bitonic sort
+; If s_nc <= 32, skips final 6 stages (15 stages vs 21, zero permlane32_swap)
 %macro BITONIC_KV_ADAPT 7       ; v_k, v_i, v_kp, v_ip, v_t0, v_t1, s_nc
     BS_KV_STEP %1, %2, %3, %4, %5, %6,  1, 0x66666666, 0x66666666
     BS_KV_STEP %1, %2, %3, %4, %5, %6,  2, 0x3C3C3C3C, 0x3C3C3C3C
@@ -206,7 +206,7 @@ times (256 - 64) db 0
 %%kv_done:
 %endmacro
 
-; 5-step 32-lane DPP inclusive prefix sum: v_inc = incl_sum(v_in) on lanes 0..31!
+; 5-step 32-lane DPP inclusive prefix sum: v_inc = incl_sum(v_in) on lanes 0..31
 ; Clobbers v_tmp, s_s15, s[36:37]. Requires EXEC = all-ones (or lanes 0..31 active).
 %macro PREFIX_SUM_32 4          ; v_inc, v_in, v_tmp, s_s15
     C4_V_MOV_B32         %1, R_VSRC(%2)
@@ -226,7 +226,7 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32_E64 %1, R_VSRC(%1), R_VSRC(%3), 36
 %endmacro
 
-; Local V_SUBREV_U32: vdst = vsrc1 - src0 (VOP2 op 0x36 on GFX9!)
+; Local V_SUBREV_U32: vdst = vsrc1 - src0 (VOP2 op 0x36 on GFX9)
 %macro C4_V_SUBREV_U32 3        ; vdst, src0, vsrc1
     C4_VOP2 0x36, %1, %2, %3
 %endmacro
@@ -256,7 +256,7 @@ times (256 - 64) db 0
 %%gd:
 %endmacro
 
-; Pack 4 wave LDS slices down to contiguous LDS_CK/CI (Wave 0, only when tot > 64!)
+; Pack 4 wave LDS slices down to contiguous LDS_CK/CI (Wave 0, only when tot > 64)
 ; Inputs: s75=n0, s76=n1, s77=n2, s78=n3 (counts); preserves s42=tot. Clobbers s48..s51, v42..v47.
 %macro PACK_4W_CONTIG 0
     C4_S_MOV_B32         48, 75                     ; dst_idx = n0
@@ -294,7 +294,7 @@ times (256 - 64) db 0
     %endrep
 %endmacro
 
-; Compact 10-round scalar Philox (used only for rare fallback_sample!)
+; Compact 10-round scalar Philox (used only for rare fallback_sample)
 %macro PHILOX_S28 0
     C4_S_MOV_B32         32, 20
     C4_S_MOV_B32         33, 21
@@ -327,7 +327,7 @@ times (256 - 64) db 0
     C4_S_LOAD_DWORDX4    92, 0, 0x50                ; s[92:93] q_buf, s[94:95] scratch
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Extract wave (s91 = 0..3) and lane (v0 = 0..63! overwrite v0 with lane!)
+    ; Extract wave (s91 = 0..3) and lane (v0 = 0..63 overwrite v0 with lane)
     C4_V_LSHRREV_B32     3, R_IMM(6), 0             ; wave
     C4_V_AND_B32         0, R_IMM(63), 0            ; v0 = lane (0..63)
     C4_HAZ_READLANE
@@ -356,10 +356,10 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        29, 7, R_IMM(0)
 
     C4_V_LSHLREV_B32     1, R_IMM(2), 0             ; v1 = lane * 4
-    C4_S_LSHL_B32        89, 91, R_IMM(9)           ; s89 = w * 512 (wave chunk base!)
+    C4_S_LSHL_B32        89, 91, R_IMM(9)           ; s89 = w * 512 (wave chunk base)
     C4_V_ADD_U32         2, 89, 0                   ; v2 = w*512 + lane
 
-    ; ---- Step A0: Each wave loads ONLY 8 (or 7 for wave 3) chunk-max floats! ----
+    ; ---- Step A0: Each wave loads only 8 (or 7 for wave 3) chunk-max floats ----
 %assign _j 0
 %rep 7
     C4_GLOBAL_LOAD_DWORD (V_CM + _j), 1, 30, (256 * _j), 0
@@ -371,7 +371,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD (V_CM + 7), 1, 30, (256 * 7), 0
 .cm_ld_done:
 
-    ; Wave 0 resolves pos & fallback draft token d while cmax loads are in flight!
+    ; Wave 0 resolves pos & fallback draft token d while cmax loads are in flight
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_ADD_U32         25, 24, 2                  ; pos = P + t
     C4_S_MOV_B32         26, R_NEG(1)               ; d = none
@@ -411,7 +411,7 @@ times (256 - 64) db 0
 %endrep
 .cm_key_done:
 
-    ; ---- Step A1: All 4 waves run BITONIC_KEY64 in parallel -> tighter LB = max_w(LB_w)! ----
+    ; ---- Step A1: All 4 waves run BITONIC_KEY64 in parallel -> tighter LB = max_w(LB_w) ----
     BITONIC_KEY64        4, 5, 6, 7
     C4_S_SUB_U32         33, 16, R_IMM(1)           ; K - 1
     C4_HAZ_READLANE
@@ -435,11 +435,11 @@ times (256 - 64) db 0
     C4_V_MAX_U32         4, R_VSRC(4), 6
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 32, R_VSRC(4)
-    C4_S_MAX_U32         32, 32, R_IMM(1)           ; s32 = tight global LB >= 1!
+    C4_S_MAX_U32         32, 32, R_IMM(1)           ; s32 = tight global LB >= 1
 
-    ; ---- Step A2: All 4 waves compact ONLY 7..8 vectors >= LB into LDS_CK/CI + w*4096 ----
+    ; ---- Step A2: All 4 waves compact only 7..8 vectors >= LB into LDS_CK/CI + w*4096 ----
     C4_S_MOV_B32         42, R_IMM(0)               ; n_w
-    C4_S_LSHL_B32        88, 91, R_IMM(12)          ; s88 = w * 4096 (wave LDS base!)
+    C4_S_LSHL_B32        88, 91, R_IMM(12)          ; s88 = w * 4096 (wave LDS base)
     ; Batch 0: j = 0..3
     C4_V_CMP_E64         C4_OP_CMP_GE_U32, 56, R_VSRC(V_CM + 0), 32
     C4_V_CMP_E64         C4_OP_CMP_GE_U32, 58, R_VSRC(V_CM + 1), 32
@@ -466,7 +466,7 @@ times (256 - 64) db 0
 %assign _k (_k + 1)
 %endrep
 
-    ; Batch 1: j = 4..7 (V_CM+7 is already 0 on wave 3 so >= LB (>=1) is always false!)
+    ; Batch 1: j = 4..7 (V_CM+7 is already 0 on wave 3 so >= LB (>=1) is always false)
     C4_V_CMP_E64         C4_OP_CMP_GE_U32, 56, R_VSRC(V_CM + 4), 32
     C4_V_CMP_E64         C4_OP_CMP_GE_U32, 58, R_VSRC(V_CM + 5), 32
     C4_V_CMP_E64         C4_OP_CMP_GE_U32, 60, R_VSRC(V_CM + 6), 32
@@ -523,7 +523,7 @@ times (256 - 64) db 0
     C4_S_CMP_GT_U32      42, R_IMM(64)
     C4_S_CBRANCH_SCC1    .th1_multi
 
-    ; Fast path (n_ge <= 64, 99.99%): direct 1-read gather across 4 wave slices!
+    ; Fast path (n_ge <= 64, 99.99%): direct 1-read gather across 4 wave slices
     C4_V_CMP_E64         C4_OP_CMP_GT_U32, 52, 42, R_VSRC(0) ; s[52:53] = (lane < n_ge)
     C4_V_LSHLREV_B32     43, R_IMM(2), 0            ; w0: lane * 4
     C4_S_MOV_B32_LIT     50, 4096
@@ -547,7 +547,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         42, 50, 42
     C4_V_CNDMASK_B32_E64 43, R_VSRC(43), R_VSRC(42), 36
 
-    C4_V_CNDMASK_B32_E64 43, R_IMM(0), R_VSRC(43), 52 ; clamp OOB lanes to offset 0!
+    C4_V_CNDMASK_B32_E64 43, R_IMM(0), R_VSRC(43), 52 ; clamp OOB lanes to offset 0
     C4_DS_READ_B32       44, 43, LDS_CK
     C4_DS_READ_B32       45, 43, LDS_CI
     C4_S_WAITCNT_LGKMCNT 0
@@ -559,7 +559,7 @@ times (256 - 64) db 0
     BITONIC_KEY64        4, 5, 6, 7
     C4_S_SUB_U32         33, 16, R_IMM(1)
     C4_HAZ_READLANE
-    C4_V_READLANE_B32    32, 4, 33                  ; s32 = exact theta1!
+    C4_V_READLANE_B32    32, 4, 33                  ; s32 = exact theta1
 
     ; 1-pass ascending chunk list -> LDS_LIST
     C4_V_CMP_E64         C4_OP_CMP_GT_U32, 36, R_VSRC(44), 32
@@ -661,8 +661,8 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; STEP C: 4-Wave Parallel Chunk Load & Unrolled Compaction (ZERO S_SET_GPR_IDX!)
-;   Each wave owns a contiguous ascending quarter of LDS_LIST (<= 8 chunks!).
+; STEP C: 4-Wave Parallel Chunk Load & Unrolled Compaction (zero S_SET_GPR_IDX)
+;   Each wave owns a contiguous ascending quarter of LDS_LIST (<= 8 chunks).
 ; ============================================================================
     C4_V_MOV_B32         4, R_IMM(0)
     C4_DS_READ_B64       4, 4, LDS_TH1              ; v4=theta1, v5=ns
@@ -704,7 +704,7 @@ times (256 - 64) db 0
 .gl_done:
     C4_S_WAITCNT_VMCNT   0
 
-    ; 100% UNROLLED <= 8 chunk scan (ZERO S_SET_GPR_IDX_ON flushes!) -> LDS_CK/CI + w*4096
+    ; 100% UNROLLED <= 8 chunk scan (zero S_SET_GPR_IDX_ON flushes) -> LDS_CK/CI + w*4096
 %assign _k 0
 %rep 8
     C4_S_CMP_GE_U32      R_IMM(_k), 53
@@ -750,7 +750,7 @@ times (256 - 64) db 0
 %assign _k (_k + 1)
 %endrep
 .sc_done:
-    ; Write nc_w -> LDS_NW + w*4, sync, then Waves 1..3 EXIT IMMEDIATELY!
+    ; Write nc_w -> LDS_NW + w*4, sync, then Waves 1..3 EXIT IMMEDIATELY
     C4_S_LSHL_B32        54, 91, R_IMM(2)
     C4_V_MOV_B32         5, 54
     C4_V_MOV_B32         6, 42
@@ -815,7 +815,7 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32_E64 V_SK, R_IMM(0), R_VSRC(V_SK), 52
     C4_V_CNDMASK_B32_E64 V_SI, R_NEG(1), R_VSRC(V_SI), 52
 
-    C4_S_MOV_B32         81, 42                     ; save nc (BS_KV_STEP clobbers s42!)
+    C4_S_MOV_B32         81, 42                     ; save nc (BS_KV_STEP clobbers s42)
 .step_d_sort:
     C4_HAZ_EXEC_DPP
     BITONIC_KV_ADAPT     V_SK, V_SI, 46, 47, 48, 49, 81
@@ -890,12 +890,12 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_V_CNDMASK_B32_E64 V_SK, R_IMM(0), R_VSRC(V_SK), 56
     C4_V_CNDMASK_B32_E64 V_SI, R_NEG(1), R_VSRC(V_SI), 56
-    ; Sort the K <= 32 items via shared BITONIC_KV_ADAPT (ZERO duplicate code, ZERO .rk loop!)
+    ; Sort the K <= 32 items via shared BITONIC_KV_ADAPT (zero duplicate code, zero .rk loop)
     C4_S_MOV_B32         81, R_IMM(32)
     C4_S_BRANCH          .step_d_sort
 
 ; ============================================================================
-; STEP E: 5-step 32-lane DPP Prefix-Sum Top-P (replaces K-iter .sc loop!)
+; STEP E: 5-step 32-lane DPP Prefix-Sum Top-P (replaces K-iter .sc loop)
 ; ============================================================================
 .step_e:
     ; Decode ordered key V_SK -> f32 V_SL
@@ -929,7 +929,7 @@ times (256 - 64) db 0
     C4_S_OR_B64          58, 58, R_IMM(1)           ; always keep lane 0
     C4_S_BCNT1_I32_B64   60, 58                     ; s60 = n_kept (1..K)
     C4_S_SUB_U32         46, 60, R_IMM(1)           ; n_kept - 1
-    C4_V_READLANE_B32    61, 54, 46                 ; s61 = W = incl[n_kept - 1]!
+    C4_V_READLANE_B32    61, 54, 46                 ; s61 = W = incl[n_kept - 1]
 
 ; ============================================================================
 ; STAGE 2: Dispatch to Exact Block Verification vs Fallback
@@ -1010,7 +1010,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Issue ALL p_t (CPOL_SC1) and q_t loads in ONE burst!
+    ; Issue ALL p_t (CPOL_SC1) and q_t loads in ONE burst
     C4_S_AND_SAVEEXEC_B64 46, 42
 %assign _t 0
 %rep 8
@@ -1035,13 +1035,13 @@ times (256 - 64) db 0
 .bv_qload_done:
     C4_S_MOV_B64         S_EXEC, 46
 
-    ; OVERLAP 1-pass 3-lane VALU Philox4x32-10 (lanes 0,1,2 -> all 9 uniforms!) behind p/q SC1 loads!
-    ; Uses v94..v101 (completely disjoint from V_BV_P/V_BV_Q!)
+    ; OVERLAP 1-pass 3-lane VALU Philox4x32-10 (lanes 0,1,2 -> all 9 uniforms) behind p/q SC1 loads
+    ; Uses v94..v101 (completely disjoint from V_BV_P/V_BV_Q)
     C4_V_MOV_B32         94, 24                     ; c0 = P
     C4_V_MOV_B32         95, 23                     ; c1 = req
     C4_V_MOV_B32         96, 90                     ; c2 = steps
     C4_S_MOV_B32_LIT     36, 0x42560000
-    C4_V_OR_B32          97, 36, 0                  ; c3 = 0x42560000 | lane (0, 1, 2!)
+    C4_V_OR_B32          97, 36, 0                  ; c3 = 0x42560000 | lane (0, 1, 2)
     C4_S_MOV_B32         32, 20                     ; k0 = seed_lo
     C4_S_MOV_B32         33, 21                     ; k1 = seed_hi
     C4_S_MOV_B32_LIT     34, 0xD2511F53
@@ -1065,7 +1065,7 @@ times (256 - 64) db 0
     C4_S_SUB_U32         57, 57, R_IMM(1)
     C4_S_CMP_LG_U32      57, R_IMM(0)
     C4_S_CBRANCH_SCC1    .bv_vph
-    ; Convert all 4 outputs to float [0, 1) simultaneously!
+    ; Convert all 4 outputs to float [0, 1) simultaneously
 %assign _c 0
 %rep 4
     C4_V_LSHRREV_B32     (94 + _c), R_IMM(8), (94 + _c)
@@ -1177,7 +1177,7 @@ times (256 - 64) db 0
     C4_S_SET_GPR_IDX_OFF
 
     C4_V_MUL_F32         21, 58, 22
-    ; Fully unrolled 16-way qsub with ZERO redundant C4_HAZ_READLANE & interleaved reads!
+    ; Fully unrolled 16-way qsub with zero redundant C4_HAZ_READLANE & interleaved reads
     C4_HAZ_READLANE
     C4_V_READLANE_B32    28, 24, R_IMM(0)
     C4_V_READLANE_B32    29, 25, R_IMM(0)
@@ -1201,7 +1201,7 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32_E64 21, R_IMM(0), R_VSRC(21), 42
     C4_V_MOV_B32         27, R_VSRC(21)
     C4_HAZ_EXEC_DPP
-    C4_HALF32_SUM_F32    27, 28                     ; ONLY 32 lanes (skips permlane32_swap!)
+    C4_HALF32_SUM_F32    27, 28                     ; only 32 lanes (skips permlane32_swap)
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 61, R_VSRC(27)
 
@@ -1243,7 +1243,7 @@ times (256 - 64) db 0
     C4_V_CMP_E64         C4_OP_CMP_GT_U32, 40, 16, R_VSRC(0)        ; lane < K
     C4_V_CNDMASK_B32_E64 21, R_IMM(0), R_VSRC(21), 40
     C4_HAZ_EXEC_DPP
-    PREFIX_SUM_32        26, 21, 27, 28             ; v26 = incl_sum(v21) on 0..31!
+    PREFIX_SUM_32        26, 21, 27, 28             ; v26 = incl_sum(v21) on 0..31
     C4_HAZ_READLANE
     C4_V_READLANE_B32    29, 26, R_IMM(31)          ; s29 = W_y
     C4_V_MOV_B32         27, 29
@@ -1318,10 +1318,10 @@ times (256 - 64) db 0
     C4_S_MOV_B32         64, 26
     C4_S_CBRANCH_SCC1    .fb_store
 .fb_resample:
-    ; Mask out excluded lane s62 and >= n_kept (s60), then 5-step DPP prefix sum!
+    ; Mask out excluded lane s62 and >= n_kept (s60), then 5-step DPP prefix sum
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 48, R_VSRC(0), 60
     C4_V_CMP_E64         C4_OP_CMP_NE_U32, 38, R_VSRC(0), 62
-    C4_S_AND_B64         48, 48, 38                 ; s[48:49] = valid_lane (preserved across PREFIX_SUM_32!)
+    C4_S_AND_B64         48, 48, 38                 ; s[48:49] = valid_lane (preserved across PREFIX_SUM_32)
     C4_V_CNDMASK_B32_E64 60, R_IMM(0), R_VSRC(V_SW), 48
     C4_HAZ_EXEC_DPP
     PREFIX_SUM_32        61, 60, 62, 44             ; v61 = incl_sum of remaining weights

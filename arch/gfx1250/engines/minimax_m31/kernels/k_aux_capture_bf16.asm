@@ -55,7 +55,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
     R4_V_READFIRSTLANE_B32 28, 2                    ; s28 = pos
     R4_V_READFIRSTLANE_B32 29, 3                    ; s29 = seq_slot
-    ; Padded seq_slot = -1: skip aux write completely!
+    ; Padded seq_slot = -1: skip aux write completely
     R4_S_CMP_EQ_U32      29, R_NEG(1)
     R4_S_CBRANCH_SCC0    .t4_slot_ok
     R4_S_ENDPGM

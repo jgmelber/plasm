@@ -10,10 +10,10 @@
 ; 2. Batch-4 Online Softmax (KV_BATCH4):
 ; - Batch-loads K0..K3 from LDS (1 S_WAIT_DSCNT instead of 4)
 ; - Interleaved 4-way DPP XOR + 4x back-to-back DS_BPERMUTE (1 S_WAIT_DSCNT
-; instead of 4, hides 4-cycle VALU pipeline latency!)
+; instead of 4, hides 4-cycle VALU pipeline latency)
 ; - Issues V0..V3 DS_LOADs BEFORE S_WAIT_DSCNT so V loads overlap all 5 V_EXP_F32s
 ; - Rescales (o0, o1, l_i) ONCE per 4 tokens instead of 4x (5 V_EXP_F32 vs 8,
-; 38% fewer transcendental ops, 4x fewer rescalings!)
+; 38% fewer transcendental ops, 4x fewer rescalings)
 ; 3. Optional kernarg +0x38: u64 done_flag_ptr (0 = disabled, bar=1 compatible;
 ; non-zero = SCOPE_DEV partial stores + Wave 0 atomic +1 for bar=0 pipelining).
 ;
@@ -53,7 +53,7 @@ bits 64
 ; v22=64 (lane 16*4 for bpermute), s31=0xFFFF0000
 ; Clobbers: v[8:15], v[23:27], s28, s32, s33, s34
 %macro KV_BATCH4 1 ; lds_base_off (0 or 1024)
-    ; 1. Batch-load K0..K3 from LDS (1 wait instead of 4!)
+    ; 1. Batch-load K0..K3 from LDS (1 wait instead of 4)
     R4_DS_LOAD_B32       8,  18, ((%1) + 0)
     R4_DS_LOAD_B32       9,  18, ((%1) + 256)
     R4_DS_LOAD_B32       10, 18, ((%1) + 512)
@@ -81,7 +81,7 @@ bits 64
     R4_V_MUL_F32_E32     15, R_VSRC(2), 26
     R4_V_FMAC_F32_E32    15, R_VSRC(3), 25
 
-    ; 3. Interleaved 4-way DPP XOR reduction (breaks RAW pipeline hazards!)
+    ; 3. Interleaved 4-way DPP XOR reduction (breaks RAW pipeline hazards)
     R4_V_ADD_F32_DPP     12, 12, 12, 0x00B1
     R4_V_ADD_F32_DPP     13, 13, 13, 0x00B1
     R4_V_ADD_F32_DPP     14, 14, 14, 0x00B1
@@ -102,7 +102,7 @@ bits 64
     R4_V_ADD_F32_DPP     14, 14, 14, 0x0168
     R4_V_ADD_F32_DPP     15, 15, 15, 0x0168
 
-    ; 4. Issue 4x DS_BPERMUTE + 4x V DS_LOADs (V loads hide behind exp2!)
+    ; 4. Issue 4x DS_BPERMUTE + 4x V DS_LOADs (V loads hide behind exp2)
     R4_DS_BPERMUTE_B32   23, 22, 12
     R4_DS_BPERMUTE_B32   24, 22, 13
     R4_DS_BPERMUTE_B32   25, 22, 14
@@ -126,7 +126,7 @@ bits 64
     R4_V_READFIRSTLANE_B32 33, 14                   ; s33 = score2
     R4_V_READFIRSTLANE_B32 34, 15                   ; s34 = score3
 
-    ; 5. Block-4 Online Softmax: m_new = max(m_i, s0, s1, s2, s3), 5 independent V_EXP_F32!
+    ; 5. Block-4 Online Softmax: m_new = max(m_i, s0, s1, s2, s3), 5 independent V_EXP_F32
     R4_V_MAX_NUM_F32_E32 27, 28, 6                  ; v27 = max(s0, m_i)
     R4_V_MAX_NUM_F32_E32 27, 32, 27                 ; v27 = max(s1, v27)
     R4_V_MAX_NUM_F32_E32 27, 33, 27                 ; v27 = max(s2, v27)
@@ -144,7 +144,7 @@ bits 64
     R4_V_EXP_F32_E32     26, R_VSRC(26)             ; v26 = p2
     R4_V_EXP_F32_E32     12, R_VSRC(12)             ; v12 = p3
 
-    ; Update l_i, rescale o0/o1 ONCE per 4 tokens, update m_i (overlaps V DS_LOADs!)
+    ; Update l_i, rescale o0/o1 ONCE per 4 tokens, update m_i (overlaps V DS_LOADs)
     R4_V_ADD_F32_E32     13, R_VSRC(24), 25         ; p0 + p1
     R4_V_ADD_F32_E32     14, R_VSRC(26), 12         ; p2 + p3
     R4_V_ADD_F32_E32     13, R_VSRC(13), 14         ; p0 + p1 + p2 + p3
@@ -154,7 +154,7 @@ bits 64
     R4_V_MUL_F32_E32     5, R_VSRC(5), 23           ; o1 *= alpha
     R4_V_MOV_B32_E32     6, R_VSRC(27)              ; m_i = m_new
 
-    ; 6. Wait for V0..V3 (already ready!) and accumulate p_j * V_j into (o0, o1)
+    ; 6. Wait for V0..V3 (already ready) and accumulate p_j * V_j into (o0, o1)
     R4_S_WAIT_DSCNT      0
 
     R4_V_AND_B32_E32     13, 31, 8
@@ -385,11 +385,11 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; --- Main software-pipelined 8-token KV loop (1 S_BARRIER per 8 tokens!) ---
+    ; --- Main software-pipelined 8-token KV loop (1 S_BARRIER per 8 tokens) ---
 .chunk8_lp:
     R4_S_SUB_CO_U32      21, 21, R_IMM(1)
 
-    ; All 8 waves issue async prefetch of next 8 tokens while computing current 8!
+    ; All 8 waves issue async prefetch of next 8 tokens while computing current 8
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .chunk8_compute
     R4_GLOBAL_LOAD_B32   20, 16, 8, 0

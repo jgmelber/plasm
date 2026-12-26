@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_i8_k6_b8_preq.asm - RDNA4 (gfx1201) Pre-Quantized
-;   EXL3-INT8 K=6 Dense Trellis Matvec (ZERO FWHT128, ZERO inner-loop barriers!)
+;   EXL3-INT8 K=6 Dense Trellis Matvec (zero FWHT128, zero inner-loop barriers)
 ;
 ; Kernarg (80B, identical layout to k_exl3_i8_k6_b8.asm):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -190,7 +190,7 @@ times (256 - 64) db 0
 %assign _r (_r + 1)
 %endrep
 
-    ; Continuous cross-kb prefetch: prime first K=6 trellis tile (v38, v46, v47) ONCE!
+    ; Continuous cross-kb prefetch: prime first K=6 trellis tile (v38, v46, v47) ONCE
     R4_GLOBAL_LOAD_B32   38, 3, 6, 0
     R4_GLOBAL_LOAD_B32   46, 4, 6, 0
     R4_GLOBAL_LOAD_B32   47, 6, 6, 0
@@ -199,7 +199,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         26, R_IMM(0)
 
 .kb_loop:
-    ; Prefetch amax[0..7] into s[48:55] (first K=6 tile ALREADY in flight!)
+    ; Prefetch amax[0..7] into s[48:55] (first K=6 tile ALREADY in flight)
     R4_S_LOAD_B256       48, 38, 0
     R4_S_ADD_CO_U32      38, 38, R_IMM(32)
     R4_S_ADD_CO_CI_U32   39, 39, R_IMM(0)
@@ -214,10 +214,10 @@ times (256 - 64) db 0
     R4_S_MOV_B32         27, R_IMM(0)
 
 .kt_loop:
-    R4_GLOBAL_LOAD_B64   26, 5, 8, 0                ; load x_q8 (in flight after 3 trellis loads!)
+    R4_GLOBAL_LOAD_B64   26, 5, 8, 0                ; load x_q8 (in flight after 3 trellis loads)
     R4_S_ADD_CO_U32      8,  8, 43
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
-    R4_S_WAIT_LOADCNT    1                          ; wait for v38, v46, v47 (x_q8 stays in flight!)
+    R4_S_WAIT_LOADCNT    1                          ; wait for v38, v46, v47 (x_q8 stays in flight)
 
     R4_V_ALIGNBIT_B32    34, R_VSRC(38), R_VSRC(46), R_VSRC(7)
     R4_V_ALIGNBIT_B32    35, R_VSRC(46), R_VSRC(47), R_VSRC(7)
@@ -248,17 +248,17 @@ times (256 - 64) db 0
 
     R4_S_CMP_EQ_U32      29, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wait_x0
-    R4_S_WAIT_LOADCNT    3                          ; x_q8 ready! (next 3 trellis loads stay in flight!)
+    R4_S_WAIT_LOADCNT    3                          ; x_q8 ready (next 3 trellis loads stay in flight)
     R4_S_BRANCH          .do_wmma
 .wait_x0:
-    R4_S_WAIT_LOADCNT    0                          ; x_q8 ready!
+    R4_S_WAIT_LOADCNT    0                          ; x_q8 ready
 .do_wmma:
     R4_V_WMMA_I32_16X16X16_I8 16, R_VSRC(26), R_VSRC(24), R_VSRC(16)
 
     R4_S_CMP_LT_U32      27, R_IMM(8)
     R4_S_CBRANCH_SCC1    .kt_loop
 
-    ; Dequantize & accumulate using scalar amax s[48:55]!
+    ; Dequantize & accumulate using scalar amax s[48:55]
     R4_S_WAIT_KMCNT      0
 %assign _t 0
 %rep 8

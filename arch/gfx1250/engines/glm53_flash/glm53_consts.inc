@@ -10,7 +10,7 @@
 ;     conv_k = 4, gate_lower_bound = -5.0, all BF16 weights + F32 A_log/dt_bias
 ;   - 11 MLA NoPE Full Attention layers (il % 4 == 3: 3,7,11,...,43):
 ;     64 heads, q_lora_rank = 1536, kv_lora_rank = 512, qk_nope_head_dim = 256,
-;     qk_rope_head_dim = 0 (NoPE!), v_head_dim = 256, FP8 128x128 q_a/q_b/kv_a/o,
+;     qk_rope_head_dim = 0 (NoPE), v_head_dim = 256, FP8 128x128 q_a/q_b/kv_a/o,
 ;     BF16 kv_b_proj [32768, 512], weight-absorbed decode
 ;   - Layers 0..2: Dense MLP (inter = 12288, FP8 128x128, clamped SwiGLU 10.0)
 ;   - Layers 3..44: MoE (288 routed experts top-8 + 1 shared expert, inter = 2048,
@@ -152,7 +152,7 @@ struc Glm53Layer
     .exp_d_w:           resq 1      ; +0x1C8 U8   [144, 4096, 1024]
     .exp_d_s:           resq 1      ; +0x1D0 U8   [144, 4096, 64]
 
-    ; Flags & padding to 512 bytes (power of 2!)
+    ; Flags & padding to 512 bytes (power of 2)
     .is_dense:          resd 1      ; +0x1D8 1 for L0..2, 0 for L3..44
     .is_mla:            resd 1      ; +0x1DC 1 for il%4==3, 0 for KDA
     ._pad:              resq 4      ; +0x1E0..0x1FF

@@ -1,12 +1,12 @@
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ag_8k_f32.asm
-; Zero-Barrier Lamport 8-GPU BF16 AllGather (1024 -> 8192) -> F32 + Self-Clear!
+; Zero-Barrier Lamport 8-GPU BF16 AllGather (1024 -> 8192) -> F32 + Self-Clear
 ; Used by Batched DFlash2 (fc, o_proj, down_proj) to eliminate ALL 33 XGMI
-; barriers and cut DFlash2 XGMI traffic in half!
+; barriers and cut DFlash2 XGMI traffic in half
 ;
 ; For peer == my_rank: loads local_in[m] (bf16[1024]), unpacks -> dst_out[m, peer*1024] (f32)
 ; For peer != my_rank: polls own_ag_inbox[ag_slot][peer][m], unpacks -> dst_out (f32),
-; and clears own_ag_inbox[ag_slot][peer][m] to 0x80008000!
+; and clears own_ag_inbox[ag_slot][peer][m] to 0x80008000
 ;
 ; Kernarg (48B):
 ; +0x00: u64 own_ag_inbox (cb_lamp_ag[my_rank])

@@ -63,7 +63,7 @@ bits 64
 %else
     dd 0x00000010                           ; +0x2C: compute_pgm_rsrc3
 %endif
-    dd (0xE00F0000 | (((%4) - 1) / 16))     ; +0x30: compute_pgm_rsrc1 (gfx1250 gran=16!)
+    dd (0xE00F0000 | (((%4) - 1) / 16))     ; +0x30: compute_pgm_rsrc1 (gfx1250 gran=16)
     dd (0x00000004 | (%6))                  ; +0x34: compute_pgm_rsrc2
     dw 0x0408                               ; +0x38: kernel_code_properties (kernarg+wave32)
     times 6 db 0                            ; +0x3A..+0x3F: reserved

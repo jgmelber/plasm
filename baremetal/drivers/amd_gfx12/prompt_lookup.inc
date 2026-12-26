@@ -35,7 +35,7 @@ pl_draft_tokens:
     jle .miss
 
     ; Require strict 4-gram match (hist_len >= n_draft + 4) so noisy 3-grams
-    ; never steal high-AL steps from the DFlash2 neural drafter!
+    ; never steal high-AL steps from the DFlash2 neural drafter
     mov eax,ecx
     add eax,4
     cmp esi,eax

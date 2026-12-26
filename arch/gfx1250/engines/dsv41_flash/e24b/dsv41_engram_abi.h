@@ -4,13 +4,13 @@
  * DeepSeek-V4.1-Flash E2-4b Engram (Layers 1 & 14) Host Hasher, Speculative
  * history[3] Planner, GPU UVA/Pinned Gather & Fused Signed-Sqrt Sigmoid Gate ABI
  *
- * Covers 2 gfx1250 Plasm kernels (wave32, ZERO conv1d):
+ * Covers 2 gfx1250 Plasm kernels (wave32, zero conv1d):
  *   1. k_dsv41_engram_gather (grid_x = M * 24, block_x = 64, LDS = 0 B)
  *        Gathers [M, 24] rows from single-copy host-pinned UVA (or VRAM)
  *        MXFP8 Engram table [N_emb, 256] E4M3 + [N_emb, 8] UE8M0 into
  *        out_x [M, 6144] E4M3 + out_xs [M, 192] UE8M0.
  *        Dead/OOB row_id (< 0 or >= total_rows) emits 0x00 data + 127 scale
- *        without dereferencing the table (NEVER 0xFF).
+ *        without dereferencing the table (never 0xFF).
  *   2. k_dsv41_engram_gate   (grid_x = M * 4, block_x = 256, LDS = 96 B)
  *        Fused RMS-normalized dot product + signed-sqrt sigmoid gate + residual
  *        update: s_out[m, k, d] = bf16(s_in[m, k, d] + gate[m, k] * val[m, d]).

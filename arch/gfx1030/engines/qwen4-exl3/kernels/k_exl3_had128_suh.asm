@@ -12,7 +12,7 @@
 ; Launch: block_x = 128, grid_x = B * (K / 128) * 128, lds_bytes = 0
 ;   tgid = t * (K / 128) + blk
 ;   Wave 0 (32 lanes x 4 elems/lane = 128 elems) runs register-only FWHT128
-;   with ZERO LDS and ZERO barriers; waves 1..3 exit immediately.
+;   with zero LDS and zero barriers; waves 1..3 exit immediately.
 ; VGPRs: 24 (v0..v23)
 ; ============================================================================
 bits 64

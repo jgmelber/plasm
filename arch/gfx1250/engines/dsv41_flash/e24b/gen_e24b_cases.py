@@ -344,7 +344,7 @@ def verify_specs_and_hashing(lib):
                 ctypes.byref(c_spec), ctypes.byref(st), toks.ctypes.data, clen, out_i64.ctypes.data
             )
             assert rc1 == 0 and rc2 == 0
-            # Verify strictly non-destructive!
+            # Verify strictly non-destructive
             assert list(st.history) == hist_before, "hash_batch mutated state.history!"
             assert np.array_equal(out_i32.astype(np.int64), out_i64)
 
@@ -384,10 +384,10 @@ def verify_specs_and_hashing(lib):
                 )
                 assert list(st_spec.history) == snap
 
-                # Commit n_acc accepted tokens (rolling back 6 - n_acc rejected draft tokens!)
+                # Commit n_acc accepted tokens (rolling back 6 - n_acc rejected draft tokens)
                 assert lib.dsv41_engram_commit(ctypes.byref(st_spec), draft6.ctypes.data, 6, n_acc) == 0
 
-                # Next step hashes next4 from committed history; must match ground truth!
+                # Next step hashes next4 from committed history; must match ground truth
                 nxt_ids = np.empty((4, N_COLS), dtype=np.int32)
                 assert (
                     lib.dsv41_engram_hash_batch(
@@ -438,7 +438,7 @@ def verify_golden_engram_operator(lib):
         )
         assert np.array_equal(c_ids.astype(np.int64), ev_ids["y"]), f"L{layer} ids != Golden.engram"
 
-        # 2. Verify premultiply_gw + gate_cpu_ref match Golden.engram output!
+        # 2. Verify premultiply_gw + gate_cpu_ref match Golden.engram output
         wq_bf = f32_to_bf16_u16(ev_gate["wq"])
         wk_bf = f32_to_bf16_u16(ev_gate["wk"])
         gw = np.empty((HC_MULT, HIDDEN), dtype=np.float32)
@@ -465,7 +465,7 @@ def verify_golden_engram_operator(lib):
         )
         lib.dsv41_engram_gate_cpu_ref(ctypes.byref(ga_oop))
 
-        # Test in-place (s_out == s_in) matches out-of-place bit-for-bit!
+        # Test in-place (s_out == s_in) matches out-of-place bit-for-bit
         s_in_copy = s_in_bf.copy()
         ga_ip = Dsv41EngramGateArgs(
             s_in_copy.ctypes.data,
@@ -740,7 +740,7 @@ def gen_gate_case(
             mask[0] = 0
 
     if edge_mode and M >= 6:
-        # m=0: masked token (mask=0) with NaN/Inf poison in kv value -> must pass through untouched!
+        # m=0: masked token (mask=0) with NaN/Inf poison in kv value -> must pass through untouched
         mask[0] = 0
         kv_f[0, 4 * HIDDEN :] = np.nan
         # m=1, branch 0: tiny |dot| < 1e-6 clamp test (near-orthogonal h and key)
@@ -748,7 +748,7 @@ def gen_gate_case(
         s_in_f[1, 0, 0] = 1.0
         kv_f[1, 0 * HIDDEN : 1 * HIDDEN] = 0.0
         kv_f[1, 0 * HIDDEN + 1] = 1.0
-        # m=1, branch 1: exact tiny negative dot (-1e-8) -> tests clamp_min(1e-6) with negative sign!
+        # m=1, branch 1: exact tiny negative dot (-1e-8) -> tests clamp_min(1e-6) with negative sign
         s_in_f[1, 1, :] = 0.0
         s_in_f[1, 1, 0] = 1.0
         s_in_f[1, 1, 1] = 1.0
@@ -778,7 +778,7 @@ def gen_gate_case(
     )
     lib.dsv41_engram_gate_cpu_ref(ctypes.byref(ga))
 
-    # Cross-check against independent NumPy model.py/golden.py formula!
+    # Cross-check against independent NumPy model.py/golden.py formula
     h_np = bf16_u16_to_f32(s_in_bf)
     kv_np = kv_arr if kv_is_f32 else bf16_u16_to_f32(kv_arr)
     key_np = kv_np[:, : 4 * HIDDEN].reshape(M, HC_MULT, HIDDEN)

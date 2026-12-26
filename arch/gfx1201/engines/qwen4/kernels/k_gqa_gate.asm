@@ -13,7 +13,7 @@
 ;   +0x20: u64 gate     (float[B, 16, 256])
 ;   +0x28: u32 seq_len
 ;   +0x2C: f32 scale    (0.0625f = 0x3D800000)
-;   +0x30: u64 out_q8   (0 => store F32 to out; non-zero => quantize inline to Q8_1!)
+;   +0x30: u64 out_q8   (0 => store F32 to out; non-zero => quantize inline to Q8_1)
 ; Launch: block_x = 32, grid_x = B * 16 * 32, lds_bytes = 1024
 ; ============================================================================
 bits 64
@@ -40,9 +40,9 @@ times (256 - 64) db 0
 .no_q8_off:
 
     ; Support B=1 (grid=16*32) and B=4 (grid=64*32): tok = tgid >> 4, h = tgid & 15
-    ; out, Q, gate are contiguous [4, 16, 256] -> tgid * 1024 already indexes [tok, h]!
+    ; out, Q, gate are contiguous [4, 16, 256] -> tgid * 1024 already indexes [tok, h]
     R4_S_LSHR_B32        20, 2, R_IMM(4)            ; tok (0..3)
-    R4_S_ADD_CO_U32      14, 14, 20                 ; causal seq_len = base_seq_len + tok!
+    R4_S_ADD_CO_U32      14, 14, 20                 ; causal seq_len = base_seq_len + tok
 
     ; head_bytes = 256 * 4 = 1024; kv_stride = 2 * 1024 = 2048
     R4_S_MOV_B32_LIT     18, 2048

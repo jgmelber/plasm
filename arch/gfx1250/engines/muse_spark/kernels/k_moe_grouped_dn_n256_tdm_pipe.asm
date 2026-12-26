@@ -11,13 +11,13 @@
 ;
 ; Designed to be launched immediately after k_moe_grouped_gu_highbw_pipe.asm
 ; via kfd_mgpu_enqueue_nobar (AQL bar=0, acq=NONE, rel=AGENT):
-; - Eliminates the 3-XCC bar=1 EOP drain between #10 and #11!
+; - Eliminates the 3-XCC bar=1 EOP drain between #10 and #11
 ; - Overlaps #11 down_proj of already-finished experts with #10 gate+up of
-; remaining experts!
-; - ZERO R4_S_BARRIER: each wave independently polls slot_done_flags[slot]
+; remaining experts
+; - zero R4_S_BARRIER: each wave independently polls slot_done_flags[slot]
 ; using global_load_b32 scope:SCOPE_DEV + s_sleep 1 until val >= gen_target,
 ; then executes global_inv scope:SCOPE_DEV to invalidate stale CU L0/L1
-; cache lines before reading fresh A/As from #10!
+; cache lines before reading fresh A/As from #10
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -80,7 +80,7 @@ bits 64
     dd ((((%4) & 0xFFFFFF) << 8) | ((%2) & 0xFF))
 %endmacro
 
-; global_inv (CU scope: invalidates CU L0/vL1 only, zero L2 stall!)
+; global_inv (CU scope: invalidates CU L0/vL1 only, zero L2 stall)
 %macro G1250_GLOBAL_INV_CU 0
     dd 0xEE0AC07C
     dd 0x00000000
@@ -129,7 +129,7 @@ bits 64
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, 0
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[52:59], v60) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[52:59], v60) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  52, 3, 6, 0
     R4_GLOBAL_LOAD_B128  56, 3, 6, 16
     R4_GLOBAL_LOAD_B32   60, 4, 8, 0
@@ -172,7 +172,7 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 52, 18, 36, 60, 34
 
-    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free!)
+    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free)
     R4_S_WAIT_DSCNT      0
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 52, 26, 44, 60, 35
@@ -420,7 +420,7 @@ times (256 - 64) db 0
     G1250_S_SLEEP        POLL_SLEEP
     R4_S_BRANCH          .poll_lp
 .poll_inv:
-    G1250_GLOBAL_INV_CU                             ; invalidate CU L0/vL1 only (zero L2 stall!)
+    G1250_GLOBAL_INV_CU                             ; invalidate CU L0/vL1 only (zero L2 stall)
     R4_S_WAIT_LOADCNT    0
 .poll_done:
 %endif
@@ -464,7 +464,7 @@ times (256 - 64) db 0
     R4_S_SUB_CO_U32      24, 24, R_IMM(2)
 
 %if POLL_BEFORE_TDM == 0
-    ; Per-Wave Zero-Barrier Slot-Done Poll (overlapped with TDM stages 0 & 1!)
+    ; Per-Wave Zero-Barrier Slot-Done Poll (overlapped with TDM stages 0 & 1)
     R4_S_LOAD_B128       64, 0, 0x50                ; s[64:65]=slot_done_flags, s66=gen_target
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          67, 64, 65
@@ -482,7 +482,7 @@ times (256 - 64) db 0
     G1250_S_SLEEP        POLL_SLEEP
     R4_S_BRANCH          .poll_lp
 .poll_inv:
-    G1250_GLOBAL_INV_CU                             ; invalidate CU L0/vL1 only (zero L2 stall!)
+    G1250_GLOBAL_INV_CU                             ; invalidate CU L0/vL1 only (zero L2 stall)
     R4_S_WAIT_LOADCNT    0
 .poll_done:
 %endif

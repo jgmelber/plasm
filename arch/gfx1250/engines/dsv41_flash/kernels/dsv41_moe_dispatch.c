@@ -1,7 +1,7 @@
 /* ============================================================================
  * arch/gfx1250/engines/dsv41_flash/kernels/dsv41_moe_dispatch.c
  * DeepSeek-V4.1-Flash TP4 Routed MoE W4A8 Host Task-List Builder &
- * Bit-Accurate CPU Reference Implementation (ISO C99, ZERO GPU/KFD/HIP deps).
+ * Bit-Accurate CPU Reference Implementation (ISO C99, zero GPU/KFD/HIP deps).
  * ============================================================================ */
 
 #include "dsv41_moe_abi.h"

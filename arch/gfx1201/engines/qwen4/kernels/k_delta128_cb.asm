@@ -2,11 +2,11 @@
 ; qwen4/kernels/k_delta128_cb.asm - RDNA4 (gfx1201) Parallel Multi-Slot GDN Step
 ;
 ; Continuous-batching twin of k_delta128_b4_fast.asm:
-;   - Processes B (1..4) INDEPENDENT slots simultaneously in ONE dispatch!
+;   - Processes B (1..4) INDEPENDENT slots simultaneously in ONE dispatch
 ;   - Grid: B * 256 WGs (tgid = t * 256 + hv * 8 + tile), block_x = 32
 ;   - Each slot t reads & updates its OWN S_slot[t] in-place using the EXACT
 ;     same VOPD / DPP / REDUCE_8K_4V floating-point math as k_delta128_b4_fast
-;     -> 100% bit-exact batch invariance vs solo N=1 MTP verify!
+;     -> 100% bit-exact batch invariance vs solo N=1 MTP verify
 ;
 ; Exact same 96B kernarg ABI as k_delta128_b4_fast.asm & k_gdn_norm_gate_q8.asm:
 ;   +0x00: u64 gdn_out_q8_base (stride 5120B per token; consumed by epilogue)
@@ -24,7 +24,7 @@
 ;   +0x58: u64 S_slot[3]       (slot 3 GDN state, updated in-place)
 ;
 ; Launch: block_x = 32, grid_x = B * 256 * 32, lds_bytes = 0
-; Followed by k_gdn_norm_gate_q8 (grid_x = B * 32 * 32) with the same kernarg!
+; Followed by k_gdn_norm_gate_q8 (grid_x = B * 32 * 32) with the same kernarg
 ; ============================================================================
 bits 64
 %include "rdna4_gfx12.inc"
@@ -116,7 +116,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      32, 32, 33
     R4_S_ADD_CO_U32      12, 12, 32
     R4_S_ADD_CO_CI_U32   13, 13, R_IMM(0)
-    R4_S_MOV_B32         44, 12                     ; S_out = S_in (in-place!)
+    R4_S_MOV_B32         44, 12                     ; S_out = S_in (in-place)
     R4_S_MOV_B32         45, 13
 
     ; --- Load per-head dt_bias[hv] (s29) and ssm_a[hv] (s30) ---
@@ -145,7 +145,7 @@ times (256 - 64) db 0
 %assign _r (_r + 1)
 %endrep
 
-    ; 1. Load b_raw, a_raw (overlapped with S_in loads!)
+    ; 1. Load b_raw, a_raw (overlapped with S_in loads)
     R4_S_LOAD_B32        27, 10, 0
     R4_S_LOAD_B32        28, 10, 128
     R4_S_WAIT_KMCNT      0
@@ -278,7 +278,7 @@ times (256 - 64) db 0
 
     REDUCE_8K_4V         24
 
-    ; Lanes 0..3 write pre-norm out[t, hv, tile*16..+15] in-place over v!
+    ; Lanes 0..3 write pre-norm out[t, hv, tile*16..+15] in-place over v
     R4_V_CMP_GT_U32_E32  R_IMM(4), 0
     R4_S_AND_SAVEEXEC_B32 36, S_VCC_LO
     R4_GLOBAL_STORE_B128 3, 24, 34, 0

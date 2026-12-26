@@ -1,9 +1,9 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gqa_128_wmma_splitkv.asm
 ;   Split-KV WMMA 16x16x32 BF16 FlashAttention for c=1 DFlash2 GQA (B=8, n_q=8, n_kv=1, d=128)
-;   8 Wave32s/WG (1 wave per Q head h=0..7, all 8 waves share 16-key K/V LDS tile!)
-;   Reads K_ring/V_ring ONCE per split instead of 64x redundantly!
-;   Supports arbitrary power-of-2 n_splits (1..32) + bar=0 wait/signal + DEV stores!
+;   8 Wave32s/WG (1 wave per Q head h=0..7, all 8 waves share 16-key K/V LDS tile)
+;   Reads K_ring/V_ring ONCE per split instead of 64x redundantly
+;   Supports arbitrary power-of-2 n_splits (1..32) + bar=0 wait/signal + DEV stores
 ;
 ; Kernarg (96B):
 ;   +0x00: u64 O_part           (f32[n_splits, 8, 8, 128], 32 KiB/split)
@@ -199,13 +199,13 @@ times (256 - 64) db 0
     %assign _m _m + 1
     %endrep
 
-    ; Early exit for empty split (k_start >= k_end): write l=0 to ml_part + signal!
+    ; Early exit for empty split (k_start >= k_end): write l=0 to ml_part + signal
     R4_S_CMP_LT_U32      35, 34
     R4_S_CBRANCH_SCC1    .split_active
     R4_S_BRANCH          .store_ml_only
 
 .split_active:
-    ; Preload Q[0..7, h, 0..127] -> BF16 WMMA A-layout in v[16..47] (DEV loads for bar=0 coherence!)
+    ; Preload Q[0..7, h, 0..127] -> BF16 WMMA A-layout in v[16..47] (DEV loads for bar=0 coherence)
     R4_S_LSHL_B32        30, 26, R_IMM(9)           ; h * 512
     R4_S_ADD_CO_U32      6,  6,  30
     R4_S_ADD_CO_CI_U32   7,  7,  R_IMM(0)
@@ -483,7 +483,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .tile_lp
 
 .tiles_done:
-    ; Store O_part[split_id, m=0..7, h, d=0..127] (DEV-scope for bar=0 merge!)
+    ; Store O_part[split_id, m=0..7, h, d=0..127] (DEV-scope for bar=0 merge)
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 2
     R4_S_AND_SAVEEXEC_B32 45, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .o_st_done
@@ -509,7 +509,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 45
 
 .store_ml_only:
-    ; Lane 0 of each wave h stores ml_part[split_id, m=0..7, h, 0..1] (DEV-scope!)
+    ; Lane 0 of each wave h stores ml_part[split_id, m=0..7, h, 0..1] (DEV-scope)
     R4_V_AND_B32_E32     9, R_IMM(31), 0
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 9
     R4_S_AND_SAVEEXEC_B32 45, S_VCC_LO

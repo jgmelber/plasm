@@ -108,7 +108,7 @@ def build_jobs(jdir: Path):
     job.write(jdir / "job_corr.bin")
     np.savez(jdir / "corr_meta.npz", **meta)
 
-    # 2. Full 33-matrix DFlash2 boot repack timing job (all 290.2 MB!)
+    # 2. Full 33-matrix DFlash2 boot repack timing job (all 290.2 MB)
     mats = [
         (2048, 10240, 0),  # fc
         (256, 2048, 0),  # sel_hproj

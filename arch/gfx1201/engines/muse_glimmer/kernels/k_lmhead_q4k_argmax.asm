@@ -1,12 +1,12 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_lmhead_q4k_argmax.asm
-; Fused LM Head (202048 x 6656 Q4_K x Q8_1) + Partial Argmax!
+; Fused LM Head (202048 x 6656 Q4_K x Q8_1) + Partial Argmax
 ;
-; 3157 workgroups (3157 * 64 = 202,048 exact!), 1 Wave32 per WG:
+; 3157 workgroups (3157 * 64 = 202,048 exact), 1 Wave32 per WG:
 ;   - Each WG evaluates 64 vocab rows [tgid*64 .. tgid*64 + 63] in pairs of 2
-;     (loading x_q8 once per pair, identical to k_q4k_gemv_r1!)
+;     (loading x_q8 once per pair, identical to k_q4k_gemv_r1)
 ;   - Tracks (best_val, best_id) in SGPRs across all 64 rows (ties -> lowest id)
-;   - Writes pval[tgid] and pid[tgid] (only 3157 entries -> 25 KB!)
+;   - Writes pval[tgid] and pid[tgid] (only 3157 entries -> 25 KB)
 ;   - Optional: if logits_out != 0, ALSO writes raw dot products to logits_out[row]
 ;     (for unit tests / debug inspection).
 ;
@@ -165,7 +165,7 @@ times (256 - 64) db 0
     R4_WAVE32_SUM_F32    1, 14
     R4_WAVE32_SUM_F32    28, 14
 
-    ; Update (best_val=v29, best_id=v30) in lane 0 (all lanes compare lane0's value via readfirstlane!)
+    ; Update (best_val=v29, best_id=v30) in lane 0 (all lanes compare lane0's value via readfirstlane)
     R4_V_READFIRSTLANE_B32 44, 1                    ; s44 = val0
     R4_V_READFIRSTLANE_B32 45, 28                   ; s45 = val1
     R4_V_MOV_B32_E32     14, 44                     ; v14 = val0

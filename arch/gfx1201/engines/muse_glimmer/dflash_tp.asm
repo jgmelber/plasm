@@ -478,7 +478,7 @@ dflash_inject_taps:
     mov ecx,DF_KV_DIM
     mov r8d,MG_D_MODEL
     mov r10d,r12d
-    call dft_mm_nb     ; concurrent with K_ctx!
+    call dft_mm_nb     ; concurrent with K_ctx
 
     DKA r9
     mov qword [r9+0x00],0
@@ -565,7 +565,7 @@ dflash_draft_block:
     call dft_switch
     mov r15,[g_df_act]
 
-    ; 2. GPU raw Q4_K embedding (NO weightless RMSNorm!) -> ACT_DF_X
+    ; 2. GPU raw Q4_K embedding (NO weightless RMSNorm) -> ACT_DF_X
 
     mov rdi,[g_df_arena]
     add rdi,ARENA_TOK_IDS
@@ -580,7 +580,7 @@ dflash_draft_block:
     mov rax,[g_df_arena]
     add rax,ARENA_TOK_IDS
     mov [r9+0x10],rax
-    mov dword [r9+0x18],0       ; do_norm = 0 (raw!)
+    mov dword [r9+0x18],0       ; do_norm = 0 (raw)
     mov dword [r9+0x1C],0
     DENQ dk_embed, (DF_BLOCK_SIZE * 256), 256, 26656
 
@@ -650,7 +650,7 @@ dflash_draft_block:
     mov ecx,DF_KV_DIM
     mov r8d,MG_D_MODEL
     mov r10d,DF_BLOCK_SIZE
-    call dft_mm_nb     ; concurrent with Q_proj!
+    call dft_mm_nb     ; concurrent with Q_proj
 
     lea rdi,[r15 + ACT_DF_V]
     mov rsi,[rbp + DFLayer.attn_v]
@@ -658,7 +658,7 @@ dflash_draft_block:
     mov ecx,DF_KV_DIM
     mov r8d,MG_D_MODEL
     mov r10d,DF_BLOCK_SIZE
-    call dft_mm_nb     ; concurrent with Q_proj & K_proj!
+    call dft_mm_nb     ; concurrent with Q_proj & K_proj
 
     ; 3e. QK-norm + RoPE in-place (mode = 1)
     DKA r9
@@ -701,7 +701,7 @@ dflash_draft_block:
     mov [r9+0x34],r14d          ; slot_id
     mov dword [r9+0x38],DF_BLOCK_SIZE
     mov dword [r9+0x3C],0
-    mov eax,((DF_BLOCK_SIZE + 1) >> 1) * 8 * 256  ; 64 WGs x 8 waves (cooperative LDS GQA!)
+    mov eax,((DF_BLOCK_SIZE + 1) >> 1) * 8 * 256  ; 64 WGs x 8 waves (cooperative LDS GQA)
     DENQ dk_gqa, eax, 256, 8192
 
     ; 3g. O_proj (6656 x 4096) -> ACT_SUB

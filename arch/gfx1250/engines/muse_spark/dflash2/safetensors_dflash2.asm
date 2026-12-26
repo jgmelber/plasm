@@ -1059,7 +1059,7 @@ df_upload_tp_col:
 
 ; df_upload_tp_col_qkv(rdi=src, rsi=total_bytes, edx=n_gpus, r8d=layer_idx, r9d=field_off)
 ; Packs q_proj, k_proj, v_proj contiguously into DFlashLayer.qkv_proj (and .kv_proj = .k_proj)
-; with ZERO extra VRAM!
+; with zero extra VRAM
 df_upload_tp_col_qkv:
     push rbx
     push rbp
@@ -1170,7 +1170,7 @@ df_upload_tp_col_qkv:
     ret
 
 ; df_upload_tp_col_gu(rdi=src, rsi=total_bytes, edx=n_gpus, r8d=layer_idx, r9d=field_off)
-; Packs gate_proj and up_proj contiguously into DFlashLayer.gate_up_proj with ZERO extra VRAM!
+; Packs gate_proj and up_proj contiguously into DFlashLayer.gate_up_proj with zero extra VRAM
 df_upload_tp_col_gu:
     push rbx
     push rbp

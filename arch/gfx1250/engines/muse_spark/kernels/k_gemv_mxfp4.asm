@@ -4,15 +4,15 @@
 ; Computes y[m] = dot(dequant_mxfp4(W[m, :]), x[:]) for m = 0..M-1.
 ; OCP MXFP4 layout (Quark):
 ; - W_fp4: [M, K/2] uint8 (2 x E2M1 nibbles/byte, low nibble = even k)
-; - S_w: [M, K/32] uint8 (E8M0 unsigned exponent: scale_f32 = (u32)e8m0 << 23!)
+; - S_w: [M, K/32] uint8 (E8M0 unsigned exponent: scale_f32 = (u32)e8m0 << 23)
 ; - x_f32: [K] float32
 ;
 ; Parallelism: 1 Wave32 (32 lanes) per output row m = tgid_x.
 ; Each iteration processes 128 K-elements (4 MXFP4 blocks of 32):
 ; - Each lane reads 4 FP4 weights (2 bytes = 1 u16) + 4 F32 inputs (b128)
-; - Scale e8m0 for lane's group (lane >> 3 = 0..3) loaded via 1 scalar u32!
+; - Scale e8m0 for lane's group (lane >> 3 = 0..3) loaded via 1 scalar u32
 ; - Branchless E2M1 -> F32 decode: sign = (nib&8)<<28, mag = LUT[nib&7]
-; - Exact E8M0 scale application: scale_f32 = e8m0 << 23 (1 cycle!)
+; - Exact E8M0 scale application: scale_f32 = e8m0 << 23 (1 cycle)
 ; - Final Wave32 DPP reduction -> lane 0 stores y[m].
 ;
 ; Kernarg (40B):
@@ -96,7 +96,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  8, 3, 10, 0                ; v[8:11] = 4 x F32 inputs
     R4_S_WAIT_LOADCNT    0
 
-    ; Convert E8M0 byte -> exact F32 power-of-2 scale in 1 cycle: (u32)e8m0 << 23!
+    ; Convert E8M0 byte -> exact F32 power-of-2 scale in 1 cycle: (u32)e8m0 << 23
     R4_V_LSHLREV_B32_E32 6, R_IMM(23), 6            ; v6 = scale_f32
     R4_V_MOV_B32_E32     7, R_IMM(0)                ; v7 = block_dot = 0.0f
 

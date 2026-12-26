@@ -18,7 +18,7 @@
 ;
 ; Launch: block_x = 512 (16 Wave32s/WG = 1 Wave32 per Q head),
 ; grid_x = ((total_heads + 15) / 16) * 512 (B * 512 in TP8),
-; lds_bytes = 0, ZERO S_BARRIER, 100% bit-exact vs k_gqa_splitkv_merge_bf16.
+; lds_bytes = 0, zero S_BARRIER, 100% bit-exact vs k_gqa_splitkv_merge_bf16.
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -134,7 +134,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 7            ; v4 = o0
     R4_V_MUL_F32_E32     5, R_VSRC(5), 7            ; v5 = o1
 
-    ; Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, ZERO LDS)
+    ; Per-head weightless O-Norm (head_dim=64, eps=1e-5=0x3727C5AC, zero LDS)
     R4_V_MUL_F32_E32     12, R_VSRC(4), 4           ; v12 = o0^2
     R4_V_FMAC_F32_E32    12, R_VSRC(5), 5           ; v12 = o0^2 + o1^2
     R4_WAVE32_SUM_F32    12, 13                     ; lane 0 = sum_sq across all 64 dims

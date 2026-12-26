@@ -277,7 +277,7 @@ pci_discover_amd:
     test rax,rax
     js .bar_done
 
-    ; Populate pci_list[slot] bases from PCI config BAR0..BAR5 (100% PIC!)
+    ; Populate pci_list[slot] bases from PCI config BAR0..BAR5 (100% PIC)
     lea r9,[pci_cfg_bars]
     xor ecx,ecx
 .cfg_bar_lp:
@@ -306,7 +306,7 @@ pci_discover_amd:
     jmp .cfg_bar_lp
 
 .bar_sizes:
-    ; Sequential GetBarAttributes(0..5) and match AddrRangeMin against PCI config slot bases (OVMF-safe!)
+    ; Sequential GetBarAttributes(0..5) and match AddrRangeMin against PCI config slot bases (OVMF-safe)
     xor r15d,r15d
 .bar_lp:
     cmp r15d,6

@@ -6,8 +6,8 @@
 ;   - compute_pgm_rsrc1 = 0xE00F000F -> FLOAT_MODE = 0xF0 (FP32 denormals PRESERVED, no FTZ).
 ;   - Guard: v_cmp_ne_u32_e64 s30, m_old, m_new; v_cmp_eq_u32_e32 vcc_lo, s29(-inf), m_new;
 ;            s_or_b32 s30, s30, vcc_lo; s_cbranch_scc1 %%do_rescale.
-;   - Fast path runs ONLY when EVERY lane has bitwise (m_new == m_old) AND (m_new != -inf):
-;     * First chunk (m_old == -inf) NEVER takes fast path (whether all-masked or partially-masked).
+;   - Fast path runs only when EVERY lane has bitwise (m_new == m_old) AND (m_new != -inf):
+;     * First chunk (m_old == -inf) never takes fast path (whether all-masked or partially-masked).
 ;     * For every finite m_old == m_new (including ±0.0): m_old - m_new = +0.0, alpha = +1.0f.
 ;     * Under RNE with denormals enabled: O * (+1.0f) === O bit-for-bit for all normals,
 ;       subnormals, +0.0, -0.0, and ±inf.
@@ -302,7 +302,7 @@ bits 64
     R4_S_OR_B32          30, 30, S_VCC_LO             ; SCC = ((m_old!=m_new) | (m_new==-inf)) != 0
     R4_S_CBRANCH_SCC1    %%do_rescale
 
-    ; FAST PATH (all lanes finite & m_new == m_old): skip alpha & O *= 1.0!
+    ; FAST PATH (all lanes finite & m_new == m_old): skip alpha & O *= 1.0
     %assign _j 0
     %rep 4
         PK_SUB11 (64+_j),(_lo+_j)
@@ -324,7 +324,7 @@ bits 64
     R4_S_BRANCH          %%row_sum
 
 %%do_rescale:
-    ; SLOW PATH: vcc_lo ALREADY holds (m_new == -inf) from above!
+    ; SLOW PATH: vcc_lo ALREADY holds (m_new == -inf) from above
     dd 0xD501000F, 0x01A9010B                         ; v_cndmask_b32_e64 v15, v11, 0, vcc_lo
     dd (0xCF148100 | ((%4) & 0xFF)), 0x000F010B, (0x0000000A | (((%4) & 0xFF) << 24))
     R4_V_EXP_F32_E32     10, R_VSRC(10)

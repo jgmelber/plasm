@@ -13,7 +13,7 @@
 ; else: acc[i] += w * in[i]
 ;
 ; 1 WG = 64 threads, 4 F32s/thread via GLOBAL_LOAD_B128 (256 F32s/WG).
-; For N=4096: 16 WGs -> sub-microsecond accumulation!
+; For N=4096: 16 WGs -> sub-microsecond accumulation
 ;
 ; Kernarg (40B):
 ; +0x00: u64 acc_f32 (f32[N])

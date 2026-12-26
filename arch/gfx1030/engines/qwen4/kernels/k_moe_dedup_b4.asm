@@ -32,7 +32,7 @@ times (256 - 64) db 0
     R4_DS_STORE_B32      1, 4, 0x180                ; LDS[0x180] = 0
     R4_S_WAIT_DSCNT      0
 
-    ; Lane 0 deduplicates 32 entries in LDS (~1 us!)
+    ; Lane 0 deduplicates 32 entries in LDS (~1 us)
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 0
     R4_S_AND_SAVEEXEC_B32 12, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .store_out

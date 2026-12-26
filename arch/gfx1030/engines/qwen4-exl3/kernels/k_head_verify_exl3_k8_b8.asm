@@ -14,7 +14,7 @@
 ;   +0x38: u64 reserved
 ;
 ; Launch: block_x = 256 (8 Wave32s), grid_x = n_tok * H * 256, lds_bytes = 4096
-;   - 1 WG per (token t, hot chunk h): tgid_x = t * H + h (256 WGs for B=8, H=32!)
+;   - 1 WG per (token t, hot chunk h): tgid_x = t * H + h (256 WGs for B=8, H=32)
 ;   - Evaluates 1 exact 128-col EXL3 K=8 block nb = hot_chunks_u32[tgid_x]
 ;     across all 8 waves, runs FWHT128 + svh in Wave 0, reduces 128 logits ->
 ;     lane 0 writes out_val_f32[tgid_x] and out_idx_u32[tgid_x].
@@ -133,7 +133,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         28, R_IMM(0)               ; s28 = kt = 0..127
 
 .kt_lp:
-    ; Load x0, x1 from x_h[t] (100% L1 hit!)
+    ; Load x0, x1 from x_h[t] (100% L1 hit)
     R4_GLOBAL_LOAD_B32   10, 31, 12, 0
     R4_GLOBAL_LOAD_B32   11, 31, 12, 16
     R4_S_WAIT_LOADCNT    0

@@ -1,17 +1,17 @@
 ; ============================================================================
 ; qwen4/kernels/k_router_dedup_b8.asm - RDNA4 (gfx1201) Fused B=1..8
 ;   MoE Router (Softmax + Top-8) + Vectorized 32-Wide VGPR Deduplicator
-;   + Deterministic 64-Element Wave32 Bitonic Sort (Ascending)!
+;   + Deterministic 64-Element Wave32 Bitonic Sort (Ascending)
 ;
 ; 1 workgroup of 256 threads (8 Wave32s = up to 8 tokens), 256 bytes LDS, 24 VGPRs:
-;   - Phase 1: Active Wave32s (tok < n_tok) compute softmax + top-8 in VGPRs (0 barriers!),
+;   - Phase 1: Active Wave32s (tok < n_tok) compute softmax + top-8 in VGPRs (0 barriers),
 ;              writing topk_ids/topk_w to global AND topk_ids[tok][0..7] to LDS (256B).
 ;   - 1 s_barrier
-;   - Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..n_tok*32-1] (0 inner loops!),
+;   - Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..n_tok*32-1] (0 inner loops),
 ;              then runs a 21-step 64-element Wave32 VGPR bitonic sort (0 extra LDS, 0 loops)
 ;              so uniq_ids[0..u_cnt-1] are strictly ascending (0xFFFFFFFF at u_cnt..63) —
-;              guaranteeing 100% bit-exact batch invariance across N=1..8!
-;   - Eliminates 40 KSLOT_MOE_DEDUP_B6 dispatches + 40 barrier=1 full-GPU drains/step!
+;              guaranteeing 100% bit-exact batch invariance across N=1..8
+;   - Eliminates 40 KSLOT_MOE_DEDUP_B6 dispatches + 40 barrier=1 full-GPU drains/step
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 topk_ids, +0x08: u64 topk_w, +0x10: u64 logits
@@ -137,7 +137,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .after_p1
 
     ; Offset topk_ids & topk_w by tok*32, logits by tok*1024
-    R4_S_LSHL_B32        12, 2, R_IMM(5)            ; s12 = tok * 32 (also LDS base!)
+    R4_S_LSHL_B32        12, 2, R_IMM(5)            ; s12 = tok * 32 (also LDS base)
     R4_S_ADD_CO_U32      4, 4, 12
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
     R4_S_ADD_CO_U32      6, 6, 12
@@ -176,7 +176,7 @@ times (256 - 64) db 0
 %assign _st (_st >> 1)
 %endrep
 
-    ; 2. exp(logit - max) & sum reduction -> v11 (DPP + 1 bpermute!)
+    ; 2. exp(logit - max) & sum reduction -> v11 (DPP + 1 bpermute)
     R4_V_MOV_B32_E32     11, R_IMM(0)
 %assign _k 0
 %rep 8
@@ -278,11 +278,11 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 13
 
 .after_p1:
-    ; Barrier so all active waves' LDS writes are visible to Wave 0!
+    ; Barrier so all active waves' LDS writes are visible to Wave 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; === Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..n_tok*32-1]! ===
+    ; === Phase 2: Wave 0 runs 32-wide vectorized VGPR dedup over LDS[0..n_tok*32-1] ===
     R4_S_CMP_EQ_U32      2, R_IMM(0)
     R4_S_CBRANCH_SCC0    .done
 
@@ -298,7 +298,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         14, R_IMM(0)               ; s14 = tok = 0..n_tok-1
 
 .dedup_tok_lp:
-    ; Load all 8 topk_ids for token tok from LDS[tok*32 + 0..28] in 1 batch!
+    ; Load all 8 topk_ids for token tok from LDS[tok*32 + 0..28] in 1 batch
     R4_S_LSHL_B32        15, 14, R_IMM(5)           ; tok * 32
     R4_V_MOV_B32_E32     18, 15
     R4_DS_LOAD_B32       10, 18, 0
@@ -336,7 +336,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .dedup_tok_lp
 
     ; === Phase 3: 64-Element Wave32 VGPR Bitonic Sort (Ascending by uniq_ids) ===
-    ; Guarantees deterministic ascending expert order across ALL batch sizes N=1..8!
+    ; Guarantees deterministic ascending expert order across ALL batch sizes N=1..8
     ; Unused 0xFFFFFFFF sentinels naturally sort to indices [u_cnt..63].
     BITONIC_INTRA        1,  0x99999999, 0          ; k=2,  j=1
     BITONIC_INTRA        2,  0xC3C3C3C3, 0          ; k=4,  j=2
@@ -372,7 +372,7 @@ times (256 - 64) db 0
     BITONIC_INTRA        2,  0x33333333, 0          ; k=64, j=2
     BITONIC_INTRA        1,  0x55555555, 0          ; k=64, j=1
 
-    ; Store sorted uniq_ids (s[10:11]), uniq_mask (s[24:25]), uniq_slots (s[26:27])!
+    ; Store sorted uniq_ids (s[10:11]), uniq_mask (s[24:25]), uniq_slots (s[26:27])
     R4_GLOBAL_STORE_B32  1, 2, 10, 0
     R4_GLOBAL_STORE_B32  1, 4, 24, 0
     R4_GLOBAL_STORE_B32  1, 6, 26, 0

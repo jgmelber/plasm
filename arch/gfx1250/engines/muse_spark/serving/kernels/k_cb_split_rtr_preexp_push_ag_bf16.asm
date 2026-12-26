@@ -1,8 +1,8 @@
 ; ============================================================================
 ; serving/kernels/k_cb_split_rtr_preexp_push_ag_bf16.asm
 ; Fused Split router_preexp_proj[M, 768] -> router_logits[M, 256] (F32)
-; + preexp_local[M, 512] (BF16) + Direct 7-Peer Lamport AG Push (B128_SYS)!
-; Eliminates k_cb_lamp_push_ag_bf16 (-62 dispatches/step & -1 HBM4 pass)!
+; + preexp_local[M, 512] (BF16) + Direct 7-Peer Lamport AG Push (B128_SYS)
+; Eliminates k_cb_lamp_push_ag_bf16 (-62 dispatches/step & -1 HBM4 pass)
 ; Target: gfx1250, Wave32, 64 threads/WG = 1 token
 ;
 ; Kernarg (112B):
@@ -133,7 +133,7 @@ times (256 - 64) db 0
     PACK_2F32_BF16_SAN   18, 12, 13
     PACK_2F32_BF16_SAN   19, 14, 15
 
-    ; Store local preexp_bf16 AND fire all 7 remote AG inbox B128_SYS pushes in parallel!
+    ; Store local preexp_bf16 AND fire all 7 remote AG inbox B128_SYS pushes in parallel
     G1250_GLOBAL_STORE_B128 1, 16, 18, 0
     %assign _k 0
     %rep 7

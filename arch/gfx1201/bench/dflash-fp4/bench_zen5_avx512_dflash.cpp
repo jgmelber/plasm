@@ -69,13 +69,13 @@ struct SpinBarrier {
 //   - Layout per (n_tile=16, k_blk=32):
 //     16 groups of 16 bytes: group p (0..15) holds 32 nibbles for N[0..15] x K[2p, 2p+1]
 //     Specifically: byte i (0..15) has low nibble = W[n=i, k=2p], high nibble = W[n=i, k=2p+1]
-//     WAIT: vdpbf16ps expects pairs (k=2p, k=2p+1) adjacent in 32-bit lanes!
-//     So lane i (32-bit) holds (BF16(n=i, k=2p), BF16(n=i, k=2p+1))!
+//     WAIT: vdpbf16ps expects pairs (k=2p, k=2p+1) adjacent in 32-bit lanes
+//     So lane i (32-bit) holds (BF16(n=i, k=2p), BF16(n=i, k=2p+1))
 //     With byte layout:
 //       bytes[0..31] = 32 bytes holding 64 nibbles:
 //       - low nibbles of bytes[0..31]  -> 32 BF16s = 16 lanes of (n=0..15, k=2p..2p+1)  [first K-pair]
 //       - high nibbles of bytes[0..31] -> 32 BF16s = 16 lanes of (n=0..15, k=2p+2..2p+3) [second K-pair]
-//     That decodes TWO full ZMM weight registers (64 weights = 16 N x 4 K) from ONE 32-byte load + 2 vpermw!
+//     That decodes TWO full ZMM weight registers (64 weights = 16 N x 4 K) from ONE 32-byte load + 2 vpermw
 struct FP4Layer {
     int K, N;
     // Per-thread shard: each thread owns [n0, n1) where (n1-n0) is multiple of 16

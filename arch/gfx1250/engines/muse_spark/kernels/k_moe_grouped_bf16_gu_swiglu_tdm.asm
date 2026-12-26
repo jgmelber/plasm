@@ -12,14 +12,14 @@
 ; out_bf16[slot, m, n] = rne_bf16(silu(gate) * up)
 ;
 ; Eliminates 3 dispatches per layer (up_proj, k_swiglu_muse, k_f32_to_bf16)
-; + 2x barriers + 8 MiB HBM4 intermediate round-trip across L0 & L61!
+; + 2x barriers + 8 MiB HBM4 intermediate round-trip across L0 & L61
 ;
 ; Architecture:
 ; - 4 Wave32s/WG (block_x = 128), N_TILE = 128 (32 cols/wave = 2x 16x16
 ; N-subtiles/wave), K_TILE = 64 BF16 (128 B/row = 2x K=32 BF16 WMMAs/stage).
 ; - Per-wave independent 2-stage GFX1250 TDM (tensor_load_to_lds) async DMA
-; pipeline into gfx1250 320 KiB LDS with ZERO workgroup barriers in the
-; entire kernel! 72 KiB LDS/WG -> 4 WGs/CU = 16 waves/CU (2x HBM4 MLP).
+; pipeline into gfx1250 320 KiB LDS with zero workgroup barriers in the
+; entire kernel 72 KiB LDS/WG -> 4 WGs/CU = 16 waves/CU (2x HBM4 MLP).
 ; - Split Wg/Wu tensorcnt waits + early next-stage TDM reissue overlap all
 ; HBM4 weight DMA latency with 8 BF16 WMMAs per stage.
 ; - Double-buffered L1 A_bf16 loads (v[8:15] and v[32:39], 80 VGPRs/wave).
@@ -126,17 +126,17 @@ bits 64
 %macro CONSUME_TDM_STAGE 3 ; stage_idx, wu_wait_cnt, reissue_flag
     R4_V_ADD_NC_U32_E32  6, (48 + (%1)), 4          ; v6 = stage_base + v_W_lds_base
 
-    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[16:23]) while Wu is still arriving!
+    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[16:23]) while Wu is still arriving
     R4_DS_LOAD_B128      16, 6, 0
     R4_DS_LOAD_B128      20, 6, 16
 
-    ; Issue A[kh=1] into A-Bank 1 (v[32:39]) in parallel with kh=0 WMMAs!
+    ; Issue A[kh=1] into A-Bank 1 (v[32:39]) in parallel with kh=0 WMMAs
     R4_GLOBAL_LOAD_B128  32, 3, 6, 0
     R4_GLOBAL_LOAD_B128  36, 3, 6, 16
     R4_S_ADD_CO_U32      6,  6, R_IMM(64)
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
 
-    ; Wait for Wu of this stage before issuing Wu DS_LOADs!
+    ; Wait for Wu of this stage before issuing Wu DS_LOADs
     G1250_S_WAIT_TENSORCNT (%2)
 
     ; Prefetch Wu[sub=0, kh=0] into W-Bank 1 (v[24:31])
@@ -193,14 +193,14 @@ bits 64
     R4_DS_LOAD_B128      24, 6, (W_U_OFF + W_SUBTILE_BYTES + 64)
     R4_DS_LOAD_B128      28, 6, (W_U_OFF + W_SUBTILE_BYTES + 80)
 
-    ; Consume Wg[sub=1, kh=1]: after S_WAIT_DSCNT 2, Wg in stage %1 is 100% FREE!
+    ; Consume Wg[sub=1, kh=1]: after S_WAIT_DSCNT 2, Wg in stage %1 is 100% FREE
     R4_S_WAIT_DSCNT      2
 %if (%3) != 0
     ISSUE_TDM_WG         %1
 %endif
     G1250_V_WMMA_F32_16X16X32_BF16 64, 32, 16, 64
 
-    ; Consume Wu[sub=1, kh=1]: after S_WAIT_DSCNT 0, Wu in stage %1 is 100% FREE!
+    ; Consume Wu[sub=1, kh=1]: after S_WAIT_DSCNT 0, Wu in stage %1 is 100% FREE
     R4_S_WAIT_DSCNT      0
 %if (%3) != 0
     ISSUE_TDM_WU         %1
@@ -315,7 +315,7 @@ times (256 - 64) db 0
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 2             ; v2 = lane_half = (tid & 31) >> 4 (0..1)
 
     ; Per-wave column base: n_base = wg_n * 128 + wave_id * 32
-    ; Barrier-free kernel -> OOB waves exit immediately!
+    ; Barrier-free kernel -> OOB waves exit immediately
     R4_S_LSHL_B32        22, 22, R_IMM(N_TILE_SHIFT) ; s22 = wg_n * 128
     R4_S_LSHL_B32        25, 29, R_IMM(WAVE_ROW_SHIFT) ; s25 = wave_id * 32
     R4_S_ADD_CO_U32      22, 22, 25                 ; s22 = n_base
@@ -418,7 +418,7 @@ times (256 - 64) db 0
     %endrep
 
     ; ========================================================================
-    ; 2-Stage TDM Async DMA K-Loop (n_ktiles = K >> 6, 2 ops/stage, ZERO barriers)
+    ; 2-Stage TDM Async DMA K-Loop (n_ktiles = K >> 6, 2 ops/stage, zero barriers)
     ; ========================================================================
     R4_S_LSHR_B32        23, 16, R_IMM(6)           ; s23 = n_ktiles = K / 64
     R4_S_CMP_EQ_U32      23, R_IMM(0)

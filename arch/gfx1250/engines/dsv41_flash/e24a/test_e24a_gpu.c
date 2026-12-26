@@ -16,7 +16,7 @@
  *
  * Safety discipline:
  *   - Default mode is --dry: audits all 6 kernel descriptors, parses every
- *     fixture, enforces ZERO 0xFF E8M0 scale bytes, checks exact alignment
+ *     fixture, enforces zero 0xFF E8M0 scale bytes, checks exact alignment
  *     contracts (rot >=8B, fp8 >=16B, scale >=4B, latent_bf16 >=32B), builds
  *     virtual kernarg structs & 4 KiB guard bounds, and exits 0 with
  *     E24A_DRY_OK WITHOUT ever opening /dev/kfd.

@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_bf16_b8.asm - RDNA4 (gfx1201) 8-Token BF16 GEMV
-; Reads W_bf16 ONCE for all 8 tokens (two 4-token passes per weight load), 36 VGPRs!
+; Reads W_bf16 ONCE for all 8 tokens (two 4-token passes per weight load), 36 VGPRs
 ; Kernarg (48B):
 ;   +0x00: u64 y_base, +0x08: u64 W_bf16, +0x10: u64 x_base
 ;   +0x18: u32 M, +0x1C: u32 K (K%128==0), +0x20: u32 y_stride, +0x24: u32 x_stride
@@ -72,7 +72,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     33, R_IMM(0)
 
 .lp8:
-    R4_GLOBAL_LOAD_B64   8,  3, 6,  0               ; v[8:9] = 4 BF16 weights (ONCE!)
+    R4_GLOBAL_LOAD_B64   8,  3, 6,  0               ; v[8:9] = 4 BF16 weights (ONCE)
     R4_GLOBAL_LOAD_B128  12, 6, 8,  0               ; x0
     R4_GLOBAL_LOAD_B128  16, 6, 18, 0               ; x1
     R4_GLOBAL_LOAD_B128  20, 6, 20, 0               ; x2

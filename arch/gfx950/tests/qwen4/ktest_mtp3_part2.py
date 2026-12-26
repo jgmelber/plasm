@@ -86,7 +86,7 @@ def build_prep_acc():
             lds=1024,
         )
 
-        # New 1-dispatch k_mtp_prep_b1 (both split + packed!)
+        # New 1-dispatch k_mtp_prep_b1 (both split + packed)
         n_e = j.buf(np.zeros(2048, F32))
         n_h = j.buf(np.zeros(8192, F32))
         n_pk = j.buf(np.zeros((4, 4096), F32))
@@ -245,7 +245,7 @@ def build_lm_acc():
 
     M = 65536
     W = make_q4_0_matrix(rng, M)
-    # Plant an exact tie across 3 distant rows (rows 1234, 33000, 65000 identical!)
+    # Plant an exact tie across 3 distant rows (rows 1234, 33000, 65000 identical)
     W2 = W.reshape(M, 1152)
     W2[33000] = W2[1234]
     W2[65000] = W2[1234]
@@ -258,7 +258,7 @@ def build_lm_acc():
     for it in range(8):
         x_q8 = make_q8_1_vec(rng)
         if it == 7:
-            # Make row 1234 (and ties 33000, 65000) huge positive -> verify lowest-id tie break (1234)!
+            # Make row 1234 (and ties 33000, 65000) huge positive -> verify lowest-id tie break (1234)
             pass
         b_x = j.buf(x_q8)
         o_ref = j.buf(np.array([0xDEADBEEF], np.uint32))
@@ -290,7 +290,7 @@ def build_lm_acc():
         )
         cases.append((f"lm_{it}", o_ref, o_256, o_512))
 
-    # Dedicated exact-tie test: all rows identical -> MUST return token 0!
+    # Dedicated exact-tie test: all rows identical -> must return token 0
     W_tie = np.tile(W2[0:1], (M, 1)).reshape(-1)
     b_Wt = j.buf(W_tie)
     b_xt = j.buf(make_q8_1_vec(rng))
@@ -426,10 +426,10 @@ def build_ffn_acc():
     k_dn = j.blob((BUILD / "k_moe_dn_fp8.bin").read_bytes(), align=4096)
     k_new = j.blob((BUILD / "k_ffn_fp8_b1.bin").read_bytes(), align=4096)
 
-    # Allocate 32 experts (to keep accuracy job.bin small: 32 * 3 MB = 96 MB!), bias router logits so top-8 are in [0..31]!
+    # Allocate 32 experts (to keep accuracy job.bin small: 32 * 3 MB = 96 MB), bias router logits so top-8 are in [0..31]
     N_EXP_ALLOC = 32
     W_rtr_f = (0.02 * rng.standard_normal((256, 2048))).astype(F32)
-    W_rtr_f[N_EXP_ALLOC:, :] = -0.5  # ensures top-8 always fall inside 0..31 for positive-mean x!
+    W_rtr_f[N_EXP_ALLOC:, :] = -0.5  # ensures top-8 always fall inside 0..31 for positive-mean x
     W_rtr = to_bf16_u16(W_rtr_f)
     W_shg = to_bf16_u16((0.02 * rng.standard_normal((512, 2048))).astype(F32))
     W_shu = to_bf16_u16((0.02 * rng.standard_normal((512, 2048))).astype(F32))
@@ -455,14 +455,14 @@ def build_ffn_acc():
     b_us = j.buf(up_s)
     b_ds = j.buf(down_s)
 
-    # Shared scratch & monotonic bar_ctr across ALL 6 consecutive calls!
+    # Shared scratch & monotonic bar_ctr across ALL 6 consecutive calls
     b_scr = j.buf(np.zeros(24 * 1024, np.uint8))
     b_bar = j.buf(np.zeros(4096, np.uint8))
 
     cases = []
     for it in range(6):
         fused_comb = it >= 3
-        # Positive-biased x so W_rtr[32..255] = -0.5 gets deeply negative logits!
+        # Positive-biased x so W_rtr[32..255] = -0.5 gets deeply negative logits
         x = (0.5 + 0.3 * rng.standard_normal(2048)).astype(F32)
         # k_gemv_bf16x expects 4-token buffer stride 8192 B (rows 1..3 unused)
         x_pad = np.zeros((4, 2048), F32)
@@ -621,8 +621,8 @@ def check_ffn_acc():
 
 def build_ffn_bench(n_sets=10):
     """Cold-VRAM benchmark: 10 disjoint active sets x 31 MB = 310 MB > 256 MB MALL!"""
-    # Use 128 experts allocated (384 MB > 256 MB MALL!) and 10 distinct BF16 shexp+rtr sets (70 MB)!
-    # Each set s selects disjoint experts [8*s .. 8*s+7] so EVERY call reads 31 MB of 100% cold HBM!
+    # Use 128 experts allocated (384 MB > 256 MB MALL) and 10 distinct BF16 shexp+rtr sets (70 MB)
+    # Each set s selects disjoint experts [8*s .. 8*s+7] so EVERY call reads 31 MB of 100% cold HBM
     np.random.default_rng(999)
     N_EXP = 128
     for mode in ("ref7", "fused1"):
@@ -636,7 +636,7 @@ def build_ffn_bench(n_sets=10):
         k_dn = j.blob((BUILD / "k_moe_dn_fp8.bin").read_bytes(), align=4096)
         k_new = j.blob((BUILD / "k_ffn_fp8_b1.bin").read_bytes(), align=4096)
 
-        # Build 10 distinct W_rtr matrices where set s selects experts 8*s .. 8*s+7!
+        # Build 10 distinct W_rtr matrices where set s selects experts 8*s .. 8*s+7
         b_wrtrs = []
         for s in range(n_sets):
             wr = np.full((256, 2048), -0.05, dtype=F32)

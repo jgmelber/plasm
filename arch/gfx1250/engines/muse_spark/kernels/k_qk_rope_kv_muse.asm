@@ -73,7 +73,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .store_v
 
     ; Q or K head: per-head weightless RMSNorm (head_dim=64, eps=1e-5=0x3727C5AC)
-    ; 1 Wave32 = 32 lanes x 2 elements (x0=v2, x1=v3) = all 64 head dims, zero LDS!
+    ; 1 Wave32 = 32 lanes x 2 elements (x0=v2, x1=v3) = all 64 head dims, zero LDS
     R4_V_MUL_F32_E32     4, R_VSRC(2), 2            ; v4 = x0 * x0
     R4_V_FMAC_F32_E32    4, R_VSRC(3), 3            ; v4 = x0*x0 + x1*x1
     R4_WAVE32_SUM_F32    4, 5                       ; lane 0 of v4 = sum_sq across 64 dims

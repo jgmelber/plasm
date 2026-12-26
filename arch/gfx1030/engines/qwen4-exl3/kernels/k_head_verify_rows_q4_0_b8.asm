@@ -3,11 +3,11 @@
 ; Candidate Row Verifier (1 WG per token, evaluates K arbitrary candidate rows)
 ;
 ; Grid: B WGs (e.g. 8 WGs), block_x = 64 (2 Wave32s), 32 VGPRs, 2048 B LDS:
-;   - Loads token t's Q8_1 block ONCE into v18..v27 (ZERO activation reloads!)
+;   - Loads token t's Q8_1 block ONCE into v18..v27 (zero activation reloads)
 ;   - Loops over r = 0..K-1 (K <= 256): loads row_id = hot_rows[t * K + r],
 ;     evaluates exact Q4_0 row_id, writes wave sum to lds[wave*1024 + r*4]
 ;   - Single barrier -> 64-lane parallel argmax over K rows -> lane 0 writes
-;     out_val[t] and out_idx[t] (exact vocab token ID)!
+;     out_val[t] and out_idx[t] (exact vocab token ID)
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 out_val       (f32[B])

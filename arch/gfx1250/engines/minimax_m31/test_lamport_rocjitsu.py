@@ -119,7 +119,7 @@ def test_t4_disjoint_shape_rings_no_stale_data():
         error = kfd.alloc(64)
         error.zero()
 
-        # Allocate ONE disjoint-rings slab per peer, initialized ONCE to SENTINEL (never re-cleared!)
+        # Allocate ONE disjoint-rings slab per peer, initialized ONCE to SENTINEL (never re-cleared)
         peer0 = kfd.alloc(total_bytes)
         peer_sink = kfd.alloc(3 * 4 * max_m * H * 4)
         init_sent = np.full(total_bytes // 4, sentinel, dtype=np.uint32)
@@ -129,7 +129,7 @@ def test_t4_disjoint_shape_rings_no_stale_data():
         rng = np.random.default_rng(20261216)
 
         for step_i, m in enumerate(seq):
-            # Run 2 calls per step (2 % 3 == 2 -> forces phase wrap across all 3 slots on revisits!)
+            # Run 2 calls per step (2 % 3 == 2 -> forces phase wrap across all 3 slots on revisits)
             for _ in range(2):
                 c = call_idx[m]
                 call_idx[m] = c + 1
@@ -140,7 +140,7 @@ def test_t4_disjoint_shape_rings_no_stale_data():
                 clr_sb = ((c + 2) % 3) * slot_b
                 base_off = shape_off[m]
 
-                # 1. Assert cur_slot in peer0 is strictly SENTINEL before this call pushes (zero stale data!)
+                # 1. Assert cur_slot in peer0 is strictly SENTINEL before this call pushes (zero stale data)
                 cur_view = peer0.read_array(np.uint32, 4 * n, offset=base_off + cur_sb)
                 assert np.all(cur_view == sentinel), f"Stale data in cur_slot at step {step_i} M={m} c={c}"
 

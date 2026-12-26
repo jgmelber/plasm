@@ -11,11 +11,11 @@
 ; Why 32-WG Single-Kernel Wins:
 ; - 4 WGs/token (32 WGs at B=8, 64 WGs at B=16) unlocks UALoE inter-pkg
 ; push bandwidth (312-vs 16-at 8 WGs) without adding ANY
-; extra ACQUIRE_MEM(BAR) inter-kernel barriers!
+; extra ACQUIRE_MEM(BAR) inter-kernel barriers
 ; - Each WG (b, q) owns 1 contiguous 2048-element quarter of token b's 8192 dims
 ; (8 floats/thread instead of 32 -> 4x smaller register footprint, 64 VGPRs).
 ; - WG-parity split ((q ^ my_rank) & 1 == 0 -> OWNER, != 0 -> NON-OWNER):
-; ZERO wave divergence, ZERO intra-WG half-splitting, 1x B128_SYS per peer!
+; zero wave divergence, zero intra-WG half-splitting, 1x B128_SYS per peer
 ; - Zero-atomic 4-float Lamport sum_sq exchange in local VRAM ssq_scratch
 ; (1x B32_SYS write + 1x B128_SYS spin-read on local L2 ~50 ns).
 ;
@@ -68,7 +68,7 @@ bits 64
 ; dw1[21:20] = TH_BYPASS (3), dw1[19:18] = SCOPE_SYS (3) -> 0x003C0000
 %define LAMP_MEM_MOD 0x003C0000
 
-; GFX1250 device-coherent L2 global load/store (3-XCC coherent, hits L2 instead of bypassing to HBM4/GMI!):
+; GFX1250 device-coherent L2 global load/store (3-XCC coherent, hits L2 instead of bypassing to HBM4/GMI):
 ; dw1[21:20] = TH_DEFAULT (0), dw1[19:18] = SCOPE_DEV (2) -> 0x00080000
 %define SSQ_DEV_MOD 0x00080000
 
@@ -208,7 +208,7 @@ bits 64
 %%got:
 %endmacro
 
-; 4-WG Lock-Free Lamport sum_sq Exchange via ssq_scratch (ZERO atomics!):
+; 4-WG Lock-Free Lamport sum_sq Exchange via ssq_scratch (zero atomics):
 ; Input: v2 = per-thread partial sum_sq; v25 = 0x80000000 (pre-loaded)
 ; Output: v2 = total sum_sq across all 4 quarters (q=0..3) of token b (broadcast to all 256 threads)
 ; Args: %1 = sub_off (0 for post_attn_norm, 16 for pre_ffn_norm)
@@ -228,7 +228,7 @@ bits 64
     R4_S_MOV_B32         S_EXEC_LO, 44
     R4_S_BARRIER
 
-    ; 2) Thread 0 reduces 4 waves, publishes cur_ssq + clears clr_ssq, spins on 8 floats (2x B128_DEV in L2!)
+    ; 2) Thread 0 reduces 4 waves, publishes cur_ssq + clears clr_ssq, spins on 8 floats (2x B128_DEV in L2)
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 0
     R4_S_AND_SAVEEXEC_B32 44, S_VCC_LO
     R4_S_CBRANCH_EXECZ   %%skip_ssq_exch
@@ -303,7 +303,7 @@ bits 64
 ; 4-way interleaved Muse Spark residual gate (4x V_EXP, 4x V_RCP, 4x V_RSQ):
 ; x_new[i] = alpha[i] * x_old[i] + beta[i] * y[i]; v2 += x_new[i]^2; y[i] = x_new[i]
 ; Args: %1=vw0 (bf16[0..1]), %2=vw1 (bf16[2..3]), %3=vx_base, %4=vy_base
-; Uses: v[48:51] (beta), v[52:55] (alpha), v4/v5/v26/v27 (rsq) — disjoint from all in-flight stores!
+; Uses: v[48:51] (beta), v[52:55] (alpha), v4/v5/v26/v27 (rsq) — disjoint from all in-flight stores
 %macro G1250_RES_GATE_4ELEM 4
     R4_V_LSHLREV_B32_E32 48, R_IMM(16), %1
     R4_V_AND_B32_E32     49, 29, %1
@@ -447,7 +447,7 @@ times (256 - 64) db 0
     ; Record optional out_f32 non-null flag (s54 != 0 -> write out_f32)
     R4_S_OR_B32          54, 10, 11
 
-    ; Compute WG-parity ownership: s46 = ((q >> 1) ^ my_rank) & 1 (matches 32wg quarter parity -> 0 bit diffs!)
+    ; Compute WG-parity ownership: s46 = ((q >> 1) ^ my_rank) & 1 (matches 32wg quarter parity -> 0 bit diffs)
     R4_S_LSHR_B32        46, 3, R_IMM(1)
     R4_S_XOR_B32         46, 46, 17
     R4_S_AND_B32         46, 46, R_IMM(1)
@@ -543,7 +543,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     6,  27                     ; v6 = clr_ssq_my_off
 
     ; ========================================================================
-    ; Load 8 local F32 partials into v[32:39] (+ parallel slice-1 prefetch when split_k >= 2!)
+    ; Load 8 local F32 partials into v[32:39] (+ parallel slice-1 prefetch when split_k >= 2)
     ; ========================================================================
     R4_GLOBAL_LOAD_B128  32, 1, 6, 0                ; local f32[0..3]
     R4_GLOBAL_LOAD_B128  36, 1, 6, 16               ; local f32[4..7]
@@ -571,7 +571,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0                          ; ensure inbox ptrs valid
 
     ; Optional fused Split-K reduction when split_k >= 2:
-    ; Issue slice 1 loads IN PARALLEL with slice 0 loads (1 S_WAIT_LOADCNT instead of 2)!
+    ; Issue slice 1 loads IN PARALLEL with slice 0 loads (1 S_WAIT_LOADCNT instead of 2)
     R4_S_CMP_GE_U32      23, R_IMM(2)
     R4_S_CBRANCH_SCC1    .sk_enter
     R4_S_WAIT_LOADCNT    0                          ; sk <= 1: wait for slice 0
@@ -599,14 +599,14 @@ times (256 - 64) db 0
 .sk_done:
 
     ; ========================================================================
-    ; Phase 1-2: 32-WG WG-Parity 2-Level DPX+UALoE Lamport AllReduce (ZERO div!)
+    ; Phase 1-2: 32-WG WG-Parity 2-Level DPX+UALoE Lamport AllReduce (zero div)
     ; OWNER ((q ^ my_rank) & 1 == 0): Step 1 DPX recv -> Step 2 UALoE -> Step 3 DPX bcast
     ; NON-OWNER ((q ^ my_rank) & 1 != 0): Step 1 DPX push -> Step 3 DPX recv
     ; ========================================================================
     R4_S_CMP_EQ_U32      46, R_IMM(0)
     R4_S_CBRANCH_SCC1    .ar_owner
 
-    ; --- NON-OWNER WG (DPX-only: 1 push to twin, 1 recv from twin!) ---
+    ; --- NON-OWNER WG (DPX-only: 1 push to twin, 1 recv from twin) ---
     G1250_PACK_2F32_TO_BF16_SANITIZED_RO 16, 32, 33, 2, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED_RO 17, 34, 35, 2, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED_RO 18, 36, 37, 2, 4, 5, 28, 29, 30, 31
@@ -615,7 +615,7 @@ times (256 - 64) db 0
     ; Step 1: Push local 8 BF16s -> inbox[twin] at slot src=my_rank
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 32, 0
 
-    ; Hide NON-OWNER weight prefetches (v[56:63]) + clr_slot (v[28:31]) behind DPX wait!
+    ; Hide NON-OWNER weight prefetches (v[56:63]) + clr_slot (v[28:31]) behind DPX wait
     R4_GLOBAL_LOAD_B128  56, 11, 12, 0              ; prefetch gate_w_bf16[0..7]
     R4_GLOBAL_LOAD_B128  60, 11, 14, 0              ; prefetch pre_ffn_w_bf16[0..7]
     R4_V_MOV_B32_LIT     28, 0x80008000
@@ -654,7 +654,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128_SYS 3, 20, 36, 0        ; inbox[p2][slot=my_rank]
     G1250_GLOBAL_STORE_B128_SYS 3, 20, 38, 0        ; inbox[p3][slot=my_rank]
 
-    ; Hide OWNER weight prefetches (v[56:63]) + 4x clr_slot (v[28:31]) behind Step 2 XGMI RTT!
+    ; Hide OWNER weight prefetches (v[56:63]) + 4x clr_slot (v[28:31]) behind Step 2 XGMI RTT
     R4_GLOBAL_LOAD_B128  56, 11, 12, 0              ; prefetch gate_w_bf16[0..7]
     R4_GLOBAL_LOAD_B128  60, 11, 14, 0              ; prefetch pre_ffn_w_bf16[0..7]
     R4_V_MOV_B32_LIT     28, 0x80008000
@@ -701,7 +701,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128_SYS 9, 16, 32, 0        ; inbox[twin][slot=twin] = final_bf16
 
 .ar_done:
-    ; res_gate_w (v[56:59]), pre_ffn_w (v[60:63]), and clr_slot ALREADY issued behind XGMI/DPX RTT!
+    ; res_gate_w (v[56:59]), pre_ffn_w (v[60:63]), and clr_slot ALREADY issued behind XGMI/DPX RTT
     R4_V_MOV_B32_E32     25, 31                     ; v25 = 0x80000000 (for clr_ssq)
 
 .clr_done:
@@ -718,7 +718,7 @@ times (256 - 64) db 0
     ; Exchange 4 quarters' sum_sq at ssq_scratch[cur_ssq_off + b*32 + 0..15]
     G1250_EXCHANGE_8WG_SSQ 0, 0
 
-    ; Prefetch x_hidden[0..7] -> v[40:47] while computing inv_rms_post & scaling v[32:39]!
+    ; Prefetch x_hidden[0..7] -> v[40:47] while computing inv_rms_post & scaling v[32:39]
     R4_GLOBAL_LOAD_B128  40, 1,  4,  0              ; x_old[0..3]
     R4_GLOBAL_LOAD_B128  44, 1,  4,  16             ; x_old[4..7]
 
@@ -733,10 +733,10 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3b: Double-Buffered x_hidden + 4-Way Interleaved res_gate_attn
-    ; (res_gate_w ALREADY in v[56:59], x_hidden ALREADY in-flight -> v[40:47]!)
+    ; (res_gate_w ALREADY in v[56:59], x_hidden ALREADY in-flight -> v[40:47])
     ; ========================================================================
     R4_V_MOV_B32_E32     2,  R_IMM(0)               ; v2 = sum_sq_pre_local = 0.0f
-    R4_S_WAIT_LOADCNT    1                          ; wait for x_old[0..3] (v[40:43]) first!
+    R4_S_WAIT_LOADCNT    1                          ; wait for x_old[0..3] (v[40:43]) first
 
     G1250_RES_GATE_4ELEM 56, 57, 40, 32
     G1250_GLOBAL_STORE_B128 1, 32, 4, 0             ; x_hidden[b, q*2048 + tid*8 + 0..3]
@@ -747,7 +747,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3c: pre_ffn_norm (4-WG Lamport sum_sq_pre at +16) -> out_bf16 + opt out_f32
-    ; (pre_ffn_w ALREADY in v[60:63], ZERO mid-kernel S_WAIT_STORECNT 0!)
+    ; (pre_ffn_w ALREADY in v[60:63], zero mid-kernel S_WAIT_STORECNT 0)
     ; ========================================================================
     G1250_EXCHANGE_8WG_SSQ 32, 0
 
@@ -756,7 +756,7 @@ times (256 - 64) db 0
     R4_V_RSQ_F32_E32     2, R_VSRC(2)
 
     ; Non-destructive y_pre[j] = ((w_pre[j] + 1.0f) * x_new[j]) * inv_rms_pre -> v[40:47]
-    ; (does NOT touch v[32:39] which are still in-flight for x_hidden stores!)
+    ; (does NOT touch v[32:39] which are still in-flight for x_hidden stores)
     %assign _d 0
     %rep 4
     R4_V_LSHLREV_B32_E32 4, R_IMM(16), (60 + _d)

@@ -9,12 +9,12 @@
 ;
 ; Architecture:
 ;   - Stage 1 (all 256 WGs x 256 threads): coalesced double-buffered INT8 MFMA
-;     (SK2: 128 row-tiles x 2 K-halves), CPOL_NT on W, CPOL=0 (L1/L2 cached!)
+;     (SK2: 128 row-tiles x 2 K-halves), CPOL_NT on W, CPOL=0 (L1/L2 cached)
 ;     on x_in_q8, stores P0/P1 (64 KiB each) with CPOL_SC1.
-;   - 1-way 2-level SC1 arrive (tgid >> 5): WGs 8..255 EXIT IMMEDIATELY!
-;   - Stage 2 (WGs 0..7 ONLY): spin on top >= target -> read P0+P1 (CPOL_SC1),
+;   - 1-way 2-level SC1 arrive (tgid >> 5): WGs 8..255 EXIT IMMEDIATELY
+;   - Stage 2 (WGs 0..7 only): spin on top >= target -> read P0+P1 (CPOL_SC1),
 ;     optional conv1 + h_in, optional h_out, RMSNorm*w_norm, optional x_f32,
-;     WAVE64_QUANT_Q8_1 -> x_q8! ZERO buffer_inv_sc1!
+;     WAVE64_QUANT_Q8_1 -> x_q8 zero buffer_inv_sc1
 ;
 ; Kernarg (96 B <= 128 B KSLOT_KERNARG_STRIDE):
 ;   +0x00 u64 x_q8       Q8_1 [8][64] output (2560 B/row)
@@ -59,7 +59,7 @@ bits 64
 CDNA4_KERNEL_DESC 256, 96, 18432, 128, 72, 0x80
 times (256 - 64) db 0
 
-; ---- Stage 1 VGPRs (<= 128, v0 = tid_x preserved!) ----
+; ---- Stage 1 VGPRs (<= 128, v0 = tid_x preserved) ----
 %define V_LANE  1
 %define V_R     2
 %define V_G     3
@@ -110,7 +110,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B32      V_LW_T, %2,        0
 %endmacro
 
-; RUN_4BLK with CPOL=0 on X (100% L1/L2 cached!)
+; RUN_4BLK with CPOL=0 on X (100% L1/L2 cached)
 %macro RUN_4BLK 8
 %assign %%b 0
 %rep 4
@@ -353,7 +353,7 @@ times (256 - 64) db 0
     C4_V_ADD_F32         V_ACC + 3, R_VSRC(V_ACC + 3), V_D + 4 * _w + 3
 %assign _w _w + 1
 %endrep
-    ; Store to scratch + 0 (ksplit==0) or scratch + 65536 (ksplit==1) with CPOL_SC1!
+    ; Store to scratch + 0 (ksplit==0) or scratch + 65536 (ksplit==1) with CPOL_SC1
     C4_S_MOV_B32_LIT     26, 65536
     C4_S_CMP_EQ_U32      24, R_IMM(0)
     C4_S_CSELECT_B32     26, R_IMM(0), 26
@@ -373,7 +373,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_MOV_B64         S_EXEC, 48
 
-    ; ---- 1-way 2-level SC1 arrive: WGs 8..255 EXIT IMMEDIATELY! ----
+    ; ---- 1-way 2-level SC1 arrive: WGs 8..255 EXIT IMMEDIATELY ----
     C4_S_WAITCNT_VMCNT   0
     C4_S_LSHR_B32        54, 2, R_IMM(5)
     C4_S_LSHL_B32        54, 54, R_IMM(6)
@@ -396,7 +396,7 @@ times (256 - 64) db 0
     C4_GLOBAL_ATOMIC_ADD V_T + 2, V_T + 0, V_T + 1, 62, 0, CPOL_SC0 | CPOL_SC1
     C4_S_WAITCNT_VMCNT   0
 .arr_not_last:
-    ; ONLY WGs 0..7 spin! WGs 8..255 skip spin and exit!
+    ; only WGs 0..7 spin. WGs 8..255 skip spin and exit
     C4_S_CMP_LT_U32      2, R_IMM(8)
     C4_S_CBRANCH_SCC0    .arr_restore
     C4_S_MOV_B32_LIT     54, 0x200
@@ -419,17 +419,17 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 56
 
 .g_wait_bar:
-    ; WGs >= 8 exit immediately (waves 1..3 didn't even touch atomics -> exit!)
+    ; WGs >= 8 exit immediately (waves 1..3 didn't even touch atomics -> exit)
     C4_S_CMP_LT_U32      2, R_IMM(8)
     C4_S_CBRANCH_SCC0    .done
     C4_S_BARRIER
 
 ; ============================================================================
-; STAGE 2: VECTORIZED DWORDX4 DF_NORM + ZERO-BPERMUTE 8-LANE Q8_1 (WGs 0..7)
+; STAGE 2: VECTORIZED DWORDX4 DF_NORM + zero-BPERMUTE 8-LANE Q8_1 (WGs 0..7)
 ;   Each thread owns 2 x dwordx4 vectors:
 ;     Vec 0: e = 4*tid .. 4*tid+3          (byte off v1 = tid*16)
 ;     Vec 1: e = 1024 + 4*tid .. +3        (byte off v2 = tid*16 + 4096)
-;   8 consecutive lanes = 32 contiguous elements = 1 Q8_1 block!
+;   8 consecutive lanes = 32 contiguous elements = 1 Q8_1 block
 ; ============================================================================
 %define N_H    10                       ; v10..v17: h (2 x dwordx4, even)
 %define N_D    18                       ; v18..v25: P0[b] (2 x dwordx4, even)
@@ -438,11 +438,11 @@ times (256 - 64) db 0
 %define N_P1P  42                       ; v42..v49: P1[b-1]
 %define N_B0   50                       ; v50..v57: base1[0]
 %define N_B1   58                       ; v58..v65: base1[1]
-%define N_W    66                       ; v66..v73: w_norm (preloaded upfront!)
+%define N_W    66                       ; v66..v73: w_norm (preloaded upfront)
 %define N_Y0   74                       ; v74, v75: dyn[b][256+g] (vec0, vec1)
 %define N_Y1   76                       ; v76, v77: dyn[b][384+g] (vec0, vec1)
-%define N_DS0  78                       ; v78=d0, v79=s0 (even for dwordx2!)
-%define N_DS1  80                       ; v80=d1, v81=s1 (even for dwordx2!)
+%define N_DS0  78                       ; v78=d0, v79=s0 (even for dwordx2)
+%define N_DS1  80                       ; v80=d1, v81=s1 (even for dwordx2)
 %define N_AM0  82                       ; v82=amax0, v83=amax1
 %define N_AM1  83
 %define N_IV0  84                       ; v84=inv_d0, v85=inv_d1
@@ -502,7 +502,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         28, 26, 25
     C4_S_ADDC_U32        29, 27, R_IMM(0)
 
-    ; Preload P0[b], P1[b] (L1-cached after BUFFER_INV_L1!) AND w_norm ALL IN ONE BURST!
+    ; Preload P0[b], P1[b] (L1-cached after BUFFER_INV_L1) AND w_norm ALL IN ONE BURST
     N_LD2X4              N_D,  26, 0
     N_LD2X4              N_P1, 28, 0
     N_LD2X4              N_W,  6,  0
@@ -609,7 +609,7 @@ times (256 - 64) db 0
     N_ST2X4              N_H, 10
 .n_no_xst:
 
-    ; ---- Zero-bpermute 8-lane Q8_1 quantization of BOTH Vec 0 & Vec 1! ----
+    ; ---- Zero-bpermute 8-lane Q8_1 quantization of BOTH Vec 0 & Vec 1 ----
     ; Per-lane amax for Vec 0 (N_H+0..3) and Vec 1 (N_H+4..7)
     C4_S_MOV_B32_LIT     26, 0x7FFFFFFF
     C4_V_AND_B32         N_AM0, 26, N_H + 0
@@ -628,7 +628,7 @@ times (256 - 64) db 0
     C4_V_MAX_F32         N_Q1 + 1, R_VSRC(N_Q1 + 1), N_Q1 + 2
     C4_V_MAX_F32         N_AM1, R_VSRC(N_AM1), N_Q1 + 1
 
-    ; 8-lane interleaved DPP max (only 3 steps, 1 cycle NOP between interleaved pairs!)
+    ; 8-lane interleaved DPP max (only 3 steps, 1 cycle NOP between interleaved pairs)
     C4_S_NOP             0
     C4_VOP2_DPP C4_RED_MAX_F32, N_AM0, N_AM0, N_AM0, DPP_QUAD_PERM(1,0,3,2), 0xF, 0xF, 0
     C4_VOP2_DPP C4_RED_MAX_F32, N_AM1, N_AM1, N_AM1, DPP_QUAD_PERM(1,0,3,2), 0xF, 0xF, 0
@@ -687,7 +687,7 @@ times (256 - 64) db 0
     C4_V_MUL_F32         N_DS0 + 1, R_VSRC(N_DS0 + 0), N_DS0 + 1
     C4_V_MUL_F32         N_DS1 + 1, R_VSRC(N_DS1 + 0), N_DS1 + 1
 
-    ; Pack 4 int8 bytes per vec in-register -> N_Q0+0, N_Q1+0 (ZERO ds_bpermute!)
+    ; Pack 4 int8 bytes per vec in-register -> N_Q0+0, N_Q1+0 (zero ds_bpermute)
     C4_S_MOV_B32_LIT     26, 0xFF
 %assign _k 0
 %rep 4
@@ -710,7 +710,7 @@ times (256 - 64) db 0
     C4_V_OR_B32          N_Q0 + 0, R_VSRC(N_Q0 + 0), N_Q0 + 2
     C4_V_OR_B32          N_Q1 + 0, R_VSRC(N_Q1 + 0), N_Q1 + 2
 
-    ; Store qs (all 256 lanes) and (d,s) dwordx2 (lanes with tid&7 == 0)!
+    ; Store qs (all 256 lanes) and (d,s) dwordx2 (lanes with tid&7 == 0)
     C4_V_LSHRREV_B32     N_A0, R_IMM(3), 0
     C4_V_MUL_LO_U32      N_A0, R_VSRC(N_A0), R_IMM(40)
     C4_V_AND_B32         N_SUB, R_IMM(7), 0

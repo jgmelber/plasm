@@ -1,8 +1,8 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_128_wmma_splitkv.asm
 ; Split-KV WMMA 16x16x32 BF16 FlashAttention for Batched DFlash2 GQA (d=128)
-; Widens 64 WGs -> 192..256 WGs (3-4x CU occupancy across all 96 CUs!)
-; Pairs with k_cb_df_gqa_splitkv_merge_fp8.asm!
+; Widens 64 WGs -> 192..256 WGs (3-4x CU occupancy across all 96 CUs)
+; Pairs with k_cb_df_gqa_splitkv_merge_fp8.asm
 ; Target: gfx1250, Wave32, 8 Wave32s/WG = 1 (req_idx, split_id)
 ;
 ; Kernarg (96B):
@@ -62,7 +62,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         65, 25
     R4_S_MOV_B32         66, 23                     ; s66 = n_splits (2, 3, or 4)
 
-    ; Decompose tgid (s3) -> req_idx (s2), split_id (s67) (supports n_splits = 2, 3, 4, 8, 16, 32!)
+    ; Decompose tgid (s3) -> req_idx (s2), split_id (s67) (supports n_splits = 2, 3, 4, 8, 16, 32)
     R4_S_CMP_EQ_U32      66, R_IMM(32)
     R4_S_CBRANCH_SCC1    .dec_32
     R4_S_CMP_EQ_U32      66, R_IMM(16)
@@ -295,7 +295,7 @@ times (256 - 64) db 0
     %assign _m _m + 1
     %endrep
 
-    ; Early exit for empty split (k_start >= k_end): just write l=0 to ml_part!
+    ; Early exit for empty split (k_start >= k_end): just write l=0 to ml_part
     R4_S_CMP_LT_U32      35, 34
     R4_S_CBRANCH_SCC1    .split_active
     R4_S_BRANCH          .store_ml_only
@@ -570,7 +570,7 @@ times (256 - 64) db 0
     %assign _kc _kc + 1
     %endrep
 
-    ; Step 3: Online Softmax (wait for WMMA write to v[48:55] before VALU mask!)
+    ; Step 3: Online Softmax (wait for WMMA write to v[48:55] before VALU mask)
     R4_V_ADD_NC_U32_E32  9, 35, 1
     R4_V_CMP_LE_U32_E32  34, 9
     R4_V_MOV_B32_LIT     10, 0xF1800000

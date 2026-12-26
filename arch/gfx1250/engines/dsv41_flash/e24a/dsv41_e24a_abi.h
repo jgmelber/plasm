@@ -15,7 +15,7 @@
  * and @cde mla_prefill_kargs.h / dsv41_gemm_mxfp8.cu):
  *   - rot table:   [max_pos, 32, 2] FP32 interleaved (cos_i, sin_i), 256 B/pos, >= 8B aligned
  *   - qr_x:        [M, 1280] E4M3FN, >= 16B aligned
- *   - qr_xs:       [M, 40]   UE8M0,  >= 4B aligned, active codes in [105, 254] (1e-4 floor, NEVER 0xFF);
+ *   - qr_xs:       [M, 40]   UE8M0,  >= 4B aligned, active codes in [105, 254] (1e-4 floor, never 0xFF);
  *                                   K-tail pad cols use neutral 127 + 0x00 bytes
  *   - latent_bf16: [n_emit, 512] BF16 pre-RoPE normalized latent, >= 32B aligned, stride 1024 B
  * ============================================================================ */

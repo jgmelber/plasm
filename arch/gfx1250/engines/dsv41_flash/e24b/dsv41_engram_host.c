@@ -3,7 +3,7 @@
  * arch/gfx1250/engines/dsv41_flash/e24b/dsv41_engram_host.c
  * DeepSeek-V4.1-Flash E2-4b Engram CPU Host Library (Freestanding C99)
  *
- * Strictly CPU-only (nm -u clean: ZERO kfd/dri/hip/amdgpu symbols):
+ * Strictly CPU-only (nm -u clean: zero kfd/dri/hip/amdgpu symbols):
  *   - dsv41_engram_init_spec      (L1/L14 primes, offsets, exact odd multipliers)
  *   - dsv41_engram_hash_batch     (non-destructive rolling XOR hash, DEAD=-1 barrier)
  *   - dsv41_engram_hash_batch_i64 (int64_t variant)

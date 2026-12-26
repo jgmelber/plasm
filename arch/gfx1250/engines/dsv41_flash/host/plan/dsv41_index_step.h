@@ -43,7 +43,7 @@ typedef struct Dsv41IndexBound {
  * On failure discard dst and out. No writes to the device-only planes. */
 int dsv41_index_step(const Dsv41Plan *src, Dsv41Plan *dst, const Dsv41Arena *a,
                      Dsv41Bind *b, const Dsv41IndexSetup *in, Dsv41IndexBound *out);
-/* Internal executor path. The caller MUST validate src first and
+/* Internal executor path. The caller must validate src first and
  * validate every distinct dst before building kernargs. */
 int dsv41_index_expand_checked_template(const Dsv41Plan *src,Dsv41Plan *dst,const Dsv41Arena *a,
                      Dsv41Bind *b,const Dsv41IndexSetup *in,Dsv41IndexBound *out);

@@ -5,11 +5,11 @@
 ; RadixArk/Muse-Spark-Open-DFlash2 Drafter Attention:
 ; - Pure Wave32 on gfx1250-strict
 ; - 1 WG = 1 Wave32 (block_x = 32), 4 contiguous dims/lane (d = 4*tid + 0..3)
-; - ZERO LDS (lds_bytes = 0), ZERO S_BARRIER instructions in entire kernel!
-; - 4-key batched R4_GLOBAL_LOAD_B128 prefetching (8 B128 loads in flight!)
-; with staggered S_WAIT_LOADCNT 6/4/2/0 -> hides 4x HBM4/L2 latency!
+; - zero LDS (lds_bytes = 0), zero S_BARRIER instructions in entire kernel
+; - 4-key batched R4_GLOBAL_LOAD_B128 prefetching (8 B128 loads in flight)
+; with staggered S_WAIT_LOADCNT 6/4/2/0 -> hides 4x HBM4/L2 latency
 ; - Register-only Wave32 DPP dot reduction + R4_V_READFIRSTLANE_B32 broadcast
-; - Optional fused RNE BF16 packed output (register-only, ZERO LDS!)
+; - Optional fused RNE BF16 packed output (register-only, zero LDS)
 ;
 ; Kernarg (64B — 100% ABI-compatible):
 ; +0x00: u64 out (float[B, n_q_heads, 128] or bf16[B, n_q_heads, 128] if B_flags & 0x80000000)
@@ -228,7 +228,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .ctx_lp1
 
     ; ========================================================================
-    ; Loop 2: Block KV (B keys; in Split-KV mode only split_id == 7 runs this!)
+    ; Loop 2: Block KV (B keys; in Split-KV mode only split_id == 7 runs this)
     ; ========================================================================
 .blk_chk:
     R4_S_CMP_EQ_U32      42, R_IMM(0)
@@ -323,7 +323,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .store_bf16:
-    ; Register-only RNE BF16 pack of (v6, v7) and (v8, v9) — ZERO LDS, ZERO BARRIER!
+    ; Register-only RNE BF16 pack of (v6, v7) and (v8, v9) — zero LDS, zero barrier
     R4_S_MOV_B32_LIT     35, 0x00007FFF
     R4_S_MOV_B32_LIT     37, 0xFFFF0000
 

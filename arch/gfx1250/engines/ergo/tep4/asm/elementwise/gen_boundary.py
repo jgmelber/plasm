@@ -50,14 +50,14 @@ V_W0 = V_RES + EPT  # EPT fp32 (PostW / SharedScale / NextW)
 V_W1 = V_W0 + EPT  # EPT fp32 (BranchC)
 V_W2 = V_W1 + EPT  # EPT fp32 (ResidC)
 V_BUF = V_W2 + EPT  # 4 * NB128_BF16 * 4 dwords? Reuse V_W0..V_W2 during inbox poll
-# Wait: during inbox poll, V_W0..V_W2 (3 * EPT = 48 VGPRs for B=512, 96 for B=256) are 100% FREE!
-# 4 ranks * NB128_BF16 * 4 dwords = 4 * 2 * 4 = 32 VGPRs (B=512) or 64 VGPRs (B=256) <= 3 * EPT!!
+# Wait: during inbox poll, V_W0..V_W2 (3 * EPT = 48 VGPRs for B=512, 96 for B=256) are 100% FREE
+# 4 ranks * NB128_BF16 * 4 dwords = 4 * 2 * 4 = 32 VGPRs (B=512) or 64 VGPRs (B=256) <= 3 * EPT
 V_INB = V_W0  # 4 * NB128_BF16 * 4 VGPRs (overlaps V_W0..V_W2, free during poll)
 assert 4 * NB128_BF16 * 4 <= 3 * EPT
 TOTAL_VGPRS = V_W2 + EPT
 assert TOTAL_VGPRS <= 256
 
-# SGPR map (all s_load_b256 / s_load_b128 destinations MUST be 4-SGPR aligned!)
+# SGPR map (all s_load_b256 / s_load_b128 destinations must be 4-SGPR aligned)
 S_KARG = 0  # s[0:1]
 S_INB0 = 4  # s[4:5]  rank 0 inbox ptr (+ r*16384)
 S_INB1 = 6  # s[6:7]  rank 1
@@ -131,7 +131,7 @@ def emit_poll_sum4(lbl, dst_f32):
                 e(f"    G1250_V_MIN_U32_E32 {V_T2}, R_VSRC({V_T2}), {V_T1}")
     e(f"    G1250_V_CMP_EQ_U32_E32 R_IMM(0), {V_T2}")
     e(f"    R4_S_CBRANCH_VCCNZ .poll_{lbl}")
-    # Immediately issue ALL 4 ranks' SCOPE_DEV reset stores (NO wait_storecnt!)
+    # Immediately issue ALL 4 ranks' SCOPE_DEV reset stores (NO wait_storecnt)
     for rk in range(4):
         sbase = S_INB0 + 2 * rk
         for j in range(NB128_BF16):
@@ -269,7 +269,7 @@ for xg in (S_XG0, S_XG1, S_XG2, S_XG3):
 # 1. Poll & sum Inbox -> V_BR[0..EPT-1]
 emit_poll_sum4("inb", V_BR)
 
-# 2. If HAS_SHARED: poll & sum SInbox -> V_RES[0..EPT-1], rmsnorm * SharedScale, add to V_BR!
+# 2. If HAS_SHARED: poll & sum SInbox -> V_RES[0..EPT-1], rmsnorm * SharedScale, add to V_BR
 if HAS_SHARED:
     e(f"    R4_S_LSHR_B32 {S_T1}, {S_ROW}, R_IMM(18)")
     e(f"    R4_S_LSHL_B32 {S_T0}, {S_ROW}, R_IMM(14)")
@@ -279,9 +279,9 @@ if HAS_SHARED:
         e(f"    R4_S_ADD_CO_U32 {S_INB0 + 2 * rk}, {S_INB0 + 2 * (rk - 1)}, {S_RSTR}")
         e(f"    R4_S_ADD_CO_CI_U32 {S_INB0 + 2 * rk + 1}, {S_INB0 + 2 * (rk - 1) + 1}, {S_RSTR + 1}")
     emit_poll_sum4("sinb", V_RES)
-    # Prefetch SharedScale into V_W0 WHILE computing shared RMS reduction!
+    # Prefetch SharedScale into V_W0 WHILE computing shared RMS reduction
     emit_load_f32(V_W0, S_SSC)
-    emit_rms_rstd(V_RES, V_W1)  # V_W1 is free for LDS read!
+    emit_rms_rstd(V_RES, V_W1)  # V_W1 is free for LDS read
     e("    G1250_S_WAIT_LOADCNT 0")
     # shared = bf16(shared * rstd * SharedScale) -> fp32; branch = bf16(branch + shared) -> fp32
     for i in range(0, EPT, 2):
@@ -298,14 +298,14 @@ if HAS_SHARED:
         e(f"    R4_V_LSHLREV_B32_E32 {V_BR + i}, R_IMM(16), {V_T1}")
         e(f"    G1250_V_AND_B32_E32 {V_BR + i + 1}, S_LIT32, {V_T1}, 0xFFFF0000")
 
-# 3. Prefetch PostW (V_W0), BranchC (V_W1), ResidC (V_W2), Residual (V_RES) IN PARALLEL with branch RMS reduction!
+# 3. Prefetch PostW (V_W0), BranchC (V_W1), ResidC (V_W2), Residual (V_RES) IN PARALLEL with branch RMS reduction
 emit_load_f32(V_W0, S_POSTW)
 emit_load_f32(V_W1, S_BC)
 emit_load_f32(V_W2, S_RC)
 emit_load_f32(V_RES, S_RES)
-# Note: use V_W0..V_W2? They are in flight! Use V_INB? V_INB == V_W0!
-# Instead, wait ONLY for V_W0? No — we just need 16 VGPRs for LDS read? Wait: we only need 4 VGPRs (load 4 at a time into V_SENT? NO, V_SENT is needed later, or just reload V_SENT!)
-# Even cleaner: load 4 floats at a time from LDS into V_T1..V_T3? Better: accumulate directly in 4-float batches using V_SENT[0..3], then restore V_SENT!
+# Note: use V_W0..V_W2? They are in flight. Use V_INB? V_INB == V_W0
+# Instead, wait only for V_W0? No — we just need 16 VGPRs for LDS read? Wait: we only need 4 VGPRs (load 4 at a time into V_SENT? NO, V_SENT is needed later, or just reload V_SENT)
+# Even cleaner: load 4 floats at a time from LDS into V_T1..V_T3? Better: accumulate directly in 4-float batches using V_SENT[0..3], then restore V_SENT
 e(f"    R4_V_MOV_B32_E32 {V_T0}, R_IMM(0)")
 for i in range(EPT):
     e(f"    G1250_V_FMA_F32 {V_T0}, R_VSRC({V_BR + i}), R_VSRC({V_BR + i}), R_VSRC({V_T0})")
@@ -331,7 +331,7 @@ e(f"    G1250_V_MUL_F32_E32 {V_T0}, S_LIT32, {V_T0}, 0x39000000")
 e(f"    G1250_V_ADD_F32_E32 {V_T0}, {S_EPS}, {V_T0}")
 e(f"    G1250_V_RSQ_F32_E32 {V_T0}, R_VSRC({V_T0})")
 
-# Wait for PostW, BranchC, ResidC, Residual to land!
+# Wait for PostW, BranchC, ResidC, Residual to land
 e("    G1250_S_WAIT_LOADCNT 0")
 # residual = BranchC * (branch * rstd * PostW) + ResidC * Residual
 for i in range(EPT):
@@ -341,13 +341,13 @@ for i in range(EPT):
     e(f"    G1250_V_FMA_F32 {V_RES + i}, R_VSRC({V_W1 + i}), R_VSRC({V_BR + i}), R_VSRC({V_RES + i})")
 e(WAIT_VA_VDST0)
 
-# 4. IMMEDIATELY store Residual AND prefetch NextW (V_W0) IN PARALLEL with residual RMS reduction!
+# 4. IMMEDIATELY store Residual AND prefetch NextW (V_W0) IN PARALLEL with residual RMS reduction
 emit_store_f32(V_RES, S_RES)
 emit_load_f32(V_W0, S_NEXTW)
-emit_rms_rstd(V_RES, V_W1)  # V_W1 is now free!
+emit_rms_rstd(V_RES, V_W1)  # V_W1 is now free
 e("    G1250_S_WAIT_LOADCNT 0")
 
-# 5. x = sanitize(bf16(residual * rstd * NextW)) -> pack into V_W2[0..EPT/2-1], burst-store XG0..XG3!
+# 5. x = sanitize(bf16(residual * rstd * NextW)) -> pack into V_W2[0..EPT/2-1], burst-store XG0..XG3
 for idx in range(EPT // 2):
     e(f"    G1250_V_MUL_F32_E32 {V_T1}, R_VSRC({V_RES + 2 * idx}), {V_T0}")
     e(f"    G1250_V_MUL_F32_E32 {V_T1}, R_VSRC({V_T1}), {V_W0 + 2 * idx}")

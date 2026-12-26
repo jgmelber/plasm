@@ -3,22 +3,22 @@
 ; Coalesced Q4_0 x Q8_1 B=1 Draft LM Head + Atomic-Last Argmax (K = 2048).
 ;
 ; Replaces BOTH k_lmhead_q4_0_b1_r128 (15.2 us) + k_argmax_partials (3.9 us)
-; = 19.1 us/call (57.4 us across 3 MTP-3 drafts) with ONE single dispatch!
+; = 19.1 us/call (57.4 us across 3 MTP-3 drafts) with ONE single dispatch
 ;
 ; Key optimizations:
 ;   1. Coalesced 9x GLOBAL_LOAD_DWORDX4 (CPOL_NT) per 8-row group (8 * 1152 B
-;      = 9216 B = 9 * 64 * 16 B EXACTLY!) — eliminates all unaligned 18-byte
-;      USHORT + DWORDX4 cacheline splits (44% fewer VMEM instructions!).
+;      = 9216 B = 9 * 64 * 16 B exactly) — eliminates all unaligned 18-byte
+;      USHORT + DWORDX4 cacheline splits (44% fewer VMEM instructions).
 ;   2. Double-buffered LDS (9216 B/wave, 36864 B/WG) + 1 VGPR prefetch buffer
-;      -> ONLY 88 VGPRs (vs 222 VGPRs in k_lmhead_q4_0_b1_r128!) -> 2-3x
-;      higher SIMD occupancy (all 4 SIMDs/CU active!).
+;      -> only 88 VGPRs (vs 222 VGPRs in k_lmhead_q4_0_b1_r128) -> 2-3x
+;      higher SIMD occupancy (all 4 SIMDs/CU active).
 ;   3. Exact 1-instruction V_PERM_B32 Q4_0 block extraction from LDS + exact
-;      k_lmhead_q4_0_b1_r128 v_dot4_i32_i8 + reduce-scatter math (0 ULP diff!).
+;      k_lmhead_q4_0_b1_r128 v_dot4_i32_i8 + reduce-scatter math (0 ULP diff).
 ;   4. Fused atomic-last Stage-2 LEXMAX argmax in Wave 0 of the last arriving
-;      WG -> writes winning u32 token directly to out_tok (ZERO 2nd dispatch!).
+;      WG -> writes winning u32 token directly to out_tok (zero 2nd dispatch).
 ;
 ; Kernarg (48 B):
-;   +0x00: u64 out_tok   (u32*, writes winning token id; PREG-patchable!)
+;   +0x00: u64 out_tok   (u32*, writes winning token id; PREG-patchable)
 ;   +0x08: u64 W_q4_0    (M * 1152 B, K = 2048 = 64 Q4_0 blocks/row)
 ;   +0x10: u64 x_q8_1    (64 * 40 = 2560 B)
 ;   +0x18: u64 scratch   (8256 B: +0x0000 partials {f32,u32}[n_wg],
@@ -42,7 +42,7 @@ bits 64
     C4_GLOBAL 0x42, %1, %2, %3, %4, %5, %6
 %endmacro
 
-; VGPR map (88 VGPRs total!)
+; VGPR map (88 VGPRs total)
 %define V_LANE  0
 %define V_LOFF  1               ; lane * 16
 %define V_LDSW  2               ; wave * 9216 + lane * 16
@@ -130,13 +130,13 @@ times (256 - 64) db 0
     C4_S_ADD_U32         24, 6, 23
     C4_S_ADDC_U32        25, 7, R_IMM(0)            ; s[24:25] = W_ptr
 
-    ; Fire x_q8_1 loads + group 0 loads simultaneously!
+    ; Fire x_q8_1 loads + group 0 loads simultaneously
     C4_GLOBAL_LOAD_DWORDX2 (V_X + 0), V_XOFF, 8, 0,  0
     C4_GLOBAL_LOAD_DWORDX4 (V_X + 2), V_XOFF, 8, 8,  0
     C4_GLOBAL_LOAD_DWORDX4 (V_X + 6), V_XOFF, 8, 24, 0
     ISSUE_GRP9
 
-    ; Hidden under x + group 0 flight: LDS addresses, permute selector, constants!
+    ; Hidden under x + group 0 flight: LDS addresses, permute selector, constants
     C4_S_MUL_I32_LIT     22, 16, WAVE_LDS_SZ        ; wave * 9216
     C4_V_ADD_U32         V_LDSW, 22, V_LOFF
     C4_V_MUL_LO_U32      V_T, R_VSRC(V_LANE), R_IMM(18)
@@ -146,7 +146,7 @@ times (256 - 64) db 0
 
     C4_V_AND_B32         V_T, R_IMM(1), V_LANE
     C4_V_CMP_NE_U32      R_IMM(0), V_T              ; VCC = odd lane
-    C4_V_MOV_B32_LIT     (V_T + 1), 0x05040302      ; VGPR! (avoid VOP2 SGPR+VCC const-bus conflict!)
+    C4_V_MOV_B32_LIT     (V_T + 1), 0x05040302      ; VGPR (avoid VOP2 SGPR+VCC const-bus conflict)
     C4_V_MOV_B32_LIT     V_T,       0x07060504
     C4_V_CNDMASK_B32     V_PERM, R_VSRC(V_T + 1), V_T
     C4_V_MOV_B32         V_T, R_IMM(16)
@@ -157,17 +157,17 @@ times (256 - 64) db 0
     C4_V_MOV_B32_LIT     V_BV, 0xF1000000           ; -2^99
     C4_V_MOV_B32         V_BI, R_IMM(0)
 
-    ; Wait for x_q8_1 + group 0 together (eliminates any out-of-order vmcnt race on V_X+1!)
+    ; Wait for x_q8_1 + group 0 together (eliminates any out-of-order vmcnt race on V_X+1)
     C4_S_WAITCNT_VMCNT   0
     C4_V_MUL_F32_LIT     (V_X + 1), 0xC1000000, (V_X + 1) ; -8 * sx
 
     C4_S_MOV_B32         32, R_IMM(0)               ; s32 = g
 
 ; ============================================================================
-; MAIN LOOP: Double-Buffered Coalesced 8-Row Groups (ZERO VMEM stalls!)
+; MAIN LOOP: Double-Buffered Coalesced 8-Row Groups (zero VMEM stalls)
 ; ============================================================================
 .grp_lp:
-    ; Wait for current group in V_BUF -> write 9216 B to wave's LDS slice!
+    ; Wait for current group in V_BUF -> write 9216 B to wave's LDS slice
     C4_S_WAITCNT_VMCNT   0
 %assign _b 0
 %rep 9
@@ -176,7 +176,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Prefetch NEXT group (g + 1) into V_BUF immediately while computing g from LDS!
+    ; Prefetch NEXT group (g + 1) into V_BUF immediately while computing g from LDS
     C4_S_ADD_U32         33, 32, R_IMM(1)
     C4_S_CMP_LT_U32      33, 20
     C4_S_CBRANCH_SCC0    .no_pref
@@ -185,9 +185,9 @@ times (256 - 64) db 0
     ISSUE_GRP9
 .no_pref:
 
-    ; Compute all 8 rows of group g from LDS with ping-pong DS_READ prefetch!
-    ; (V_W = v62..v66 for even _k, V_T = v82..v86 for odd _k -> ZERO extra VGPRs,
-    ;  hides 100% of LDS latency behind V_DOT4 + FMA + MUL!)
+    ; Compute all 8 rows of group g from LDS with ping-pong DS_READ prefetch
+    ; (V_W = v62..v66 for even _k, V_T = v82..v86 for odd _k -> zero extra VGPRs,
+    ;  hides 100% of LDS latency behind V_DOT4 + FMA + MUL)
     C4_DS_READ_B32       (V_W + 0), V_LDSR, 0
     C4_DS_READ_B32       (V_W + 1), V_LDSR, 4
     C4_DS_READ_B32       (V_W + 2), V_LDSR, 8
@@ -202,10 +202,10 @@ times (256 - 64) db 0
     %assign _cw V_T
     %assign _nw V_W
   %endif
-    ; Wait for current row _cw (previous row's 5 DS_READs are completed!)
+    ; Wait for current row _cw (previous row's 5 DS_READs are completed)
   %if _k < 7
     ; Issue NEXT row's 5 DS_READs into _nw BEFORE waiting for _cw? Wait: wait lgkmcnt(0) first,
-    ; then immediately issue _nw BEFORE unpacking & dotting _cw!
+    ; then immediately issue _nw BEFORE unpacking & dotting _cw
     C4_S_WAITCNT_LGKMCNT 0
     C4_DS_READ_B32       (_nw + 0), V_LDSR, ((_k + 1) * 1152 + 0)
     C4_DS_READ_B32       (_nw + 1), V_LDSR, ((_k + 1) * 1152 + 4)
@@ -248,7 +248,7 @@ times (256 - 64) db 0
 %assign _k (_k + 1)
 %endrep
 
-    ; Exact 64-lane reduce-scatter (matches k_lmhead_q4_0_b1_r128 bit-for-bit!)
+    ; Exact 64-lane reduce-scatter (matches k_lmhead_q4_0_b1_r128 bit-for-bit)
     C4_HAZ_DPP
 %assign _i 0
 %rep 4
@@ -280,7 +280,7 @@ times (256 - 64) db 0
     C4_HAZ_DPP
     C4_V_ADD_F32_DPP     V_P, V_P, V_P, DPP_QUAD_PERM(2,3,0,1)
 
-    ; Running argmax (strict '>' ascending rows, masked by idx < M!)
+    ; Running argmax (strict '>' ascending rows, masked by idx < M)
     C4_S_LSHL_B32        34, 32, R_IMM(3)
     C4_S_ADD_U32         34, 34, 19
     C4_V_ADD_U32         V_T, 34, V_ROFF            ; row id
@@ -301,7 +301,7 @@ times (256 - 64) db 0
     C4_V_MOV_B32         V_BI, R_IMM(0)
 
 ; ============================================================================
-; WAVE-LEVEL (8 groups -> 1) + WG-LEVEL (4 waves -> 1) + ATOMIC-LAST GLOBAL!
+; WAVE-LEVEL (8 groups -> 1) + WG-LEVEL (4 waves -> 1) + ATOMIC-LAST GLOBAL
 ; ============================================================================
 .wave_red:
     C4_HAZ_DPP
@@ -310,7 +310,7 @@ times (256 - 64) db 0
     C4_HAZ_DPP
     LEXMAX               V_BV, V_BI, (V_T + 0), (V_T + 1)
 
-    ; Exact k_lmhead_q4_0_b1_r128 permlane16 + permlane32 LEXMAX (both halves!)
+    ; Exact k_lmhead_q4_0_b1_r128 permlane16 + permlane32 LEXMAX (both halves)
 %assign _s 0
 %rep 2
     C4_V_MOV_B32         (V_T + 0), R_VSRC(V_BV)
@@ -332,7 +332,7 @@ times (256 - 64) db 0
 %assign _s (_s + 1)
 %endrep
 
-    ; Ensure ALL 4 waves finished reading their LDS weight slices before writing LDS[0..31]!
+    ; Ensure ALL 4 waves finished reading their LDS weight slices before writing LDS[0..31]
     C4_S_BARRIER
     ; Each wave lane 0 writes (V_BV, V_BI) -> LDS[wave * 8]
     C4_S_LSHL_B32        34, 16, R_IMM(3)
@@ -344,13 +344,13 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; Waves 1..3 exit immediately!
+    ; Waves 1..3 exit immediately
     C4_S_CMP_EQ_U32      16, R_IMM(0)
     C4_S_CBRANCH_SCC1    .w0_wg_red
     C4_S_ENDPGM
 
 .w0_wg_red:
-    ; Wave 0: lanes 0..3 read 4 wave partials -> 2-step quad LEXMAX!
+    ; Wave 0: lanes 0..3 read 4 wave partials -> 2-step quad LEXMAX
     C4_V_AND_B32         (V_T + 0), R_IMM(3), V_LANE
     C4_V_LSHLREV_B32     (V_T + 0), R_IMM(3), (V_T + 0)
     C4_DS_READ_B64       V_BV, (V_T + 0), 0
@@ -366,7 +366,7 @@ times (256 - 64) db 0
     C4_HAZ_DPP
     LEXMAX               V_BV, V_BI, (V_T + 0), (V_T + 1)
 
-    ; Lane 0 stores WG partial (8 B, CPOL_SC1) -> scratch + tgid*8, then atomic-arrive!
+    ; Lane 0 stores WG partial (8 B, CPOL_SC1) -> scratch + tgid*8, then atomic-arrive
     C4_S_LSHL_B32        34, 2, R_IMM(3)
     C4_V_MOV_B32         (V_T + 0), 34
     C4_V_MOV_B32_LIT     (V_T + 1), SCR_CTR_OFF
@@ -383,10 +383,10 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .last_arriver
     C4_S_ENDPGM
 
-    ; ---- LAST ARRIVER (Wave 0): Reset counter + 64-lane parallel LEXMAX over n_wg! ----
+    ; ---- LAST ARRIVER (Wave 0): Reset counter + 64-lane parallel LEXMAX over n_wg ----
 .last_arriver:
     C4_V_MOV_B32         (V_T + 2), R_IMM(0)
-    C4_GLOBAL_STORE_DWORD (V_T + 1), (V_T + 2), 10, 0, CPOL_SC1 ; reset counter -> 0!
+    C4_GLOBAL_STORE_DWORD (V_T + 1), (V_T + 2), 10, 0, CPOL_SC1 ; reset counter -> 0
     C4_S_MOV_B64         S_EXEC, R_NEG(1)
 
     C4_V_MOV_B32_LIT     V_BV, 0xF1000000
@@ -407,7 +407,7 @@ times (256 - 64) db 0
     C4_S_CMP_LT_U32      36, 13
     C4_S_CBRANCH_SCC1    .glob_lp
 
-    ; 6-step wave64 LEXMAX -> lane 0 holds exact global argmax!
+    ; 6-step wave64 LEXMAX -> lane 0 holds exact global argmax
     C4_HAZ_DPP
     C4_V_MOV_B32_DPP     (V_T + 0), V_BV, DPP_QUAD_PERM(1,0,3,2)
     C4_V_MOV_B32_DPP     (V_T + 1), V_BI, DPP_QUAD_PERM(1,0,3,2)
@@ -450,7 +450,7 @@ times (256 - 64) db 0
 %assign _s (_s + 1)
 %endrep
 
-    ; Lane 0 writes winning token id -> out_tok[0]!
+    ; Lane 0 writes winning token id -> out_tok[0]
     C4_S_MOV_B64         S_EXEC, R_IMM(1)
     C4_V_MOV_B32         (V_T + 0), R_IMM(0)
     C4_GLOBAL_STORE_DWORD (V_T + 0), V_BI, 4, 0, 0

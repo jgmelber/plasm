@@ -97,8 +97,8 @@ bits 64
     dd 0                                      ; +0x0C: reserved
     dq (%1)                                   ; +0x10: kernel_code_entry_byte_offset
     times 20 db 0                             ; +0x18..+0x2B: reserved
-    dd ((((.end - .entry) + 127) / 128) << 4) ; +0x2C: compute_pgm_rsrc3 (pref_full!)
-    dd (0xE00F0000 | (((%4) - 1) / 16))       ; +0x30: compute_pgm_rsrc1 (gfx1250 gran=16!)
+    dd ((((.end - .entry) + 127) / 128) << 4) ; +0x2C: compute_pgm_rsrc3 (pref_full)
+    dd (0xE00F0000 | (((%4) - 1) / 16))       ; +0x30: compute_pgm_rsrc1 (gfx1250 gran=16)
     dd (0x00000004 | (%6))                    ; +0x34: compute_pgm_rsrc2
     dw 0x0408                                 ; +0x38: kernel_code_properties (kernarg+wave32)
     times 6 db 0                              ; +0x3A..+0x3F: reserved

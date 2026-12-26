@@ -18,16 +18,16 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
 
     ; 5 workgroups per stream (5 * 256 = 1280 dwords = 5120 bytes):
-    ; Wait: easier! Launch block_x = 256, grid_x = 4 * 640? No, 640 isn't multiple of 256!
-    ; Launch block_x = 64, grid_x = 4 * 1280 = 5120! Wait: 640 = 10 * 64!
+    ; Wait: easier. Launch block_x = 256, grid_x = 4 * 640? No, 640 isn't multiple of 256
+    ; Launch block_x = 64, grid_x = 4 * 1280 = 5120. Wait: 640 = 10 * 64
     ; Even simpler: launch block_x = 256, grid_x = 4 * 5 * 256 = 5120, and use
     ; each thread copies 1 dword for stream c (20 workgroups, 5 wgs per stream):
-    ;   c = wg / 5? Avoid division! Just launch 4 * 1024? No, use 64-thread wgs?
+    ;   c = wg / 5? Avoid division. Just launch 4 * 1024? No, use 64-thread wgs?
     ;   OR: launch block_x = 128, grid_x = 4 * 640 = 2560 -> each thread copies
-    ;   BOTH e_q8[j] -> eh_q8[c*5120 + j*4] AND h_q8[c*2560 + j*4] -> eh_q8[c*5120 + 2560 + j*4]!
-    ;   640 = 5 * 128! Still needs /5. What about block_x = 64, grid_x = 2560?
-    ;   BEST: launch block_x = 256, grid_x = 768 (3 wgs = 768 threads >= 640)!
-    ;   Each thread j = gid (0..639) loads e_q8[j] ONCE, and loops c = 0..3!
+    ;   BOTH e_q8[j] -> eh_q8[c*5120 + j*4] AND h_q8[c*2560 + j*4] -> eh_q8[c*5120 + 2560 + j*4]
+    ;   640 = 5 * 128. Still needs /5. What about block_x = 64, grid_x = 2560?
+    ;   BEST: launch block_x = 256, grid_x = 768 (3 wgs = 768 threads >= 640)
+    ;   Each thread j = gid (0..639) loads e_q8[j] ONCE, and loops c = 0..3
     R4_S_LSHL_B32        10, 2, R_IMM(8)            ; wg * 256
     R4_V_ADD_NC_U32_E32  1, 10, 0                   ; v1 = j (0..767)
     R4_S_MOV_B32_LIT     11, 640

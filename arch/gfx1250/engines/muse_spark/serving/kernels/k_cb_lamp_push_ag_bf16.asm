@@ -1,6 +1,6 @@
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_push_ag_bf16.asm
-; Non-Blocking 7-Peer Lamport BF16 AllGather Push (ZERO Barriers!)
+; Non-Blocking 7-Peer Lamport BF16 AllGather Push (zero Barriers)
 ;
 ; Reads local_in (cb_p2p_a[my_rank], bf16[M, col_slice]), sanitizes -0.0 -> +0.0,
 ; and pushes to all 7 remote peers'

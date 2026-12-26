@@ -2,11 +2,11 @@
 ; qwen4-exl3/kernels/k_head_screen_2bit_b8.asm - RDNA4 (gfx1201) 1-Lane-Per-Row
 ; SMEM-Broadcast 2-Bit LM Head Screen (B=8 tokens, K=2048, R=128 rows/WG)
 ;
-; 1,940 WGs (R=128), block_x = 128 (4 Wave32s), 32 VGPRs (MAX OCCUPANCY!), 2048 B LDS:
-;   - 1 lane = 1 vocab row! ZERO DPP reductions, ZERO ds_bpermute, ZERO LDS in K-loop!
+; 1,940 WGs (R=128), block_x = 128 (4 Wave32s), 32 VGPRs (MAX OCCUPANCY), 2048 B LDS:
+;   - 1 lane = 1 vocab row zero DPP reductions, zero ds_bpermute, zero LDS in K-loop
 ;   - x_q8_1 blocks are 100% uniform across all 128 lanes -> loaded via SMEM
-;     (R4_S_LOAD_B256 + R4_S_LOAD_B64 into SGPRs, ZERO VGPRs/VMEM for x!) and
-;     fed directly to 2-way interleaved R4_V_DOT4_I32_I8 (VGPR x SGPR)!
+;     (R4_S_LOAD_B256 + R4_S_LOAD_B64 into SGPRs, zero VGPRs/VMEM for x) and
+;     fed directly to 2-way interleaved R4_V_DOT4_I32_I8 (VGPR x SGPR)
 ;   - W_2bit chunk-transposed layout (69,632 B/chunk = 544 B/row = 135.1 MB total):
 ;       16 groups g=0..15 of 128 elems per chunk (4,352 B/group, 64B-aligned):
 ;         +0..+255:     scales[128]   (f16, coalesced u16 load per lane)
@@ -58,7 +58,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; 2-way interleaved DP4A for tokA (s_dA, s_qA..+7 -> v_accA) and tokB (s_dB, s_qB..+7 -> v_accB)
-; Parameterized by SMEM bank (Bank A: 40,44,52,56; Bank B: 64,68,76,80) for zero-stall double-buffering!
+; Parameterized by SMEM bank (Bank A: 40,44,52,56; Bank B: 64,68,76,80) for zero-stall double-buffering
 %macro Q2_SMEM_2TOK_BANK 6          ; v_accA, v_accB, s_dA, s_qA, s_dB, s_qB
     R4_V_DOT4_I32_I8     24, R_VSRC(16), (%4+0), R_IMM(0)
     R4_V_DOT4_I32_I8     25, R_VSRC(16), (%6+0), R_IMM(0)
@@ -87,7 +87,7 @@ times (256 - 64) db 0
     R4_V_FMAC_F32_E32    %2, R_VSRC(3), 25
 %endmacro
 
-; Double-buffered SMEM evaluation of all 8 tokens (hides 100% of SMEM latency!)
+; Double-buffered SMEM evaluation of all 8 tokens (hides 100% of SMEM latency)
 %macro EVAL_8TOK_BLK 1
     SLOAD_X_BLK          20, %1, 40, 44             ; Bank A: tok 0
     SLOAD_X_BLK          22, %1, 52, 56             ; Bank A: tok 1
@@ -162,7 +162,7 @@ times (256 - 64) db 0
 
 .g_loop:
     R4_S_WAIT_LOADCNT    0
-    R4_V_CVT_F32_F16_E32 3, R_VSRC(27)              ; scale from v27 -> v3 (AFTER wait!)
+    R4_V_CVT_F32_F16_E32 3, R_VSRC(27)              ; scale from v27 -> v3 (AFTER wait)
 
     UNPACK_64B_TO_8      4, 5
     EVAL_8TOK_BLK        0
@@ -175,7 +175,7 @@ times (256 - 64) db 0
 
     UNPACK_64B_TO_8      30, 31
 
-    ; Prefetch group g+1 into v27, v4..v7, v28..v31 (v3 & v16..v23 stay intact!)
+    ; Prefetch group g+1 into v27, v4..v7, v28..v31 (v3 & v16..v23 stay intact)
     R4_S_ADD_CO_U32      38, 38, R_IMM(1)
     R4_S_CMP_LT_U32      38, R_IMM(16)
     R4_S_CBRANCH_SCC0    .no_gpf
@@ -208,7 +208,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      38, R_IMM(16)
     R4_S_CBRANCH_SCC1    .g_loop
 
-    ; --- 1-Barrier Wave32 DPP Argmax for all 8 tokens (replaces 28-barrier LDS tree!) ---
+    ; --- 1-Barrier Wave32 DPP Argmax for all 8 tokens (replaces 28-barrier LDS tree) ---
     R4_V_ADD_NC_U32_E32  16, 16, 0                  ; v16 = global row idx = row_base + tid
     R4_V_MOV_B32_LIT     17, 0xF1000000             ; -inf sentinel for OOB rows
     R4_V_CMP_GT_U32_E32  12, 16
@@ -260,11 +260,11 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; SINGLE barrier across all 4 waves for ALL 8 tokens!
+    ; SINGLE barrier across all 4 waves for ALL 8 tokens
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Lanes 0..7 (1 lane per token) reduce the 4 wave winners and write global partials!
+    ; Lanes 0..7 (1 lane per token) reduce the 4 wave winners and write global partials
     R4_V_CMP_GT_U32_E32  R_IMM(8), 0
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done

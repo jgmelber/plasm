@@ -5,11 +5,11 @@
 ; 2. Every head h = 0..63 computes exact causal online-softmax attention:
 ;      score[t] = dot(q_abs[h, 0..511], kv_cache[t, 0..511]) * 0.0625f
 ;      o_lat[h, 0..511] = sum_{t=0..pos} softmax(score)[t] * kv_cache[t, 0..511]
-;    (Note: for t == pos, reads c_kv_cur directly so no cross-WG race!)
+;    (Note: for t == pos, reads c_kv_cur directly so no cross-WG race)
 ;
 ; 1 WG = 64 threads (2 Wave32s) per head h = tgid_x (0..63).
 ; Each thread owns 8 latent dims: r = tid + 64*j (j=0..7) in v[16..23] (o_lat)
-; and q_abs[h, r] cached in v[8..15]!
+; and q_abs[h, r] cached in v[8..15]
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 o_lat_out   (f32[64, 512])
@@ -94,8 +94,8 @@ times (256 - 64) db 0
     R4_S_MOV_B32         22, 8
     R4_S_MOV_B32         23, 9
 .do_load:
-    ; Load c_kv[t, tid + 64*j] -> v[0? NO, v0 is tid!] use v[2..7] + v27, v28?
-    ; Even cleaner: load into v[2..7], v27, v28 (8 regs!)
+    ; Load c_kv[t, tid + 64*j] -> v[0? NO, v0 is tid] use v[2..7] + v27, v28?
+    ; Even cleaner: load into v[2..7], v27, v28 (8 regs)
     R4_GLOBAL_LOAD_B32   2,  1, 22, 0
     R4_GLOBAL_LOAD_B32   3,  1, 22, 256
     R4_GLOBAL_LOAD_B32   4,  1, 22, 512

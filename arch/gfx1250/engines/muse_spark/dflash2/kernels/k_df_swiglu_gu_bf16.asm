@@ -12,7 +12,7 @@
 ; up [sk, tok, 0..inter_pg-1] = gu_partials[sk, tok, inter_pg..2*inter_pg-1]
 ;
 ; Launch: block_x = 512 (16 Wave32s/WG), grid_x = B * 512 (1 WG/token = 8 WGs at B=8), lds_bytes = 0
-; ZERO division, ZERO LDS, 100% BIT-EXACT with k_df_swiglu_bf16!
+; zero division, zero LDS, 100% BIT-EXACT with k_df_swiglu_bf16
 ;
 ; Kernarg (56B):
 ; +0x00: u64 out_bf16 (bf16[B, inter_pg])
@@ -156,7 +156,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         19, R_IMM(0)
     R4_V_MOV_B32_E32     3, R_VSRC(0)
 
-    ; Fast unrolled 4-iter per-row dynamic FP8 quantization when s32 != 0 (inter_pg <= 4096, e.g. 3584 in TP8!)
+    ; Fast unrolled 4-iter per-row dynamic FP8 quantization when s32 != 0 (inter_pg <= 4096, e.g. 3584 in TP8)
     R4_S_CMP_EQ_U32      32, R_IMM(0)
     R4_S_CBRANCH_SCC1    .pair_lp
 
@@ -314,7 +314,7 @@ times (256 - 64) db 0
 .sw_skip_sc:
     R4_S_MOV_B32         S_EXEC_LO, 24
 
-    ; Scale & pack 4 pairs -> FP8!
+    ; Scale & pack 4 pairs -> FP8
     R4_V_MOV_B32_E32     3, R_VSRC(0)               ; pair = tid
     %assign _it 0
     %rep 4

@@ -4,7 +4,7 @@
 ;
 ; Pairs with k_head_screen_2bit_b8 + k_head_pick_top4x64 (256 candidates/tok)
 ; to replace full 286 MB Q4_0 draft LM head (783 us) with 2-bit screen +
-; 256-row exact Q4_0 Top-16 (~435 us total -> -350 us/step)!
+; 256-row exact Q4_0 Top-16 (~435 us total -> -350 us/step)
 ;
 ; Grid: 7 WGs (1 per draft slot t=0..6), block_x = 64 (2 Wave32s),
 ;       32 VGPRs, 2304 B LDS:
@@ -219,7 +219,7 @@ times (256 - 64) db 0
     R4_V_CNDMASK_B32_E32 8, R_VSRC(8), 7
     R4_V_CNDMASK_B32_E32 9, R_VSRC(9), 23
 
-    ; Wave32 argmax reduction (5 bpermute steps, ZERO barriers!)
+    ; Wave32 argmax reduction (5 bpermute steps, zero barriers)
     WAVE32_ARGMAX_STEP   64
     WAVE32_ARGMAX_STEP   32
     WAVE32_ARGMAX_STEP   16

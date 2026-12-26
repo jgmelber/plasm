@@ -1,8 +1,8 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q6k_b128.asm - RDNA4 (gfx1201) Zero-K-Loop MoE Down Q6_K
-; 16 lanes/SB x 2 SBs = ALL K=512 elements in parallel (ZERO K-loop!).
+; 16 lanes/SB x 2 SBs = ALL K=512 elements in parallel (zero K-loop).
 ; Each lane owns 1 exact 16-element Q6_K scale-block -> 2x global_load_b128
-; (ql, qh) + 1x i8 (sc) + 1x u16 (d), SWAR unpack ONCE, 36 VGPRs (<= 48 cliff!).
+; (ql, qh) + 1x i8 (sc) + 1x u16 (d), SWAR unpack ONCE, 36 VGPRs (<= 48 cliff).
 ; Same 64-byte kernarg ABI as k_moe_dn_q6k.asm (B=4).
 ; ============================================================================
 bits 64
@@ -41,7 +41,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   49, 9, R_IMM(0)
 
     R4_GLOBAL_LOAD_B32   10, 5, 48, 0               ; dx
-    R4_GLOBAL_LOAD_B128  20, 8, 48, 0               ; qx[0..3] (16 int8s!)
+    R4_GLOBAL_LOAD_B128  20, 8, 48, 0               ; qx[0..3] (16 int8s)
     R4_S_WAIT_KMCNT      0
     R4_S_WAIT_LOADCNT    0
 
@@ -152,7 +152,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6, 6, 39
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
-    ; Load BOTH super-blocks in parallel (ZERO K-loop!)
+    ; Load BOTH super-blocks in parallel (zero K-loop)
     R4_GLOBAL_LOAD_B128  12, 1, 6, 0                ; ql[0..3] (16B)
     R4_GLOBAL_LOAD_B128  16, 2, 6, 0                ; qh[0..3] (16B)
     R4_GLOBAL_LOAD_I8    9,  3, 6, 0                ; sc (i8)
@@ -163,7 +163,7 @@ times (256 - 64) db 0
     R4_V_CVT_F32_I32_E32 9,  R_VSRC(9)              ; float(sc)
     R4_V_MUL_F32_E32     9,  R_VSRC(10), 9          ; v9 = d * sc
 
-    ; SWAR unpack 16 signed 6-bit weights in-place into v12..v15 ONCE!
+    ; SWAR unpack 16 signed 6-bit weights in-place into v12..v15 ONCE
 %assign _j 0
 %rep 4
     R4_V_LSHRREV_B32_E32 (12 + _j), R_VSRC(6), (12 + _j)

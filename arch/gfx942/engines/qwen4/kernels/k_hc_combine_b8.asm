@@ -1,18 +1,18 @@
 ; ============================================================================
 ; qwen4/kernels/k_hc_combine_b8.asm - CDNA4 (gfx950) True-B8 vectorized HC Combine
-; Replaces 2x B=4 k_hc_combine at Layer 0 post-FFN (8.6 us -> ~2.5-3.0 us, -5.5 us!):
+; Replaces 2x B=4 k_hc_combine at Layer 0 post-FFN (8.6 us -> ~2.5-3.0 us, -5.5 us):
 ;   res_hc[t, c, i] += (block_out[t, i] + [sigmoid(shexp_gate[t]) * shexp_out[t, i]])
 ;                      * (2.0 * sigmoid(inject[t, c] * 0.25))
 ; Vectorized dwordx4 (4 contiguous f32/thread):
-;   64 WGs x 256 threads = 16384 threads -> 65536 floats = 8 tok x 4 streams x 2048!
+;   64 WGs x 256 threads = 16384 threads -> 65536 floats = 8 tok x 4 streams x 2048
 ;   t = tgid >> 3 (0..7), c = (tgid >> 1) & 3 (0..3), half_i = tgid & 1 (0..1)
-;   Bit-identical to k_hc_combine.asm run twice for halves 0 & 1!
+;   Bit-identical to k_hc_combine.asm run twice for halves 0 & 1
 ;
 ; Kernarg (48 B — exact drop-in extension of k_hc_combine.asm + h1_off at +0x28):
 ;   +0x00: u64 res_hc      ACT_RES_HC     (h1 at +h1_off, or +131072 if h1_off==0)
 ;   +0x08: u64 block_out   ACT_MOE_OUT    (h1 at +h1_off, or +32768)
 ;   +0x10: u64 inject      ACT_HC_LO_INJ + 1024 (h1 at +h1_off, or +8192)
-;   +0x18: u64 shexp_out   0 => skip (FP8 fast path!); else h1 at +h1_off or +32768
+;   +0x18: u64 shexp_out   0 => skip (FP8 fast path); else h1 at +h1_off or +32768
 ;   +0x20: u64 shexp_gate  h1 at +h1_off or +64 (unused if shexp_out == 0)
 ;   +0x28: u64 h1_off      ACT_H1_OFF (0x2A000000), or 0 for contiguous B=8
 ; Launch: block_x = 256, grid_x = 64 * 256, lds_bytes = 0
@@ -80,16 +80,16 @@ times (256 - 64) db 0
     C4_S_ADD_U32         6,  6,  28
     C4_S_ADDC_U32        7,  7,  R_IMM(0)
 
-    ; Issue coalesced dwordx4 loads of res_hc & block_out right away!
+    ; Issue coalesced dwordx4 loads of res_hc & block_out right away
     C4_GLOBAL_LOAD_DWORDX4 4, 1, 4, 0, 0            ; v4..v7  = res_hc
     C4_GLOBAL_LOAD_DWORDX4 8, 1, 6, 0, 0            ; v8..v11 = block_out
 
-    ; Hot path: shexp_out == 0 falls straight through!
+    ; Hot path: shexp_out == 0 falls straight through
     C4_S_CMP_LG_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .cold_shexp
 
     C4_S_WAITCNT_LGKMCNT 0
-    ; w = 2.0 * sigmoid(inject[c] * 0.25) (hidden behind res_hc & block_out loads!)
+    ; w = 2.0 * sigmoid(inject[c] * 0.25) (hidden behind res_hc & block_out loads)
     C4_V_MOV_B32         3, 12
     C4_V_MUL_F32_LIT     3, 0x3E800000, 3
     C4_V_MUL_F32_LIT     3, 0xBFB8AA3B, 3

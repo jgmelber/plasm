@@ -20,14 +20,14 @@
 ; T>0, all-equal ties, n_draft=0 (prefill) and n_draft=3 (MTP-3 verify):
 ;   1. 4-wave parallel Step A (cmax): <= 8 chunks/lane, 4-SIMD BITONIC_KEY64 LB,
 ;      contention-free 4-slice LDS compaction, exact fallback for n_ge > 64.
-;   2. Philox4x32-10 in Wave 0 overlapped behind cmax HBM loads (0.0 us cost!).
+;   2. Philox4x32-10 in Wave 0 overlapped behind cmax HBM loads (0.0 us cost).
 ;   3. 4-wave parallel Step C (ns <= 32 chunks): contiguous ascending quarters
-;      (<= 8 chunks/wave), 1-burst DWORDX2 loads, 100% unrolled scan (ZERO
-;      S_SET_GPR_IDX_ON flushes!).
+;      (<= 8 chunks/wave), 1-burst DWORDX2 loads, 100% unrolled scan (zero
+;      S_SET_GPR_IDX_ON flushes).
 ;   4. Step D: adaptive 15-stage BITONIC_KV32 (nc <= 32) / 21-stage BITONIC_KV64
 ;      (nc <= 64) + exact PROBE fallback for nc > 64.
 ;   5. Step E & F: exact sequential FP32 accumulation & rejection sampling
-;      identical instruction-for-instruction to k_sample.asm (0 ULP diff!).
+;      identical instruction-for-instruction to k_sample.asm (0 ULP diff).
 ;   6. Only 64 VGPRs (vs 96 in k_sample.asm / 104 in k_sample_bv_v2.asm).
 ; ============================================================================
 bits 64
@@ -57,15 +57,15 @@ bits 64
 %define LDS_CK    0x0400        ; 4 x 4096 B = 16384 B (wave w at +w*4096)
 %define LDS_CI    0x4400        ; 4 x 4096 B = 16384 B (wave w at +w*4096)
 
-; VGPR map (64 VGPRs total!)
+; VGPR map (64 VGPRs total)
 %define V_CM      8             ; v8..v15: <= 8 chunk-max keys per wave
 %define V_E       16            ; v16..v31: <= 8 chunks x 2 (DWORDX2) per wave
 %define V_SK      50            ; sorted keys (Wave 0)
 %define V_SI      51            ; sorted token ids (Wave 0)
 %define V_SL      52            ; sorted f32 logits (Wave 0)
 %define V_SW      53            ; weights w_r (Wave 0)
-%define V_RNG_U   62            ; Philox uniform u (Wave 0, computed during cmax load!)
-%define V_RNG_V   63            ; Philox uniform v (Wave 0, computed during cmax load!)
+%define V_RNG_U   62            ; Philox uniform u (Wave 0, computed during cmax load)
+%define V_RNG_V   63            ; Philox uniform v (Wave 0, computed during cmax load)
 
 CDNA4_KERNEL_DESC 256, 80, 33792, 64, 96, 0x80
 times (256 - 64) db 0
@@ -254,7 +254,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; PROLOGUE + STEP A0: 4-Wave Parallel cmax Load + Overlapped Wave-0 Philox!
+; PROLOGUE + STEP A0: 4-Wave Parallel cmax Load + Overlapped Wave-0 Philox
 ; ============================================================================
     C4_S_LOAD_DWORDX16   4, 0, 0                    ; s4..s19
     C4_S_LOAD_DWORDX4    20, 0, 0x40                ; s20=seed_lo, s21=seed_hi, s22=pos0, s23=req
@@ -287,7 +287,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     1, R_IMM(2), 0             ; v1 = lane * 4
     C4_S_LSHL_B32        89, 91, R_IMM(9)           ; s89 = w * 512
 
-    ; Each wave loads ONLY 8 (or 7 for wave 3) chunk-max floats!
+    ; Each wave loads only 8 (or 7 for wave 3) chunk-max floats
 %assign _j 0
 %rep 7
     C4_GLOBAL_LOAD_DWORD (V_CM + _j), 1, 30, (256 * _j), 0
@@ -300,7 +300,7 @@ times (256 - 64) db 0
 .cm_ld_done:
 
     ; Wave 0 resolves pos, loads draft token d, AND runs Philox4x32-10
-    ; 100% overlapped behind cmax HBM load RTT!
+    ; 100% overlapped behind cmax HBM load RTT
     C4_S_CMP_EQ_U32      91, R_IMM(0)
     C4_S_CBRANCH_SCC0    .after_w0_rng
     C4_S_WAITCNT_LGKMCNT 0
@@ -709,7 +709,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; Waves 1..3 exit immediately!
+    ; Waves 1..3 exit immediately
     C4_S_CMP_EQ_U32      91, R_IMM(0)
     C4_S_CBRANCH_SCC1    .step_d
     C4_S_ENDPGM
@@ -842,7 +842,7 @@ times (256 - 64) db 0
 
 ; ============================================================================
 ; STEP E + F (Wave 0 only): 100% Bit-Exact Sequential Top-P + Rejection Rule
-; (Identical FP32 op order to k_sample.asm -> 0 ULP divergence!)
+; (Identical FP32 op order to k_sample.asm -> 0 ULP divergence)
 ; ============================================================================
 .step_e:
     ; Decode ordered key V_SK -> f32 V_SL
@@ -858,7 +858,7 @@ times (256 - 64) db 0
     C4_HAZ_TRANS
     C4_V_CNDMASK_B32_E64 V_SW, R_IMM(0), R_VSRC(V_SW), 56 ; w_r = 0 past K
 
-    ; Exact sequential exclusive cumsum (matches k_sample.asm .sc bit-for-bit!)
+    ; Exact sequential exclusive cumsum (matches k_sample.asm .sc bit-for-bit)
     C4_V_MOV_B32         54, R_IMM(0)               ; acc
     C4_V_MOV_B32         55, R_IMM(0)               ; excl
     C4_S_MOV_B32         48, R_IMM(0)
@@ -898,7 +898,7 @@ times (256 - 64) db 0
     C4_V_CMP_E64         C4_OP_CMP_LT_F32, 36, R_VSRC(57), 63
     C4_S_AND_B64         36, 36, S_EXEC
     C4_S_MOV_B32         64, 26
-    C4_S_CBRANCH_SCC1    .store                     ; accepted!
+    C4_S_CBRANCH_SCC1    .store                     ; accepted
 
 .resample:
     ; Exact sequential W' = sum of kept w without rd (rank order), target = v * W'

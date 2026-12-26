@@ -56,7 +56,7 @@ bits 64
 %error "MAX_NCH must be 8 or 16"
 %endif
 %ifndef SHORT_LIM
-%define SHORT_LIM   640                 ; Lr <= 640: 128-WG zero-split-K SCORE4 fast path!
+%define SHORT_LIM   640                 ; Lr <= 640: 128-WG zero-split-K SCORE4 fast path
 %endif
 %ifndef NCH8_LIM
 %define NCH8_LIM    1152                ; 641..1152: nch=8 (128 WGs); >1152: nch=16 (256 WGs)
@@ -65,7 +65,7 @@ bits 64
 ; LDS layout (48,128 B = 47 KiB):
 ;   Short path (Lr <= 640): uses 0..8767 (SL_Q=0, SL_KB=512, SL_PA=4608, SL_ML=8704)
 ;   MFMA path (Lr > 640):
-;     0 .. 34815       : L_V    [8 waves][16 keys][272 B] (L_KB=0..4095 & L_VB=4096..8191 used BEFORE ring WRITE_LV16!)
+;     0 .. 34815       : L_V    [8 waves][16 keys][272 B] (L_KB=0..4095 & L_VB=4096..8191 used BEFORE ring WRITE_LV16)
 ;     34816 .. 38911   : L_P    [8 waves][16 rows][32 B]
 ;     38912 .. 43263   : L_Q    [16 rows: Q_hi/Q_lo][272 B]
 ;     43520 .. 47615   : L_BKO  [8 heads][128 f32] (split==0 block-key partial O)
@@ -120,7 +120,7 @@ bits 64
 %define SV_SC       114
 %define SV_S        116
 
-; ---- MFMA-path VGPR map (128 VGPRs, v0=tid, v1=lane untouched!) ----
+; ---- MFMA-path VGPR map (128 VGPRs, v0=tid, v1=lane untouched) ----
 %define V_TID       0
 %define V_LANE      1
 %define V_N16       2
@@ -129,13 +129,13 @@ bits 64
 %define V_LP_WR     5
 %define V_LP_RD     6
 %define V_LV_RD     7
-%define V_O         8                   ; v8..v39   (8 MFMA tiles x 4 f32; v8..v39 free during prologue BATCH4!)
+%define V_O         8                   ; v8..v39   (8 MFMA tiles x 4 f32; v8..v39 free during prologue BATCH4)
 %define V_Q         40                  ; v40..v55  (4 slices x 4 dwords / epilogue scratch)
 %define V_LD0       56                  ; v56..v71  (4x dwordx4 K / PV batch / WS_O[0..7])
 %define V_LD1       72                  ; v72..v87  (4x dwordx4 V / WS_O[8..15])
-%define V_S0        88                  ; v88..v91  (16-key scores / epilogue o0=v88, o1=v89!)
+%define V_S0        88                  ; v88..v91  (16-key scores / epilogue o0=v88, o1=v89)
 %define V_AP        92                  ; v92..v95  (MFMA A[4] = P_hi/P_lo for g=0,1; 0 for g=2,3)
-%define V_M         96                  ; v96..v99  (epilogue VE_W = v96..v127!)
+%define V_M         96                  ; v96..v99  (epilogue VE_W = v96..v127)
 %define V_L         100
 %define V_ALPHA     104
 %define V_B0        108
@@ -158,7 +158,7 @@ bits 64
 %define V_WQ0       126
 %define V_WQ1       127
 
-; Epilogue Phase 2 aliases (ALL disjoint from V_O[8..39], V_LD0[56..71], V_LD1[72..87], VE_W[96..127]!)
+; Epilogue Phase 2 aliases (ALL disjoint from V_O[8..39], V_LD0[56..71], V_LD1[72..87], VE_W[96..127])
 %define VE_M        90
 %define VE_L        91
 %define VE_W        96
@@ -346,7 +346,7 @@ times (256 - 64) db 0
 %endif
 %endmacro
 
-; 4-way interleaved block-key loader + WAVE64_SUM_F32 (runs in split==0 prologue using V_O[8..39]!)
+; 4-way interleaved block-key loader + WAVE64_SUM_F32 (runs in split==0 prologue using V_O[8..39])
 ; Uses: v8..v15 (K0/K1), v16..v23 (V0/V1), v24..v27 (scores s0..s3), v28..v31 (temps), v114 (lane*4)
 %macro PRO_BK_LOAD4 1                   ; bk_base (0 or 4)
 %assign %%j 0
@@ -426,14 +426,14 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .short_entry
 
 ; ============================================================================
-; LONG PATH (Lr > 640): 256-WG XCD-Local 1-Burst K+V MFMA-HiLo!
-;   split == 0 overlaps K_blk/V_blk + BATCH4 behind K_ring+V_ring HBM flight!
-;   Last WG merges ring splits ONLY (0 block-key tail latency)!
+; LONG PATH (Lr > 640): 256-WG XCD-Local 1-Burst K+V MFMA-HiLo
+;   split == 0 overlaps K_blk/V_blk + BATCH4 behind K_ring+V_ring HBM flight
+;   Last WG merges ring splits only (0 block-key tail latency)
 ; ============================================================================
     C4_V_AND_B32         V_N16, R_IMM(15), V_LANE
     C4_V_LSHRREV_B32     V_G4, R_IMM(4), V_LANE
 
-    ; XCD-LOCAL WG MAPPING: tgid = bk_kh * MAX_NCH + split!
+    ; XCD-LOCAL WG MAPPING: tgid = bk_kh * MAX_NCH + split
     C4_S_AND_B32         18, 2, R_IMM(MAX_NCH - 1)
     C4_S_LSHR_B32        19, 2, R_IMM(LOG2_MAX_NCH)
     C4_S_LSHR_B32        21, 19, R_IMM(3)
@@ -511,7 +511,7 @@ times (256 - 64) db 0
     C4_S_LSHL_B32        50, 22, R_IMM(4)
     C4_S_ADD_U32         26, 26, 50
 
-    ; 1-BURST PROLOGUE + FIRST K_ring + V_ring!
+    ; 1-BURST PROLOGUE + FIRST K_ring + V_ring
     C4_V_LSHLREV_B32     V_KA1, R_IMM(2), V_LANE
     C4_S_MOV_B32_LIT     50, 10240
     C4_S_MUL_I32         51, 20, 50
@@ -526,7 +526,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD V_WQ0, V_KA1, 40, 0,   0
     C4_GLOBAL_LOAD_DWORD V_WQ1, V_KA1, 40, 256, 0
 
-    ; split == 0 && wave <= b: overlap K_blk, V_blk, k_norm (into V_O+0, V_O+1!)
+    ; split == 0 && wave <= b: overlap K_blk, V_blk, k_norm (into V_O+0, V_O+1)
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .pro_no_bk_ld
     C4_S_CMP_LE_U32      22, 20
@@ -560,7 +560,7 @@ times (256 - 64) db 0
     C4_V_MUL_F32         V_Q0, 15, V_Q0
     C4_V_MUL_F32         V_Q1, 15, V_Q1
 
-    ; Write Q_hi & Q_lo -> L_Q (4x ds_write_b16!)
+    ; Write Q_hi & Q_lo -> L_Q (4x ds_write_b16)
     C4_CVT_PK_BF16_F32_X V_T0, R_VSRC(V_Q0), R_VSRC(V_Q1), V_T4, V_T5
     C4_V_LSHLREV_B32     V_T2, R_IMM(16), V_T0
     C4_V_AND_B32         V_T3, 36, V_T0
@@ -580,7 +580,7 @@ times (256 - 64) db 0
     C4_V_LSHRREV_B32     V_T1, R_IMM(16), V_T1
     C4_DS_WRITE_B16      V_T4, V_T1, (8 * L_Q_STRIDE + 128)
 
-    ; split == 0 && wave <= b: norm+RoPE K_blk[w] -> L_KB (0..4095) & L_VB (4096..8191)!
+    ; split == 0 && wave <= b: norm+RoPE K_blk[w] -> L_KB (0..4095) & L_VB (4096..8191)
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .pro_bar
     C4_S_CMP_LE_U32      22, 20
@@ -611,8 +611,8 @@ times (256 - 64) db 0
 %assign _s (_s + 1)
 %endrep
 
-    ; split == 0 ONLY: fast 4-way interleaved BATCH4 exact f32 block-key attention!
-    ; Runs 100% hidden behind K_ring + V_ring HBM flight (~0.20 us vs ~1.0 us HBM)!
+    ; split == 0 only: fast 4-way interleaved BATCH4 exact f32 block-key attention
+    ; Runs 100% hidden behind K_ring + V_ring HBM flight (~0.20 us vs ~1.0 us HBM)
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .pro_done
     C4_V_LSHLREV_B32     V_T4, R_IMM(2), V_LANE     ; lane * 4
@@ -678,7 +678,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, R_IMM(1)
     C4_DS_WRITE_B64      V_T5, V_BK0, 0
     C4_S_MOV_B64         S_EXEC, 56
-    ; Ensure ALL waves in split==0 finished reading L_KB/L_VB (0..8191) before WRITE_LV16 overwrites it!
+    ; Ensure ALL waves in split==0 finished reading L_KB/L_VB (0..8191) before WRITE_LV16 overwrites it
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
     C4_S_BRANCH          .pro_after_wait
@@ -688,7 +688,7 @@ times (256 - 64) db 0
 .pro_after_wait:
 
     ; ========================================================================
-    ; RING KEY LOOP (16 keys / iter / wave = 128 keys / iter / WG!)
+    ; RING KEY LOOP (16 keys / iter / wave = 128 keys / iter / WG)
     ; ========================================================================
     C4_S_CMP_LT_U32      26, 27
     C4_S_CBRANCH_SCC1    .ring_first_entry
@@ -888,7 +888,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .ring_next
 
 ; ============================================================================
-; Epilogue Phase 1: Combine O_hi+O_lo -> Reused L_EO -> 8-Wave Merge (+bk on split==0!)
+; Epilogue Phase 1: Combine O_hi+O_lo -> Reused L_EO -> 8-Wave Merge (+bk on split==0)
 ; ============================================================================
 .epilogue_combine:
     C4_HAZ_MFMA
@@ -933,7 +933,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; 1-PASS 8-WAVE MERGE (+9th block-key term on split == 0!)
+    ; 1-PASS 8-WAVE MERGE (+9th block-key term on split == 0)
     C4_S_LSHL_B32        50, 22, R_IMM(3)
     C4_S_ADD_U32_LIT     50, 50, L_EML
     C4_V_MOV_B32         VE_T0, 50
@@ -1007,7 +1007,7 @@ times (256 - 64) db 0
 .wg_acc_done:
 
 ; ============================================================================
-; Epilogue Phase 2: 256B-Ctr + 1-Burst 8/16-Way CPOL_SC1 Merge -> Q8_1!
+; Epilogue Phase 2: 256B-Ctr + 1-Burst 8/16-Way CPOL_SC1 Merge -> Q8_1
 ; ============================================================================
     C4_V_LSHLREV_B32     VE_KA1, R_IMM(3), V_LANE
     C4_S_LSHL_B32        23, 19, R_IMM(3)
@@ -1060,7 +1060,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      51, 52
     C4_S_CBRANCH_SCC0    .exit
 
-    ; LAST WG: ZERO block-key work — straight into 1-burst WS_ML + WS_O merge!!
+    ; LAST WG: zero block-key work — straight into 1-burst WS_ML + WS_O merge
     C4_S_LSHL_B32        51, 23, R_IMM(7)
     C4_S_ADD_U32         54, 16, 51
     C4_S_ADDC_U32        55, 17, R_IMM(0)
@@ -1187,7 +1187,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; SHORT PATH (Lr <= 640): 128-WG Zero-Split-K 1-Pass Online SCORE4 Fast Path!
+; SHORT PATH (Lr <= 640): 128-WG Zero-Split-K 1-Pass Online SCORE4 Fast Path
 ; ============================================================================
 .short_entry:
     C4_S_MOV_B32_LIT     50, 128

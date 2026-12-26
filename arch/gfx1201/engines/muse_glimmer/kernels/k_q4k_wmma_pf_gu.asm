@@ -2,18 +2,18 @@
 ; muse_glimmer/kernels/k_q4k_wmma_pf_gu.asm
 ; Pure-NASM RDNA4 (gfx1201) Fused FFN Gate+Up Q4_K x Q8_1 WMMA + SwiGLU + Q8_1
 ;
-; ZERO-EXTRA-LDS, ZERO-EXTRA-VGPR Fused FFN Prefill Kernel (Lever M2):
+; zero-extra-LDS, zero-extra-VGPR Fused FFN Prefill Kernel (Lever M2):
 ;   - Same BM=64 x BN_total=128 tile as k_q4k_wmma_pf V6-C2 (block_x=256,
-;     2M x 4N = 8 waves/WG, 21,504 B LDS, 128 VGPRs -> 24 waves/CU!).
-;   - Computes BN_out=64 FFN channels per WG (312 M-tiles for D_FF=19968, 0% pad!):
+;     2M x 4N = 8 waves/WG, 21,504 B LDS, 128 VGPRs -> 24 waves/CU).
+;   - Computes BN_out=64 FFN channels per WG (312 M-tiles for D_FF=19968, 0% pad):
 ;       * nx = 0, 1: Gate[wg_m*64 + 0..31] and Gate[wg_m*64 + 32..63]
 ;       * nx = 2, 3: Up  [wg_m*64 + 0..31] and Up  [wg_m*64 + 32..63]
 ;     Waves (my=0, nx) & (my=1, nx) STILL share the exact same 32 W rows in L1$!
 ;   - 2-pass epilogue reuses the ALREADY-ALLOCATED 21,504 B LDS (16,384 B/pass
 ;     = Gate[32,64] + Up[32,64]) to compute exact silu(g)*u + WAVE32_QUANT_Q8_1
-;     directly into ACT_FFN_Q8!
-;   - Eliminates 100% of ACT_FFN_GU 81.8 MB IC spill (276 GB GDDR6 @ 16K!) and
-;     ALL 52 standalone k_swiglu_q8 dispatches & barriers!
+;     directly into ACT_FFN_Q8
+;   - Eliminates 100% of ACT_FFN_GU 81.8 MB IC spill (276 GB GDDR6 @ 16K) and
+;     ALL 52 standalone k_swiglu_q8 dispatches & barriers
 ;
 ; Kernarg (48B, identical ABI to k_q4k_wmma_pf):
 ;   +0x00: u64 out_q8         (Q8_1[B, M_half/32], stride y_stride_bytes = 24960)
@@ -332,7 +332,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         29, R_IMM(64)
 .wg_ntok_ok:
 
-    ; --- 2M x 4N wave geometry (Gate/Up paired!) ---
+    ; --- 2M x 4N wave geometry (Gate/Up paired) ---
     R4_V_LSHRREV_B32_E32 55, R_IMM(5), 0
     R4_V_READFIRSTLANE_B32 21, 55
     R4_S_LSHR_B32        23, 21, R_IMM(2)           ; s23 = my (0 or 1)
@@ -392,7 +392,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
     R4_S_MOV_B32_LIT     27, 0x30303030
 
-    ; --- Per-lane WMMA & weight addressing (0-bank-conflict XOR-swizzled A!) ---
+    ; --- Per-lane WMMA & weight addressing (0-bank-conflict XOR-swizzled A) ---
     R4_S_MOV_B32_LIT     28, 10752
     R4_S_MUL_I32         28, 23, 28
 
@@ -501,7 +501,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   126, 7, 8, 160
 
     ; =========================================================================
-    ; Main Superblock Loop (100% identical to k_q4k_wmma_pf V6-C2!)
+    ; Main Superblock Loop (100% identical to k_q4k_wmma_pf V6-C2)
     ; =========================================================================
 .sb_loop:
     R4_S_CMP_EQ_U32      29, R_IMM(64)
@@ -607,7 +607,7 @@ times (256 - 64) db 0
 
     ; =========================================================================
     ; Fused 2-Pass SwiGLU + WAVE32_QUANT_Q8_1 Epilogue (16,384 B <= 21,504 B LDS)
-    ;   Preserves v[8..15] & v[60..83] across Pass 0 so my=1 waves keep accs!
+    ;   Preserves v[8..15] & v[60..83] across Pass 0 so my=1 waves keep accs
     ; =========================================================================
     ; Precompute wave_id = (my << 2) | nx -> s33; tok_grp*8 -> s44; blk_local*128 -> s45
     R4_S_LSHL_B32        33, 23, R_IMM(2)
@@ -621,7 +621,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        28, 2, R_IMM(1)
     R4_S_ADD_CO_U32      28, 28, 45                 ; blk_global (0..623)
     R4_S_LSHL_B32        28, 28, R_IMM(5)           ; blk_global * 32
-    R4_V_ADD_NC_U32_E32  21, 28, 1                  ; v21 = gid!
+    R4_V_ADD_NC_U32_E32  21, 28, 1                  ; v21 = gid
     R4_S_LSHL_B32        45, 45, R_IMM(7)           ; s45 = blk_local * 128
 
     ; Precompute LDS store addr v36 for this wave's 32x32 accs:
@@ -636,13 +636,13 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  36, 28, 36
     R4_S_LSHR_B32        28, 21, R_IMM(1)
     R4_S_LSHL_B32        28, 28, R_IMM(13)          ; (nx >> 1) * 8192
-    R4_V_ADD_NC_U32_E32  36, 28, 36                 ; v36 = LDS store base!
+    R4_V_ADD_NC_U32_E32  36, 28, 36                 ; v36 = LDS store base
 
     ; Precompute LDS read base v37 = tok_grp*8*256 + blk_local*128 + lane*4
     R4_S_LSHL_B32        28, 44, R_IMM(8)           ; tok_grp * 8 * 256
     R4_S_ADD_CO_U32      28, 28, 45                 ; + blk_local * 128
     R4_V_LSHLREV_B32_E32 37, R_IMM(2), 1            ; lane * 4
-    R4_V_ADD_NC_U32_E32  37, 28, 37                 ; v37 = LDS read base!
+    R4_V_ADD_NC_U32_E32  37, 28, 37                 ; v37 = LDS read base
 
     R4_S_MOV_B32         32, R_IMM(0)               ; s32 = pass (0 then 1)
 
@@ -702,7 +702,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .epi_tok_lp
 
 .epi_tok_done:
-    ; Skip Pass 1 if wg_n_tok <= 32!
+    ; Skip Pass 1 if wg_n_tok <= 32
     R4_S_CMP_EQ_U32      32, R_IMM(0)
     R4_S_CBRANCH_SCC0    .epilogue_done
     R4_S_CMP_LT_U32      R_IMM(32), 29              ; 32 < wg_n_tok?

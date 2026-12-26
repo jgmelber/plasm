@@ -65,9 +65,9 @@ bits 64
 %endmacro
 
 ; ----------------------------------------------------------------------------
-; Zero-Bank-Conflict VOPD dual-issue FP32 epilogue pairing n0 & n1!
-; Supports ping-pong dx/sx buffers: (d0_r, d1_r) = (52, 56) or (40, 102)!
-; Exact same FP32 order as k_q4k_wmma_b16: acc = (acc + dsc*(dx*dot)) + (-dm)*sx!
+; Zero-Bank-Conflict VOPD dual-issue FP32 epilogue pairing n0 & n1
+; Supports ping-pong dx/sx buffers: (d0_r, d1_r) = (52, 56) or (40, 102)
+; Exact same FP32 order as k_q4k_wmma_b16: acc = (acc + dsc*(dx*dot)) + (-dm)*sx
 ; ----------------------------------------------------------------------------
 %macro VOPD_SCALE_ACC4_PP 7                 ; c0_r, c1_r, a0_r, a1_r, wait_ds, d0_r, d1_r
     R4_V_CVT_F32_I32_E32 ((%1) + 0), R_VSRC((%1) + 0)
@@ -98,12 +98,12 @@ bits 64
 %endmacro
 
 ; ----------------------------------------------------------------------------
-; One Q4_K sub-block (sb8 = 0..7) across 2M x 2N = 32x32!
-;   Ping-pong dx/sx (bufA=v52/56, bufB=v40/102) -> ZERO dx/sx LDS wait stalls!
+; One Q4_K sub-block (sb8 = 0..7) across 2M x 2N = 32x32
+;   Ping-pong dx/sx (bufA=v52/56, bufB=v40/102) -> zero dx/sx LDS wait stalls
 ;   On sb8 == 7:
-;     - Next-sb W0/W1 headers + group-0 qs prefetched behind sb8=7 WMMAs!
+;     - Next-sb W0/W1 headers + group-0 qs prefetched behind sb8=7 WMMAs
 ;     - Next-sb X (4 b128 + 2 b64) prefetched into dead VGPRs (v44,48,32,36,124,126)
-;       behind sb8=7 VOPDs when wg_n_tok == 64!
+;       behind sb8=7 VOPDs when wg_n_tok == 64
 ; ----------------------------------------------------------------------------
 %macro WMMA_Q4K_SUB_PF 1                    ; sb8 (0..7)
     %if (%1) < 4
@@ -128,7 +128,7 @@ bits 64
         %assign _va_hi 123
     %endif
 
-    ; Issue BOTH A0 (m0) and A1 (m1) LDS loads overlapped with scale unpack!
+    ; Issue BOTH A0 (m0) and A1 (m1) LDS loads overlapped with scale unpack
     R4_DS_LOAD_B64       40, _va_lo, _qoff
     R4_DS_LOAD_B64       42, _va_hi, _qoff
     R4_DS_LOAD_B64       102, _va_lo, (5376 + _qoff)
@@ -146,7 +146,7 @@ bits 64
     R4_V_DUAL_MUL_F32    100, R_VSRC(18), 100, 101, R_VSRC(85), 101
 
 %if (%1) == 7
-    ; Prefetch NEXT superblock's W0/W1 headers + group-0 qs behind sb8=7 WMMAs!
+    ; Prefetch NEXT superblock's W0/W1 headers + group-0 qs behind sb8=7 WMMAs
     R4_S_ADD_CO_U32      28, 18, R_IMM(1)
     R4_S_CMP_LT_U32      28, 17
     R4_S_CBRANCH_SCC0    %%no_next_w
@@ -159,10 +159,10 @@ bits 64
 %%no_next_w:
 %endif
 
-    ; Wait for A0 (A1's 2 loads may stay in flight -> wait_dscnt 2!)
+    ; Wait for A0 (A1's 2 loads may stay in flight -> wait_dscnt 2)
     R4_S_WAIT_DSCNT      2
 
-    ; Issue m0 WMMAs (lo/hi) + prefetch m0 dx/sx[0..3] into bufA (v52, v56)!
+    ; Issue m0 WMMAs (lo/hi) + prefetch m0 dx/sx[0..3] into bufA (v52, v56)
     R4_V_WMMA_I32_16X16X16_I8 32, R_VSRC(40), R_VSRC(44), R_IMM(0)
     R4_V_WMMA_I32_16X16X16_I8 90, R_VSRC(40), R_VSRC(48), R_IMM(0)
     R4_DS_LOAD_B128      52, 19, (_doff + 0)
@@ -174,20 +174,20 @@ bits 64
     R4_S_CMP_LT_U32      R_IMM(16), 15
     R4_S_CBRANCH_SCC0    %%sub_m0_only
 
-    ; Wait for A1 (2 bufA dx/sx loads stay in flight -> wait_dscnt 2!)
+    ; Wait for A1 (2 bufA dx/sx loads stay in flight -> wait_dscnt 2)
     R4_S_WAIT_DSCNT      2
 
-    ; Issue ALL 4 m1 WMMAs while m0 WMMAs drain -> ZERO WMMA->VALU RAW stalls!
+    ; Issue ALL 4 m1 WMMAs while m0 WMMAs drain -> zero WMMA->VALU RAW stalls
     R4_V_WMMA_I32_16X16X16_I8 106, R_VSRC(102), R_VSRC(44), R_IMM(0)
     R4_V_WMMA_I32_16X16X16_I8 114, R_VSRC(102), R_VSRC(48), R_IMM(0)
     R4_V_WMMA_I32_16X16X16_I8 106, R_VSRC(104), R_VSRC(46), R_VSRC(106)
     R4_V_WMMA_I32_16X16X16_I8 114, R_VSRC(104), R_VSRC(50), R_VSRC(114)
 
-    ; Ping-pong dx/sx: A0/A1 (v40..43, v102..105) are 100% dead -> use as bufB!
+    ; Ping-pong dx/sx: A0/A1 (v40..43, v102..105) are 100% dead -> use as bufB
     R4_DS_LOAD_B128      40,  19, (_doff + 32)
     R4_DS_LOAD_B128      102, 19, (_doff + 48)
 %if (%1) == 7
-    ; Prefetch 4 of 6 next-sb X loads into dead v44, v48, v124, v126 (full tile only)!
+    ; Prefetch 4 of 6 next-sb X loads into dead v44, v48, v124, v126 (full tile only)
     R4_S_CMP_EQ_U32      46, R_IMM(64)
     R4_S_CBRANCH_SCC0    %%no_next_x1
     R4_S_ADD_CO_U32      28, 18, R_IMM(1)
@@ -201,11 +201,11 @@ bits 64
 %endif
     VOPD_SCALE_ACC4_PP   32, 90, 8, 60, 2, 52, 56
 
-    ; Issue m1 dx/sx[0..3] into bufA (v52, v56), run m0 r4..7 from bufB (v40, v102)!
+    ; Issue m1 dx/sx[0..3] into bufA (v52, v56), run m0 r4..7 from bufB (v40, v102)
     R4_DS_LOAD_B128      52, 19, (5376 + _doff + 0)
     R4_DS_LOAD_B128      56, 19, (5376 + _doff + 16)
 %if (%1) == 7
-    ; v[32..35] are dead now -> prefetch X b128 #2!
+    ; v[32..35] are dead now -> prefetch X b128 #2
     R4_S_CMP_EQ_U32      46, R_IMM(64)
     R4_S_CBRANCH_SCC0    %%no_next_x2
     R4_S_ADD_CO_U32      28, 18, R_IMM(1)
@@ -216,11 +216,11 @@ bits 64
 %endif
     VOPD_SCALE_ACC4_PP   36, 94, 12, 64, 2, 40, 102
 
-    ; Issue m1 dx/sx[4..7] into bufB (v40, v102), run m1 r0..3 from bufA (v52, v56)!
+    ; Issue m1 dx/sx[4..7] into bufB (v40, v102), run m1 r0..3 from bufA (v52, v56)
     R4_DS_LOAD_B128      40,  19, (5376 + _doff + 32)
     R4_DS_LOAD_B128      102, 19, (5376 + _doff + 48)
 %if (%1) == 7
-    ; v[36..39] are dead now -> prefetch X b128 #3!
+    ; v[36..39] are dead now -> prefetch X b128 #3
     R4_S_CMP_EQ_U32      46, R_IMM(64)
     R4_S_CBRANCH_SCC0    %%no_next_x3
     R4_S_ADD_CO_U32      28, 18, R_IMM(1)
@@ -231,7 +231,7 @@ bits 64
 %endif
     VOPD_SCALE_ACC4_PP   106, 114, 68, 76, 2, 52, 56
 
-    ; Run m1 r4..7 from bufB (v40, v102) — already ready!
+    ; Run m1 r4..7 from bufB (v40, v102) — already ready
     VOPD_SCALE_ACC4_PP   110, 118, 72, 80, 0, 40, 102
     R4_S_BRANCH          %%sub_done
 
@@ -451,7 +451,7 @@ times (256 - 64) db 0
     ; valid outputs are bit-identical. X buffers are 512-row slabs: the 64-row read is in bounds.
     R4_S_MOV_B32         46, R_IMM(64)
 
-    ; row_base = wg_m * 128 + nx * 32 -> s22 (guard row_base < M for M=202048 LM head!)
+    ; row_base = wg_m * 128 + nx * 32 -> s22 (guard row_base < M for M=202048 LM head)
     R4_S_LSHL_B32        22, 2, R_IMM(7)
     R4_S_LSHL_B32        28, 21, R_IMM(5)
     R4_S_ADD_CO_U32      22, 22, 28
@@ -509,7 +509,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
     R4_S_MOV_B32_LIT     27, 0x30303030
 
-    ; --- Per-lane WMMA & weight addressing (0-bank-conflict XOR-swizzled A!) ---
+    ; --- Per-lane WMMA & weight addressing (0-bank-conflict XOR-swizzled A) ---
     R4_S_MOV_B32_LIT     28, 10752
     R4_S_MUL_I32         28, 23, 28
 
@@ -606,7 +606,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      18, 17
     R4_S_CBRANCH_SCC0    .sb_done
 
-    ; Prologue: prefetch superblock 0's W0/W1 headers + group-0 qs (only if wave active!)
+    ; Prologue: prefetch superblock 0's W0/W1 headers + group-0 qs (only if wave active)
     R4_S_CMP_EQ_U32      15, R_IMM(0)
     R4_S_CBRANCH_SCC1    .prol_x
     R4_GLOBAL_LOAD_B128  20, 4, 6,  0
@@ -617,7 +617,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   30, 5, 30, 16
 .prol_x:
 
-    ; Full tile (wg_n_tok == 64): also prefetch superblock 0's X into v44,48,32,36,124,126!
+    ; Full tile (wg_n_tok == 64): also prefetch superblock 0's X into v44,48,32,36,124,126
     R4_S_CMP_EQ_U32      46, R_IMM(64)
     R4_S_CBRANCH_SCC0    .prol_g13
     R4_GLOBAL_LOAD_B128  44,  6, 8, 0
@@ -746,7 +746,7 @@ times (256 - 64) db 0
 
 .sb_skip_wave:
     ; If wg_n_tok == 64 and this wave skipped compute (row_base >= M on M=202048),
-    ; it still participates in next-sb X prefetch so top of .sb_loop stays uniform!
+    ; it still participates in next-sb X prefetch so top of .sb_loop stays uniform
     R4_S_CMP_EQ_U32      15, R_IMM(0)
     R4_S_CBRANCH_SCC0    .sb_bar_adv
     R4_S_CMP_EQ_U32      46, R_IMM(64)

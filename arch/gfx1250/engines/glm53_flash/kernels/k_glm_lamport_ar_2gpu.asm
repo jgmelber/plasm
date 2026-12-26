@@ -1,13 +1,13 @@
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_lamport_ar_2gpu.asm - gfx1250-strict
 ;   1-Hop Zero-Host-Sync 2-GPU FP32 Lamport AllReduce + Optional Shared Add
-;   + Optional Fused mHC Post-Mix (streams in-place update!)
+;   + Optional Fused mHC Post-Mix (streams in-place update)
 ;
 ; Computes blk[i] = local_in[i] + peer_in[i] + (shared_in ? shared_in[i] : 0)
 ;   - If hc_post == 0: writes blk[0..4095] to out_ptr
 ;   - If hc_post != 0: out_ptr is streams[4, 4096]; updates streams in-place:
 ;       streams[i, d] = post[i] * blk[d] + sum_{j=0..3} comb[j, i] * streams[j, d]
-;     Eliminates all 90 k_glm_hc_expand_mix dispatches & barriers per token!
+;     Eliminates all 90 k_glm_hc_expand_mix dispatches & barriers per token
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 out_ptr      (f32[4096] or streams f32[4, 4096])
@@ -104,7 +104,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; Clear my_inbox[clr_slot] back to 0x80000000 sentinel (in flight while we do mHC!)
+    ; Clear my_inbox[clr_slot] back to 0x80000000 sentinel (in flight while we do mHC)
     R4_S_LSHL_B32        20, 15, R_IMM(14)
     R4_V_ADD_NC_U32_E32  3, 20, 1
     R4_V_MOV_B32_E32     12, 23
@@ -113,7 +113,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     15, 23
     G1250_GLOBAL_STORE_B128_SYS 3, 12, 10, 0
 
-    ; Check if hc_post != 0 (fused mHC Post-Mix!)
+    ; Check if hc_post != 0 (fused mHC Post-Mix)
     R4_S_OR_B32          22, 16, 17
     R4_S_CMP_EQ_U32      22, R_IMM(0)
     R4_S_CBRANCH_SCC0    .fused_hc

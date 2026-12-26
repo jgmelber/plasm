@@ -1,7 +1,7 @@
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_dn_n256_tdm_v2.asm
 ; Parameterized High-BW Grouped MoE MXFP4 down_proj WMMA Kernel (GFX1250)
-; with Full-K Scale Preload (SCALE_MODE=2) & ZERO Barriers!
+; with Full-K Scale Preload (SCALE_MODE=2) & zero Barriers
 ;
 ; Computes ALL active local routed experts (slot = 0..31) in a SINGLE PM4
 ; dispatch:
@@ -12,8 +12,8 @@
 ; STAGES : 2, 3 (default), or 4
 ; SCALE_MODE : 0 = per-stage TDM scales (2 TDM ops/stage)
 ; 2 = SCALE_PRELOAD (default): 1 upfront 32x(K/32) TDM op
-; for ALL Ws before K-loop -> ONLY 1 TDM op/stage (W)
-; inside K-loop! (Requires K <= 4096, e.g. Muse Spark K=4096)
+; for ALL Ws before K-loop -> only 1 TDM op/stage (W)
+; inside K-loop (Requires K <= 4096, e.g. Muse Spark K=4096)
 ; WS_PAD : 0 (128B/row, 4096B/wave) or 1 (144B/row, 4608B/wave, default)
 ; TDM_FLAGS : TDM_FLAG_TH_NT (default) or TDM_FLAG_DEFAULT
 ; TDM_SCALE_FLAGS : TDM_FLAG_DEFAULT (default) or TDM_FLAG_TH_NT
@@ -21,9 +21,9 @@
 ; Launch (default winner: WAVES_PER_WG=4, STAGES=3, SCALE_MODE=2, WS_PAD=1):
 ; block_x = 128 (4 Wave32s/WG, N_TILE = 128)
 ; grid_x = num_slots * (N / 128) * 128
-; lds_bytes = 73728 (72 KiB -> 4 WGs/CU = 384 resident WGs on 96 CUs!)
+; lds_bytes = 73728 (72 KiB -> 4 WGs/CU = 384 resident WGs on 96 CUs)
 ; vgprs = 64
-; ZERO R4_S_BARRIER anywhere in the kernel!
+; zero R4_S_BARRIER anywhere in the kernel
 ;
 ; Kernarg (80B — 100% identical ABI to k_moe_grouped_dn_n256_tdm.asm):
 ; +0x00: u64 C_base (f32[num_slots, M, N], or bf16[num_slots, M, N] when +0x4C bit 31=1)
@@ -175,7 +175,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=256 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0!)
+; Consume 1 K_TILE=256 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0)
 ; If %2 != 0, reissues TDM stage %1 right after DSCNT 0 (overlapped with final WMMA).
 %macro CONSUME_TDM_STAGE 2 ; stage_idx, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (56 + (%1)), 5          ; v7 = stage_W_base + v_W_lds_base
@@ -184,7 +184,7 @@ bits 64
     %define _WS0         0
     %define _WS1         WS_SUBTILE_BYTES
 %else
-    ; SCALE_MODE == 2: v8 already points to Ws[0, k_tile] in LDS!
+    ; SCALE_MODE == 2: v8 already points to Ws[0, k_tile] in LDS
     %define _WS0         0
     %define _WS1         WS_PRE_SUB_BYTES
 %endif
@@ -194,7 +194,7 @@ bits 64
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, _WS0
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[52:59], v60) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[52:59], v60) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  52, 3, 6, 0
     R4_GLOBAL_LOAD_B128  56, 3, 6, 16
     R4_GLOBAL_LOAD_B32   60, 4, 8, 0
@@ -237,13 +237,13 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 36, 52, 18, 36, 60, 34
 
-    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free!)
+    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free)
     R4_S_WAIT_DSCNT      0
 %if (%2) != 0
     ISSUE_TDM_STAGE      %1
 %endif
 %if SCALE_MODE == 2
-    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B!
+    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B
 %endif
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 52, 26, 44, 60, 35
@@ -467,10 +467,10 @@ times (256 - 64) db 0
     R4_S_MOV_B32         54, R_IMM(0)
     R4_S_MOV_B32         55, R_IMM(0)
 
-    ; Issue upfront Ws preload into [s56 + WS_PRELOAD_OFF ..] IMMEDIATELY!
+    ; Issue upfront Ws preload into [s56 + WS_PRELOAD_OFF ..] IMMEDIATELY
     R4_S_MOV_B32_LIT     62, WS_PRELOAD_OFF
     R4_S_ADD_CO_U32      37, 56, 62                 ; D0_Ws[1] = s56 + WS_PRELOAD_OFF
-    G1250_TENSOR_LOAD_TO_LDS 36, 48, TDM_SCALE_FLAGS ; Ws (32 x K/32 -> LDS, 1 op for ENTIRE K!)
+    G1250_TENSOR_LOAD_TO_LDS 36, 48, TDM_SCALE_FLAGS ; Ws (32 x K/32 -> LDS, 1 op for ENTIRE K)
 %endif
 
     ; Per-lane A/As gmem offsets & W/Ws LDS offsets

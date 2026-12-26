@@ -1,25 +1,25 @@
 ; ============================================================================
 ; qwen4/kernels/k_idx_select_b4_v2.asm - CDNA4 (gfx950) Native B=4 Adaptive
-; Multi-WG x 8-Wave Wave-Private-Pass0 Early-Exit QSA Indexer Top-512!
+; Multi-WG x 8-Wave Wave-Private-Pass0 Early-Exit QSA Indexer Top-512
 ;
 ; 100% DROP-IN 40 B kernarg replacement for k_idx_select.asm (bit-exact
-; 0-byte-diff output on IDX_MASK[0..B-1], any B >= 1 including B=1 & B=4!):
+; 0-byte-diff output on IDX_MASK[0..B-1], any B >= 1 including B=1 & B=4):
 ;   1. Adaptive Multi-WG Phase 1: 128 blocks/WG (8 waves x 16 blocks = 1 MFMA/wave)
-;      -> n_act = (V + 127) >> 7 (6 WGs/tok @ p=2767, 8 @ p=4096, 16 @ p=8184)!
+;      -> n_act = (V + 127) >> 7 (6 WGs/tok @ p=2767, 8 @ p=4096, 16 @ p=8184)
 ;      WGs with w >= n_act exit IMMEDIATELY before touching atomics (up to 6x
-;      less global_atomic_inc contention vs baseline's fixed 32 WGs/tok!).
+;      less global_atomic_inc contention vs baseline's fixed 32 WGs/tok).
 ;   2. Interleaved zero-NOP DPP quad reduction in scoring.
 ;   3. Wave-private 8x256-bin LDS histogram in Pass 0 (8 KiB) + shared 1 KiB
 ;      histograms in Passes 1..3 (11,264 B total, zeroed in 2 ds_write_b128
-;      instructions completely hidden under WS loads!). Eliminates 8x of Pass-0
-;      LDS atomic serialization while avoiding 8-way reads in sparse Passes 1..3!
+;      instructions completely hidden under WS loads). Eliminates 8x of Pass-0
+;      LDS atomic serialization while avoiding 8-way reads in sparse Passes 1..3
 ;   4. Exact Early-Exit (cnt_win == need): whenever the winning radix bin has
-;      count == need (typically after Pass 1 or Pass 2 — 16..24 bits!), skips
+;      count == need (typically after Pass 1 or Pass 2 — 16..24 bits), skips
 ;      all remaining radix passes AND the entire tie-break pass, jumping
-;      directly to .fast_emit (cutting Phase 2 from 7 barriers down to 3-4!).
+;      directly to .fast_emit (cutting Phase 2 from 7 barriers down to 3-4).
 ;      Falls back seamlessly to full 4-pass + exact tie-break on boundary ties.
 ;
-; Kernarg (40 B — 100% drop-in compatible with k_idx_select.asm!):
+; Kernarg (40 B — 100% drop-in compatible with k_idx_select.asm):
 ;   +0x00 u64 q         fp8 [B][4][128]
 ;   +0x08 u64 kc        fp8 [2048][128]
 ;   +0x10 u64 ws        f32 [B][2048] + u32[B] counters at +0x8000 (32768 + 4*B B)
@@ -77,10 +77,10 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; Phase 1: Adaptive Multi-WG Scoring (128 blocks/WG = 1 MFMA/wave, 0 excess atomics!)
+; Phase 1: Adaptive Multi-WG Scoring (128 blocks/WG = 1 MFMA/wave, 0 excess atomics)
 ; ============================================================================
 .sparse:
-    ; n_act = (V + 127) >> 7 (5..16); exit immediately if w >= n_act!
+    ; n_act = (V + 127) >> 7 (5..16); exit immediately if w >= n_act
     C4_S_ADD_U32_LIT     34, 16, 127
     C4_S_LSHR_B32        34, 34, R_IMM(7)           ; s34 = n_act (5..16)
     C4_S_CMP_LT_U32      14, 34
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .exit
 
 ; ============================================================================
-; Phase 2: 8-Wave Wave-Private-Pass0 Early-Exit Radix Top-512!
+; Phase 2: 8-Wave Wave-Private-Pass0 Early-Exit Radix Top-512
 ; ============================================================================
     C4_S_LSHL_B32        19, 13, R_IMM(13)
     C4_S_ADD_U32         20, 8, 19                  ; ws[tok] + 0
@@ -201,20 +201,20 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD 42, 3, 22, 0,    CPOL_SC1
     C4_GLOBAL_LOAD_DWORD 43, 3, 22, 2048, CPOL_SC1
 
-    ; Zero ALL 11,264 B of L_HIST0..3 in 2 ds_write_b128s hidden under WS loads!
+    ; Zero ALL 11,264 B of L_HIST0..3 in 2 ds_write_b128s hidden under WS loads
     C4_V_MOV_B32         36, R_IMM(0)
     C4_V_MOV_B32         37, R_IMM(0)
     C4_V_MOV_B32         38, R_IMM(0)
     C4_V_MOV_B32         39, R_IMM(0)
     C4_V_LSHLREV_B32     4, R_IMM(4), 0             ; tid * 16 (0..8176)
     C4_DS_WRITE_B128     4, 36, 0                   ; clears 0..8191
-    C4_DS_WRITE_B128     4, 36, 3072                ; clears 3072..11263 (all of L_HIST1..3!)
+    C4_DS_WRITE_B128     4, 36, 3072                ; clears 3072..11263 (all of L_HIST1..3)
 
     C4_V_LSHLREV_B32     52, R_IMM(4), 1
     C4_VOP2              0x35, 52, S_LIT32, 52
     dd 1008                                         ; v52 = 1008 - lane*16
     C4_V_MOV_B32         49, R_IMM(1)
-    C4_S_LSHL_B32        39, 17, R_IMM(10)          ; s39 = wave * 1024 (Pass 0 private hist!)
+    C4_S_LSHL_B32        39, 17, R_IMM(10)          ; s39 = wave * 1024 (Pass 0 private hist)
     C4_S_WAITCNT_VMCNT   0
 
 %assign _k 0
@@ -257,7 +257,7 @@ times (256 - 64) db 0
     C4_V_BFE_U32         51, R_VSRC(40 + _k), R_IMM(_sh), R_IMM(8)
     C4_V_LSHLREV_B32     51, R_IMM(2), 51
 %if _p == 0
-    C4_V_ADD_U32         51, 39, 51                 ; wave-private Pass-0 histogram!
+    C4_V_ADD_U32         51, 39, 51                 ; wave-private Pass-0 histogram
 %endif
     C4_S_AND_SAVEEXEC_B64 30, S_VCC
     C4_DS_ADD_U32        51, 49, _h_off
@@ -317,7 +317,7 @@ times (256 - 64) db 0
     C4_V_READLANE_B32    47, 59, 44
     C4_V_READLANE_B32    48, 58, 44
     C4_V_READLANE_B32    49, 57, 44
-    C4_V_READLANE_B32    51, 56, 44                 ; s51 = bin count if 4th bin wins!
+    C4_V_READLANE_B32    51, 56, 44                 ; s51 = bin count if 4th bin wins
     C4_S_SUB_U32         45, 45, 46
     C4_S_SUB_U32         40, 40, 45
     C4_S_LSHL_B32        44, 44, R_IMM(2)
@@ -344,14 +344,14 @@ times (256 - 64) db 0
     C4_S_LSHL_B32        41, 41, R_IMM(8)
     C4_S_OR_B32          41, 41, 50
     ; Exact early-exit: if cnt_win (s51) == need (s40), all elements in winning bin
-    ; are selected with ZERO boundary ties! Skip remaining passes + tie-break!
+    ; are selected with zero boundary ties. Skip remaining passes + tie-break
     C4_S_CMP_EQ_U32      40, 51
     C4_S_CBRANCH_SCC1    .exact_exit%[_p]
     C4_V_MOV_B32         49, R_IMM(1)
 %assign _p (_p + 1)
 %endrep
 
-; ---- Full tie-break path (only when exact 32-bit scores tie across the 512th slot!) ----
+; ---- Full tie-break path (only when exact 32-bit scores tie across the 512th slot) ----
     C4_S_LSHL_B32        24, 17, R_IMM(2)
     C4_V_MOV_B32         51, 24
 %assign _k 0
@@ -402,7 +402,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_BRANCH          .emit_mask
 
-; ---- Fast Exact-Threshold Emit (no boundary ties! 0 tie-break barriers!) ----
+; ---- Fast Exact-Threshold Emit (no boundary ties 0 tie-break barriers) ----
 .exact_exit0:
     C4_S_LSHL_B32        41, 41, R_IMM(24)
     C4_S_BRANCH          .fast_emit

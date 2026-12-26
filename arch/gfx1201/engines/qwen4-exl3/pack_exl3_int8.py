@@ -559,7 +559,7 @@ def main():
     off_ple_conv = bw.write_blob(sr.get_bytes("model.language_model.layers.1.ple.conv1d.weight"))
 
     # LM Head: dequantize EXL3-INT8 K=6 -> 2-bit head_screen (135.1 MB) + Q4_0 output.weight (286.1 MB)
-    # Note: lm_head.trellis is NOT needed in VRAM (k_head_verify_rows_q4_0_b8 verifies top-256 rows directly on Q4_0)!
+    # Note: lm_head.trellis is NOT needed in VRAM (k_head_verify_rows_q4_0_b8 verifies top-256 rows directly on Q4_0)
     t_lm = time.time()
     lm_trellis_mv, _, lm_shape = sr.get_view("lm_head.trellis")
     assert lm_shape == [128, 15520, 96], f"Unexpected lm_head.trellis shape {lm_shape}"
@@ -628,7 +628,7 @@ def main():
 
         # Token Mixer
         if not is_full:
-            # GDN: all K=4 (tile_bytes = 128)! Permute 32 V-heads HF -> GGUF.
+            # GDN: all K=4 (tile_bytes = 128). Permute 32 V-heads HF -> GGUF.
             qkv_tr_mv, _, qkv_sh = sr.get_view(f"{pfx}.linear_attn.in_proj_qkv.trellis")
             assert qkv_sh == [128, 512, 64], f"L{il} qkv shape {qkv_sh}"
             qkv_sv_mv, _, _ = sr.get_view(f"{pfx}.linear_attn.in_proj_qkv.svh")
@@ -681,7 +681,7 @@ def main():
             ssm_a = [-math.exp(alog_raw[GDN_PERM[h]]) for h in range(32)]
             off_aux3 = bw.write_blob(struct.pack("<32f", *ssm_a))
 
-            # ssm_norm: NO +1.0!
+            # ssm_norm: NO +1.0
             ssm_norm = sr.get_f32_list(f"{pfx}.linear_attn.norm.weight")
             off_aux4 = bw.write_blob(struct.pack(f"<{len(ssm_norm)}f", *ssm_norm))
         else:

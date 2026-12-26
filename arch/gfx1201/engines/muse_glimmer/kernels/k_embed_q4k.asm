@@ -2,13 +2,13 @@
 ; muse_glimmer/kernels/k_embed_q4k.asm
 ; Pure-NASM GPU Q4_K Token Embedding Dequant + Optional Weightless RMSNorm
 ;
-; Replaces scalar x86 CPU muse_embed_tokens (255 ms @ 16K -> < 1 ms GPU!).
+; Replaces scalar x86 CPU muse_embed_tokens (255 ms @ 16K -> < 1 ms GPU).
 ; Auto-translates cleanly to gfx1151 (uses only standard RDNA4 ISA + bpermute).
 ;
 ; Geometry:
 ;   - 1 WG per token (grid_x = B * 256, block_x = 256 = 8 Wave32s/WG)
 ;   - D_MODEL = 6656 = 26 Q4_K superblocks x 256 elements
-;   - Wave w (0..7) == Q4_K sub-block j (0..7)!
+;   - Wave w (0..7) == Q4_K sub-block j (0..7)
 ;       * grp   = w >> 1 (0..3) -> qs[grp*32 .. grp*32+31]
 ;       * is_hi = w &  1 (0=lo nibble, 1=hi nibble)
 ;       * lane  = tid & 31 (0..31)
@@ -56,24 +56,24 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
 
     ; Per-lane geometry: wave_id = tid >> 5 (0..7), lane = tid & 31
-    R4_V_LSHRREV_B32_E32 1, R_IMM(5), 0             ; v1 = wave_id (0..7 = sub-block j!)
+    R4_V_LSHRREV_B32_E32 1, R_IMM(5), 0             ; v1 = wave_id (0..7 = sub-block j)
     R4_V_AND_B32_E32     2, R_IMM(31), 0            ; v2 = lane (0..31)
-    R4_V_READFIRSTLANE_B32 14, 1                    ; s14 = wave_id (0..7, uniform!)
+    R4_V_READFIRSTLANE_B32 14, 1                    ; s14 = wave_id (0..7, uniform)
 
-    ; v3 = qs_voff = 16 + (wave_id >> 1)*32 + (lane & ~3) (4B-aligned coalesced load!)
+    ; v3 = qs_voff = 16 + (wave_id >> 1)*32 + (lane & ~3) (4B-aligned coalesced load)
     R4_S_LSHR_B32        15, 14, R_IMM(1)           ; grp (0..3)
     R4_S_LSHL_B32        15, 15, R_IMM(5)           ; grp * 32
     R4_S_ADD_CO_U32      15, 15, R_IMM(16)          ; 16 + grp * 32
     R4_S_MOV_B32_LIT     24, 0xFFFFFFFC
     R4_V_AND_B32_E32     3, 24, 2                   ; lane & ~3
-    R4_V_ADD_NC_U32_E32  3, 15, 3                   ; v3 = qs_voff!
+    R4_V_ADD_NC_U32_E32  3, 15, 3                   ; v3 = qs_voff
 
     ; v4 = bit_shift = (lane & 3)*8 + (wave_id & 1)*4 (0,4,8,12,16,20,24,28)
     R4_V_AND_B32_E32     4, R_IMM(3), 2
     R4_V_LSHLREV_B32_E32 4, R_IMM(3), 4
     R4_S_AND_B32         15, 14, R_IMM(1)           ; is_hi (0 or 1)
     R4_S_LSHL_B32        15, 15, R_IMM(2)           ; is_hi * 4
-    R4_V_ADD_NC_U32_E32  4, 15, 4                   ; v4 = bit_shift!
+    R4_V_ADD_NC_U32_E32  4, 15, 4                   ; v4 = bit_shift
 
     ; s15 = byte_shift_sm = (wave_id & 3) * 8 (0, 8, 16, 24)
     R4_S_AND_B32         15, 14, R_IMM(3)
@@ -152,7 +152,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      13, R_IMM(26)
     R4_S_CBRANCH_SCC1    .sb_lp
 
-    ; Raw embed (do_norm == 0): done!
+    ; Raw embed (do_norm == 0): done
     R4_S_CMP_EQ_U32      10, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done
 
@@ -189,7 +189,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_LIT     6, 0x391D89D9, 6           ; ss / 6656.0f
     R4_S_MOV_B32_LIT     20, 0x3727C5AC             ; 1e-5f
     R4_V_ADD_F32_E32     6, 20, 6
-    R4_V_RSQ_F32_E32     6, R_VSRC(6)               ; v6 = rstd!
+    R4_V_RSQ_F32_E32     6, R_VSRC(6)               ; v6 = rstd
 
     ; Scale LDS[0..26620] by rstd and write coalesced F32 to dst_ptr
     R4_V_LSHLREV_B32_E32 5, R_IMM(2), 0

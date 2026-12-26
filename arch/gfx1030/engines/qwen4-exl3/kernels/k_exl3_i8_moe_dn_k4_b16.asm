@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_i8_moe_dn_k4_b16.asm - RDNA4 (gfx1201) Single-Read
 ; Deduplicated MoE Down-Reduce (EXL3-INT8 K=4, B=1..16 Full-WMMA,
-; mul24 = 0x00DCD12D, v_wmma_i32_16x16x16_iu8, Split-U, all 16 WMMA rows live!)
+; mul24 = 0x00DCD12D, v_wmma_i32_16x16x16_iu8, Split-U, all 16 WMMA rows live)
 ;
 ; Kernarg (96B, identical ABI to k_exl3_i8_moe_dn_k4_b8.asm):
 ;   +0x00: u64 out_f32           (f32[split_u, 16, 2048], split stride 131072B)
@@ -20,7 +20,7 @@
 ; Launch: block_x = 256, grid_x = (16 * split_u) * 256, lds_bytes = 8192
 ; VGPRs: 48 (v0..v47)
 ;   - Final output acc for tok=wave in v36..v39;
-;   - Final output acc for tok=wave+8 in v0, v2, v33, v35 (zero extra VGPRs!)
+;   - Final output acc for tok=wave+8 in v0, v2, v33, v35 (zero extra VGPRs)
 ; ============================================================================
 bits 64
 %include "rdna2_gfx1030.inc"
@@ -29,7 +29,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 96, 8192, 48, 0, 0x80
 times (256 - 64) db 0
 
-; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead!
+; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead
 ; Uses: s24 = 0x00DCD12D, s42 = 515, s46 = 0x00000400, s47 = 0x05040100, s51 = 0xFFFF
 %macro DECODE_K4_HEAD 2             ; v_w0, v_w1
     R4_V_ALIGNBIT_B32    28, R_VSRC(%1), R_VSRC(%2), R_IMM(12)
@@ -184,7 +184,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     4,  R_IMM(31), 4
     R4_V_LSHLREV_B32_E32 4,  R_IMM(2), 4            ; v4 = ((lane + 31) & 31) * 4
 
-    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live!)
+    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live)
     R4_V_AND_B32_E32     5,  R_IMM(15), 1
     R4_V_LSHLREV_B32_E32 5,  R_IMM(4), 5
     R4_V_LSHRREV_B32_E32 28, R_IMM(4), 1
@@ -225,7 +225,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     45, 0x2B8CBCCC             ; 1e-12f
     R4_S_MOV_B32_LIT     46, 0x00000400             ; perm0
     R4_S_MOV_B32_LIT     47, 0x05040100             ; perm1
-    R4_S_MOV_B32_LIT     48, 256                    ; LDS kt_sub stride (256B for B=16!)
+    R4_S_MOV_B32_LIT     48, 256                    ; LDS kt_sub stride (256B for B=16)
     R4_S_MOV_B32_LIT     49, 0x80000000             ; FP32 sign bit mask
     R4_S_MOV_B32_LIT     50, 4096                   ; LDS double-buffer flip mask
     R4_S_MOV_B32_LIT     51, 0xFFFF                 ; 16-bit mask for st7
@@ -504,7 +504,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .u_barrier
 
-    ; Load svh_fp16 ONCE for both tok = w and tok = w + 8!
+    ; Load svh_fp16 ONCE for both tok = w and tok = w + 8
     R4_S_LOAD_B64        4,  0, 24                  ; dn_svh_base
     R4_S_LOAD_B64        10, 0, 40                  ; topk_w
     R4_S_WAIT_KMCNT      0

@@ -11,23 +11,23 @@
 ;     lanes 0..15 hold final FP32 columns [tile*16 .. tile*16+15] in v16):
 ;     * Gate tiles (tile 160..287, 128 WGs, 32 Gate heads):
 ;         Convert/write BF16 gate directly to atom_gate_bf16_out (and legacy
-;         FP32 attn_gate_out when s65==0) right in the GEMM epilogue!
-;         ZERO staging writes, ZERO atomics, ZERO gate round-trip traffic!
+;         FP32 attn_gate_out when s65==0) right in the GEMM epilogue
+;         zero staging writes, zero atomics, zero gate round-trip traffic
 ;     * Q/K/V tiles (tile 0..159, 160 WGs = 40 heads x 4 N16 tiles/head):
 ;         - Head mapping: head = tile >> 2:
 ;             0..31  -> Q heads (q_h = head)
 ;             32..35 -> K heads (kv_h = head - 32)
 ;             36..39 -> V heads (kv_h = head - 36)
 ;         - Per-(row, head) arrival counters: head_done[tok * 40 + head]
-;           (320 dwords = 1280 B, zeroed once at init, self-resetting!).
-;           Per-wave counters require ZERO extra WG barriers, so waves s3 >= M
-;           can exit immediately with zero barrier-divergence risk!
+;           (320 dwords = 1280 B, zeroed once at init, self-resetting).
+;           Per-wave counters require zero extra WG barriers, so waves s3 >= M
+;           can exit immediately with zero barrier-divergence risk
 ;         - Exact gfx1250 release/acquire protocol (matching d1_ck77_batched.asm):
 ;             1. Store 16 F32 columns to qkvg_stage with SCOPE_DEV
 ;             2. s_wait_storecnt 0
 ;             3. Lane 0: global_atomic_add_u32_rtn(+1, SCOPE_DEV) on head_done[tok*40+head]
 ;             4. s_wait_loadcnt 0, restore full 32-lane EXEC
-;             5. If old < 3: s_endpgm immediately (ZERO SPINNING!)
+;             5. If old < 3: s_endpgm immediately (zero spinning)
 ;             6. Last arriver (old == 3):
 ;                  - Lane 0 self-reset head_done[tok*40+head] = 0 (SCOPE_DEV) + s_wait_storecnt 0
 ;                  - Restore full 32-lane EXEC
@@ -35,7 +35,7 @@
 ;                  - Load all 64 F32 elements (v2=d[0..31], v3=d[32..63]) via SCOPE_DEV
 ;                  - Run exact bit-identical QK-RMSNorm + RoPE/NoPE + FP8 Q /
 ;                    canonical Plasm 16-tok FP8 KV (+ F32 scale) +
-;                    ATOM 256-tok T3b-i Preshuffled FP8 KV (SWA ring or Full)!
+;                    ATOM 256-tok T3b-i Preshuffled FP8 KV (SWA ring or Full)
 ;
 ; Kernarg (160 B = 0xA0, 16B aligned):
 ;   +0x00: u64 qkvg_stage         (f32[M, 4608] Q/K/V staging; Gate cols never touched)
@@ -328,7 +328,7 @@ d3_entry:
     R4_S_MOV_B32 S_EXEC_LO,25
     R4_S_WAIT_DSCNT 0
     R4_S_BARRIER
-    ; No further s_barrier anywhere after this point: waves s3 >= M exit safely!
+    ; No further s_barrier anywhere after this point: waves s3 >= M exit safely
     R4_S_CMP_GE_U32 3,10
     R4_S_CBRANCH_SCC1 .exit
     R4_V_CMP_GT_U32_E32 R_IMM(16),0
@@ -352,8 +352,8 @@ d3_entry:
 
     ; ========================================================================
     ; PART 2: FUSED EPILOGUE (v16[0..15] = exact final FP32 for row tok=s3)
-    ;   - tile >= 160 -> DIRECT GATE EPILOGUE (0 staging, 0 atomics!)
-    ;   - tile <  160 -> Q/K/V PUBLISH + ZERO-SPIN LAST-ARRIVER KV WRITER
+    ;   - tile >= 160 -> DIRECT GATE EPILOGUE (0 staging, 0 atomics)
+    ;   - tile <  160 -> Q/K/V PUBLISH + zero-spin last-ARRIVER KV WRITER
     ; ========================================================================
     R4_S_MOV_B32_LIT     27, 160
     R4_S_CMP_GE_U32      2, 27
@@ -406,8 +406,8 @@ d3_entry:
     R4_S_ENDPGM
 
     ; ------------------------------------------------------------------------
-    ; PATH B: Q/K/V PUBLISH + ZERO-SPIN LAST-ARRIVER (tiles 0..159, heads 0..39)
-    ;   Exact d1_ck77_batched.asm:394-421 release/acquire protocol!
+    ; PATH B: Q/K/V PUBLISH + zero-spin last-ARRIVER (tiles 0..159, heads 0..39)
+    ;   Exact d1_ck77_batched.asm:394-421 release/acquire protocol
     ; ------------------------------------------------------------------------
 .qkv_publish:
     R4_S_LOAD_B128       28, 0, 0x30                ; s[28:29]=head_done, s30=max_pages_req, s31=qk_scale
@@ -423,7 +423,7 @@ d3_entry:
     ; Lane 0 atomic arrival on head_done[tok * 40 + head]
     R4_V_MOV_B32_E32     6, 27                      ; v6 = counter byte offset
     R4_V_MOV_B32_E32     7, R_IMM(1)                ; v7 = 1
-    R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)        ; Lane 0 ONLY
+    R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)        ; Lane 0 only
     G1250_GLOBAL_ATOMIC_ADD_U32_RTN_DEV 8, 6, 7, 28, 0
     R4_S_WAIT_LOADCNT    0
     R4_S_MOV_B32         S_EXEC_LO, 25              ; Restore full 32-lane EXEC (0xFFFFFFFF)
@@ -431,10 +431,10 @@ d3_entry:
 
     R4_S_CMP_EQ_U32      27, R_IMM(3)
     R4_S_CBRANCH_SCC1    .last_arriver
-    R4_S_ENDPGM                                     ; Non-last tiles exit immediately (ZERO SPIN!)
+    R4_S_ENDPGM                                     ; Non-last tiles exit immediately (zero spin)
 
 .last_arriver:
-    ; Self-reset head_done[tok * 40 + head] = 0 (race-free: all 4 tiles arrived!)
+    ; Self-reset head_done[tok * 40 + head] = 0 (race-free: all 4 tiles arrived)
     R4_V_MOV_B32_E32     7, R_IMM(0)
     R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)
     G1250_GLOBAL_STORE_B32_DEV 6, 7, 28, 0
@@ -497,7 +497,7 @@ d3_entry:
     R4_S_WAIT_KMCNT      0                          ; s56 = seq_pos, s57 = req_slot ready
     R4_S_WAIT_LOADCNT    0                          ; v2, v3 ready
 
-    ; V heads (head 36..39) skip QK-RMSNorm and RoPE!
+    ; V heads (head 36..39) skip QK-RMSNorm and RoPE
     R4_S_CMP_GE_U32      26, R_IMM(36)
     R4_S_CBRANCH_SCC1    .do_v_head
 
@@ -621,7 +621,7 @@ d3_entry:
     R4_S_ADD_CO_CI_U32   43, 43, R_IMM(0)
     R4_S_LOAD_B32        64, 42, 0                  ; s64 = phys16 (in flight)
 
-    ; Overlap amax reduction on (v2, v3) while phys16 load is in flight!
+    ; Overlap amax reduction on (v2, v3) while phys16 load is in flight
     R4_S_MOV_B32_LIT     67, 0x7FFFFFFF             ; abs mask
     R4_S_MOV_B32_LIT     68, 0x43DC0000             ; 440.0f (safe OCP E4M3 max)
     R4_S_MOV_B32_LIT     69, 0x3B14F209             ; 1.0f / 440.0f
@@ -656,7 +656,7 @@ d3_entry:
     G1250_V_CVT_PK_FP8_F32_LO 4, 12, 13
 
     ; Canonical decode of just-packed Plasm FP8 * exact stored F32 scale into v[2:3]:
-    ; guarantees 100% bit-identical ATOM KV bytes with k_v16_qkvg_rope_paged_kv_fp8_atom!
+    ; guarantees 100% bit-identical ATOM KV bytes with k_v16_qkvg_rope_paged_kv_fp8_atom
     G1250_V_CVT_PK_F32_FP8_LO 2, 4
     R4_V_MUL_F32_E32     2, R_VSRC(5), 2
     R4_V_MUL_F32_E32     3, R_VSRC(5), 3

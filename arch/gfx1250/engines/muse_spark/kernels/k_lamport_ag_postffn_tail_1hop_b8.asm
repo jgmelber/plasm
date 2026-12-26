@@ -2,18 +2,18 @@
 ; muse_spark/kernels/k_lamport_ag_postffn_tail_1hop_b8.asm
 ; 1-Hop Direct 7-Peer Lamport 5-in-1 Super-Fused Post-Expert Tail:
 ; Split-K Reduction (sk=8, post_expert_proj)
-; + 1-Hop Zero-Barrier 8-GPU Lamport B128 BF16 AllGather (1024 -> 8192, 1 RTT!)
+; + 1-Hop Zero-Barrier 8-GPU Lamport B128 BF16 AllGather (1024 -> 8192, 1 RTT)
 ; + Input-Scaled Zero-Centered post_ffn_norm (32B LDS 8-wave sum_sq)
 ; + res_gate_ffn (in-place x_hidden update)
 ; + Optional Next-Layer input_layernorm (zero-centered -> out_bf16)
 ; Target: gfx1250, Wave32 on 1-hop full-mesh UALINK+DPX
 ;
 ; Exact same 144B kernarg ABI and g_lamp_ag1024_inboxes layout as
-; k_lamport_ag_postffn_tail_b8.asm (ZERO extra VRAM, 100% bitwise parity!).
+; k_lamport_ag_postffn_tail_b8.asm (zero extra VRAM, 100% bitwise parity).
 ;
 ; Key Win vs 2-Level:
 ; - Eliminates the entire Phase 2 intra-package DPX forwarding hop & storecnt
-; barrier -> collapses 2 sequential SCOPE_SYS RTTs into 1 SINGLE RTT!
+; barrier -> collapses 2 sequential SCOPE_SYS RTTs into 1 SINGLE RTT
 ; - Total payload per GPU at B=8 is only 16 KiB (96 KiB UALINK + 16 KiB DPX),
 ; and Phase 3d clear traffic is identical (128 KiB).
 ;
@@ -84,7 +84,7 @@ bits 64
     R4_V_OR_B32_E32      %1, R_VSRC(%4), %6
 %endmacro
 
-; 1-Hop Spin-wait & unpack 1 AG chunk (NO DPX forwarding!)
+; 1-Hop Spin-wait & unpack 1 AG chunk (NO DPX forwarding)
 %macro G1250_AG_SPIN_CHUNK_1HOP 4       ; chunk_idx (0..3), vdst_base, vbuf_base, vaddr_reg
 .ag_spin_load_%1:
     G1250_GLOBAL_LOAD_B128_SYS %3, %4, 48, 0
@@ -272,7 +272,7 @@ times (256 - 64) db 0
 
 .sk_done:
     ; Load ALL 7 remote peer inbox pointers in bijective rotated order into s[32:45]
-    ; overlapped with BF16 packing ALU!
+    ; overlapped with BF16 packing ALU
     ; Order: twin, (r+2)&7, (r+4)&7, (r+6)&7, (twin+2)&7, (twin+4)&7, (twin+6)&7
     R4_S_MOV_B32_LIT     24, 0x50
     R4_S_ADD_CO_U32      46, 0, 24
@@ -325,7 +325,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B128_SYS in parallel!)
+    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B128_SYS in parallel)
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 32, 0        ; twin
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 34, 0        ; (r+2)&7
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 36, 0        ; (r+4)&7
@@ -336,7 +336,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 48, 0        ; self
 
     ; ========================================================================
-    ; Phase 2: Single-RTT Spin-Wait on OWN local inbox (NO DPX forwarding!)
+    ; Phase 2: Single-RTT Spin-Wait on OWN local inbox (NO DPX forwarding)
     ; ========================================================================
 .phase2:
     R4_S_WAIT_KMCNT      0
@@ -356,7 +356,7 @@ times (256 - 64) db 0
 
     R4_S_MOV_B32_LIT     51, 0x04000000
 
-    ; 1-Hop Parallel 4-Chunk Spin-Wait (ALL 4 B128_SYS loads in flight at once -> 1 WAIT_LOADCNT!)
+    ; 1-Hop Parallel 4-Chunk Spin-Wait (ALL 4 B128_SYS loads in flight at once -> 1 WAIT_LOADCNT)
 .ag_spin_all:
     G1250_GLOBAL_LOAD_B128_SYS 64, 24, 48, 0        ; Chunk 0: rank 0/1
     G1250_GLOBAL_LOAD_B128_SYS 68, 25, 48, 0        ; Chunk 1: rank 2/3

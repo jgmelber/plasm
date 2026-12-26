@@ -1,12 +1,12 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_pick_top4x64.asm - RDNA4 (gfx1201) Zero-Barrier
-; Parallel Top-256 Candidate Picker (64 lanes x local Top-4 = 256 candidates!)
+; Parallel Top-256 Candidate Picker (64 lanes x local Top-4 = 256 candidates)
 ;
-; 1 WG per token (grid_x = B * 64, block_x = 64, 24 VGPRs, 0 B LDS!):
-;   - ZERO LDS, ZERO barriers, ONE single pass over partials_val[t * n_chunks]!
+; 1 WG per token (grid_x = B * 64, block_x = 64, 24 VGPRs, 0 B LDS):
+;   - zero LDS, zero barriers, ONE single pass over partials_val[t * n_chunks]
 ;   - Each of 64 lanes scans its strided slice (idx = tid, tid+64, ..., < n_chunks),
 ;     maintaining its local top-4 (val, row_id) in 8 VGPRs, then writes
-;     hot_rows[t * 256 + tid*4 + 0..3] (256 candidate rows/token) in < 3 us!
+;     hot_rows[t * 256 + tid*4 + 0..3] (256 candidate rows/token) in < 3 us
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 partials_val  (f32[B * n_chunks])

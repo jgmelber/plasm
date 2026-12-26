@@ -2,7 +2,7 @@
 ; serving/http_epoll.asm
 ; Serving RFC Phase 5: Zero-Libc x86-64 Raw Linux Syscall TCP + epoll Layer
 ;
-; ZERO undefined libc symbols (`nm -u http_epoll.o` is completely empty).
+; zero undefined libc symbols (`nm -u http_epoll.o` is completely empty).
 ; All socket/bind/listen/accept4/epoll_create1/epoll_ctl/epoll_wait/read/write/
 ; close/shutdown/getsockname/connect calls invoke the Linux x86-64 syscall ABI directly.
 ; ============================================================================

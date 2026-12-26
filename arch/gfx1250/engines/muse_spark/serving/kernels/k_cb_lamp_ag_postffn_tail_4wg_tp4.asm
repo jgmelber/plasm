@@ -4,9 +4,9 @@
 ;   Fused Deterministic Split-K Reduction of local 2048-col slice (sk >= 1)
 ;     - Optimized split_k == 8 burst: all 8 partials issued in ONE burst
 ;       (16 x B128 loads, 1 x s_wait_loadcnt) with separate partial VGPRs
-;       and EXACT sequential s=0..7 FP32 accumulation order!
+;       and EXACT sequential s=0..7 FP32 accumulation order
 ;     - Bit-exact generic fallback preserved for split_k == 1 and sk != 8.
-;   + 1-Hop Direct 4-Rank (3 Peers + Self) Lamport B128_SYS Push (4x XGMI BW!)
+;   + 1-Hop Direct 4-Rank (3 Peers + Self) Lamport B128_SYS Push (4x XGMI BW)
 ;   + 1-Hop Single-Rank Poll + Self-Clear (with next_inorm_w prefetch overlapped)
 ;   + post_ffn_norm (ZC_INSCALED, 32B LDS + 4-WG L2 Lamport sum_sq exchange)
 ;   + ffn_res_gate (in-place x_hidden update)
@@ -14,12 +14,12 @@
 ;     (skipped on final layer when next_inorm_w == 0)
 ;
 ; Target: gfx1250, Wave32, block_x=256 (8 waves/WG), lds=32 B, vgprs=80
-; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs!)
+; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs)
 ;         tgid = m * 4 + q  (m = token 0..M-1, q = quarter/rank 0..3)
 ;         Phase 1 (tid < 64): reduces local cols [q*512 .. q*512+511] (8 elems/thread)
 ;                             and pushes B128_SYS to ag_inbox[0..3][slot][my_rank][m*4096 + q*1024 + tid*16]
 ;         Phase 2 (all 256):  polls rank q's 2048 cols from ag_inbox[my_rank][slot][q][m*4096 + tid*16]
-;                             and runs post_ffn_norm + ffn_res_gate + opt next_inorm!
+;                             and runs post_ffn_norm + ffn_res_gate + opt next_inorm
 ;
 ; Kernarg (176B, 16B-aligned):
 ; +0x00..+0x1F: u64 ag_inbox[0..3] (cb_lamp_ag[0..3])
@@ -212,7 +212,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 10, R_IMM(4), 0            ; v10 = tid * 16 (BF16 byte offset)
     R4_V_LSHLREV_B32_E32 11, R_IMM(5), 0            ; v11 = tid * 32 (F32 byte offset)
 
-    ; --- Step 1 (Waves 0..1 ONLY: tid < 64): Reduce & Push quarter q of local 2048 cols to ALL 4 ranks! ---
+    ; --- Step 1 (Waves 0..1 only: tid < 64): Reduce & Push quarter q of local 2048 cols to ALL 4 ranks ---
     ; Local slice: m * 2048 + q * 512 (BF16: m*4096 + q*1024; F32: m*8192 + q*2048)
     R4_S_CMP_LT_U32      42, R_IMM(2)
     R4_S_CBRANCH_SCC0    .p1_done
@@ -239,7 +239,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p1_push
 
 .p1_sk8:
-    ; Fast path: split_k == 8 -> single 8-partial burst (16 x B128 loads, 1 x s_wait_loadcnt)!
+    ; Fast path: split_k == 8 -> single 8-partial burst (16 x B128 loads, 1 x s_wait_loadcnt)
     ; Separate VGPR blocks per split (all 4-VGPR aligned, max_v = v75 <= 80):
     ;   s0: v[20:27]  s1: v[12:19]  s2: v[28:35]  s3: v[36:43]
     ;   s4: v[44:51]  s5: v[52:59]  s6: v[60:67]  s7: v[68:75]
@@ -335,7 +335,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      58, 58, 26
     R4_S_ADD_CO_U32      58, 58, 52
     R4_V_ADD_NC_U32_E32  12, 58, 10
-    ; Push to ALL 4 ranks (3 peers + self) so Phase 2 polls uniformly!
+    ; Push to ALL 4 ranks (3 peers + self) so Phase 2 polls uniformly
     G1250_GLOBAL_STORE_B128_SYS 12, 16, 44, 0
     G1250_GLOBAL_STORE_B128_SYS 12, 16, 46, 0
     G1250_GLOBAL_STORE_B128_SYS 12, 16, 48, 0
@@ -361,10 +361,10 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     34, 0x3A83126F             ; 0.001f
     R4_S_MOV_B32_LIT     35, 0x80000000
     R4_S_MOV_B32_LIT     36, 0x7FFFFFFF
-    R4_S_OR_B32          55, 16, 17                 ; s55 = has_next_inorm (before ptr advance!)
+    R4_S_OR_B32          55, 16, 17                 ; s55 = has_next_inorm (before ptr advance)
 
     ; Full-slot clear of idle clr_ssq_off (all 64 tokens x 32 B = 2048 B) by WG 0 (tid 0..127)
-    ; Issued after Phase 1 push so WG 0 never delays XGMI injection; drained by final s_wait_storecnt 0!
+    ; Issued after Phase 1 push so WG 0 never delays XGMI injection; drained by final s_wait_storecnt 0
     R4_S_CMP_EQ_U32      2, R_IMM(0)
     R4_S_CBRANCH_SCC0    .clr_ssq_done
     R4_V_LSHRREV_B32_E32 48, R_IMM(7), 0
@@ -400,7 +400,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         5, 51
 .ag_own_ok:
 
-    ; Advance Phase 2 pointers for quarter q (= rank q's 2048-dim slice!)
+    ; Advance Phase 2 pointers for quarter q (= rank q's 2048-dim slice)
     R4_S_LSHL_B32        54, 41, R_IMM(12)          ; q * 4096
     R4_S_LSHL_B32        52, 40, R_IMM(14)          ; m * 16384
     R4_S_ADD_CO_U32      52, 52, 54                 ; bf16_q_off
@@ -417,7 +417,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      16, 16, 54                 ; next_inorm_w
     R4_S_ADD_CO_CI_U32   17, 17, R_IMM(0)
 
-    ; Prefetch x_hidden, post_ffn_w, res_gate_w (+ optional next_inorm_w -> v[64:67]) while XGMI push is in flight!
+    ; Prefetch x_hidden, post_ffn_w, res_gate_w (+ optional next_inorm_w -> v[64:67]) while XGMI push is in flight
     R4_GLOBAL_LOAD_B128  28, 11, 8,  0              ; x_hidden[0..3]
     R4_GLOBAL_LOAD_B128  32, 11, 8,  16             ; x_hidden[4..7]
     R4_GLOBAL_LOAD_B128  36, 10, 12, 0              ; post_ffn_w[0..7]
@@ -427,7 +427,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  64, 10, 16, 0              ; next_inorm_w[0..7] -> v[64:67]
 .skip_pref_next:
 
-    ; --- Step 2: Poll rank q's 2048-col slice from own_ag_inbox[slot][q][m*4096 + tid*16] + Self-Clear! ---
+    ; --- Step 2: Poll rank q's 2048-col slice from own_ag_inbox[slot][q][m*4096 + tid*16] + Self-Clear ---
     R4_S_LSHL_B32        58, 41, R_IMM(24)          ; q << 24
     R4_S_ADD_CO_U32      58, 58, 26                 ; + ag_slot_off
     R4_S_LSHL_B32        59, 40, R_IMM(12)          ; + m * 4096
@@ -527,8 +527,8 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      55, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done
 
-    ; --- Step 5: Optional next-layer input_layernorm (ZC, 4-WG L2 ssq exchange!) -> out_bf16 ---
-    ; next_inorm_w already prefetched into v[64:67] and drained by .ag_spin s_wait_loadcnt 0!
+    ; --- Step 5: Optional next-layer input_layernorm (ZC, 4-WG L2 ssq exchange) -> out_bf16 ---
+    ; next_inorm_w already prefetched into v[64:67] and drained by .ag_spin s_wait_loadcnt 0
     EXCHANGE_4WG_SSQ     16, 0
     R4_V_MUL_F32_E32     5, 32, 4
     R4_V_ADD_F32_E32     5, 23, 5                   ; + eps_next

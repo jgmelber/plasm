@@ -41,7 +41,7 @@ default rel
 
 %define PF_MAX_GPUS             8
 %define PF_MAX_CHUNK            4096
-%define PF_MAX_TILES            768             ; covers M=4096 EP8 (avg 256 tiles/GPU, 3x skew headroom!)
+%define PF_MAX_TILES            768             ; covers M=4096 EP8 (avg 256 tiles/GPU, 3x skew headroom)
 %define PF_MAX_PAGES            640             ; 640 * 16 = 10240 tokens
 %define PF_KA_POOL_SZ           4194304         ; 4 MiB/GPU VRAM kernarg ring
 %define KFD_ALLOC_VRAM_EXEC     (KFD_ALLOC_VRAM_PUBLIC | KFD_MEM_EXECUTABLE)
@@ -315,7 +315,7 @@ pf_build_path:
     ret
 
 ; pf_load_bin_all_gpus(edi = pkid, rsi = path) -> eax (0 ok, <0 err)
-; Loads binary into all active GPUs with +4096 B executable guard padding!
+; Loads binary into all active GPUs with +4096 B executable guard padding
 pf_load_bin_all_gpus:
     push    rbx
     push    rbp
@@ -349,7 +349,7 @@ pf_load_bin_all_gpus:
     cmp     r15, 256
     jb      .close_err
 
-    ; Alloc size = (file_size + 4095) & ~4095 + 4096 (hardware-safe guard padding!)
+    ; Alloc size = (file_size + 4095) & ~4095 + 4096 (hardware-safe guard padding)
     lea     rbp, [r15 + 8191]
     and     rbp, -4096
 
@@ -712,7 +712,7 @@ pf_lazy_init:
     ret
 
 ; ============================================================================
-; Device-side XGMI Barrier across all 8 GPUs (ZERO host sync!)
+; Device-side XGMI Barrier across all 8 GPUs (zero host sync)
 ; ============================================================================
 pf_xgmi_barrier_all:
     push    rbx
@@ -935,7 +935,7 @@ pf_allgather_col:
     mov     dword [rax + 0x54], 0
     mov     qword [rax + 0x58], 0
 
-    ; grid_x = 8 * M * 128 = M << 10 (both mode 512 and 2x-unrolled mode 1024 use 1 WG/row/peer!)
+    ; grid_x = 8 * M * 128 = M << 10 (both mode 512 and 2x-unrolled mode 1024 use 1 WG/row/peer)
     mov     ecx, r12d
     shl     ecx, 10
     mov     edi, ebx
@@ -987,7 +987,7 @@ pf_run_chunk:
     mov     [rsp + 12], edx
     mov     [rsp + 16], ecx
 
-    ; [P2 / G1] Compute overlap of [prefix_len, prefix_len + chunk_m) with last 2048 prompt tokens!
+    ; [P2 / G1] Compute overlap of [prefix_len, prefix_len + chunk_m) with last 2048 prompt tokens
     mov     dword [pf_cur_cap_n], 0
     mov     dword [pf_cur_cap_row0], 0
     mov     dword [pf_cur_cap_pos], 0
@@ -1032,7 +1032,7 @@ pf_run_chunk:
     mov     [rsp + 52], ecx         ; number of row tiles
 
     ; num_slots = min(PF_MAX_TILES, (chunk_m >= 256) ? ((chunk_m >> 3) + 64) : (((chunk_m * 8 + 15) >> 4) + 32))
-    ; For M=1024 with EP8 (avg ~80 tiles/GPU), 192 tiles gives skew headroom with fewer dead WGs!
+    ; For M=1024 with EP8 (avg ~80 tiles/GPU), 192 tiles gives skew headroom with fewer dead WGs
     cmp     edx, 256
     jl      .ns_small
     mov     eax, edx
@@ -1248,7 +1248,7 @@ pf_run_chunk:
     or      ecx, (1 << 16)          ; B = chunk_m, sk = 1
     mov     [rax + 0x3C], ecx
 
-    ; grid_x = chunk_m * 64 * 32 (O(1) bit-shift decomposition!)
+    ; grid_x = chunk_m * 64 * 32 (O(1) bit-shift decomposition)
     mov     ecx, [rsp + 12]
     shl     ecx, 11
     mov     edi, ebx
@@ -1258,7 +1258,7 @@ pf_run_chunk:
     xor     r9d, r9d
     call    kfd_mgpu_enqueue
 
-    ; A4. k_gqa_chunked_prefill_wmma_bf16 (identity block_table -> direct linear KV!)
+    ; A4. k_gqa_chunked_prefill_wmma_bf16 (identity block_table -> direct linear KV)
     mov     edi, ebx
     mov     esi, PK_GQA_PREFILL
     call    pf_get_kern
@@ -2176,7 +2176,7 @@ pf_run_chunk:
 .chk_taps:
     ; D5. [P2 / G1] If DFlash2 active & il in {1,16,30,44,59}:
     ;   (a) Capture all `pf_cur_cap_n` rows overlapping last <=2048 prompt tokens into df_taps_bf16
-    ;   (b) If last chunk, also copy exact `n_tail` rows into df_get_taps_ctx(g) for df_draft_b8!
+    ;   (b) If last chunk, also copy exact `n_tail` rows into df_get_taps_ctx(g) for df_draft_b8
     cmp     qword [g_dflash2_dir], 0
     je      .next_layer
     cmp     dword [pf_cur_cap_n], 0
@@ -2228,7 +2228,7 @@ pf_run_chunk:
     jmp     .tap_pack_g
 
 .tap_chk_tail:
-    ; (b) If last chunk, copy exact n_tail rows into df_get_taps_ctx(g) matching df_draft_b8's n_new!
+    ; (b) If last chunk, copy exact n_tail rows into df_get_taps_ctx(g) matching df_draft_b8's n_new
     cmp     dword [rsp + 16], 0
     je      .next_layer
     mov     eax, [pf_df_total_end]
@@ -2243,7 +2243,7 @@ pf_run_chunk:
     mov     eax, 8
 .nt_c1:
     test    eax, eax
-    jle     .next_layer             ; n_new == 0 -> df_draft_b8 won't read taps_ctx; ring already filled!
+    jle     .next_layer             ; n_new == 0 -> df_draft_b8 won't read taps_ctx; ring already filled
     mov     r12d, eax
     cmp     r12d, [rsp + 12]
     jle     .nt_ok
@@ -2318,17 +2318,17 @@ pf_run_chunk:
     jmp     .layer_lp
 
 .final_stage:
-    ; [P2 / G1] Commit captured <=2048 prompt rows into c=1 DFlash2 5-layer K/V ring!
+    ; [P2 / G1] Commit captured <=2048 prompt rows into c=1 DFlash2 5-layer K/V ring
     cmp     dword [pf_cur_cap_n], 0
     jle     .after_df_ring
     call    pf_commit_df_ring
 .after_df_ring:
-    ; If NOT last chunk, just kick & sync and return 0!
+    ; If NOT last chunk, just kick & sync and return 0
     cmp     dword [rsp + 16], 0
     je      .kick_only
 
     ; Last chunk: run final_norm + lm_head + softcap_argmax on LAST token (m = chunk_m - 1)
-    ; Writes logits into muse_serve_get_logits_local(g) so FSM mode works identically!
+    ; Writes logits into muse_serve_get_logits_local(g) so FSM mode works identically
     mov     r12d, [rsp + 12]
     dec     r12d
     shl     r12, 15                 ; (chunk_m - 1) * 32768 byte offset
@@ -2492,8 +2492,8 @@ pf_run_chunk:
 ; ============================================================================
 ; Internal: pf_commit_df_ring()
 ;   Populates the c=1 DFlash2 5-layer K/V ring (DFlashLayer.k_ring / v_ring)
-;   from ws[g].df_taps_bf16[0..pf_cur_cap_n-1] in <=2 batched sub-chunks of 1024!
-;   Uses ONLY x_norm, x_bf16, qkvg_out, pf_p2p_a/b (leaves x_hidden untouched!).
+;   from ws[g].df_taps_bf16[0..pf_cur_cap_n-1] in <=2 batched sub-chunks of 1024
+;   Uses only x_norm, x_bf16, qkvg_out, pf_p2p_a/b (leaves x_hidden untouched).
 ; ============================================================================
 pf_commit_df_ring:
     push    rbx
@@ -2526,7 +2526,7 @@ pf_commit_df_ring:
     jge     .dfr_meta_done
     mov     [r8 + rcx*4], ecx
     lea     eax, [r13d + ecx]
-    mov     qword [r9 + rcx*8], rax ; zero-extended u32 -> lo32=seq_pos, hi32=0!
+    mov     qword [r9 + rcx*8], rax ; zero-extended u32 -> lo32=seq_pos, hi32=0
     inc     ecx
     jmp     .dfr_meta_lp
 .dfr_meta_done:
@@ -2724,7 +2724,7 @@ pf_commit_df_ring:
     mov     r9d, 55296
     call    kfd_mgpu_enqueue
 
-    ; k_cb_df_qkv_rope_ring (mode=0, n_q=0, n_kv=1, ring_stride=0) -> DFlashLayer.k_ring/v_ring!
+    ; k_cb_df_qkv_rope_ring (mode=0, n_q=0, n_kv=1, ring_stride=0) -> DFlashLayer.k_ring/v_ring
     mov     edi, ebx
     mov     esi, PK_DF_QKV_ROPE_RING
     call    pf_get_kern

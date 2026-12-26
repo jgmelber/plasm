@@ -2,7 +2,7 @@
 ; qwen4-dflash2/kernels/k_df_topk16_s2.asm - RDNA4 (gfx1201) Top-16 Stage 2
 ;
 ; Reduces 64 * 16 = 1024 partial (val, idx) pairs per row -> exact top-16
-; (out_val[row, 0..15], out_idx[row, 0..15]) for R rows (e.g. R=7) in ONE dispatch!
+; (out_val[row, 0..15], out_idx[row, 0..15]) for R rows (e.g. R=7) in ONE dispatch
 ;
 ; LDS layout (10240 bytes):
 ;   +0x0000: pool_val[1024]  (4096 B)

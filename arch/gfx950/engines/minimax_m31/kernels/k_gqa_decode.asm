@@ -1,7 +1,7 @@
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_gqa_decode.asm - CDNA4 Wave64 GQA Decode (head_dim=128)
 ;
-; Native Wave64: 1 Wave64 per Q head, each lane l (0..63) owns 2 dims (2*l, 2*l+1)!
+; Native Wave64: 1 Wave64 per Q head, each lane l (0..63) owns 2 dims (2*l, 2*l+1)
 ; Kernarg (48B, identical to gfx1250):
 ;   +0x00 out_ptr, +0x08 q_ptr, +0x10 kv_cache_k, +0x18 kv_cache_v,
 ;   +0x20 pos, +0x24 n_q, +0x28 n_kv
@@ -35,7 +35,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32_LIT     20, 0x3DB504F3             ; 1/sqrt(128)
 
     C4_V_LSHLREV_B32     1, R_IMM(3), 0             ; lane * 8 (DWORDX2)
-    C4_GLOBAL_LOAD_DWORDX2 2, 1, 6, 0, 0            ; v[2:3] = Q (even!)
+    C4_GLOBAL_LOAD_DWORDX2 2, 1, 6, 0, 0            ; v[2:3] = Q (even)
     C4_S_WAITCNT_VMCNT   0
 
     C4_V_MOV_B32         4, R_IMM(0)                ; o0

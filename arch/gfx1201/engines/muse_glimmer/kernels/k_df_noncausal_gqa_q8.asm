@@ -4,13 +4,13 @@
 
 ; ============================================================================
 ; muse_glimmer/kernels/k_df_noncausal_gqa_q8.asm
-; Cooperative 8-Wave LDS-Tiled DFlash-2 Non-Causal SWA-2048 GQA SDPA + Q8_1!
+; Cooperative 8-Wave LDS-Tiled DFlash-2 Non-Causal SWA-2048 GQA SDPA + Q8_1
 ;
 ; Eliminates 8x of the 64x KV read amplification + replaces scalar u16 loads
 ; with coalesced b32 loads into 8 KiB LDS (16 KV positions/tile, 8 waves/WG):
-;   - 64 WGs total for B=16: 8 KV heads x 8 row-pairs (1 WG/CU on R9700!)
+;   - 64 WGs total for B=16: 8 KV heads x 8 row-pairs (1 WG/CU on R9700)
 ;   - Each WG has 8 waves (block_x=256): 2 rows x 4 Q-heads sharing 1 KV head
-;   - 100% bit-exact FP32 dot/softmax/O math & 100% auto-translates to gfx1151!
+;   - 100% bit-exact FP32 dot/softmax/O math & 100% auto-translates to gfx1151
 ;
 ; Kernarg (72B): +0x00 out_q8, +0x08 Q_buf, +0x10 K_buf, +0x18 V_buf,
 ;   +0x20 K_cache, +0x28 V_cache (4 MiB/slot, 2048x8x128 fp16),
@@ -163,7 +163,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  25, 26, 31                 ; v25 = t_pos = t_blk + t_sub
     R4_V_AND_B32_E32     28, 25, 25                 ; ring_pos = t_pos & 2047
     R4_V_LSHLREV_B32_E32 28, R_IMM(11), 28          ; ring_pos * 2048
-    R4_V_ADD_NC_U32_E32  28, R_VSRC(28), 26         ; v28 = global byte offset!
+    R4_V_ADD_NC_U32_E32  28, R_VSRC(28), 26         ; v28 = global byte offset
 
     R4_V_CMP_GT_U32_E32  16, 25                     ; base_pos > t_pos?
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
@@ -189,7 +189,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Inner loop j = 0..15 (t = t_blk + j) from LDS!
+    ; Inner loop j = 0..15 (t = t_blk + j) from LDS
     R4_S_MOV_B32         29, R_IMM(0)               ; s29 = j (0..15)
     R4_V_MOV_B32_E32     25, R_VSRC(24)             ; v25 = running LDS read addr
     R4_S_MOV_B32_LIT     33, 256
@@ -273,7 +273,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      20, 18
     R4_S_CBRANCH_SCC0    .done
 
-    ; --- Loop 2: All B draft tokens [0..B-1] (F32 K_buf/V_buf, non-causal!) ---
+    ; --- Loop 2: All B draft tokens [0..B-1] (F32 K_buf/V_buf, non-causal) ---
     R4_S_MOV_B32         26, R_IMM(0)               ; d = 0..B-1
     R4_S_MOV_B32_LIT     27, 4096                   ; stride per token in K_buf/V_buf
 .dft_loop:
@@ -324,7 +324,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      26, 18
     R4_S_CBRANCH_SCC1    .dft_loop
 
-    ; Normalize O[0..3] /= l_sum and inline Q8_1 quantize! (use v29=lane, NOT v0!)
+    ; Normalize O[0..3] /= l_sum and inline Q8_1 quantize (use v29=lane, NOT v0)
     R4_V_RCP_F32_E32     19, R_VSRC(19)
     R4_S_LSHL_B32        23, 21, R_IMM(7)           ; h * 128
     R4_V_ADD_NC_U32_E32  6, 23, 29                  ; gid = h*128 + lane

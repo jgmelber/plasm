@@ -15,7 +15,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B64        16, 0, 32                  ; s[16:17]=out_q8 (0 if unused)
     R4_S_WAIT_KMCNT      0
 
-    ; Offset out, x by tgid * dim * 4; offset w by (tgid & 3) * dim * 4 (supports B=1 and B=4!)
+    ; Offset out, x by tgid * dim * 4; offset w by (tgid & 3) * dim * 4 (supports B=1 and B=4)
     R4_S_LSHL_B32        12, 10, R_IMM(2)
     R4_S_MUL_I32         19, 2, 12                  ; tgid * dim * 4
     R4_S_ADD_CO_U32      4, 4, 19
@@ -102,7 +102,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 8
     R4_GLOBAL_STORE_B32  3, 4, 4, 0
 
-    ; If out_q8 != 0, quantize Wave32 (val=v4, gid=v2) -> out_q8 (s[16:17])!
+    ; If out_q8 != 0, quantize Wave32 (val=v4, gid=v2) -> out_q8 (s[16:17])
     R4_S_CMP_EQ_U32      18, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_q8
     WAVE32_QUANT_Q8_1    4, 2, 16, 9, 20

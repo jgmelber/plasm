@@ -303,7 +303,7 @@ def test_grouped_moe_end_to_end_multi_expert_high_id(kfd):
     # 3 active experts:
     #   expert 0  -> rows [0, 6]          (count=2, pair_off=0)
     #   expert 11 -> rows [0, 2, 3, 5, 7] (count=5, pair_off=2)
-    #   expert 31 -> rows [2, 4, 7]       (count=3, pair_off=7)  <- high expert ID!
+    #   expert 31 -> rows [2, 4, 7]       (count=3, pair_off=7)  <- high expert ID
     #   row 1 has 0 local experts (tests fold early-skip on empty row)
     case_ids = np.array(
         [
@@ -425,7 +425,7 @@ def test_grouped_moe_end_to_end_multi_expert_high_id(kfd):
     dn_got_f32 = _bf16_to_f32(dn_got_u16[:total_pairs])
     np.testing.assert_allclose(dn_got_f32, _bf16_to_f32(_f32_to_bf16(dn_ref_from_gu)), rtol=1e-2, atol=2e-3)
 
-    # 5. Dispatch k_moe_fold on live dn_buf + live plan reverse map -> verify bit-exact fold & full pipeline!
+    # 5. Dispatch k_moe_fold on live dn_buf + live plan reverse map -> verify bit-exact fold & full pipeline
     kfd.dispatch(
         k_fold,
         struct.pack("<4Q", shared_buf.va, dn_buf.va, plan_buf.va, wts_buf.va),

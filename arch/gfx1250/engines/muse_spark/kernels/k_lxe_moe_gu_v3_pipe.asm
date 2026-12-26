@@ -3,7 +3,7 @@
 ; Zero-Stall Async w_table + Early TDM Issue + Compacted Active-Only Persistent
 ; + Full-K Scale Preload (SCALE_MODE=2) High-BW Grouped MoE MXFP4
 ; Gate+Up+SwiGLU + In-Epilogue OCP MXFP4 Quant Kernel
-; (GFX1250, ZERO Barriers, 100% identical 96B kernarg ABI!)
+; (GFX1250, zero Barriers, 100% identical 96B kernarg ABI)
 ;
 ; Compile-time parameters (-D...):
 ; WAVES_PER_WG : 1 (N_TILE=32), 2 (N_TILE=64, default), 4 (N_TILE=128)
@@ -113,7 +113,7 @@ bits 64
 %define TDM_W_D1_DW0        0x07100000
 %define TDM_WS_D1_DW0       0x00000000
 
-; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop!)
+; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop)
 ; s[72:79] = async w_table[slot, 0..7]
 ; s[80:87] = async w_table[slot, 8..15]
 %define S_ACT_LO            88
@@ -189,7 +189,7 @@ bits 64
     %define _WSG1    (WS_G_OFF + WS_SUBTILE_BYTES)
     %define _WSU1    (WS_U_OFF + WS_SUBTILE_BYTES)
 %else
-    ; SCALE_MODE == 2: v8 already points to Wgs[0, k_tile] in LDS!
+    ; SCALE_MODE == 2: v8 already points to Wgs[0, k_tile] in LDS
     %define _WSG0    0
     %define _WSU0    WS_PRE_MAT_BYTES
     %define _WSG1    WS_PRE_SUB_BYTES
@@ -278,7 +278,7 @@ bits 64
     ISSUE_TDM_WU         %1
 %endif
 %if SCALE_MODE == 2
-    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B!
+    R4_V_ADD_NC_U32_E32  8, R_IMM(8), 8             ; advance preloaded Ws LDS col by 8 B
 %endif
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 28
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 72, 36, 26, 72, 44, 35
@@ -311,7 +311,7 @@ GFX1250_KERNEL_DESC 256, 112, LDS_TOTAL_BYTES, VGPR_COUNT, 0, 0x80
 times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = task_id = tgid
-    ; Load all 96B kernargs ONCE at entry (zero duplicate stall on iter 0!)
+    ; Load all 96B kernargs ONCE at entry (zero duplicate stall on iter 0)
     R4_S_LOAD_B256       4,  0, 0
     R4_S_LOAD_B256       12, 0, 32
     R4_S_LOAD_B256       20, 0, 64
@@ -429,8 +429,8 @@ times (256 - 64) db 0
 .local_ok:
     R4_S_MOV_B32         92, 29                     ; s92 = slot for pipe flag
 
-    ; Fire ASYNC w_table load into s[72:79] (+ s[80:87] if M>8) with ZERO wait!
-    ; Completes during K-loop -> 0-cycle wait in epilogue!
+    ; Fire ASYNC w_table load into s[72:79] (+ s[80:87] if M>8) with zero wait
+    ; Completes during K-loop -> 0-cycle wait in epilogue
     R4_S_MOV_B32         S_WTAB_OFF, 27
     R4_S_CMP_EQ_U32      27, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wtab_async_done
@@ -576,7 +576,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         54, R_IMM(0)
     R4_S_MOV_B32         55, R_IMM(0)
 
-    ; Issue upfront Wgs + Wus preload IMMEDIATELY!
+    ; Issue upfront Wgs + Wus preload IMMEDIATELY
     R4_S_MOV_B32_LIT     65, WS_PRELOAD_OFF
     R4_S_ADD_CO_U32      37, 68, 65
     R4_S_MOV_B32_LIT     64, WS_PRE_MAT_BYTES
@@ -585,7 +585,7 @@ times (256 - 64) db 0
     G1250_TENSOR_LOAD_TO_LDS 60, 48, TDM_SCALE_FLAGS
 %endif
 
-    ; Per-lane A/As gmem offsets & W/Ws LDS offsets (overlapped with Wgs+Wus preload!)
+    ; Per-lane A/As gmem offsets & W/Ws LDS offsets (overlapped with Wgs+Wus preload)
     R4_S_SUB_CO_U32      67, 22, R_IMM(1)
     R4_V_MOV_B32_E32     9, 67
     R4_V_CMP_LT_U32_E32  67, 1
@@ -620,7 +620,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     28, 0x03010200
 
     ; ========================================================================
-    ; 2-Stage or 3-Stage TDM Async DMA K-Loop (issue TDM BEFORE zeroing accs!)
+    ; 2-Stage or 3-Stage TDM Async DMA K-Loop (issue TDM BEFORE zeroing accs)
     ; ========================================================================
     R4_S_LSHR_B32        27, 24, R_IMM(8)
     R4_S_CMP_EQ_U32      27, R_IMM(0)
@@ -652,7 +652,7 @@ times (256 - 64) db 0
     ISSUE_TDM_STAGE      0
     ISSUE_TDM_STAGE      1
     R4_S_SUB_CO_U32      27, 27, R_IMM(2)
-    ; Zero 32 F32 accumulators WHILE Stages 0 & 1 TDM are already in flight!
+    ; Zero 32 F32 accumulators WHILE Stages 0 & 1 TDM are already in flight
     %assign _r 48
     %rep 32
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -819,7 +819,7 @@ times (256 - 64) db 0
     %assign _i _i + 1
     %endrep
 
-    ; Build active-token bitmask in s20 from already-arrived s[72:79] (+ s[80:87])!
+    ; Build active-token bitmask in s20 from already-arrived s[72:79] (+ s[80:87])
     R4_S_CMP_EQ_U32      S_WTAB_OFF, R_IMM(0)
     R4_S_CBRANCH_SCC0    .build_act_mask
     R4_S_MOV_B32_LIT     20, 0xFFFFFFFF

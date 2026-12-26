@@ -2,9 +2,9 @@
 ; serving/kernels/k_cb_moe_norm_scatter_bf16.asm
 ; Fused Post-Expert ZC_INSCALED RMSNorm + Deterministic Weighted MoE Scatter
 ; -> BF16 P2P Output (Eliminates k_cb_rmsnorm_tiles_persist = -62 dispatches/step
-; and eliminates 2 full HBM4 round-trips of tile_dn_f32!)
+; and eliminates 2 full HBM4 round-trips of tile_dn_f32)
 ;
-; 100% BIT-EXACT with k_cb_rmsnorm_tiles_persist + k_cb_moe_scatter_bf16!
+; 100% BIT-EXACT with k_cb_rmsnorm_tiles_persist + k_cb_moe_scatter_bf16
 ; 1 WG = 1 token m (0..M-1), 256 threads/WG (8 Wave32s, 16 F32/lane = 4096).
 ;
 ; Kernarg (56B):
@@ -84,7 +84,7 @@ times (256 - 64) db 0
     %assign _a _a + 1
     %endrep
 
-    ; Check if this token has ANY local expert slots (skip w_bf16 load if none!)
+    ; Check if this token has ANY local expert slots (skip w_bf16 load if none)
     R4_S_MOV_B32         34, R_IMM(0)
     %assign _k 0
     %rep 8
@@ -174,7 +174,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     5, 15, 5
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
-    ; z_norm = z * inv_rms; acc += topk_w * z_norm (100% bit-exact!)
+    ; z_norm = z * inv_rms; acc += topk_w * z_norm (100% bit-exact)
     %assign _i 0
     %rep 16
     R4_V_MUL_F32_E32     (16 + _i), R_VSRC(16 + _i), 5

@@ -1905,7 +1905,7 @@ int dsv41_validate_no_nan_e8m0(const uint8_t *scales, size_t n) {
  *     with -EINVAL before touching dst_w or dst_s.
  *   - All-zero 32x32 block (max_mag == 0) emits 0x00 data + neutral scale 127.
  *   - Non-zero block: e = clamp(ceil_log2(amax / 448.0), -127, 127),
- *     scale = (uint8_t)(e + 127) in [0, 254] (NEVER 0xFF).
+ *     scale = (uint8_t)(e + 127) in [0, 254] (never 0xFF).
  * ---------------------------------------------------------------------------- */
 
 static int validate_bf16_finite(const uint16_t *src, size_t count) {

@@ -2,12 +2,12 @@
 ; muse_spark/dflash2/kernels/k_df_gemm_fp8_wmma_n128_tdm_sig.asm
 ; GFX1250 Native Hardware FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) + 3-Stage
 ; TDM Async DMA Wide-Tile (N_TILE=128, K_TILE=128 FP8 = 128 B/row) Split-K
-; GEMM Kernel (4-Wave/WG, 54 KiB LDS, 64 VGPRs, ZERO Barriers, ZERO Unpack!)
+; GEMM Kernel (4-Wave/WG, 54 KiB LDS, 64 VGPRs, zero Barriers, zero Unpack)
 ;
 ; Computes:
 ; partials[k_slice, row, col] = scale_B[col] * (A_fp8[row, K_slice] . B_fp8[col, K_slice])
 ;
-; HBM4 weight bandwidth reduction + WMMA K-throughput vs BF16!
+; HBM4 weight bandwidth reduction + WMMA K-throughput vs BF16
 ;
 ; Kernarg (64B):
 ; +0x00: u64 C_out (f32[split_k, M, N] partials; or f32[M, N] when split_k=1)
@@ -78,7 +78,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=128 FP8 stage %1 from LDS (2x K=64 native FP8 WMMAs per subtile!)
+; Consume 1 K_TILE=128 FP8 stage %1 from LDS (2x K=64 native FP8 WMMAs per subtile)
 %macro CONSUME_TDM_STAGE 1
     R4_V_ADD_NC_U32_E32  6, (48 + (%1)), 4
 
@@ -183,7 +183,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      4, 4, 20
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
 
-    ; Row stride for BOTH A_fp8 and B_fp8 = K bytes (s12)!
+    ; Row stride for BOTH A_fp8 and B_fp8 = K bytes (s12)
     R4_S_LSHR_B32        23, 12, R_IMM(7)           ; K / 128
     R4_S_LSHR_B32        23, 23, 26                 ; s23 = n_ktiles per slice
     R4_S_MUL_I32         24, 28, 23                 ; k_start_tile
@@ -228,7 +228,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         46, R_IMM(0)
     R4_S_MOV_B32         47, R_IMM(0)
 
-    ; Per-lane A_fp8 gmem offset and B_fp8 LDS offset (32 B/lane for K=64 FP8!)
+    ; Per-lane A_fp8 gmem offset and B_fp8 LDS offset (32 B/lane for K=64 FP8)
     R4_S_SUB_CO_U32      51, 10, 17
     R4_S_SUB_CO_U32      51, 51, R_IMM(1)
     R4_V_MOV_B32_E32     5, 51
@@ -351,7 +351,7 @@ times (256 - 64) db 0
     %endrep
     R4_S_BRANCH          .scale_a_ready
 .load_scale_a:
-    ; Fast scalar S_LOAD_B256 path when M <= 8 (all c=1 DFlash2 B=8 GEMMs -> 0 vector loads, 0 branches!)
+    ; Fast scalar S_LOAD_B256 path when M <= 8 (all c=1 DFlash2 B=8 GEMMs -> 0 vector loads, 0 branches)
     R4_S_CMP_LT_U32      10, R_IMM(9)
     R4_S_CBRANCH_SCC0    .load_scale_a_vec
     R4_S_LOAD_B256       40, 58, 0

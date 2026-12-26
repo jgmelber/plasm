@@ -147,7 +147,7 @@ MODES = [
         "M": 260,
         "seed": 20200,
     },
-    # B=1 modes (MTP-3!)
+    # B=1 modes (MTP-3)
     {
         "name": "b1_m0_norm_cbf",
         "k": "b4_wd2",
@@ -286,7 +286,7 @@ def build(out_dir: Path):
             meta[m["name"]][role] = offs
     (out_dir / "acc_meta.json").write_text(json.dumps(meta))
 
-    # Build 40-layer cold-VRAM (338.2 MiB > 256 MiB MALL) benchmark in ONE profiled job!
+    # Build 40-layer cold-VRAM (338.2 MiB > 256 MiB MALL) benchmark in ONE profiled job
     wd_sz = 260 * 8192 * 2
     wu_sz = 8192 * 256 * 2
     n_slots = 40
@@ -444,7 +444,7 @@ def check(out_dir: Path):
             f"  [{'PASS' if ok else 'FAIL'}] {name:20s} ({N_ITERS}/{N_ITERS}): "
             f"cur_med={med_c:.2e} cur_max={wc:.2e} res={wr:.2e} lo={wl:.2e} blk={wb:.1e} cbf_ulp={wbf:.0f} q8={wq8:.2e} oob={wtouch:.0f}"
         )
-    # Cross-variant 0-ULP bit-exactness checks (identical inputs across BAR_MODE and XCC_SC0!)
+    # Cross-variant 0-ULP bit-exactness checks (identical inputs across BAR_MODE and XCC_SC0)
     for a_name, b_name in [("b4_m1_comb_zblk", "b4_bar1_sc0"), ("b4_m2_shexp_cbf", "b4_nospx")]:
         aa = kread(out_dir / f"out_{a_name}_cand.bin")
         ab = kread(out_dir / f"out_{b_name}_cand.bin")

@@ -3,10 +3,10 @@
 ; Q4_0 x Q8_1 LM Head (B=1 token, K=2048) + Fused Local Argmax
 ;
 ; 1 WG (block_x=64, 2 Wave32s) processes 128 output rows:
-;   - 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems, ZERO K-loop!
+;   - 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 elems, zero K-loop
 ;   - Preloads 1 token's Q8_1 block ONCE into VGPRs (b64 + 2x b128)
 ;   - Software-pipelined row r+1 global_load_u16 + global_load_b128 behind
-;     row r's Wave32 DPP reduction + LDS staging (ZERO barriers inside loop!)
+;     row r's Wave32 DPP reduction + LDS staging (zero barriers inside loop)
 ;   - 1 barrier after 128 rows -> parallel 64-lane argmax -> lane 0 writes
 ;     partials_val[tgid] & partials_idx[tgid]
 ;
@@ -71,7 +71,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  4, 1, 8, 2                 ; qs[0..3]
     R4_S_WAIT_LOADCNT    0
 
-    ; Pre-multiply sx by -8.0f ONCE!
+    ; Pre-multiply sx by -8.0f ONCE
     R4_V_MUL_F32_LIT     14, 0xC1000000, 14
 
     ; --- Loop constants ---
@@ -80,7 +80,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         29, R_IMM(0)               ; lds_row_off = r * 4
 
     ; ========================================================================
-    ; Main 128-row loop (ZERO barriers inside loop! Row r+1 prefetched!)
+    ; Main 128-row loop (zero barriers inside loop. Row r+1 prefetched)
     ; ========================================================================
 .row_loop:
     R4_S_WAIT_LOADCNT    0

@@ -6,27 +6,27 @@
 ; 240 KiB scratch, bar_ctr offsets strictly inside +0xA00..+0xE84, <= 20 KiB).
 ;
 ; Architecture (v4 - Verified Optimal Upgrade over v3):
-;   1. 100% ZERO-QUANT STAGE 4 FOR ALL U = 1..64 (FP8_QH4_INTERLEAVED DELETED!):
+;   1. 100% zero-QUANT STAGE 4 FOR ALL U = 1..64 (FP8_QH4_INTERLEAVED DELETED):
 ;      - U <= 32:      256-WG 2-way K-split MOE_GU (100% CU utilization) + XCD-local
 ;                      bijection + per-block 8-WG CPOL_SC0 atomic-last 32-lane FP8
-;                      quantizer -> SCR_H_FP8 (32 KiB) + SCR_H_SCALE (1 KiB)!
+;                      quantizer -> SCR_H_FP8 (32 KiB) + SCR_H_SCALE (1 KiB)
 ;      - 33 <= U <= 48: 256-WG 1-wave/tile MOE_GU with XCD-local bijection
 ;                      (u_base = (xcc + 2*q) & 7, blk = q, rg = tgid & 31 -> 100%
-;                      8-XCD HBM balance AND all 8 WGs of block (u, blk) on SAME XCD!)
-;                      + CPOL_SC0 atomic-last 32-lane active-token-only FP8 quantizer!
-;      - U >= 49:      1-WG/128-row-block direct FP8 MOE_GU -> SCR_H_FP8 + SCR_H_SCALE!
-;      Result: Stage 4 NEVER reads 64 KiB SCR_H_BF16 (16 MiB MALL -> 8 MiB!) and NEVER
-;              runs 256x redundant FP8_QH4_INTERLEAVED!
+;                      8-XCD HBM balance AND all 8 WGs of block (u, blk) on SAME XCD)
+;                      + CPOL_SC0 atomic-last 32-lane active-token-only FP8 quantizer
+;      - U >= 49:      1-WG/128-row-block direct FP8 MOE_GU -> SCR_H_FP8 + SCR_H_SCALE
+;      Result: Stage 4 never reads 64 KiB SCR_H_BF16 (16 MiB MALL -> 8 MiB) and never
+;              runs 256x redundant FP8_QH4_INTERLEAVED
 ;   2. 1-Hop XCC-Atomic Bar2 + Wave-7 Poll / Wave-0 Pair-0 Prefetch + Deferred Pair 1:
-;      - BAR_L1_XCC (32/XCC) -> BAR_L2_GLOB (8 XCCs, last XCC skips poll!), all WGs
-;        poll BAR_L2_GLOB directly with 2x s_nop 15 (~2.0 us Bar2, zero 2nd hop!).
-;      - Wave 7 polls Bar2 while Waves 0..6 (incl. Wave 0!) prefetch Pair 0 during Bar2;
-;        Pair 1 is deferred until after .zq_lds_bar so SCR_H_FP8 loads uncontended!
+;      - BAR_L1_XCC (32/XCC) -> BAR_L2_GLOB (8 XCCs, last XCC skips poll), all WGs
+;        poll BAR_L2_GLOB directly with 2x s_nop 15 (~2.0 us Bar2, zero 2nd hop).
+;      - Wave 7 polls Bar2 while Waves 0..6 (incl. Wave 0) prefetch Pair 0 during Bar2;
+;        Pair 1 is deferred until after .zq_lds_bar so SCR_H_FP8 loads uncontended
 ;   3. Fast 2-Level XCC 64-WG 4-way-K Router (BAR_RTR_L1 8/XCC -> BAR_RTR_CTR 8 XCCs)
-;      + zero-sleep s_nop 15 polling on BAR_QX_GO / BAR_SH_GO / BAR_MOE_GO!
+;      + zero-sleep s_nop 15 polling on BAR_QX_GO / BAR_SH_GO / BAR_MOE_GO
 ;   4. Fixed .s2_rtr_top8_sm softmax subtraction (uses s36 via v26 instead of v36 ->
-;      fixes v3's latent softmax bug, ~1e-6 exact vs float64 reference!).
-;   5. Ultra-fast v3 Zero-Atomic Stage 4 MOE_DN + Fused/Separate SHDN epilogue preserved!
+;      fixes v3's latent softmax bug, ~1e-6 exact vs float64 reference).
+;   5. Ultra-fast v3 Zero-Atomic Stage 4 MOE_DN + Fused/Separate SHDN epilogue preserved
 ;
 ; Resource budget: block_x = 512, grid_x = 256 * 512, NVGPR = 128, NSGPR = 88,
 ;                  LDS = 43008 B (2 WGs/CU on MI355X).
@@ -97,7 +97,7 @@ bits 64
 %endmacro
 
 ; --- Scratch buffer offsets (total <= 0x34400 < 0x3C000 = 240 KiB) ---
-%define SCR_SH_ACT      0x00000 ; bf16 [8][512]     =  8 KiB (Stage 2->4 direct!)
+%define SCR_SH_ACT      0x00000 ; bf16 [8][512]     =  8 KiB (Stage 2->4 direct)
 %define SCR_BLK_DONE    0x02000 ; u32  [256] x 16 B =  4 KiB (8-WG block atomic for U < U_FP8_THRESH)
 %define SCR_SHG0        0x04000 ; f32  [8][512]     = 16 KiB
 %define SCR_SHG1        0x08000 ; f32  [8][512]     = 16 KiB
@@ -113,15 +113,15 @@ bits 64
 %define SCR_SHGATE      0x18920 ; f32  [8]          =  32 B
 %define SCR_LOGITS_BASE 0x1C000 ; 2 or 4 x 8 KiB    = 16/32 KiB (Stage 1->2A only)
 %define SCR_H_BF16      0x1C000 ; bf16 [8][8][512]  = 64 KiB (U < U_FP8_THRESH staging)
-%define SCR_H_FP8       0x2C000 ; fp8  [8][8][512]  = 32 KiB (ALL U -> Stage 4 zero-quant!)
-%define SCR_H_SCALE     0x34000 ; f32  [8][8][4]    =  1 KiB (ALL U -> Stage 4 zero-quant!)
+%define SCR_H_FP8       0x2C000 ; fp8  [8][8][512]  = 32 KiB (ALL U -> Stage 4 zero-quant)
+%define SCR_H_SCALE     0x34000 ; f32  [8][8][4]    =  1 KiB (ALL U -> Stage 4 zero-quant)
 
-; --- bar_ctr offsets (strictly inside +0xA00..+0xE84, ZERO collisions!) ---
+; --- bar_ctr offsets (strictly inside +0xA00..+0xE84, zero collisions) ---
 %define BAR_SH_L1       0xA00   ; 8 x 64 B XCC-local L1 for 128-WG SHGU (16/XCC)
 %define BAR_RTR_L1      0xA04   ; 8 x 64 B XCC-local L1 for RTRBF (4/XCC or 8/XCC)
-%define BAR_XCC_GO      0xA08   ; 8 x 64 B XCC-local Bar2 release flag (= launch_id!)
+%define BAR_XCC_GO      0xA08   ; 8 x 64 B XCC-local Bar2 release flag (= launch_id)
 %define BAR_L1_XCC      0xC00   ; 8 x 64 B XCC-local L1 for 256-WG Bar2 (32/XCC)
-%define BAR_QX_GO       0xC04   ; 1 u32 QX_GO  flag (own 64 B line during Stage 1!)
+%define BAR_QX_GO       0xC04   ; 1 u32 QX_GO  flag (own 64 B line during Stage 1)
 %define BAR_QX_CTR      0xC44   ; 1 u32 QX_CTR atomic (8-WG atomic-last)
 %define BAR_SH_L2       0xC84   ; 1 u32 SH_L2  counter (8-XCC SHGU L2)
 %define BAR_SH_GO       0xCC4   ; 1 u32 SH_GO  flag
@@ -417,7 +417,7 @@ times (256 - 64) db 0
 
 ; ============================================================================
 ; PROLOGUE: s3 = wave_id, s[20:21] = scratch, s[22:23] = bar_ctr,
-;           s24 = launch_id (preserved into s85 permanently!),
+;           s24 = launch_id (preserved into s85 permanently),
 ;           s27 = swiz_gid = ((tgid & 31) << 3) | (tgid >> 5)
 ; ============================================================================
     C4_S_LOAD_DWORDX4    20, 0, 0x78                ; s[20:21]=scratch, s[22:23]=bar_ctr
@@ -432,7 +432,7 @@ times (256 - 64) db 0
     C4_S_LSHR_B32        28, 2, R_IMM(5)
     C4_S_OR_B32          27, 27, 28                 ; s27 = swiz_gid (0..255)
     C4_S_WAITCNT_LGKMCNT 0
-    C4_S_MOV_B64         82, 20                     ; s[82:83] = permanent scratch!
+    C4_S_MOV_B64         82, 20                     ; s[82:83] = permanent scratch
     C4_S_MOV_B32_LIT     28, BAR_L2_GLOB
     C4_V_MOV_B32         12, 28
     C4_GLOBAL_LOAD_DWORD 14, 12, 22, 0, CPOL_SC1
@@ -441,8 +441,8 @@ times (256 - 64) db 0
     C4_V_READFIRSTLANE_B32 24, R_VSRC(14)
     C4_S_LSHR_B32        24, 24, R_IMM(3)
     C4_S_ADD_U32         24, 24, R_IMM(1)           ; s24 = launch_id
-    C4_S_MOV_B32         85, 24                     ; s85 = permanent launch_id!
-    C4_S_MOV_B64         86, 22                     ; s[86:87] = permanent bar_ctr!
+    C4_S_MOV_B32         85, 24                     ; s85 = permanent launch_id
+    C4_S_MOV_B64         86, 22                     ; s[86:87] = permanent bar_ctr
 
 ; ============================================================================
 ; STAGE 1+2 DISPATCH (swiz_gid 0..255)
@@ -450,36 +450,36 @@ times (256 - 64) db 0
 %if RTR_32WG
     C4_S_MOV_B32_LIT     28, 32
     C4_S_CMP_LT_U32      27, 28
-    C4_S_CBRANCH_SCC1    .s1_rtr32                  ; 0..31  : 32-WG 2-way-K RTRBF (4/XCC)!
+    C4_S_CBRANCH_SCC1    .s1_rtr32                  ; 0..31  : 32-WG 2-way-K RTRBF (4/XCC)
 %else
     C4_S_MOV_B32_LIT     28, 64
     C4_S_CMP_LT_U32      27, 28
-    C4_S_CBRANCH_SCC1    .s1_rtrbf                  ; 0..63  : 64-WG 4-way-K RTRBF (8/XCC)!
+    C4_S_CBRANCH_SCC1    .s1_rtrbf                  ; 0..63  : 64-WG 4-way-K RTRBF (8/XCC)
 %endif
     C4_S_MOV_B32_LIT     28, 128
     C4_S_CMP_GE_U32      27, 28
-    C4_S_CBRANCH_SCC1    .s1_bf16_gemv              ; 128..255: 128-WG SHG + SHU!
+    C4_S_CBRANCH_SCC1    .s1_bf16_gemv              ; 128..255: 128-WG SHG + SHU
     C4_S_MOV_B32_LIT     28, 64
     C4_S_CMP_LT_U32      27, 28
-    C4_S_CBRANCH_SCC1    .s3_prestage_xq            ; 32..63 (if RTR_32WG): pre-stage XQ/XS!
+    C4_S_CBRANCH_SCC1    .s3_prestage_xq            ; 32..63 (if RTR_32WG): pre-stage XQ/XS
     C4_S_MOV_B32_LIT     28, 72
     C4_S_CMP_LT_U32      27, 28
-    C4_S_CBRANCH_SCC1    .s1_fp8_qx                 ; 64..71 : 8-WG FP8_QX + zero SCR_BLK_DONE!
+    C4_S_CBRANCH_SCC1    .s1_fp8_qx                 ; 64..71 : 8-WG FP8_QX + zero SCR_BLK_DONE
     C4_S_MOV_B32_LIT     28, 80
     C4_S_CMP_LT_U32      27, 28
     C4_S_CBRANCH_SCC1    .s1_shgate                 ; 72..79 : 8-WG SHGATE
     C4_S_MOV_B32_LIT     28, 88
     C4_S_CMP_LT_U32      27, 28
     C4_S_CBRANCH_SCC1    .s1_sh_act                 ; 80..87 : 8-WG SCR_SH_ACT
-    C4_S_BRANCH          .s3_prestage_xq            ; 88..127: pre-stage XQ/XS!
+    C4_S_BRANCH          .s3_prestage_xq            ; 88..127: pre-stage XQ/XS
 
 %if RTR_32WG
 ; ============================================================================
-; STAGE 1A-RTR32: 32-WG 2-way-K RTRBF (swiz_gid 0..31 -> 4 WGs/XCC, 32 KiB/WG!)
-;   Reuses .s1_gemv_go loop! Sets s84=1 to mark RTR path after reduction store.
+; STAGE 1A-RTR32: 32-WG 2-way-K RTRBF (swiz_gid 0..31 -> 4 WGs/XCC, 32 KiB/WG)
+;   Reuses .s1_gemv_go loop. Sets s84=1 to mark RTR path after reduction store.
 ; ============================================================================
 .s1_rtr32:
-    C4_S_MOV_B32         84, R_IMM(1)               ; s84 = 1 (is_rtr32!)
+    C4_S_MOV_B32         84, R_IMM(1)               ; s84 = 1 (is_rtr32)
     C4_S_AND_B32         29, 27, R_IMM(1)           ; s29 = kh (0..1)
     C4_S_LSHR_B32        28, 27, R_IMM(1)           ; s28 = tile (0..15)
     C4_S_MOV_B64         4, 10                      ; s[4:5] = W_rtr
@@ -491,7 +491,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .s1_gemv_go
 %else
 ; ============================================================================
-; STAGE 1A-RTR64: 64-WG 4-way-K RTRBF (swiz_gid 0..63 -> 8 WGs/XCC, 16 KiB/WG!)
+; STAGE 1A-RTR64: 64-WG 4-way-K RTRBF (swiz_gid 0..63 -> 8 WGs/XCC, 16 KiB/WG)
 ; ============================================================================
 .s1_rtrbf:
     C4_S_AND_B32         29, 27, R_IMM(3)
@@ -649,10 +649,10 @@ times (256 - 64) db 0
 %endif
 
 ; ============================================================================
-; STAGE 1A-SHGU (+ shared 2-way-K BF16 GEMV body for RTR32!)
+; STAGE 1A-SHGU (+ shared 2-way-K BF16 GEMV body for RTR32)
 ; ============================================================================
 .s1_bf16_gemv:
-    C4_S_MOV_B32         84, R_IMM(0)               ; s84 = 0 (is_shgu!)
+    C4_S_MOV_B32         84, R_IMM(0)               ; s84 = 0 (is_shgu)
     C4_S_MOV_B32_LIT     30, 192
     C4_S_CMP_LT_U32      27, 30
     C4_S_CBRANCH_SCC1    .s1_is_shg
@@ -843,7 +843,7 @@ times (256 - 64) db 0
 
 %if RTR_32WG
 .s1_rtr32_post:
-    ; 2-level XCC atomic-last for 32-WG RTRBF (4/XCC on BAR_RTR_L1 -> 8 XCCs on BAR_RTR_CTR!)
+    ; 2-level XCC atomic-last for 32-WG RTRBF (4/XCC on BAR_RTR_L1 -> 8 XCCs on BAR_RTR_CTR)
     C4_S_CMP_EQ_U32      3, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s1_rtr32_bar
     C4_V_CMP_EQ_U32      R_IMM(0), 0
@@ -857,7 +857,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   0
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 32, R_VSRC(14)
-    C4_S_AND_B32         32, 32, R_IMM(3)           ; 4 WGs/XCC!
+    C4_S_AND_B32         32, 32, R_IMM(3)           ; 4 WGs/XCC
     C4_S_CMP_EQ_U32      32, R_IMM(3)
     C4_S_MOV_B32         32, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s1_rtr32_wr
@@ -867,7 +867,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   0
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 32, R_VSRC(14)
-    C4_S_AND_B32         32, 32, R_IMM(7)           ; 8 XCCs!
+    C4_S_AND_B32         32, 32, R_IMM(7)           ; 8 XCCs
     C4_S_CMP_EQ_U32      32, R_IMM(7)
     C4_S_CSELECT_B32     32, R_IMM(1), R_IMM(0)
 .s1_rtr32_wr:
@@ -889,7 +889,7 @@ times (256 - 64) db 0
 %endif
 
 ; ============================================================================
-; STAGE 1B: 8-WG FP8_QX + WG 64 zeroes SCR_BLK_DONE (4 KiB) -> BAR_QX_GO!
+; STAGE 1B: 8-WG FP8_QX + WG 64 zeroes SCR_BLK_DONE (4 KiB) -> BAR_QX_GO
 ; ============================================================================
 .s1_fp8_qx:
     C4_S_MOV_B32_LIT     30, 64
@@ -909,7 +909,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     64, R_IMM(4), 30
     C4_GLOBAL_LOAD_DWORDX4 32, 64, 8, 0, 0
     ; ALL 8 WGs 64..71 (s34 = swiz_gid - 64 = tgid >> 5 = xcc = 0..7), Wave 0 lanes 0..31:
-    ; zero exclusive 512 B slice SCR_BLK_DONE + xcc*512 with CPOL_SC0 (disjoint per XCD forever!)
+    ; zero exclusive 512 B slice SCR_BLK_DONE + xcc*512 with CPOL_SC0 (disjoint per XCD forever)
     C4_S_CMP_EQ_U32      3, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s1_qx_no_binit
     C4_V_CMP_GT_U32      R_IMM(32), 30
@@ -1080,7 +1080,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .s3_prestage_xq
 
 ; ============================================================================
-; STAGE 2A: 8-Wave Parallel RTR_DEDUP_B8 (2-split if RTR_32WG, 4-split if 64WG!)
+; STAGE 2A: 8-Wave Parallel RTR_DEDUP_B8 (2-split if RTR_32WG, 4-split if 64WG)
 ; ============================================================================
 .s2_rtr_dedup:
     C4_V_AND_B32         30, R_IMM(63), 0
@@ -1225,7 +1225,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 12
 
 .s2_rtr_top8_sm:
-    ; Fixed softmax max subtraction (uses s36 via v26 instead of v36!)
+    ; Fixed softmax max subtraction (uses s36 via v26 instead of v36)
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 36, R_VSRC(25)
     C4_HAZ_VALU_SGPR
@@ -1317,7 +1317,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .s3_prestage_xq
 
 ; ============================================================================
-; STAGE 3 ENTRY PATH A (255 WGs): Pre-stage XQ/XS on QX_GO -> wait MOE_GO!
+; STAGE 3 ENTRY PATH A (255 WGs): Pre-stage XQ/XS on QX_GO -> wait MOE_GO
 ; ============================================================================
 .s3_prestage_xq:
     C4_S_CMP_EQ_U32      3, R_IMM(0)
@@ -1457,26 +1457,26 @@ times (256 - 64) db 0
     C4_DS_WRITE_B32      4, 45, (LDS_XS + 256)
 
 ; ============================================================================
-; STAGE 3 COMPUTE: MOE_GU_B8 -> ALL PATHS PRODUCE SCR_H_FP8 + SCR_H_SCALE!!
+; STAGE 3 COMPUTE: MOE_GU_B8 -> ALL PATHS PRODUCE SCR_H_FP8 + SCR_H_SCALE
 ; ============================================================================
 .s3_uniq_bar:
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 .s3_after_u:
     ; XCD-local balanced bijection for U < U_FP8_THRESH:
-    ;   rg     = tgid & 31 = q*8 + (tgid & 7)  -> all 8 WGs of block (u, blk) live on SAME XCD!
-    ;   u_base = (xcc + 2*q) & 7               -> every XCD gets 4 evenly-spaced u_base (100% HBM balanced!)
+    ;   rg     = tgid & 31 = q*8 + (tgid & 7)  -> all 8 WGs of block (u, blk) live on SAME XCD
+    ;   u_base = (xcc + 2*q) & 7               -> every XCD gets 4 evenly-spaced u_base (100% HBM balanced)
     C4_S_AND_B32         26, 2, R_IMM(31)           ; rg = tgid & 31
     C4_S_LSHR_B32        25, 2, R_IMM(5)            ; xcc = tgid >> 5
     C4_S_LSHR_B32        30, 26, R_IMM(3)           ; q = blk (0..3)
     C4_S_LSHL_B32        30, 30, R_IMM(1)           ; 2 * q
     C4_S_ADD_U32         25, 25, 30
-    C4_S_AND_B32         25, 25, R_IMM(7)           ; u_base = (xcc + 2*q) & 7!
+    C4_S_AND_B32         25, 25, R_IMM(7)           ; u_base = (xcc + 2*q) & 7
     C4_S_CMP_LE_U32      24, R_IMM(32)
-    C4_S_CBRANCH_SCC1    .p1_ksplit                 ; U <= 32: 256-WG 2-way K-split + 8-WG quant!
+    C4_S_CBRANCH_SCC1    .p1_ksplit                 ; U <= 32: 256-WG 2-way K-split + 8-WG quant
     C4_S_CMP_GE_U32      24, R_IMM(U_FP8_THRESH)
-    C4_S_CBRANCH_SCC1    .p1_setup_1wg              ; U >= 44: 1-WG/128-row-block direct FP8!
-    ; 33 <= U < 44: 256-WG 1-wave/tile + 8-WG atomic-last 32-lane FP8 quant!
+    C4_S_CBRANCH_SCC1    .p1_setup_1wg              ; U >= 44: 1-WG/128-row-block direct FP8
+    ; 33 <= U < 44: 256-WG 1-wave/tile + 8-WG atomic-last 32-lane FP8 quant
     C4_S_LSHL_B32        27, 3, R_IMM(3)
     C4_S_ADD_U32         25, 25, 27                 ; s25 = u
     C4_S_CMP_LT_U32      25, 24
@@ -1486,7 +1486,7 @@ times (256 - 64) db 0
 .p1_setup_1wg:
     C4_S_LSHL_B32        25, 24, R_IMM(2)           ; 4 * U
     C4_S_CMP_LT_U32      27, 25
-    C4_S_CBRANCH_SCC0    .p1_done                   ; idle WG -> straight to Bar2 + Pair 0 prefetch!
+    C4_S_CBRANCH_SCC0    .p1_done                   ; idle WG -> straight to Bar2 + Pair 0 prefetch
     C4_S_LSHR_B32        25, 27, R_IMM(2)           ; s25 = u (0..U-1)
     C4_S_AND_B32         26, 27, R_IMM(3)           ; blk (0..3)
     C4_S_LSHL_B32        26, 26, R_IMM(3)
@@ -1590,7 +1590,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .p1_store_fp8
     C4_S_BRANCH          .p1_store_h_q8
 
-    ; --- Path B: U <= 32 -> 256-WG 2-way K-split + 8-WG atomic-last FP8 quant! ---
+    ; --- Path B: U <= 32 -> 256-WG 2-way K-split + 8-WG atomic-last FP8 quant ---
 .p1_ksplit:
     C4_S_LSHR_B32        22, 3, R_IMM(1)
     C4_S_AND_B32         23, 3, R_IMM(1)
@@ -1732,15 +1732,15 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 64
 
 ; ----------------------------------------------------------------------------
-; ZERO-REDUNDANCY 8-WG ATOMIC-LAST FP8 QUANTIZER (U < U_FP8_THRESH!)
+; zero-redundancy 8-WG ATOMIC-LAST FP8 QUANTIZER (U < U_FP8_THRESH)
 ;   Live: s25=u, s26=rg (0..31), s28=mask, s29=slot_packed, s[10:11]=SCR_H_BF16,
 ;         s[82:83]=scratch, v1=lane, v2=tok, v3=g, v8..11=gate, v12..15=up.
 ;   1. Write 16 BF16 rows -> SCR_H_BF16 (SC1), wait vmcnt(0).
 ;   2. Lane 0: old = atomic_add(&SCR_BLK_DONE[(u*4 + (rg>>3)) * 16], 1).
-;   3. If old < 7: DONE -> .p1_done! (7/8 waves exit immediately!)
+;   3. If old < 7: DONE -> .p1_done (7/8 waves exit immediately)
 ;   4. If old == 7: THIS wave quantizes full 128-row block (u, blk) ONCE across
-;      ONLY the active tokens in mask[u] (avg 1.5-2.6 toks!) via 32-lane dwordx2
-;      -> SCR_H_FP8 (32 KiB) + SCR_H_SCALE (1 KiB)! ZERO extra barrier!
+;      only the active tokens in mask[u] (avg 1.5-2.6 toks) via 32-lane dwordx2
+;      -> SCR_H_FP8 (32 KiB) + SCR_H_SCALE (1 KiB) zero extra barrier
 ; ----------------------------------------------------------------------------
 .p1_store_h_q8:
     C4_V_LSHLREV_B32     24, R_IMM(2), 2
@@ -1774,7 +1774,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 64
     C4_S_WAITCNT_VMCNT   0
 
-    ; 8-WG XCD-local atomic-last on exclusive SCR_BLK_DONE + xcc*512 + ((u>>3)*4 + blk)*16 (CPOL_SC0!)
+    ; 8-WG XCD-local atomic-last on exclusive SCR_BLK_DONE + xcc*512 + ((u>>3)*4 + blk)*16 (CPOL_SC0)
     C4_S_LSHR_B32        32, 26, R_IMM(3)           ; s32 = blk (0..3)
     C4_S_LSHR_B32        33, 25, R_IMM(3)           ; k = u >> 3 (0..7)
     C4_S_LSHL_B32        33, 33, R_IMM(2)           ; k * 4
@@ -1794,10 +1794,10 @@ times (256 - 64) db 0
     C4_V_READFIRSTLANE_B32 33, R_VSRC(14)
     C4_S_MOV_B64         S_EXEC, 64
     C4_S_CMP_EQ_U32      33, R_IMM(7)
-    C4_S_CBRANCH_SCC0    .p1_done                   ; 7/8 waves exit immediately!
+    C4_S_CBRANCH_SCC0    .p1_done                   ; 7/8 waves exit immediately
 
-    ; Winning 8th wave: 64-lane 2-token-parallel FP8 quantizer for block (u, blk)!
-    ; Lanes 0..31 = tok_a, lanes 32..63 = tok_b (C4_HALF32_RED reduces both halves in parallel!)
+    ; Winning 8th wave: 64-lane 2-token-parallel FP8 quantizer for block (u, blk)
+    ; Lanes 0..31 = tok_a, lanes 32..63 = tok_b (C4_HALF32_RED reduces both halves in parallel)
     C4_S_ADD_U32_LIT     12, 82, SCR_H_FP8
     C4_S_ADDC_U32        13, 83, R_IMM(0)
     C4_S_ADD_U32_LIT     14, 82, SCR_H_SCALE
@@ -1833,10 +1833,10 @@ times (256 - 64) db 0
     C4_S_AND_B32         37, 37, R_IMM(15)
     C4_S_LSHL_B32        36, 36, R_IMM(3)
     C4_S_OR_B32          36, 36, 37                 ; s36 = ts_a
-    ; Check if a second token exists in rem_mask!
+    ; Check if a second token exists in rem_mask
     C4_S_CMP_EQ_U32      38, R_IMM(0)
     C4_S_CBRANCH_SCC1    .q8_one_tok
-    ; Pop tok_b -> s41 = ts_b = tok_b*8 + slot_b (all 64 lanes active!)
+    ; Pop tok_b -> s41 = ts_b = tok_b*8 + slot_b (all 64 lanes active)
     C4_S_MOV_B32         39, R_IMM(0)
     C4_S_FF1_I32_B64     41, 38
     C4_S_SUB_U32         39, 38, R_IMM(1)
@@ -1849,14 +1849,14 @@ times (256 - 64) db 0
     C4_S_BRANCH          .q8_do_pair
 .q8_one_tok:
     C4_S_MOV_B32         41, 36                     ; dummy ts_b = ts_a
-    C4_S_MOV_B64         S_EXEC, 64                 ; only lanes 0..31 active!
+    C4_S_MOV_B64         S_EXEC, 64                 ; only lanes 0..31 active
 .q8_do_pair:
     ; v27 = (lane < 32) ? ts_a : ts_b
     C4_S_MOV_B64         S_VCC, 64
     C4_V_MOV_B32         27, 36
     C4_V_MOV_B32         26, 41
     C4_V_CNDMASK_B32     27, R_VSRC(26), 27
-    ; Load 1 or 2 tokens x 128 BF16 in ONE global_load_dwordx2!
+    ; Load 1 or 2 tokens x 128 BF16 in ONE global_load_dwordx2
     C4_V_LSHLREV_B32     24, R_IMM(10), 27          ; ts * 1024
     C4_V_ADD3_U32        24, R_VSRC(24), 44, R_VSRC(22)
     C4_GLOBAL_LOAD_DWORDX2 8, 24, 10, 0, CPOL_SC1
@@ -1875,7 +1875,7 @@ times (256 - 64) db 0
     C4_V_AND_B32         19, 67, 15
     C4_V_MAX3_F32        16, R_VSRC(16), R_VSRC(17), R_VSRC(18)
     C4_V_MAX_F32         16, R_VSRC(19), 16
-    C4_HALF32_RED        C4_RED_MAX_F32, 16, 17     ; reduces 0..31 & 32..63 independently!
+    C4_HALF32_RED        C4_RED_MAX_F32, 16, 17     ; reduces 0..31 & 32..63 independently
     C4_V_MAX_F32         16, 68, 16
     C4_V_MUL_F32         16, 69, 16                 ; scale
     C4_V_RCP_F32         17, R_VSRC(16)             ; inv_scale
@@ -1890,7 +1890,7 @@ times (256 - 64) db 0
     C4_V_CVT_PK_FP8_F32  20, R_VSRC(12), R_VSRC(13), 0
     C4_V_CVT_PK_FP8_F32  20, R_VSRC(14), R_VSRC(15), 1
     C4_GLOBAL_STORE_DWORD 25, 20, 12, 0, CPOL_SC1
-    ; Lanes 0 & 32 (masked by current EXEC!) store scale(s) -> SCR_H_SCALE[ts*16 + blk*4]
+    ; Lanes 0 & 32 (masked by current EXEC) store scale(s) -> SCR_H_SCALE[ts*16 + blk*4]
     C4_S_AND_SAVEEXEC_B64 74, 72
     C4_GLOBAL_STORE_DWORD 26, 16, 14, 0, CPOL_SC1
     C4_S_MOV_B64         S_EXEC, 74
@@ -1900,8 +1900,8 @@ times (256 - 64) db 0
     C4_S_BRANCH          .p1_done
 
 ; ----------------------------------------------------------------------------
-; DIRECT 128-ROW-BLOCK FP8 QUANTIZATION (U >= U_FP8_THRESH, 0 atomics, 1 s_barrier!)
-;   Writes directly to SCR_H_FP8 (0x2C000) + SCR_H_SCALE (0x34000)!
+; DIRECT 128-ROW-BLOCK FP8 QUANTIZATION (U >= U_FP8_THRESH, 0 atomics, 1 s_barrier)
+;   Writes directly to SCR_H_FP8 (0x2C000) + SCR_H_SCALE (0x34000)
 ; ----------------------------------------------------------------------------
 .p1_store_fp8:
     C4_S_ADD_U32_LIT     10, 82, SCR_H_FP8
@@ -2017,7 +2017,7 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; STAGE 4 SETUP + 1-HOP XCC Bar2 (Wave 7 polls, Waves 0..6 prefetch Pair 0!)
+; STAGE 4 SETUP + 1-HOP XCC Bar2 (Wave 7 polls, Waves 0..6 prefetch Pair 0)
 ; ============================================================================
 .s4_setup:
     C4_S_LOAD_DWORDX4    4, 0, 0x00
@@ -2043,17 +2043,17 @@ times (256 - 64) db 0
     C4_S_MOV_B64         14, 6
     C4_S_MOV_B64         16, 22
     C4_S_MOV_B64         22, 86
-    C4_S_ADD_U32_LIT     8,  16, SCR_H_FP8          ; ALWAYS SCR_H_FP8 (0x2C000)!
+    C4_S_ADD_U32_LIT     8,  16, SCR_H_FP8          ; always SCR_H_FP8 (0x2C000)
     C4_S_ADDC_U32        9,  17, R_IMM(0)
     C4_S_ADD_U32_LIT     10, 16, SCR_TOPK_W
     C4_S_ADDC_U32        11, 17, R_IMM(0)
-    C4_S_ADD_U32_LIT     18, 16, SCR_H_SCALE        ; ALWAYS SCR_H_SCALE (0x34000)!
+    C4_S_ADD_U32_LIT     18, 16, SCR_H_SCALE        ; always SCR_H_SCALE (0x34000)
     C4_S_ADDC_U32        19, 17, R_IMM(0)
     C4_S_LSHL_B32        74, 2, R_IMM(12)
     C4_S_ADD_U32         6, 12, 74
     C4_S_ADDC_U32        7, 13, R_IMM(0)
 
-    ; Wave 7 polls 1-hop Bar2 while Waves 0..6 (incl. Wave 0!) prefetch Pair 0!
+    ; Wave 7 polls 1-hop Bar2 while Waves 0..6 (incl. Wave 0) prefetch Pair 0
     C4_S_CMP_EQ_U32      3, R_IMM(7)
     C4_S_CBRANCH_SCC0    .b3_other_waves
     C4_S_LSHR_B32        79, 2, R_IMM(5)            ; xcc = tgid >> 5
@@ -2074,7 +2074,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      74, R_IMM(31)
     C4_S_CBRANCH_SCC0    .b3_poll_local
 
-    ; XCC LEADER: +1 to BAR_L2_GLOB; if old+1 >= target -> DONE IMMEDIATELY (0 extra poll!)
+    ; XCC LEADER: +1 to BAR_L2_GLOB; if old+1 >= target -> DONE IMMEDIATELY (0 extra poll)
     C4_S_MOV_B32_LIT     74, BAR_L2_GLOB
     C4_V_MOV_B32         12, 74
     C4_GLOBAL_ATOMIC_ADD 14, 12, 13, 86, 0, CPOL_SC0 | CPOL_SC1
@@ -2089,7 +2089,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .b3_loc_spin
 
 .b3_poll_local:
-    ; 1-HOP DIRECT POLL on BAR_L2_GLOB with 2x s_nop 15 (~2.0 us Bar2, zero MALL starvation!)
+    ; 1-HOP DIRECT POLL on BAR_L2_GLOB with 2x s_nop 15 (~2.0 us Bar2, zero MALL starvation)
     C4_S_MOV_B32_LIT     74, BAR_L2_GLOB
     C4_V_MOV_B32         12, 74
 .b3_loc_spin:
@@ -2116,7 +2116,7 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; STAGE 4: 100% ZERO-QUANT Direct SCR_H_FP8 (32 KiB) + Deferred Pair 1!!
+; STAGE 4: 100% zero-QUANT Direct SCR_H_FP8 (32 KiB) + Deferred Pair 1
 ; ============================================================================
 .s4_zero_quant:
     C4_V_LSHLREV_B32     14, R_IMM(4), 0
@@ -2159,12 +2159,12 @@ times (256 - 64) db 0
 .zq_lds_bar:
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
-    ; Defer Pair 1 load until AFTER LDS_HQ is populated (eliminates VMEM contention!)
+    ; Defer Pair 1 load until AFTER LDS_HQ is populated (eliminates VMEM contention)
     P2_LOAD_PAIR         1, 64, 1
     C4_S_CMP_EQ_U32      72, R_IMM(0)
     C4_S_CBRANCH_SCC1    .p2_start_dn
     C4_S_CMP_EQ_U32      3, R_IMM(7)
-    C4_S_CBRANCH_SCC0    .p2_start_dn               ; Waves 0..6 already drained Pair 0!
+    C4_S_CBRANCH_SCC0    .p2_start_dn               ; Waves 0..6 already drained Pair 0
     C4_S_CMP_EQ_U32      73, R_IMM(0)
     C4_S_CBRANCH_SCC1    .zq_p0_w7
     C4_S_WAITCNT_VMCNT   8

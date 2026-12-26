@@ -3,7 +3,7 @@
 ; Zero-Stall Async w_table + Early TDM Issue + 2-Wave32 N_TILE=64 4-Stage TDM
 ; + Compacted Active-Only Persistent + Full-K Scale Preload (SCALE_MODE=2)
 ; Grouped MoE MXFP4 down_proj WMMA Kernel
-; (GFX1250, ZERO Barriers, 100% identical 80B kernarg ABI!)
+; (GFX1250, zero Barriers, 100% identical 80B kernarg ABI)
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -117,7 +117,7 @@ bits 64
 
 %define LDS_TOTAL_BYTES     (WAVES_PER_WG * WAVE_LDS_BYTES)
 
-; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop!)
+; Async w_table & persistent compaction SGPRs (all < 96, untouched by K-loop)
 ; s[64:71] = async w_table[slot, 0..7]
 ; s[72:79] = async w_table[slot, 8..15]
 %define S_ACT_LO            80
@@ -232,7 +232,7 @@ GFX1250_KERNEL_DESC 256, 96, LDS_TOTAL_BYTES, VGPR_COUNT, 0, 0x80
 times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = task_id = tgid
-    ; Load meta_ptr (+0x50) -> S_N_ACT = meta[0] ONCE at entry!
+    ; Load meta_ptr (+0x50) -> S_N_ACT = meta[0] ONCE at entry
     R4_S_LOAD_B64        24, 0, 80
     R4_S_WAIT_KMCNT      0
     R4_S_LOAD_B32        S_N_ACT, 24, 0
@@ -279,7 +279,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .local_ok
     R4_S_ENDPGM
 .local_ok:
-    ; Unpack optional valid_rows (bits 8..15) and local_e (bits 0..7); default valid=M_TILE (16) if 0!
+    ; Unpack optional valid_rows (bits 8..15) and local_e (bits 0..7); default valid=M_TILE (16) if 0
     R4_S_LSHR_B32        S_VALID_M, 28, R_IMM(8)
     R4_S_CMP_EQ_U32      S_VALID_M, R_IMM(0)
     R4_S_CBRANCH_SCC0    .valid_m_ok
@@ -287,7 +287,7 @@ times (256 - 64) db 0
 .valid_m_ok:
     R4_S_MOV_B32_LIT     29, 0xFF
     R4_S_AND_B32         28, 28, 29
-    ; Extract bf16_out (s3) and fire ASYNC w_table load into s[64:71] (+ s[72:79]) with ZERO wait!
+    ; Extract bf16_out (s3) and fire ASYNC w_table load into s[64:71] (+ s[72:79]) with zero wait
     R4_S_LSHR_B32        3, 23, R_IMM(31)
     R4_S_MOV_B32_LIT     40, 0x7FFFFFFF
     R4_S_AND_B32         S_WTAB_OFF, 23, 40
@@ -450,7 +450,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     23, 0x03010200
 
     ; ========================================================================
-    ; 2-, 3-, or 4-Stage TDM Async DMA K-Loop (issue TDM BEFORE zeroing accs!)
+    ; 2-, 3-, or 4-Stage TDM Async DMA K-Loop (issue TDM BEFORE zeroing accs)
     ; ========================================================================
     R4_S_LSHR_B32        24, 18, R_IMM(8)
     R4_S_CMP_EQ_U32      24, R_IMM(0)
@@ -784,7 +784,7 @@ times (256 - 64) db 0
 %endif
 
 .k_done:
-    ; Build active-token bitmask in s14 from already-arrived s[64:71] (+ s[72:79])!
+    ; Build active-token bitmask in s14 from already-arrived s[64:71] (+ s[72:79])
     R4_S_CMP_EQ_U32      S_WTAB_OFF, R_IMM(0)
     R4_S_CBRANCH_SCC0    .build_act_mask
     R4_S_MOV_B32_LIT     14, 0xFFFFFFFF

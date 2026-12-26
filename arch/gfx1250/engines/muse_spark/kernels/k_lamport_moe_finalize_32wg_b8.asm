@@ -7,12 +7,12 @@
 ;
 ; Optimizations (exact 160B kernarg ABI & 100% bit-exact parity):
 ; 1. Early prefetch of w_norm_bf16 (v[56:57]) overlapped with prologue pointer math.
-; 2. Preload all 5 inbox pointers (s[60:67] & s[48:49]) before Phase 0 -> ZERO
-; S_LOAD_B64 / S_WAIT_KMCNT stall between Phase 0 and Phase 1-2!
+; 2. Preload all 5 inbox pointers (s[60:67] & s[48:49]) before Phase 0 -> zero
+; S_LOAD_B64 / S_WAIT_KMCNT stall between Phase 0 and Phase 1-2
 ; 3. Hide clr_ssq (all 32 expert slots, Wave 0 lanes 0..31) at .slot_done:
 ; , and
 ; issue OWNER clr_slot right at .ar_done: before out_f32/out_bf16 pack+store
-; -> ZERO interference with XGMI Step 2 RTT and minimal epilogue wait!
+; -> zero interference with XGMI Step 2 RTT and minimal epilogue wait
 ; 4. Single final S_WAIT_STORECNT 0 before s_endpgm.
 ;
 ; Launch:
@@ -170,7 +170,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     28, 0x000000FF
     R4_S_AND_B32         24, 24, 28                 ; s24 = dn_sk
 
-    ; Compute strides & advance w_norm_bf16 FIRST so we can prefetch it immediately!
+    ; Compute strides & advance w_norm_bf16 FIRST so we can prefetch it immediately
     R4_S_LSHL_B32        50, 16, R_IMM(1)           ; s50 = dim * 2 (8192)
     R4_S_LSHR_B32        28, 16, R_IMM(1)           ; s28 = dim / 2 (2048)
     R4_S_MUL_I32         47, 3,  28                 ; s47 = q * (dim / 2) = q_bf16_off
@@ -184,7 +184,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   56, 11, 8, 0               ; prefetch w_norm_bf16 -> v[56:57]
 .skip_w_prefetch:
 
-    ; Preload inbox pointers into s[60:67] & s[48:49] (overlaps Phase 0, NO extra wait!)
+    ; Preload inbox pointers into s[60:67] & s[48:49] (overlaps Phase 0, NO extra wait)
     R4_S_XOR_B32         40, 21, R_IMM(1)
     R4_S_ADD_CO_U32      41, 21, R_IMM(2)
     R4_S_AND_B32         41, 41, R_IMM(7)
@@ -305,7 +305,7 @@ times (256 - 64) db 0
 .w_ready:
     ; Loop over slot = 0 .. actual_num_slots - 1
     ; Fast 4-slot skip: when slot + 4 <= actual_num_slots, load 4 active_ids at once via B128
-    ; and skip all 4 slots in 1 step if all 4 have bit 31 set (-1)!
+    ; and skip all 4 slots in 1 step if all 4 have bit 31 set (-1)
     R4_S_MOV_B32         27, R_IMM(0)               ; s27 = slot
 .slot_lp:
     R4_S_CMP_LT_U32      27, 19
@@ -321,8 +321,8 @@ times (256 - 64) db 0
     R4_S_AND_B32         28, 28, 29
     R4_S_LSHR_B32        28, 28, R_IMM(31)
     R4_S_CMP_EQ_U32      28, R_IMM(0)
-    R4_S_CBRANCH_SCC1    .slot_have_id0             ; at least 1 of the 4 is active; s72 is id[slot]!
-    ; All 4 slots are inactive (-1): advance pointers by 4 slots in one shot!
+    R4_S_CBRANCH_SCC1    .slot_have_id0             ; at least 1 of the 4 is active; s72 is id[slot]
+    ; All 4 slots are inactive (-1): advance pointers by 4 slots in one shot
     R4_S_ADD_CO_U32      10, 10, R_IMM(16)
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
     R4_S_LSHL_B32        28, 26, R_IMM(2)           ; 4 * w_row_bytes
@@ -335,7 +335,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .slot_lp
 
 .slot_single:
-    ; Check active_ids[slot] >= 0 (skip w_table load when inactive!)
+    ; Check active_ids[slot] >= 0 (skip w_table load when inactive)
     R4_S_LOAD_B32        72, 10, 0
     R4_S_WAIT_KMCNT      0
 .slot_have_id0:
@@ -520,7 +520,7 @@ times (256 - 64) db 0
 .slot_done:
     ; ========================================================================
     ; Phase 1-2: 32-WG WG-Parity 2-Level DPX+UALoE Lamport B64 AllReduce (dim=4096)
-    ; Inbox ptrs s[60:67] & s[48:49] ALREADY loaded before Phase 0!
+    ; Inbox ptrs s[60:67] & s[48:49] ALREADY loaded before Phase 0
     ; ========================================================================
     R4_S_MUL_I32         51, 18, 50                 ; s51 = msg_bytes = B * dim * 2
     R4_S_MUL_I32         24, 2,  50                 ; s24 = b * dim * 2
@@ -537,7 +537,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     31, 0x80000000             ; s31 = hi16 -0.0 / ssq sentinel
     R4_S_MOV_B32_LIT     52, 0x04000000             ; s52 = spin-timeout guard (~1-2s)
 
-    ; Branch on WG-parity ownership (uniform scalar branch -> ZERO divergence!)
+    ; Branch on WG-parity ownership (uniform scalar branch -> zero divergence)
     R4_S_CMP_EQ_U32      46, R_IMM(0)
     R4_S_CBRANCH_SCC1    .ar_owner
 
@@ -548,7 +548,7 @@ times (256 - 64) db 0
     ; Step 1: Push local 4 BF16s -> inbox[twin][slot=my_rank]
     G1250_GLOBAL_STORE_B64_SYS 3, 4, 60, 0
 
-    ; Hide NON-OWNER clr_slot (1x B64_SYS) + clr_ssq (32 slots) behind Step 2+3 wait!
+    ; Hide NON-OWNER clr_slot (1x B64_SYS) + clr_ssq (32 slots) behind Step 2+3 wait
     R4_V_MOV_B32_LIT     24, 0x80008000
     R4_V_MOV_B32_LIT     25, 0x80008000
     R4_S_MUL_I32         24, 21, 51
@@ -593,7 +593,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B64_SYS 3, 12, 64, 0         ; inbox[p2][slot=my_rank]
     G1250_GLOBAL_STORE_B64_SYS 3, 12, 66, 0         ; inbox[p3][slot=my_rank]
 
-    ; OPT: Hide OWNER clr_slot (4x B64_SYS) + clr_ssq (32 slots) behind Step 2 XGMI RTT!
+    ; OPT: Hide OWNER clr_slot (4x B64_SYS) + clr_ssq (32 slots) behind Step 2 XGMI RTT
     R4_V_MOV_B32_LIT     24, 0x80008000
     R4_V_MOV_B32_LIT     25, 0x80008000
     %assign _s 40

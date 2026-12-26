@@ -274,7 +274,7 @@ times (256 - 64) db 0
     %assign _d _d - 1
     %endrep
 
-    ; Multiply by (1 + post_ffn_w) and compute sum_sq_post into v4 (2x batched B128 loads!)
+    ; Multiply by (1 + post_ffn_w) and compute sum_sq_post into v4 (2x batched B128 loads)
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _b 0
     %rep 2

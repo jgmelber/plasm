@@ -8,7 +8,7 @@
 ; - post_expert_proj (slice_dim=1024, row_stride=1024, col_offset=0, split_k=8)
 ; at both B=8 and B=16 (or any B >= 1, slice_dim = 512 * k, split_k >= 1).
 ;
-; Launch Geometry (saturates with 32..128 parallel pushing WGs!):
+; Launch Geometry (saturates with 32..128 parallel pushing WGs):
 ; block_x = 64 (2 Wave32s, 8 contiguous elements/thread = 512 elements/WG)
 ; chunks_per_tok = slice_dim / 512 (1 for ag512, 2 for ag1024)
 ; n_wg = B * chunks_per_tok * 8 (1 WG per (b, chunk, src_rank))
@@ -28,12 +28,12 @@
 ; over
 ; - Unpacks v[8:11] -> 8 bit-identical BF16-rounded F32s in v[16:23] and
 ; stores directly to out_f32[b, my_rank*slice_dim + chunk*512 + tid*8..+7]
-; - Waits storecnt 0 and exits (inbox[my_rank][slot=my_rank] never used!).
+; - Waits storecnt 0 and exits (inbox[my_rank][slot=my_rank] never used).
 ;
 ; Role B (src_rank != my_rank && (src_rank & 1) == (my_rank & 1) — 3/8 WGs):
-; - Reduces sk_partials (L2-cached across the 4 same-parity WGs!) -> v[8:11]
+; - Reduces sk_partials (L2-cached across the 4 same-parity WGs) -> v[8:11]
 ; - Pushes 16B to 1 distinct remote-package same-parity peer inbox[src_rank]
-; at cur_slot + my_rank*msg_bytes (32..128 WGs pushing in parallel!)
+; at cur_slot + my_rank*msg_bytes (32..128 WGs pushing in parallel)
 ; - Spin-waits on inbox[my_rank] at cur_slot + src_rank*msg_bytes -> v[12:15]
 ; - Immediately DPX-forwards v[12:15] to inbox[twin] at cur_slot + src_rank*msg_bytes
 ; - Stores unpacked F32s v[16:23] -> out_f32[b, src_rank*slice_dim + ...]
@@ -42,7 +42,7 @@
 ;
 ; Role C ((src_rank & 1) != (my_rank & 1) — 4/8 WGs):
 ; - Spin-waits on inbox[my_rank] at cur_slot + src_rank*msg_bytes -> v[12:15]
-; (forwarded by twin over!)
+; (forwarded by twin over)
 ; - Stores unpacked F32s v[16:23] -> out_f32[b, src_rank*slice_dim + ...]
 ; - Clears inbox[my_rank] at clr_slot + src_rank*msg_bytes -> {0x80008000 x 4}
 ; - Waits storecnt 0 and exits.
@@ -227,7 +227,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        24, 17, R_IMM(10)          ; s24 = bc * 1024
     R4_V_ADD_NC_U32_E32  3, 24, 2                   ; v3 = local_bf16_off
 
-    ; Opposite-parity WGs (Role C) skip Split-K reduction and go straight to spin-wait!
+    ; Opposite-parity WGs (Role C) skip Split-K reduction and go straight to spin-wait
     R4_S_CMP_EQ_U32      23, R_IMM(0)
     R4_S_CBRANCH_SCC0    .role_c_entry
 
@@ -300,13 +300,13 @@ times (256 - 64) db 0
     R4_S_BRANCH          .sk_lp1
 
 .sk_done:
-    ; Pack 8 reduced F32s (v[16:23]) -> 4 sanitized BF16 dwords (v[8:11], RESERVED!)
+    ; Pack 8 reduced F32s (v[16:23]) -> 4 sanitized BF16 dwords (v[8:11], RESERVED)
     G1250_PACK_2F32_TO_BF16_SANITIZED 8,  16, 17, 7, 28, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 9,  18, 19, 7, 28, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 10, 20, 21, 7, 28, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 11, 22, 23, 7, 28, 28, 29, 30, 31
 
-    ; Push offset: v4 = cur_slot_bytes + my_rank * msg_bytes + local_bf16_off (RESERVED!)
+    ; Push offset: v4 = cur_slot_bytes + my_rank * msg_bytes + local_bf16_off (RESERVED)
     R4_S_MUL_I32         24, 13, 21                 ; my_rank * msg_bytes
     R4_S_ADD_CO_U32      24, 14, 24                 ; cur_slot_bytes + my_rank * msg_bytes
     R4_V_ADD_NC_U32_E32  4, 24, 3                   ; v4 = push_off
@@ -322,7 +322,7 @@ times (256 - 64) db 0
     ; 1) Push v[8:11] to inbox[twin] at slot = my_rank
     ; 2) Unpack v[8:11] -> bit-identical BF16-rounded F32s in v[16:23]
     ; 3) Store v[16:23] directly to out_f32[b, my_rank*slice_dim + ...]
-    ; 4) Wait storecnt 0 and exit (no self-inbox push, no self-slot clear!)
+    ; 4) Wait storecnt 0 and exit (no self-inbox push, no self-slot clear)
     ; ========================================================================
     G1250_GLOBAL_STORE_B128_SYS 4, 8, 34, 0         ; inbox[twin] at slot = my_rank
 
@@ -342,8 +342,8 @@ times (256 - 64) db 0
     ; ========================================================================
     ; Role B (same-parity remote peer):
     ; Push v[8:11] to 1 distinct remote peer inbox[src_rank] at slot = my_rank
-    ; over UALoE (32..128 WGs pushing simultaneously!), then fall through to
-    ; spin-wait on inbox[my_rank] at slot = src_rank!
+    ; over UALoE (32..128 WGs pushing simultaneously), then fall through to
+    ; spin-wait on inbox[my_rank] at slot = src_rank
     ; ========================================================================
 .role_b_push:
     G1250_GLOBAL_STORE_B128_SYS 4, 8, 36, 0         ; inbox[src_rank] at slot = my_rank
@@ -354,14 +354,14 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Role B & Role C: Spin-wait on inbox[my_rank] at slot = src_rank
-    ; Uses disjoint v[12:15] + v5 so Role B's UALoE push stays asynchronous!
+    ; Uses disjoint v[12:15] + v5 so Role B's UALoE push stays asynchronous
     ; ========================================================================
 .spin_wait:
     R4_S_MUL_I32         24, 16, 21                 ; s24 = src_rank * msg_bytes
     R4_S_ADD_CO_U32      25, 14, 24                 ; s25 = cur_slot_bytes + src_rank * msg_bytes
-    R4_V_ADD_NC_U32_E32  5, 25, 3                   ; v5 = recv_off (RESERVED for DPX fwd!)
+    R4_V_ADD_NC_U32_E32  5, 25, 3                   ; v5 = recv_off (RESERVED for DPX fwd)
     R4_S_ADD_CO_U32      25, 15, 24                 ; s25 = clr_slot_bytes + src_rank * msg_bytes
-    R4_V_ADD_NC_U32_E32  6, 25, 3                   ; v6 = clr_off (RESERVED for clr_slot!)
+    R4_V_ADD_NC_U32_E32  6, 25, 3                   ; v6 = clr_off (RESERVED for clr_slot)
 
     R4_S_MOV_B32_LIT     38, 0x04000000             ; s38 = spin-timeout guard (~1-2s)
 

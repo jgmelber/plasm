@@ -1,7 +1,7 @@
 ; ============================================================================
 ; ergo/kernels/k_ergo_gqa_decode.asm - Ergo hd=128 GQA Online-Softmax Decode
 ;
-; 1 Wave32 (block_x=32) per (tok, q_h), ZERO LDS:
+; 1 Wave32 (block_x=32) per (tok, q_h), zero LDS:
 ;   - TP4: 16 Q / 2 KV heads per GPU (GQA ratio = 8, kv_h = q_h >> 3)
 ;   - Each lane l (0..31) owns 4 consecutive F32s via GLOBAL_LOAD_B128 at l*16
 ;   - scale = 1 / sqrt(128) = 0x3DB504F3
@@ -64,7 +64,7 @@ times (256 - 64) db 0
     R4_S_SUB_CO_U32      22, 21, 16                 ; t_start = t_end - window_size
 .win_done:
 
-    ; Advance q_ptr by tgid * 512 (128 F32 = 512B), out_ptr (BF16!) by tgid * 256 (128 BF16 = 256B)
+    ; Advance q_ptr by tgid * 512 (128 F32 = 512B), out_ptr (BF16) by tgid * 256 (128 BF16 = 256B)
     R4_S_LSHL_B32        23, 2, R_IMM(8)            ; tgid * 256
     R4_S_ADD_CO_U32      4, 4, 23
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
@@ -148,7 +148,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      22, 21
     R4_S_CBRANCH_SCC1    .kv_lp
 
-    ; Final normalization: o /= l_i -> RNE pack 4 F32s -> 2 BF16 dwords -> store at lane*8!
+    ; Final normalization: o /= l_i -> RNE pack 4 F32s -> 2 BF16 dwords -> store at lane*8
     R4_V_RCP_F32_E32     11, R_VSRC(11)
     R4_V_MUL_F32_E32     6, R_VSRC(6), 11
     R4_V_MUL_F32_E32     7, R_VSRC(7), 11

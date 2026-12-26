@@ -110,10 +110,10 @@ endstruc
 %define MTP_K                   3           ; 3 draft tokens -> B=4 parallel verify (sweet spot for 1-layer blk.40 MTP)
 %endif
 %define B_VERIFY                (MTP_K + 1) ; 4, 5, or 6
-%define ST_N_SLOTS              7           ; 7-slot checkpoint ring (0ms rollback on k=0..5!)
+%define ST_N_SLOTS              7           ; 7-slot checkpoint ring (0ms rollback on k=0..5)
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 640 MiB state BO) ---
-; 7 x 64 MiB state slots (0..6) = 448 MiB for 0.000ms zero-copy MTP rollback on ANY k in 0..5!
+; 7 x 64 MiB state slots (0..6) = 448 MiB for 0.000ms zero-copy MTP rollback on ANY k in 0..5
 %define ST_SLOT_STRIDE      0x04000000  ; 64 MiB per state slot (GDN + Conv + PLE)
 %define ST_GDN_STATE        0x00000000  ; +0x0000000: 30 * 32 * 128 * 128 * 4 = 60 MiB
 %define ST_GDN_CONV         0x03C00000  ; +0x3C00000: 30 * 3 * 8192 * 4       = 2.88 MiB
@@ -121,7 +121,7 @@ endstruc
 %define ST_KV_K             0x1C000000  ; bf16: 11 * 2048 * 2 * 256 * 2 = 22 MiB (10 trunk + 1 MTP)
 %define ST_KV_V             0x1EC00000  ; bf16: 22 MiB
 
-; Activation scratch buffers (starting at +0x22000000, sized for up to B=6 batch!)
+; Activation scratch buffers (starting at +0x22000000, sized for up to B=6 batch)
 %define ACT_RES_HC          0x22000000  ; float[6 * 8192]   (192 KiB)
 %define ACT_XN              0x22030000  ; float[6 * 8192]   (192 KiB)
 %define ACT_CUR             0x22060000  ; float[6 * 2048]   (48 KiB)
@@ -156,7 +156,7 @@ endstruc
 %define ACT_SHEXP_GATE      0x22320000  ; float[6 * 4]
 %define ACT_SHEXP_G         0x22324000  ; float[6 * 512]     (12 KiB)
 %define ACT_SHEXP_U         0x22328000  ; float[6 * 512]     (12 KiB)
-; Q8_1 quantized activation scratch buffers (40 bytes / 32 elements, sized for B=6!)
+; Q8_1 quantized activation scratch buffers (40 bytes / 32 elements, sized for B=6)
 %define ACT_XN_Q8           0x22330000  ; Q8_1[6 * 8192]     (60 KiB)
 %define ACT_LO_Q8           0x22340000  ; Q8_1[6 * 256]      (1.92 KiB)
 %define ACT_CUR_Q8          0x22344000  ; Q8_1[6 * 2048]     (15 KiB)
@@ -164,16 +164,16 @@ endstruc
 %define ACT_SHEXP_G_Q8      0x22350000  ; Q8_1[6 * 512]      (3.84 KiB)
 %define ACT_EXP_G_Q8        0x22354000  ; Q8_1[6 * 8 * 512]  (30 KiB)
 ; MTP hidden-state & scratch buffers
-%define ACT_H_TRUNK         0x22360000  ; float[6 * 8192]   (192 KiB: saved post-L39 res_hc for B=6!)
+%define ACT_H_TRUNK         0x22360000  ; float[6 * 8192]   (192 KiB: saved post-L39 res_hc for B=6)
 %define ACT_H_MTP           0x22390000  ; float[8192]       (32 KiB: current MTP h_prev/h_next)
 %define ACT_MTP_E_Q8        0x22398000  ; Q8_1[2048]        (2560 B)
 %define ACT_MTP_H_Q8        0x22399000  ; Q8_1[8192]        (10240 B)
 %define ACT_MTP_EH_Q8       0x2239C000  ; Q8_1[4 * 4096]    (20480 B)
 %define ACT_HC_RES_NEW      0x223A4000  ; float[4 * 8192]   (128 KiB: B=4 combined res_hc from k_hc_dn_b4)
 %define ACT_HC_PART         0x223C4000  ; float[4 c][4 t][512] (32 KiB: B=4 split-K hc down partials)
-; Logits & Argmax (sized for B=6 tokens = 6 * 1 MiB = 6 MiB!)
+; Logits & Argmax (sized for B=6 tokens = 6 * 1 MiB = 6 MiB)
 %define ACT_LOGITS          0x22400000  ; float[6 * 248320] (~6 MiB)
-%define ACT_ARGMAX_VAL      0x22A00000  ; float[6 * 2048] (48 KiB: holds 4x1940 R=128 LM head partials!)
+%define ACT_ARGMAX_VAL      0x22A00000  ; float[6 * 2048] (48 KiB: holds 4x1940 R=128 LM head partials)
 %define ACT_ARGMAX_IDX      0x22A10000  ; u32[6 * 2048]   (48 KiB)
 %define ACT_ARGMAX_OUT      0x22A20000  ; u32[6]
 %define ACT_GQA_WS          0x22B00000  ; GQA split-K workspace (0x308000 B; counters at +0 zeroed at init)
@@ -222,7 +222,7 @@ endstruc
 %undef ST_TOTAL_SIZE
 ; B = 8 FP8, including sampling at Q4_MAX_SEQ = 2048, up to 8192:
 ;   group 0 slots 0..7: 0x00000000 .. 0x20000000
-;   half 0 acts + IDX:  0x22000000 .. 0x23440000 (ACT_H_TRUNK moved past IDX_MASK!)
+;   half 0 acts + IDX:  0x22000000 .. 0x23440000 (ACT_H_TRUNK moved past IDX_MASK)
 ;   ST_KV_K (11 x 8M):  0x24000000 .. 0x29800000
 ;   ST_GROUP1 (8 x 64M):0x2C000000 .. 0x4C000000
 ;   half 1 acts (+2A0M):0x4C000000 .. 0x4D440000
@@ -284,8 +284,8 @@ endstruc
 %define KSLOT_MOE_GU_Q5K    0x26400     ; 7 KiB
 %define KSLOT_MOE_GU_IQ4XS  0x5B000     ; 8 KiB (gfx950: 4220 B, moved from 0x27000)
 %define KSLOT_GEMV_Q4_0_B4  0x1F000     ; 4 KiB
-%define KSLOT_MOE_DEDUP_B4  0x16800     ; 2 KiB (shares 0x16000..0x17000 with 60B k_zero_f32!)
-%define KSLOT_MOE_DN_Q5K    0x17400     ; 3 KiB (shares 0x17000..0x18000 with 128B k_init_hc!)
+%define KSLOT_MOE_DEDUP_B4  0x16800     ; 2 KiB (shares 0x16000..0x17000 with 60B k_zero_f32)
+%define KSLOT_MOE_DN_Q5K    0x17400     ; 3 KiB (shares 0x17000..0x18000 with 128B k_init_hc)
 %define KSLOT_MOE_DN_Q6K    0x18400     ; 4 KiB (shares 0x18000..0x19400 with k_quant_q8_1)
 %define KSLOT_GEMV_Q4_0_B6  0x28000     ; 4 KiB (40 VGPRs, B=4/5/6)
 %define KSLOT_GEMV_Q8_B6    0x29000     ; 4 KiB (40 VGPRs, B=4/5/6)
@@ -300,8 +300,8 @@ endstruc
 %define KSLOT_STEP_RING     0x48400     ; u32[256] decoded tokens written by k_step_accept, read by CPU
 %define KSLOT_HC_UP_MIX_B4      0x5D000     ; 8 KiB (gfx950: 6.5 KiB scale-SiLU + up + mix, moved from 0x49000)
 %define KSLOT_RTR_DEDUP_B4      0x4A000     ; 4 KiB
-%define KSLOT_MOE_GU_Q4K_B128   0x4C000     ; 4 KiB (B1: R=1 b128 Q4_K GU, 1.75x faster!)
-%define KSLOT_DELTA128_B4_FAST  0x4D000     ; 4 KiB (B2: 256-WG b128 VOPD GDN, 518 GB/s!)
+%define KSLOT_MOE_GU_Q4K_B128   0x4C000     ; 4 KiB (B1: R=1 b128 Q4_K GU, 1.75x faster)
+%define KSLOT_DELTA128_B4_FAST  0x4D000     ; 4 KiB (B2: 256-WG b128 VOPD GDN, 518 GB/s)
 %define KSLOT_GDN_NORM_GATE_Q8  0x4E000     ; 4 KiB (B2: 128-WG GDN norm+gate+Q8_1 epilogue)
 %define KSLOT_LMHEAD_B4_R128    0x4F000     ; 4 KiB (B3: 1940-WG R=128 248K LM head + local argmax)
 %define KSLOT_LMHEAD_B1_R128    0x50000     ; 4 KiB (B3: 512-WG R=128 64K draft LM head + local argmax)

@@ -570,7 +570,7 @@ st_classify_name:
     mov [rbx + StEntry.layer_idx],eax
     mov r12,rdx                 ; r12 = suffix starting with '.'
 
-    ; Check expert prefix first (43,776 of 45,856 tensors!)
+    ; Check expert prefix first (43,776 of 45,856 tensors)
     mov rdi,r12
     lea rsi,[p_experts]
     call st_starts_with

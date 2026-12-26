@@ -8,10 +8,10 @@
 ;
 ; Architecture:
 ; - 4 Wave32s/WG (block_x = 128), N_TILE = 64 (4 x 16-col Wave32s)
-; - ZERO barriers in the K-loop: A_fp4[M<=16, K/2] (<=16 KiB/slot) broadcasts
+; - zero barriers in the K-loop: A_fp4[M<=16, K/2] (<=16 KiB/slot) broadcasts
 ; from L1 cache across the 4 co-scheduled waves on the same CU with full
 ; 2-stage double-buffered prefetching (64 VGPRs/wave, 0 LDS) — zero
-; cross-wave HBM4 stall coupling!
+; cross-wave HBM4 stall coupling
 ; - Active-expert early exit: reads e_local = local_ids[slot]; if < 0,
 ; all 4 waves immediately R4_S_ENDPGM.
 ;
@@ -157,7 +157,7 @@ times (256 - 64) db 0
     %assign _r _r + 1
     %endrep
 
-    ; 2-stage software-pipelined K-loop (n_k_iters = K / 128), ZERO barriers!
+    ; 2-stage software-pipelined K-loop (n_k_iters = K / 128), zero barriers
     R4_S_LSHR_B32        32, 18, R_IMM(7)           ; s32 = n_k_iters
     R4_S_CMP_EQ_U32      32, R_IMM(0)
     R4_S_CBRANCH_SCC1    .k_done

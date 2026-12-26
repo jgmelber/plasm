@@ -3,10 +3,10 @@
 ; + Fast 1-Barrier QK RMSNorm + Zero-Barrier Partial RoPE + KV Store + QSA Indexer.
 ;
 ; Handles ALL 8 tokens (pos .. pos+7) in ONE dispatch (replaces 2 B=4 dispatches
-; of k_qk_norm_rope -DIDX) and cuts Q/KV RMSNorm+RoPE barriers from 10 -> 1!
+; of k_qk_norm_rope -DIDX) and cuts Q/KV RMSNorm+RoPE barriers from 10 -> 1
 ; Supports BOTH B8_HALVES (h1_off = ACT_H1_OFF = 0x2A000000) and contiguous
 ; B=8 layouts (h1_off = 0), including cross-half .idx_pool lookup when a
-; 4-token index group spans the half-0 / half-1 boundary!
+; 4-token index group spans the half-0 / half-1 boundary
 ;
 ; Kernarg (128 B — identical to k_qk_norm_rope -DIDX + h1_off at +0x78):
 ;   +0x00 u64 Q_out      f32 [4][16][256]  (half 1 at +h1_off)
@@ -143,7 +143,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B32      6, 5, 0
     C4_S_MOV_B64         S_EXEC, 30
     C4_S_WAITCNT_LGKMCNT 0
-    C4_S_BARRIER                                    ; ONLY barrier in Q/KV path!
+    C4_S_BARRIER                                    ; only barrier in Q/KV path
     C4_V_MOV_B32         6, R_IMM(0)
     C4_DS_READ_B128      16, 6, 0                   ; v16..v19 = 4 wave sums
     C4_S_WAITCNT_LGKMCNT 0
@@ -158,7 +158,7 @@ times (256 - 64) db 0
     C4_V_MUL_F32         2, R_VSRC(2), 7
     C4_V_MUL_F32         2, R_VSRC(2), 4            ; normed[d]
 
-    ; Wave 0 (d = 0..63): fetch RoPE partner normed[d ^ 32] via ZERO-BARRIER ds_bpermute!
+    ; Wave 0 (d = 0..63): fetch RoPE partner normed[d ^ 32] via zero-barrier ds_bpermute
     C4_V_XOR_B32         6, R_IMM(32), 0            ; (lane ^ 32) for wave 0
     C4_V_LSHLREV_B32     6, R_IMM(2), 6
     C4_DS_BPERMUTE_B32   8, 6, 2                    ; v8 = normed[d + 32] for d < 32
@@ -215,7 +215,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; QSA Indexer (WGs 18..22, wave 0): True-B8 with cross-half .idx_pool!
+; QSA Indexer (WGs 18..22, wave 0): True-B8 with cross-half .idx_pool
 ; ============================================================================
 %macro IDX_BF16R 1
     C4_V_BFE_U32         9, R_VSRC(%1), R_IMM(16), R_IMM(1)
@@ -282,14 +282,14 @@ times (256 - 64) db 0
     C4_S_MOV_B32_LIT     26, 0x7FFF
     C4_S_MOV_B32_LIT     44, 0x3E22F983             ; f32(1 / (2 pi))
     C4_S_MOV_B32_LIT     45, 0x31DC9C88             ; 1 / (2 pi) - f32(1 / (2 pi))
-    C4_S_ADD_U32         28, 22, 24                 ; s28 = pos = base_pos + tok (FULL tok 0..7!)
+    C4_S_ADD_U32         28, 22, 24                 ; s28 = pos = base_pos + tok (FULL tok 0..7)
     C4_V_AND_B32         3, R_IMM(31), 0
     C4_V_LSHLREV_B32     3, R_IMM(2), 3
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Save qk_h0 in s[42:43] BEFORE half-1 offset (for cross-half .idx_pool!)
+    ; Save qk_h0 in s[42:43] BEFORE half-1 offset (for cross-half .idx_pool)
     C4_S_MOV_B64         42, 32
-    ; Load inv_freq[lane & 31] from half-0 idx_q_out + 0x800 (always valid!)
+    ; Load inv_freq[lane & 31] from half-0 idx_q_out + 0x800 (always valid)
     C4_GLOBAL_LOAD_DWORD 4, 3, 38, 0x800, 0
 
     ; Apply B8_HALVES fixup to qk (s[32:33]), idx_q_out (s[38:39]), and tok_loc (s24)
@@ -353,7 +353,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .idx_pool
     C4_S_ENDPGM
 
-.idx_pool:                              ; (k0 + k1) + (k2 + k3) in f32, cross-half B8_HALVES aware!
+.idx_pool:                              ; (k0 + k1) + (k2 + k3) in f32, cross-half B8_HALVES aware
 %assign _g 0
 %rep 4
     C4_S_SUB_U32         31, 28, R_IMM(3 - _g)      ; x = pos - 3 + g

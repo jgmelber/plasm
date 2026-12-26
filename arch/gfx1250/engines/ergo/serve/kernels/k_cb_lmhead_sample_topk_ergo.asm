@@ -28,7 +28,7 @@
 ;   +0x10 u64 out_cand    {f32,u32}[R][K]
 ;   +0x18 u64 out_stats   {f32 m, f32 Z}[R]
 ;   +0x20 u32 row_stride  bytes between logit rows (>= 262144, multiple of 16)
-;   +0x24 u32 vocab_local MUST be 65536 (else the WG exits without writing)
+;   +0x24 u32 vocab_local must be 65536 (else the WG exits without writing)
 ;   +0x28 u32 vocab_offset tp_rank * 65536
 ;   +0x2C u32 R           rows
 ;   +0x30 u32 K           1..64 (else the WG exits without writing)

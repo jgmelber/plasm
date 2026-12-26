@@ -229,7 +229,7 @@
     R4_S_CMP_EQ_U32 28, R_IMM(D3_KG - 1)
     R4_S_CBRANCH_SCC0 .exit
 %else
-    ; Single wave/WG: zero barriers, zero LDS broadcast!
+    ; Single wave/WG: zero barriers, zero LDS broadcast
     R4_S_LSHL_B32 22, 2, R_IMM(2)             ; s22 = tile * 4
     R4_V_MOV_B32_E32 9, 22
     R4_V_MOV_B32_E32 10, R_IMM(1)

@@ -4,7 +4,7 @@
 ;
 ; Specialized for hc_dn (M=256/260, K=8192 = 256 Q8_0 blocks/row):
 ;   - block_x = 256 (4 wave64, was 8 wave32): 256 lanes x 1 Q8_0 block = ALL 8192 elems
-;   - ZERO K-loop, 2x global_load_b128 for weights & Q8_1 activations
+;   - zero K-loop, 2x global_load_b128 for weights & Q8_1 activations
 ;   - wave64 DPP / permlane sums -> LDS[wave*4 + tok*16] -> 1 barrier ->
 ;     wave 0 lanes 0..3 combine the 4 waves (quad_perm DPP), lane 0 stores
 ;

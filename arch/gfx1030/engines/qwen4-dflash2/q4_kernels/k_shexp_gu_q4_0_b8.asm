@@ -1,13 +1,13 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_shexp_gu_q4_0_b8.asm - RDNA4 (gfx1201) Fused Shared-Expert
-;   Gate + Up + SwiGLU (Q4_0 x Q8_1, B=8, K=2048, ZERO K-loop!)
+;   Gate + Up + SwiGLU (Q4_0 x Q8_1, B=8, K=2048, zero K-loop)
 ;
 ; Fuses ffn_gate_shexp + ffn_up_shexp + SwiGLU into ONE dispatch per layer:
-;   - block_x = 64 (2 Wave32s): 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 in 1 pass!
+;   - block_x = 64 (2 Wave32s): 64 lanes x 1 Q4_0 block (32 elems) = ALL K=2048 in 1 pass
 ;   - Computes gate[0..7] -> saves 8 floats in LDS[32..63], then computes up[0..7],
-;     then Wave 0 lane 0 computes silu(gate[t]) * up[t] and stores to out[t, row]!
-;   - Eliminates 40 dispatches/step + ACT_SHEXP_U traffic, keeps ACT_CUR_Q8 hot in L0/L1!
-;   - 48 VGPRs (max occupancy!), 64 bytes LDS.
+;     then Wave 0 lane 0 computes silu(gate[t]) * up[t] and stores to out[t, row]
+;   - Eliminates 40 dispatches/step + ACT_SHEXP_U traffic, keeps ACT_CUR_Q8 hot in L0/L1
+;   - 48 VGPRs (max occupancy), 64 bytes LDS.
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 out_base   (ACT_SHEXP_G, stride 2048B per token)
@@ -61,7 +61,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; Compute 1-pass Q4_0 x Q8_1 for 8 tokens using weight pointer SGPR pair %1 -> v[1,2,4,5,6,7,8,9]
-; Then intra-wave32 reduce + combine Wave 0 + Wave 1 into Wave 0 lane 0!
+; Then intra-wave32 reduce + combine Wave 0 + Wave 1 into Wave 0 lane 0
 %macro SHEXP_PASS 1                 ; w_sbase
     R4_GLOBAL_LOAD_U16   14, 12, %1, 0
     R4_GLOBAL_LOAD_B128  16, 12, %1, 2
@@ -208,8 +208,8 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
     R4_S_MOV_B32_LIT     27, 0xC1000000             ; -8.0f
 
-    R4_V_MUL_LO_U32      10, R_VSRC(0), R_IMM(40)   ; v10 = tid * 40 (preserved across passes!)
-    R4_V_MUL_LO_U32      12, R_VSRC(0), R_IMM(18)   ; v12 = tid * 18 (preserved across passes!)
+    R4_V_MUL_LO_U32      10, R_VSRC(0), R_IMM(40)   ; v10 = tid * 40 (preserved across passes)
+    R4_V_MUL_LO_U32      12, R_VSRC(0), R_IMM(18)   ; v12 = tid * 18 (preserved across passes)
 
     ; === PASS 1: Gate projection (W_gate in s[6:7]) ===
     SHEXP_PASS           6
@@ -252,7 +252,7 @@ times (256 - 64) db 0
     ; === PASS 2: Up projection (W_up in s[8:9]) ===
     SHEXP_PASS           8
 
-    ; Wave 0 lane 0 combines up, loads gate from LDS[32..63], computes SwiGLU, stores out[0..7, row]!
+    ; Wave 0 lane 0 combines up, loads gate from LDS[32..63], computes SwiGLU, stores out[0..7, row]
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 0
     R4_S_AND_SAVEEXEC_B32 14, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done

@@ -191,7 +191,7 @@ def run_verify():
         }
 
     def prefill_256(mode, s, c_gn=None, c_kv=None):
-        # Populate 256 x 8 = 2048 ring entries (pos 0..2047) so decode wraps past 2048 with real context!
+        # Populate 256 x 8 = 2048 ring entries (pos 0..2047) so decode wraps past 2048 with real context
         for p in range(256):
             tb = taps_f32_pool[p & 15]
             pos0 = p * 8
@@ -291,7 +291,7 @@ def run_verify():
     def run_v3(nsteps=30):
         s = alloc_state()
         prefill_256("v3", s)
-        pos = 2048  # full 2048 ring, decode wraps past 2048 on step 0!
+        pos = 2048  # full 2048 ring, decode wraps past 2048 on step 0
         for step in range(nsteps):
             n_acc = 1 + (step % 7)
             tb = taps_f32_pool[step & 15]
@@ -762,11 +762,11 @@ def run_verify():
                     lds=18432,
                     queued=True,
                 )
-            # Final hp = W_hp @ XQ (256 x 2048 via k_df_dn_pre_v2? No, compute exact host FP32 from W_hp Q8_0!)
+            # Final hp = W_hp @ XQ (256 x 2048 via k_df_dn_pre_v2? No, compute exact host FP32 from W_hp Q8_0)
             pos = ring_end
         return s
 
-    # Job 1: Run A vs Run B (v3 determinism, 2 x 766 = 1,532 dispatches) + v3 vs v2 (1,082 dispatches) = 2,647 launches!
+    # Job 1: Run A vs Run B (v3 determinism, 2 x 766 = 1,532 dispatches) + v3 vs v2 (1,082 dispatches) = 2,647 launches
     sA = run_v3(30)
     sB = run_v3(30)
     sV2 = run_v2(30)
@@ -840,7 +840,7 @@ def run_verify():
             ok = False
         print(f"  [{nm:4s}] v3 vs v2 bit_diffs = {nd}")
 
-    # Save v3 final outputs from Job 1, then run Job 2 for v14 REF (1,638 launches <= 4096)!
+    # Save v3 final outputs from Job 1, then run Job 2 for v14 REF (1,638 launches <= 4096)
     v3_saved = {
         nm: Job.view(out, sA[nm], np.float32, cnt).copy()
         for nm, cnt in [("kv", 8 * 2560), ("H2", 8 * 2048), ("H", 8 * 2048), ("X", 8 * 2048), ("hp", 8 * 256)]

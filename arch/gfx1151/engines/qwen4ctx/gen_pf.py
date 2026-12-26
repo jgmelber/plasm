@@ -830,7 +830,7 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %(lds)d
 # threads, pre-norm o written in place; conv + SiLU before it (pf_conv_c mode 0) and RMSNorm + gate + Q8_1 after it
 # (k_gdn_norm_gate_q8) are separate launches. The gfx1151 target keeps the fused kernel above (gen_gdn_scan).
 GDNS_QN, GDNS_KN, GDNS_VL, GDNS_GB = 0x0000, 0x2000, 0x4000, 0x5000
-GDNS_LDS = 0x5100  # 20,736 B (<= 32 KiB -> no R9700 1 WG/CU LDS cliff; 64 WGs fill all 64 CUs!)
+GDNS_LDS = 0x5100  # 20,736 B (<= 32 KiB -> no R9700 1 WG/CU LDS cliff; 64 WGs fill all 64 CUs)
 
 
 def gen_gdn_scan_split():

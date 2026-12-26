@@ -1,28 +1,28 @@
 ; ============================================================================
 ; muse_spark/kernels/k_oproj_lamport_ar_mega_b8.asm
 ; True Single-Kernel Dense BF16 GEMM (#5 o_proj) + 2-Level DPX+UALINK
-; Lamport AR Super-Fused Attention Tail (#6 attn_tail) Mega-Kernel!
+; Lamport AR Super-Fused Attention Tail (#6 attn_tail) Mega-Kernel
 ; Target: gfx1250, Wave32
 ;
 ; Architecture (8-Wave/WG, N_TILE=64, block_x=256, lds_bytes=27648, VGPR=72):
 ; Launch: grid_x = ((M+15)/16) * ((N+63)/64) * split_k * 256
 ; (M=8, N=8192, K=2048: sk=1 -> 128 WGs, sk=2 -> 256 WGs)
-; block_x = 256 (8 Wave32s/WG — 4-wave n64_tdm3 Phase 1 + 8-wave Phase 2!)
-; lds_bytes = 27648 (27 KiB = 4 waves x 6912 B 3-stage TDM ring -> 8 WGs/CU!)
+; block_x = 256 (8 Wave32s/WG — 4-wave n64_tdm3 Phase 1 + 8-wave Phase 2)
+; lds_bytes = 27648 (27 KiB = 4 waves x 6912 B 3-stage TDM ring -> 8 WGs/CU)
 ; Phase 1 (Waves 0..3 of ALL WGs, 0 barriers in Phase 1, gfx1250 TDM-safe):
 ; - Waves 4..7: for tgid >= B immediately s_endpgm (zero VGPR/LDS/CU waste);
 ; for tgid < B jump directly to Phase 2 poll (0 barriers before TDM drains)
 ; - Waves 0..3: exact 4-wave n64_tdm3 (N_TILE=64, K_TILE=64, 16 cols/wave)
 ; - Store F32 partials to in_local_f32 with SCOPE_DEV, s_wait_storecnt 0
 ; - Lane 0 of each wave 0..3 executes global_atomic_add_u32(+1, SCOPE_DEV) on done_flag
-; - WGs tgid >= B immediately s_endpgm!
-; Phase 2 (ONLY WGs tgid < B, i.e. 8 WGs x 8 waves = 64 waves = 256 threads/token):
+; - WGs tgid >= B immediately s_endpgm
+; Phase 2 (only WGs tgid < B, i.e. 8 WGs x 8 waves = 64 waves = 256 threads/token):
 ; - All 8 waves poll *done_flag_ptr >= target_cnt (target = gen * 4 * total_wgs),
 ; R4_S_BARRIER (after TDM 100% drained), CU-scope global_inv + s_wait_loadcnt 0
-; - Exact 8-wave k_lamport_ar_attn_tail_b8 (ZERO sequential half doubling!):
+; - Exact 8-wave k_lamport_ar_attn_tail_b8 (zero sequential half doubling):
 ; Optional split-K reduce + 2-level DPX+UALINK Lamport AR +
 ; weightless post_attn_norm + res_gate_attn + zero-centered pre_ffn_norm
-; + clear 5 used half-slots!
+; + clear 5 used half-slots
 ;
 ; Kernarg (192B, 16B-aligned):
 ; +0x00: u64 in_local_f32 (f32[split_k, M, N])
@@ -69,7 +69,7 @@ bits 64
 %define W_LDS_ROW_STRIDE    144
 %define B_STAGE_BYTES       (ROWS_PER_WAVE * W_LDS_ROW_STRIDE)  ; 2304 B
 %define WAVE_LDS_BYTES      (3 * B_STAGE_BYTES)                 ; 6912 B
-%define LDS_TOTAL_BYTES     (PHASE1_WAVES * WAVE_LDS_BYTES)     ; 27648 B (27 KiB -> 8 WGs/CU!)
+%define LDS_TOTAL_BYTES     (PHASE1_WAVES * WAVE_LDS_BYTES)     ; 27648 B (27 KiB -> 8 WGs/CU)
 
 %define TDM_B_D1_DW0        0x07100000
 %define G1250_SCOPE_DEV     0x00080000
@@ -426,9 +426,9 @@ times (256 - 64) db 0
     R4_V_LSHRREV_B32_E32 3, R_IMM(5), 0
     R4_V_READFIRSTLANE_B32 29, 3                    ; s29 = wave_id (0..7)
 
-    ; Waves 4..7: fast-path exit before full kernarg load!
-    ; tgid >= M -> s_endpgm immediately (zero VGPR/LDS/CU waste!)
-    ; tgid < M -> jump directly to Phase 2 poll (0 barriers before TDM drains!)
+    ; Waves 4..7: fast-path exit before full kernarg load
+    ; tgid >= M -> s_endpgm immediately (zero VGPR/LDS/CU waste)
+    ; tgid < M -> jump directly to Phase 2 poll (0 barriers before TDM drains)
     R4_S_CMP_LT_U32      29, R_IMM(4)
     R4_S_CBRANCH_SCC1    .p1_gemm
     R4_S_LOAD_B32        10, 0, 0x18                ; s10 = M (B)
@@ -670,13 +670,13 @@ times (256 - 64) db 0
     R4_S_WAIT_STORECNT   0
 
 .sig_wave:
-    ; TDM is 100% drained AND all SCOPE_DEV stores drained!
+    ; TDM is 100% drained AND all SCOPE_DEV stores drained
     R4_S_LOAD_B128       24, 0, 0x28                ; s[24:25]=done_flag_ptr, s26=target_cnt, s27=my_rank
     R4_S_CMP_LT_U32      2, 10                      ; tgid < B?
     R4_S_CBRANCH_SCC1    .sig_p2_wg
 
     ; tgid >= B (Waves 4..7 already exited via s_endpgm):
-    ; Barrier Waves 0..3 -> ONLY Wave 0 Lane 0 signals +4 (4x fewer L2 atomics!)
+    ; Barrier Waves 0..3 -> only Wave 0 Lane 0 signals +4 (4x fewer L2 atomics)
     R4_S_BARRIER
     R4_S_WAIT_KMCNT      0
     R4_S_CMP_EQ_U32      29, R_IMM(0)
@@ -689,7 +689,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .sig_p2_wg:
-    ; tgid < B (only 8 WGs): each Wave 0..3 signals +1 without touching WG barrier!
+    ; tgid < B (only 8 WGs): each Wave 0..3 signals +1 without touching WG barrier
     R4_S_WAIT_KMCNT      0
     R4_S_MOV_B32         28, S_EXEC_LO
     R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)
@@ -703,7 +703,7 @@ times (256 - 64) db 0
     ; PHASE 2: Native 8-Wave #6 2-Level Lamport AR + Attn Tail (tgid < B)
     ; ========================================================================
 .phase2_poll_entry:
-    ; Waves 4..7 of WGs tgid < B enter here directly (0 barriers before TDM drains!)
+    ; Waves 4..7 of WGs tgid < B enter here directly (0 barriers before TDM drains)
     R4_S_LOAD_B32        13, 0, 0x24                ; s13 = split_k
     R4_S_LOAD_B128       24, 0, 0x28                ; s[24:25]=done_flag_ptr, s26=target_cnt, s27=my_rank
     R4_S_WAIT_KMCNT      0
@@ -711,7 +711,7 @@ times (256 - 64) db 0
 
 .phase2_poll:
     ; All 8 waves poll *done_flag_ptr >= target_cnt (target = gen * 4 * total_wgs),
-    ; then synchronize with R4_S_BARRIER + CU-scope global_inv once TDM is 100% drained!
+    ; then synchronize with R4_S_BARRIER + CU-scope global_inv once TDM is 100% drained
     R4_S_MOV_B32_LIT     30, 0x04000000
 .p2_spin:
     R4_S_MOV_B32         28, S_EXEC_LO
@@ -728,9 +728,9 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .p2_spin
 .p2_bar:
     ; All Phase-1 stores & Phase-2 in_local_f32 loads use SCOPE_DEV (L2-coherent, L1-bypass)
-    ; and all 8 waves independently verified *done_flag >= target_cnt -> 0 barrier, 0 L1 inv!
+    ; and all 8 waves independently verified *done_flag >= target_cnt -> 0 barrier, 0 L1 inv
 
-    ; Load Phase 2 kernargs (exact register map of k_lamport_ar_attn_tail_b8!)
+    ; Load Phase 2 kernargs (exact register map of k_lamport_ar_attn_tail_b8)
     R4_S_MOV_B32         16, 10                     ; s16 = B
     R4_S_MOV_B32         23, 13                     ; s23 = split_k
     R4_S_MOV_B32         17, 27                     ; s17 = my_rank

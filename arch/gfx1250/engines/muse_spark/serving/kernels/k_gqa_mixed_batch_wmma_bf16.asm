@@ -6,17 +6,17 @@
 ;
 ; Architecture:
 ; - Handles ANY mixture of batched DFlash2 (B=8), standard decode (B=1), and
-; concurrent chunked prefill requests in ONE single GPU dispatch!
+; concurrent chunked prefill requests in ONE single GPU dispatch
 ; - Driven by 16-byte AttnTileDesc[n_tiles] emitted by scheduler.asm:
 ; +0x00: u32 tok_offset (start token index in ragged batch [0..M_total))
 ; +0x04: u32 seq_pos (starting sequence position of token 0 in tile)
 ; +0x08: u32 req_slot (request slot index into block_table)
 ; +0x0C: u32 tile_m (valid tokens in this tile, 1..8)
 ; - 1 WG = 1 AttnTileDesc (1..8 contiguous tokens of 1 request) x 1 KV head
-; (all 8 Q heads computed in parallel by 8 Wave32s, sharing K/V loads!).
+; (all 8 Q heads computed in parallel by 8 Wave32s, sharing K/V loads).
 ; - For batched DFlash2 B=8 (c=1..64+), each request maps to 1 exact 8-token
-; tile, achieving 8x KV memory bandwidth reduction over 1-token-per-WG decode!
-; - ZERO S_BARRIER instructions in the entire kernel!
+; tile, achieving 8x KV memory bandwidth reduction over 1-token-per-WG decode
+; - zero S_BARRIER instructions in the entire kernel
 ;
 ; Kernarg (96B, 16B aligned):
 ; +0x00: u64 out_bf16 (bf16[M_total, q_heads_pg, 64])
@@ -194,7 +194,7 @@ bits 64
 .off_done_%1:
 %endmacro
 
-; 104 VGPRs, 64 SGPRs, 18432 B LDS (zero barriers!)
+; 104 VGPRs, 64 SGPRs, 18432 B LDS (zero barriers)
 GFX1250_KERNEL_DESC 256, 96, LDS_BYTES, 104, 0, 0x80
 times (256 - 64) db 0
 

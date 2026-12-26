@@ -1,8 +1,8 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q4_0_b8.asm - RDNA4 (gfx1201) 8-Token DP4A Q4_0xQ8_1
 ;
-; Reads every Q4_0 weight ONCE from GDDR6 for all 8 tokens (two 4-token passes per weight load)!
-; Uses <= 48 VGPRs (v0..v44 -> 48 VGPRs, avoids >48 VGPR occupancy cliff on gfx1201!).
+; Reads every Q4_0 weight ONCE from GDDR6 for all 8 tokens (two 4-token passes per weight load)
+; Uses <= 48 VGPRs (v0..v44 -> 48 VGPRs, avoids >48 VGPR occupancy cliff on gfx1201).
 ; Uses 2 lanes/block -> 512 elems/iter. Requires K % 512 == 0.
 ;
 ; Kernarg (48B):
@@ -68,7 +68,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     17, 640
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
 
-    ; 8 accumulators in v[1, 2, 4, 5] (tok 0..3) and v[6, 7, 8, 9] (tok 4..7) -> max VGPR v44 (48 VGPRs!)
+    ; 8 accumulators in v[1, 2, 4, 5] (tok 0..3) and v[6, 7, 8, 9] (tok 4..7) -> max VGPR v44 (48 VGPRs)
     R4_V_MOV_B32_E32     1, R_IMM(0)
     R4_V_MOV_B32_E32     2, R_IMM(0)
     R4_V_MOV_B32_E32     4, R_IMM(0)
@@ -119,7 +119,7 @@ times (256 - 64) db 0
     Q4_B8_TOK            4, 32, 34, 36
     Q4_B8_TOK            5, 38, 40, 42
 
-    ; Load tokens 4..7 reusing unpacked Q4_0 weights in v14, v[16:19]!
+    ; Load tokens 4..7 reusing unpacked Q4_0 weights in v14, v[16:19]
     R4_GLOBAL_LOAD_B64   20, 10, 28, 0
     R4_GLOBAL_LOAD_B64   22, 11, 28, 0
     R4_GLOBAL_LOAD_B64   24, 11, 28, 16

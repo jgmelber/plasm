@@ -1,11 +1,11 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_i8_k4_b8_preq.asm - RDNA4 (gfx1201) Pre-Quantized
-;   EXL3-INT8 K=4 Dense Trellis Matvec (ZERO FWHT128, ZERO inner-loop barriers!)
+;   EXL3-INT8 K=4 Dense Trellis Matvec (zero FWHT128, zero inner-loop barriers)
 ;
 ; Consumes pre-transformed L2-resident x_q8 + x_amax from k_exl3_fwht_q8_b8.asm:
-;   - ZERO FWHT128 / amax / INT8 quantize in the 128-256 dense WGs!
-;   - ZERO LDS writes & ZERO s_barrier inside .kb_loop!
-;   - Scalar s_load_b256 for amax[0..7] + L1$-broadcast global_load_b64 for x_q8!
+;   - zero FWHT128 / amax / INT8 quantize in the 128-256 dense WGs
+;   - zero LDS writes & zero s_barrier inside .kb_loop
+;   - Scalar s_load_b256 for amax[0..7] + L1$-broadcast global_load_b64 for x_q8
 ;
 ; Kernarg (80B, identical layout to k_exl3_i8_k4_b8.asm):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -198,7 +198,7 @@ times (256 - 64) db 0
 %assign _r (_r + 1)
 %endrep
 
-    ; Continuous cross-kb double-buffered prefetch: prime first 2 trellis tiles + Tile 0 bpermute/x_q8!
+    ; Continuous cross-kb double-buffered prefetch: prime first 2 trellis tiles + Tile 0 bpermute/x_q8
     R4_GLOBAL_LOAD_B32   47, 3, 6, 0
     R4_S_ADD_CO_U32      6,  6, 22
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
@@ -215,7 +215,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         26, R_IMM(0)
 
 .kb_loop:
-    ; Prefetch amax[0..7] into s[48:55] (trellis tiles v47, v46 & x_q8_A ALREADY in flight!)
+    ; Prefetch amax[0..7] into s[48:55] (trellis tiles v47, v46 & x_q8_A ALREADY in flight)
     R4_S_LOAD_B256       48, 38, 0
     R4_S_ADD_CO_U32      38, 38, R_IMM(32)
     R4_S_ADD_CO_CI_U32   39, 39, R_IMM(0)
@@ -230,7 +230,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         27, R_IMM(0)               ; kt_pair = 0..3 (8 tiles)
 
 .kt_loop:
-    ; --- Tile A (v47, bpermute + x_q8_A ALREADY overlapped with previous WMMA B!) ---
+    ; --- Tile A (v47, bpermute + x_q8_A ALREADY overlapped with previous WMMA B) ---
     R4_S_WAIT_DSCNT      0
 
     DECODE_K4_HEAD       6, 47
@@ -241,20 +241,20 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6,  6, 22
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    1                          ; v46 & x_q8_A ready! (only next v47 in flight)
+    R4_S_WAIT_LOADCNT    1                          ; v46 & x_q8_A ready (only next v47 in flight)
     R4_S_BRANCH          .wmma_a
 .no_tpf_a:
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    0                          ; v46 & x_q8_A ready!
+    R4_S_WAIT_LOADCNT    0                          ; v46 & x_q8_A ready
 .wmma_a:
-    ; Overlap Tile B's DS_BPERMUTE + x_q8_B load with WMMA A (v46 is ALREADY ready!)
+    ; Overlap Tile B's DS_BPERMUTE + x_q8_B load with WMMA A (v46 is ALREADY ready)
     R4_DS_BPERMUTE_B32   6,  4, 46
     R4_GLOBAL_LOAD_B64   34, 5, 8, 0                ; load x_q8_B into v34..v35
     R4_S_ADD_CO_U32      8,  8, 43
     R4_S_ADD_CO_CI_U32   9,  9, R_IMM(0)
     R4_V_WMMA_I32_16X16X16_I8 16, R_VSRC(26), R_VSRC(24), R_VSRC(16)
 
-    ; --- Tile B (v46, bpermute + x_q8_B overlapped with WMMA A!) ---
+    ; --- Tile B (v46, bpermute + x_q8_B overlapped with WMMA A) ---
     R4_S_WAIT_DSCNT      0
 
     DECODE_K4_HEAD       6, 46
@@ -265,8 +265,8 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6,  6, 22
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    1                          ; next v47 & x_q8_B ready!
-    ; Overlap next Tile A's DS_BPERMUTE + x_q8_A load with WMMA B!
+    R4_S_WAIT_LOADCNT    1                          ; next v47 & x_q8_B ready
+    ; Overlap next Tile A's DS_BPERMUTE + x_q8_A load with WMMA B
     R4_DS_BPERMUTE_B32   6,  4, 47
     R4_GLOBAL_LOAD_B64   26, 5, 8, 0                ; load next x_q8_A into v26..v27
     R4_S_ADD_CO_U32      8,  8, 43
@@ -274,7 +274,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .wmma_b
 .no_tpf_b:
     DECODE_K4_TAIL
-    R4_S_WAIT_LOADCNT    0                          ; x_q8_B ready!
+    R4_S_WAIT_LOADCNT    0                          ; x_q8_B ready
 .wmma_b:
     R4_V_WMMA_I32_16X16X16_I8 16, R_VSRC(34), R_VSRC(24), R_VSRC(16)
 
@@ -283,7 +283,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      27, R_IMM(4)
     R4_S_CBRANCH_SCC1    .kt_loop
 
-    ; Dequantize & accumulate 128-K int32 WMMA totals using scalar amax s[48:55]!
+    ; Dequantize & accumulate 128-K int32 WMMA totals using scalar amax s[48:55]
     R4_S_WAIT_KMCNT      0
 %assign _t 0
 %rep 8

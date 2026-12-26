@@ -371,7 +371,7 @@ typedef struct {
     float           *sc_rope_cos;   // [8, 64]
     float           *sc_rope_sin;   // [8, 64]
     gqa_partial_t   *sc_gqa_part;   // [16 * DF_MAX_SPLITS]
-    float           *sc_gqa_scores; // [DF_MAX_THREADS * 8 * DF_GQA_MAX_SPLIT_K] (avoids 16 KiB AP stack overflow!)
+    float           *sc_gqa_scores; // [DF_MAX_THREADS * 8 * DF_GQA_MAX_SPLIT_K] (avoids 16 KiB AP stack overflow)
 
     // Current job arguments (absorb + forward)
     const float     *job_taps;
@@ -384,7 +384,7 @@ typedef struct {
     float           *job_out_hp;   // [7, 256]  F32
 } df_bm_state_t;
 
-// Explicit .data placement so .bss stays 0 bytes!
+// Explicit .data placement so .bss stays 0 bytes
 __attribute__((section(".data")))
 static df_bm_state_t *g_st = (df_bm_state_t *)0;
 
@@ -684,7 +684,7 @@ static inline void quantize_blocks_u8_wc(const float * __restrict__ src,
 
 // Quantize [2048] floats into BOTH:
 //   1. U8 (+128) + f32 scale for CPU VNNI sel_hproj
-//   2. Exact Q8_1 (64 * 40 = 2560 bytes) matching q8_1_inline.inc bit-for-bit!
+//   2. Exact Q8_1 (64 * 40 = 2560 bytes) matching q8_1_inline.inc bit-for-bit
 static inline void quantize_row_u8_and_q8_1(const float * __restrict__ src,
                                             uint8_t * __restrict__ dst_u8,
                                             float   * __restrict__ dst_sc,
@@ -1590,7 +1590,7 @@ static void exec_draft_b8_q8(df_bm_state_t *S, int tid) {
     const int pos0     = S->job_fwd_pos0;
 
     // No sc_h copy or initial barrier needed: l==0 reads job_emb_b8 directly,
-    // and compute_rope_sincos_par runs after l==0 rmsnorm barrier (safe vs exec_absorb!).
+    // and compute_rope_sincos_par runs after l==0 rmsnorm barrier (safe vs exec_absorb).
     for (int l = 0; l < DF_CPU_N_LAYERS; ++l) {
         const df_layer_t *L = &S->layers[l];
         const float *h_in = (l == 0) ? S->job_emb_b8 : S->sc_h;

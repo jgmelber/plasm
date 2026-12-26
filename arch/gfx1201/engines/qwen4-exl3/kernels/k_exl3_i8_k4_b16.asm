@@ -2,17 +2,17 @@
 ; qwen4-exl3/kernels/k_exl3_i8_k4_b16.asm - RDNA4 (gfx1201) Fused EXL3-INT8 K=4
 ; Full-WMMA Dense Trellis Matvec (B = 1..16 via n_tok, ALL 16 rows of
 ; v_wmma_i32_16x16x16_iu8 live!, mul24 = 0x00DCD12D, fused on-the-fly
-; H_128(x * suh) -> INT8 8 KiB double-buffered LDS + FWHT128 + svh + Split-K!)
+; H_128(x * suh) -> INT8 8 KiB double-buffered LDS + FWHT128 + svh + Split-K)
 ;
-; Key B=16 Full-WMMA layout (zero extra accumulator VGPRs vs B=8!):
+; Key B=16 Full-WMMA layout (zero extra accumulator VGPRs vs B=8):
 ;   - v_wmma_i32_16x16x16_iu8 maps C[0..7, col] -> lanes 0..15 (v16..v23)
-;     and C[8..15, col] -> lanes 16..31 (v16..v23)!
+;     and C[8..15, col] -> lanes 16..31 (v16..v23)
 ;   - Each of the 8 waves (w = 0..7) quantizes tok = w and tok = w + 8 into
 ;     8 KiB double-buffered LDS (buf = 0 or 4096):
 ;       buf + 0..2047:    qx[kt=0..7][tok=0..15][k=0..15] (256B per kt)
 ;       buf + 2048..2111: amax[tok=0..15] (64B)
-;   - Epilogue 1: all 32 lanes dump v8..v15 -> 8 KiB LDS[16][128] (no EXEC mask!)
-;   - Epilogue 2: wave w runs FWHT128 + kOutScale*svh for tok = w and tok = w+8!
+;   - Epilogue 1: all 32 lanes dump v8..v15 -> 8 KiB LDS[16][128] (no EXEC mask)
+;   - Epilogue 2: wave w runs FWHT128 + kOutScale*svh for tok = w and tok = w+8
 ;
 ; Kernarg (80B, identical ABI to k_exl3_i8_k4_b8.asm):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -40,7 +40,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 80, 8192, 48, 0, 0x80
 times (256 - 64) db 0
 
-; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead!
+; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead
 ; Uses: s24 = 0x00DCD12D, s25 = 515, s41 = 0x00000400, s42 = 0x05040100, s46 = 0xFFFF
 %macro DECODE_K4_HEAD 2             ; v_w0, v_w1
     R4_V_ALIGNBIT_B32    28, R_VSRC(%1), R_VSRC(%2), R_IMM(12)
@@ -229,7 +229,7 @@ times (256 - 64) db 0
 
     ; Constants (SGPRs)
     R4_S_MOV_B32_LIT     24, 0x00DCD12D             ; EXL3-INT8 mul24
-    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte!
+    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte
     R4_S_MOV_B32_LIT     28, 512                    ; x_f32 kb step
     R4_S_MOV_B32_LIT     29, 256                    ; suh_fp16 kb step
     R4_S_MOV_B32_LIT     30, 0x7FFFFFFF             ; abs mask
@@ -237,7 +237,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     40, 0x2B8CBCCC             ; 1e-12f amax clamp
     R4_S_MOV_B32_LIT     41, 0x00000400             ; perm0: [0,0,b0(s0),b0(s1)]
     R4_S_MOV_B32_LIT     42, 0x05040100             ; perm1: [b1(s0),b0(s0),b1(s1),b0(s1)]
-    R4_S_MOV_B32_LIT     43, 256                    ; LDS kt_sub stride (16 tok * 16B = 256B!)
+    R4_S_MOV_B32_LIT     43, 256                    ; LDS kt_sub stride (16 tok * 16B = 256B)
     R4_S_MOV_B32_LIT     44, 0x80000000             ; FP32 sign bit mask
     R4_S_MOV_B32_LIT     45, 4096                   ; LDS double-buffer flip mask (0 <-> 4096)
     R4_S_MOV_B32_LIT     46, 0xFFFF                 ; 16-bit mask for st7
@@ -249,7 +249,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     4,  R_IMM(31), 4
     R4_V_LSHLREV_B32_E32 4,  R_IMM(2), 4            ; v4 = ((lane + 31) & 31) * 4 (bpermute w0)
 
-    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live!)
+    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live)
     R4_V_AND_B32_E32     5,  R_IMM(15), 1
     R4_V_LSHLREV_B32_E32 5,  R_IMM(4), 5            ; (lane & 15) * 16
     R4_V_LSHRREV_B32_E32 28, R_IMM(4), 1            ; k_half (0 or 1)
@@ -260,7 +260,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 45, R_IMM(5), 28           ; 0 for lanes 0..15, 32 for lanes 16..31
 
     ; v42 = LDS qx store addr (tok = wave): (lane >> 2) * 256 + wave * 16 + (lane & 3) * 4
-    ; (tok = wave + 8 uses offset16 = 128!)
+    ; (tok = wave + 8 uses offset16 = 128)
     R4_V_LSHRREV_B32_E32 42, R_IMM(2), 1
     R4_V_LSHLREV_B32_E32 42, R_IMM(8), 42           ; (lane >> 2) * 256
     R4_S_LSHL_B32        23, 16, R_IMM(4)           ; wave * 16
@@ -270,7 +270,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  42, R_VSRC(42), 28
 
     ; v44 = LDS scale store addr (tok = wave): 2048 + wave * 4
-    ; (tok = wave + 8 uses offset16 = 32!)
+    ; (tok = wave + 8 uses offset16 = 32)
     R4_S_LSHL_B32        23, 16, R_IMM(2)
     R4_V_MOV_B32_LIT     28, 2048
     R4_V_ADD_NC_U32_E32  44, 23, 28
@@ -289,7 +289,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         26, R_IMM(0)
 
 .kb_loop:
-    ; Issue first 2 trellis tile prefetches (v47=kt0, v46=kt1) overlapped with 2x FWHT128+quant!
+    ; Issue first 2 trellis tile prefetches (v47=kt0, v46=kt1) overlapped with 2x FWHT128+quant
     R4_S_CMP_LT_U32      16, 15
     R4_S_CBRANCH_SCC0    .skip_xh_ld
 
@@ -323,8 +323,8 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      47, 15
     R4_S_CBRANCH_SCC0    .after_xh_ld
     R4_GLOBAL_LOAD_B128  24, 40, 48, 0
-    R4_GLOBAL_LOAD_B64   28, 43, 38, 0              ; L1 cache hit!
-    R4_S_WAIT_LOADCNT    0                          ; wait for x_hi + suh (trellis also ready!)
+    R4_GLOBAL_LOAD_B64   28, 43, 38, 0              ; L1 cache hit
+    R4_S_WAIT_LOADCNT    0                          ; wait for x_hi + suh (trellis also ready)
 
     R4_V_LSHRREV_B32_E32 30, R_IMM(16), 28
     R4_V_LSHRREV_B32_E32 31, R_IMM(16), 29
@@ -376,7 +376,7 @@ times (256 - 64) db 0
     ; --- Tile A (v47) ---
     R4_S_WAIT_LOADCNT    1
     R4_DS_BPERMUTE_B32   6, 4, 47
-    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok 0..15, kt_A] in parallel!
+    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok 0..15, kt_A] in parallel
     R4_S_WAIT_DSCNT      1
 
     DECODE_K4_HEAD       6, 47
@@ -402,7 +402,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
 .wait_b_ok:
     R4_DS_BPERMUTE_B32   6, 4, 46
-    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok 0..15, kt_B] in parallel!
+    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok 0..15, kt_B] in parallel
     R4_S_WAIT_DSCNT      1
 
     DECODE_K4_HEAD       6, 46
@@ -424,7 +424,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .kt_loop
 
     ; Dequantize & accumulate 128-K int32 WMMA totals into outer FP32 v8..v15
-    ; Lanes 0..15 load amax[0..7], lanes 16..31 load amax[8..15] via v45 = buf + k_half*32!
+    ; Lanes 0..15 load amax[0..7], lanes 16..31 load amax[8..15] via v45 = buf + k_half*32
     R4_DS_LOAD_B128      24, 45, 2048
     R4_DS_LOAD_B128      28, 45, 2064
     R4_S_WAIT_DSCNT      0
@@ -453,7 +453,7 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     ; ========================================================================
-    ; Epilogue 1: ALL 32 lanes dump v8..v15 -> 8 KiB LDS[tok * 512 + col * 4]!
+    ; Epilogue 1: ALL 32 lanes dump v8..v15 -> 8 KiB LDS[tok * 512 + col * 4]
     ;   lanes 0..15  -> tok 0..7  (base = 0)
     ;   lanes 16..31 -> tok 8..15 (base = 4096)
     ; ========================================================================
@@ -475,17 +475,17 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     ; ========================================================================
-    ; Epilogue 2: wave w (0..7) processes tok = w and tok = w + 8!
-    ;   Prefetches svh_fp16 ONCE and reuses scaled svh across both tokens!
+    ; Epilogue 2: wave w (0..7) processes tok = w and tok = w + 8
+    ;   Prefetches svh_fp16 ONCE and reuses scaled svh across both tokens
     ; ========================================================================
     R4_S_CMP_LT_U32      16, 15
     R4_S_CBRANCH_SCC0    .done
 
     R4_S_LSHL_B32        23, 16, R_IMM(9)
-    R4_V_ADD_NC_U32_E32  20, 23, 40                 ; v20 = wave * 512 + lane * 16 (saved for tok w+8!)
+    R4_V_ADD_NC_U32_E32  20, 23, 40                 ; v20 = wave * 512 + lane * 16 (saved for tok w+8)
     R4_DS_LOAD_B128      24, 20, 0
 
-    ; Prefetch svh_fp16 BEFORE FWHT128!
+    ; Prefetch svh_fp16 BEFORE FWHT128
     R4_S_LSHL_B32        23, 2, R_IMM(8)
     R4_S_ADD_CO_U32      10, 10, 23
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)

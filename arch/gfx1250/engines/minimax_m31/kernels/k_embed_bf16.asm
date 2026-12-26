@@ -8,7 +8,7 @@
 ;   +0x10: u32 token_id
 ;   +0x14: u32 dim (6144, multiple of 256)
 ; Launch: block_x = 64, grid_x = (dim / 4), lds_bytes = 0 (each thread does 4 elems)
-; Wait: grid_x = (dim / 256) * 64 = 24 * 64 = 1536 work-items!
+; Wait: grid_x = (dim / 256) * 64 = 24 * 64 = 1536 work-items
 ; ============================================================================
 bits 64
 %ifdef MM_T4_PAGED
@@ -49,7 +49,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   19, 9, R_IMM(0)
     R4_S_LOAD_B32        8, 18, 0                   ; s8 = tok_ids[row]
     R4_S_MOV_B32         9, 11                      ; s9 = dim
-    R4_S_LSHL_B32        20, 9, R_IMM(2)            ; dim * 4 bytes/row (keep s[18:19] live until kmcnt!)
+    R4_S_LSHL_B32        20, 9, R_IMM(2)            ; dim * 4 bytes/row (keep s[18:19] live until kmcnt)
     CHUNK_ADD_MUL_U64    4, 3, 20, 16, 17
     R4_S_WAIT_KMCNT      0
 %else

@@ -45,8 +45,8 @@ using floatx8_t = float __attribute__((ext_vector_type(8)));
 //   5: +3.0 -> 0x44   13: -3.0 -> 0xC4
 //   6: +4.0 -> 0x48   14: -4.0 -> 0xC8
 //   7: +6.0 -> 0x4C   15: -6.0 -> 0xCC
-// Notice: the 8 positive magnitudes fit in 8 bytes (two uint32_t)!
-// Bit 3 of each nibble is just the sign bit (shifted left by 4 -> 0x80)!
+// Notice: the 8 positive magnitudes fit in 8 bytes (two uint32_t)
+// Bit 3 of each nibble is just the sign bit (shifted left by 4 -> 0x80)
 __device__ __forceinline__ uint32_t unpack4_fp4_to_fp8(uint32_t nib4) {
     // nib4 holds 4 nibbles in bits [3:0], [7:4], [11:8], [15:12]
     // Positive magnitude LUT in two 32-bit constants (0..3 in lut_lo, 4..7 in lut_hi):
@@ -67,9 +67,9 @@ __device__ __forceinline__ uint32_t unpack4_fp4_to_fp8(uint32_t nib4) {
     return out;
 }
 
-// Fast branchless v_perm_b32 unpack: decodes 4 nibbles into 4 FP8 E4M3 bytes!
+// Fast branchless v_perm_b32 unpack: decodes 4 nibbles into 4 FP8 E4M3 bytes
 // Each byte in sel is a 3-bit magnitude index (0..7) selecting from {LUT_LO, LUT_HI}
-// in a single __builtin_amdgcn_perm(LUT_HI, LUT_LO, sel) instruction!
+// in a single __builtin_amdgcn_perm(LUT_HI, LUT_LO, sel) instruction
 __device__ __forceinline__ uint32_t unpack4_fp4_to_fp8_perm(uint32_t nib4) {
     constexpr uint32_t LUT_LO = 0x3C383000u;
     constexpr uint32_t LUT_HI = 0x4C484440u;
@@ -100,7 +100,7 @@ __device__ __forceinline__ float fp4_to_f32(uint32_t nb) {
 // Kernel 1: FP4 -> FP8 E4M3 WMMA (Wave32, 16x16x16, 4 waves/WG = 64 output cols/WG)
 //   A_fp8: [16, K] row-major uint8 (if M=8, rows 8..15 are zero-padded)
 //   W_fp4: [N, K/8] uint32 (each uint32 = 8 FP4 nibbles along K)
-//   S_w:   [N, K/16] half (group size = 16, matching K-step of 16x16x16 WMMA!)
+//   S_w:   [N, K/16] half (group size = 16, matching K-step of 16x16x16 WMMA)
 //   C_out: [16, N] float
 // ============================================================================
 __global__ __launch_bounds__(128)
@@ -120,7 +120,7 @@ void k_gemm_fp4_wmma_fp8(
     const int k_half = lane >> 4; // 0 or 1 (each half = 8 K elements)
     const int n_col = n_base + row_or_col;
 
-    // Shared memory caches A tile [16, 64] FP8 (1 KB) across all 4 waves!
+    // Shared memory caches A tile [16, 64] FP8 (1 KB) across all 4 waves
     __shared__ uint32_t smem_A[16][16]; // 16 rows x 64 bytes = 16 x 16 uint32
 
     floatx8_t acc = {0,0,0,0,0,0,0,0};

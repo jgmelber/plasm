@@ -180,7 +180,7 @@ def gen_tp4_rank0_expert_weights(fix: Fixture, layer: int, expert_id: int, scale
         scales = np.ascontiguousarray(np.concatenate([a0["scales"], a1["scales"][:64]], axis=0))
         w_deq = np.ascontiguousarray(np.concatenate([w0, w1[:64]], axis=0))
         if scale_boost != 0:
-            # Clamp boosted UE8M0 scales strictly to [1, 254] (NEVER 0xFF!)
+            # Clamp boosted UE8M0 scales strictly to [1, 254] (never 0xFF)
             scales = np.clip(scales.astype(np.int32) + scale_boost, 1, 254).astype(np.uint8)
             w_deq = dequant_fp4(codes, scales)
         assert_no_nan_scales(scales, f"{tag}.{mat_name}.scales")
@@ -258,7 +258,7 @@ def build_routing(fix: Fixture, layer: int, x: np.ndarray, E: int, top_k: int, k
         # Stress routing for M=96, top_k=6:
         #   - Hot expert A (id=7):   52 tokens -> 4 tasks (16, 16, 16, 4)
         #   - Hot expert B (id=199): 27 tokens -> 2 tasks (16, 11)
-        #   - Hot expert C (id=383): 17 tokens -> 2 tasks (16, 1)  [16+1 boundary!]
+        #   - Hot expert C (id=383): 17 tokens -> 2 tasks (16, 1)  [16+1 boundary]
         #   - Exact-16 expert (id=64): 16 tokens -> 1 task (16)
         #   - Cold 1-token experts: >= 12 distinct experts with count == 1
         #   - Medium experts (2..15 tokens) fill remaining picks (~48 total active experts)
@@ -314,7 +314,7 @@ def build_routing(fix: Fixture, layer: int, x: np.ndarray, E: int, top_k: int, k
         return np.ascontiguousarray(ids), np.ascontiguousarray(weights.astype(np.float32))
 
     if kind == "edge_clamp":
-        # M=6, top_k=6 over 12 active experts (out of 384 -> 372 empty/idle experts!):
+        # M=6, top_k=6 over 12 active experts (out of 384 -> 372 empty/idle experts):
         #   - expert 5:   all 6 tokens (n_toks = 6, includes zero row + clamped rows)
         #   - expert 383: 5 tokens (high expert ID)
         #   - experts with n_toks = 1, 2, 3, 4
@@ -356,7 +356,7 @@ def generate_case(lib, outdir: Path, spec: dict) -> dict:
 
     # 1. Build input activations x [M, H] (BF16-rounded F32, matching E1)
     if spec.get("edge_clamp", False):
-        # Mix large positive/negative activations (to trigger SwiGLU +/-10 clamp) + exact all-zero row!
+        # Mix large positive/negative activations (to trigger SwiGLU +/-10 clamp) + exact all-zero row
         x = rng.standard_normal((M, H_DIM), dtype=np.float32) * np.float32(18.0)
         x[0] = np.abs(x[0]) * np.float32(1.5)  # large positive
         x[1] = -np.abs(x[1]) * np.float32(1.5)  # large negative
@@ -583,7 +583,7 @@ def generate_case(lib, outdir: Path, spec: dict) -> dict:
     assert lib.dsv41_moe_dn_w4a8_cpu_ref(ctypes.byref(a_atom_576), 0) == 0
     assert lib.dsv41_moe_dn_w4a8_cpu_ref(ctypes.byref(a_atom_640), 1) == 0
 
-    # Assert CPU ref K576 == K640 BIT-IDENTICAL across all 3 modes!
+    # Assert CPU ref K576 == K640 BIT-IDENTICAL across all 3 modes
     assert np.array_equal(ref_pick_f32_576.view(np.uint32), ref_pick_f32_640.view(np.uint32)), (
         f"{name}: CPU ref F32 K576 != K640!"
     )

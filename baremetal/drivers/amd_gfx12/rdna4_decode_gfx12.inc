@@ -159,9 +159,9 @@ r4_k_rmsnorm:
 ; ============================================================================
 ; 3. r4_k_gemv_q8_asml_4r - Vectorized 4-Row-Per-Wave32 ASML v2 Q8_0 GEMV
 ; Computes 4 rows per Wave32: y[row0+r] = dot(W[row0+r], x) + (add_res ? y : 0)
-;   - 1 x GLOBAL_LOAD_B128 for x (reused across all 4 rows!)
-;   - 4 x GLOBAL_LOAD_B32  for W (128B full-cacheline coalesced per row!)
-;   - 4 x S_LOAD_B64       for fp16 scales (4 blocks = 128 elems per iter!)
+;   - 1 x GLOBAL_LOAD_B128 for x (reused across all 4 rows)
+;   - 4 x GLOBAL_LOAD_B32  for W (128B full-cacheline coalesced per row)
+;   - 4 x S_LOAD_B64       for fp16 scales (4 blocks = 128 elems per iter)
 ; Kernarg (40B): +0: y, +8: W, +16: x, +24: M, +28: K (mult of 128), +32: stride, +36: add_res
 ; Launch: grid_x = M / 4, block_x = 32, RSRC1=0xE00F0003 (32 VGPRs), RSRC2=0x00000084
 ; ============================================================================
@@ -213,7 +213,7 @@ r4_k_gemv_q8_asml_4r:
     R4_V_MOV_B32_E32     7, R_IMM(0)
 
 .chunk_lp:
-    ; Issue 4 scalar scale loads (64-bit = 4 fp16 scales each) + 1x128b x + 4x32b W in flight!
+    ; Issue 4 scalar scale loads (64-bit = 4 fp16 scales each) + 1x128b x + 4x32b W in flight
     R4_S_LOAD_B64        36, 24, 0                  ; s[36:37] = sc0
     R4_S_LOAD_B64        38, 26, 0                  ; s[38:39] = sc1
     R4_S_LOAD_B64        40, 28, 0                  ; s[40:41] = sc2

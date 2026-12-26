@@ -198,7 +198,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   12, 11, 8, 0               ; v[12:13] = 4 x w_bf16
     R4_S_WAIT_LOADCNT    0
 
-    ; Unpack 4 BF16 weights -> F32 via shift/mask (exact IEEE-754 BF16->F32!)
+    ; Unpack 4 BF16 weights -> F32 via shift/mask (exact IEEE-754 BF16->F32)
     R4_V_LSHLREV_B32_E32 14, R_IMM(16), 12          ; w0
     R4_V_AND_B32_E32     15, 21, 12                 ; w1
     R4_V_LSHLREV_B32_E32 16, R_IMM(16), 13          ; w2

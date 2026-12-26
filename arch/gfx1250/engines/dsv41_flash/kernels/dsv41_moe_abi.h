@@ -129,24 +129,24 @@ typedef struct Dsv41MoeDnArgs {
 typedef char dsv41_moe_dn_args_size_check_t[(sizeof(Dsv41MoeDnArgs) == 176) ? 1 : -1];
 
 /* --- E2-1 v4 (PL_FUSE_SHARED) Additive Implicit Shared-Expert Kernarg Structs ---
- * ZERO router ABI change: tasks[] holds ONLY the n_tasks routed tasks.
+ * zero router ABI change: tasks[] holds only the n_tasks routed tasks.
  * When sh_M > 0 (1..96), n_sh = (sh_M + 15) / 16 implicit FP8 shared-expert chunks
- * are appended at task_id = n_tasks .. n_tasks + n_sh - 1 (ZERO read of tasks[]!):
+ * are appended at task_id = n_tasks .. n_tasks + n_sh - 1 (zero read of tasks[]):
  *   - c = task_id - n_tasks, tok_base = c * 16, n_toks = min(16, sh_M - tok_base)
  *   - tok_indices[r] = (r < n_toks) ? (tok_base + r) : tok_base
  *   - tok_weights[r] = (r < n_toks) ? 1.0f : 0.0f
  *   - slot_id = task_id (uses B_MOE_ACT slots [n_tasks .. n_tasks + n_sh - 1])
- *   - DN Mode 3 arrival count = n_tasks + n_sh (last arriver pushes routed+shared!).
+ *   - DN Mode 3 arrival count = n_tasks + n_sh (last arriver pushes routed+shared).
  *   - On n_tasks == 0 || n_tasks == 0xFFFFFFFF: preserves exact error-guard path.
  *
  * Weight layout uses raw checkpoint row-major FP8 + 32x32 UE8M0 block scales
- * (ZERO special packing required):
+ * (zero special packing required):
  *   - sh_w1_ptr  : [I_local=576, H=5120] u8 E4M3FN row-major
  *   - sh_w1s_ptr : [I_local/32=18, H/32=160] u8 UE8M0 (32x32 block scales)
  *   - sh_w3_ptr  : [I_local=576, H=5120] u8 E4M3FN row-major
  *   - sh_w3s_ptr : [I_local/32=18, H/32=160] u8 UE8M0 (32x32 block scales)
  *   - sh_w2_ptr  : [H=5120, 640] u8 E4M3FN row-major (K=576 zero-padded to 640)
- *   - sh_w2s_ptr : [H/32=160, 20] u8 UE8M0 (32x32 block scales, cols 18..19 = 127, NEVER 0xFF)
+ *   - sh_w2s_ptr : [H/32=160, 20] u8 UE8M0 (32x32 block scales, cols 18..19 = 127, never 0xFF)
  */
 typedef struct Dsv41MoeGuSharedArgs {
     Dsv41MoeGuArgs base;                /* +0x00..+0x6F (112 B) */

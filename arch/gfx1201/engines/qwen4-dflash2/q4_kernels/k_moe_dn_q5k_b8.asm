@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_dn_q5k_b8.asm - RDNA4 (gfx1201) B=8 MoE Down Q5_K
-; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel), 48 VGPRs (<= 48 cliff!).
-; Reads each unique expert's Q5_K down weights ONCE for all active tokens in uniq_mask[0..7]!
+; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel), 48 VGPRs (<= 48 cliff).
+; Reads each unique expert's Q5_K down weights ONCE for all active tokens in uniq_mask[0..7]
 ; Same 64-byte kernarg ABI as k_moe_dn_q5k_b128.asm (up to 64 unique experts).
 ; ============================================================================
 bits 64
@@ -162,7 +162,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6, 6, 39
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
-    ; Load BOTH super-blocks ONCE for all 8 tokens (ZERO K-loop!)
+    ; Load BOTH super-blocks ONCE for all 8 tokens (zero K-loop)
     R4_GLOBAL_LOAD_B128  11, 1, 6, 0
     R4_GLOBAL_LOAD_B64   20, 2, 6, 0
     R4_GLOBAL_LOAD_B64   22, 3, 6, 0
@@ -202,7 +202,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     18, R_VSRC(40), 18
     R4_V_MUL_F32_E32     19, R_VSRC(41), 19
 
-    ; Unpack 5-bit q_lo[0..1] (v24..v25) and q_hi[0..1] (v26..v27) ONCE!
+    ; Unpack 5-bit q_lo[0..1] (v24..v25) and q_hi[0..1] (v26..v27) ONCE
 %assign _j 0
 %rep 2
     R4_V_AND_B32_E32     (24 + _j), 51, (20 + _j)

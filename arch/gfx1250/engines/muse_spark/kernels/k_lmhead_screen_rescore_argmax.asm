@@ -4,14 +4,14 @@
 ;
 ; Phase 1: Scans sk=2 FP8 WMMA lm_head partials (identical double-buffered
 ; GLOBAL_LOAD_B128 scan to k_lmhead_reduce_softcap_argmax.asm), picks
-; top-2 distinct candidates per Wave32 -> 16 distinct candidates/token!
+; top-2 distinct candidates per Wave32 -> 16 distinct candidates/token
 ; Phase 2: All 8 Wave32s cooperatively compute EXACT BF16 dot products
 ; x_bf16[tok, :] . lm_head_bf16[cand, :] (2 candidates/wave, 16 KiB
-; x_bf16 shared in L0/vL1 cache!), pick exact argmax across the 16
+; x_bf16 shared in L0/vL1 cache), pick exact argmax across the 16
 ; rescored candidates, apply exact Muse Spark softcap (20.0 * tanh),
 ; and write (out_val[tok], out_idx[tok]).
 ;
-; 100% bit-exact greedy argmax with ~2x faster FP8 WMMA lm_head!
+; 100% bit-exact greedy argmax with ~2x faster FP8 WMMA lm_head
 ;
 ; Kernarg (64B):
 ; +0x00: u64 out_val (f32[B])
@@ -243,8 +243,8 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     ; ========================================================================
-    ; Phase 2: Exact BF16 Dot Product Rescore (2 candidates per Wave32!)
-    ; x_bf16[tok, 8192] = s[10:11] (16 KiB, shared across all 8 waves in L1!)
+    ; Phase 2: Exact BF16 Dot Product Rescore (2 candidates per Wave32)
+    ; x_bf16[tok, 8192] = s[10:11] (16 KiB, shared across all 8 waves in L1)
     ; lm_head_bf16[cand, 8192] = s[12:13] + cand * 16384
     ; ========================================================================
     R4_S_MOV_B32_LIT     29, 0xFFFF0000             ; BF16 hi-half mask

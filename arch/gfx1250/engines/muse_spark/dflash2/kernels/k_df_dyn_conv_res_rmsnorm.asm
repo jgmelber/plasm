@@ -4,7 +4,7 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_dyn_conv_res_rmsnorm.asm
 ; GFX1250 Small-Grid (B WGs = 8 WGs at B=8) Super-Fused:
-; k_df_dyn_conv(side=1) + in-place Residual Add (X_F32) + RMSNorm + RNE BF16 Pack!
+; k_df_dyn_conv(side=1) + in-place Residual Add (X_F32) + RMSNorm + RNE BF16 Pack
 ;
 ; Eliminates 10 kernel dispatches + 10 barriers + 10x 512 KiB L2 round-trips/draft:
 ; - 5x attn_conv(side=1) + res + post_attn_layernorm (y_f32 != 0)
@@ -13,8 +13,8 @@
 ;
 ; 100% BIT-EXACT with k_df_dyn_conv(side=1) + k_rmsnorm_bf16_fused:
 ; - Same block_x=256 (8 Wave32s), same 8x B128 chunk layout, same Wave32 DPP
-; + 8-wave tree LDS reduction, same (w * y) * inv_rms order!
-; - Keeps all 32 F32 outputs in v[32:63] across Pass 1 -> Pass 2 (ZERO re-read of X_F32!).
+; + 8-wave tree LDS reduction, same (w * y) * inv_rms order
+; - Keeps all 32 F32 outputs in v[32:63] across Pass 1 -> Pass 2 (zero re-read of X_F32).
 ;
 ; Kernarg (64B):
 ; +0x00: u64 y_bf16 (bf16[B, 8192])
@@ -22,7 +22,7 @@
 ; +0x10: u64 x_ar (f32[B, 8192], DF_WS_AR_LOCAL)
 ; +0x18: u64 dyn (f32[B, 2, 2, 512], DF_WS_CONV_DYN)
 ; +0x20: u64 base_bf16 (bf16[2, 2, 8192])
-; +0x28: u64 res_x (f32[B, 8192], DF_WS_X_F32, read & updated in-place!)
+; +0x28: u64 res_x (f32[B, 8192], DF_WS_X_F32, read & updated in-place)
 ; +0x30: u64 w_bf16 (bf16[8192], RMSNorm weight)
 ; +0x38: u32 B (8 or 16)
 ; +0x3C: u32 eps (0x3727C5AC = 1e-5f)
@@ -105,7 +105,7 @@ bits 64
     %assign _boff  ((%1) * 2048)
     %assign _doff  ((%1) * 256)
 
-    ; Load Tap 0: x_ar[t] (SCOPE_DEV for bar=0 AR->conv_norm coherence!), base_bf16[1,0], dyn[t,1,0], res_x[t]
+    ; Load Tap 0: x_ar[t] (SCOPE_DEV for bar=0 AR->conv_norm coherence), base_bf16[1,0], dyn[t,1,0], res_x[t]
     G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     G1250_GLOBAL_LOAD_B128_DEV _dst, 1, 8,  _foff   ; x_t[0..3]
     R4_GLOBAL_LOAD_B64   6,    3, 12, _boff         ; base0[0..3] (2x packed bf16)
@@ -166,7 +166,7 @@ bits 64
     R4_V_FMAC_F32_E32    2, R_VSRC(_dst+3), (_dst+3)
 %endmacro
 
-; Pass 2 chunk k (0..7): uses pre-loaded w_bf16 in v[12+k*2 : 13+k*2] (ZERO wait_loadcnt stalls!),
+; Pass 2 chunk k (0..7): uses pre-loaded w_bf16 in v[12+k*2 : 13+k*2] (zero wait_loadcnt stalls),
 ; computes (w * y) * inv_rms, stores optional y_f32 and RNE-packed y_bf16.
 %macro NORM_OUT_CHUNK 1 ; k (0..7)
     %assign _src   (32 + (%1) * 4)
@@ -193,7 +193,7 @@ bits 64
     R4_S_CBRANCH_SCC1    .no_f32_%1
     G1250_GLOBAL_STORE_B128 1, _src, 6, _foff
 .no_f32_%1:
-    ; Optional per-row dynamic FP8 output (s21 != 0): track abs-max in v28 (defer pack until after chunk 7!)
+    ; Optional per-row dynamic FP8 output (s21 != 0): track abs-max in v28 (defer pack until after chunk 7)
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .pack_bf16_%1
     R4_V_AND_B32_E32     6, 36, (_src+0)
@@ -245,7 +245,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = t = tgid (0..B-1)
     R4_S_LOAD_B256       4,  0, 0                   ; s[4:5]=y_bf16, s[6:7]=y_f32, s[8:9]=x_ar, s[10:11]=dyn
     R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=base_bf16, s[14:15]=res_x, s[16:17]=w_bf16, s18=B, s19=eps
-    R4_S_LOAD_B128       32, 0, 64                  ; s[32:33]=done_flag_ptr, s34=target_cnt, s35=pad (4-aligned!)
+    R4_S_LOAD_B128       32, 0, 64                  ; s[32:33]=done_flag_ptr, s34=target_cnt, s35=pad (4-aligned)
     R4_S_WAIT_KMCNT      0
 
     ; Unpack out_fp8 flag (bit 31 of s18) -> s21, actual B -> s18
@@ -294,7 +294,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        29, 2, R_IMM(14)           ; s29 = t * 16384 (BF16)
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .y_off_ok
-    R4_S_LSHL_B32        29, 2, R_IMM(13)           ; s29 = t * 8192 (FP8!)
+    R4_S_LSHL_B32        29, 2, R_IMM(13)           ; s29 = t * 8192 (FP8)
 .y_off_ok:
 
     ; y_bf16/fp8[t], y_f32[t], res_x[t]
@@ -380,7 +380,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     2,  R_VSRC(2),  8
 
     ; inv_rms = rsqrt(fma(sum_sq, 1.0f/8192.0f, eps))
-    ; Overlap ALL 8 w_bf16 B64 loads into v[12:27] with inv_rms computation!
+    ; Overlap ALL 8 w_bf16 B64 loads into v[12:27] with inv_rms computation
     G1250_S_WAIT_ALU 0x3f9f   ; gfx1250 hazard: va_vdst(3)
     R4_GLOBAL_LOAD_B64   12, 3, 16, 0
     R4_GLOBAL_LOAD_B64   14, 3, 16, 2048
@@ -399,7 +399,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     28, R_IMM(0)               ; v28 = local amax = 0.0f
     R4_S_WAIT_LOADCNT    0
 
-    ; Pass 2: normalize in-register v[32:63] (ZERO wait_loadcnt stalls!) + store y_f32 & y_bf16 (or amax for FP8)
+    ; Pass 2: normalize in-register v[32:63] (zero wait_loadcnt stalls) + store y_f32 & y_bf16 (or amax for FP8)
     NORM_OUT_CHUNK 0
     NORM_OUT_CHUNK 1
     NORM_OUT_CHUNK 2
@@ -409,7 +409,7 @@ times (256 - 64) db 0
     NORM_OUT_CHUNK 6
     NORM_OUT_CHUNK 7
 
-    ; If out_fp8 (s21 != 0): reduce amax across 8 waves -> store scale_A[t] at (y_base + 0x20000 + t*4) -> pack & store FP8!
+    ; If out_fp8 (s21 != 0): reduce amax across 8 waves -> store scale_A[t] at (y_base + 0x20000 + t*4) -> pack & store FP8
     R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .stores_done
 
@@ -488,7 +488,7 @@ times (256 - 64) db 0
 .skip_fp8_sc:
     R4_S_MOV_B32         S_EXEC_LO, 28
 
-    ; Scale & pack all 8 chunks (32 floats in v[32:63]) -> FP8!
+    ; Scale & pack all 8 chunks (32 floats in v[32:63]) -> FP8
     %assign _k 0
     %rep 8
     %assign _s (32 + _k * 4)
@@ -504,7 +504,7 @@ times (256 - 64) db 0
 
 .stores_done:
     R4_S_WAIT_STORECNT   0
-    ; Optional wave completion signal at kernarg+0x50 (for bar=0 pipelined conv_proj / lm_head!)
+    ; Optional wave completion signal at kernarg+0x50 (for bar=0 pipelined conv_proj / lm_head)
     R4_S_LOAD_B64        4, 0, 80
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          6, 4, 5

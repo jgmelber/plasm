@@ -1,9 +1,9 @@
 ; ============================================================================
 ; serving/kernels/k_cb_reduce_splitk_push_ag_bf16.asm
 ; Fused Split-K Reduction (F32 partials[split_k, M, 1024]) -> Local BF16
-; + Direct 7-Peer Lamport AG Push (B128_SYS, bijective rotated order)!
+; + Direct 7-Peer Lamport AG Push (B128_SYS, bijective rotated order)
 ; Eliminates standalone k_cb_lamp_push_ag_bf16 for D2 post_expert_proj
-; (-62 dispatches/step & -1 HBM4 round-trip/layer)!
+; (-62 dispatches/step & -1 HBM4 round-trip/layer)
 ;
 ; Kernarg (112B, 16B-aligned):
 ; +0x00..+0x3F: u64 ag_inbox[0..7]
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   19, 19, R_IMM(0)
     R4_S_MOV_B32         27, R_IMM(1)
 
-    ; Fast 3-slice burst (overlaps slices 1,2,3 behind slice 0's wait on first iter!)
+    ; Fast 3-slice burst (overlaps slices 1,2,3 behind slice 0's wait on first iter)
     R4_S_CMP_GE_U32      21, R_IMM(4)
     R4_S_CBRANCH_SCC0    .sk_wait0
     %assign _bi 0
@@ -244,7 +244,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; Store local BF16 + fire ALL remote AG B128_SYS pushes in parallel!
+    ; Store local BF16 + fire ALL remote AG B128_SYS pushes in parallel
     G1250_GLOBAL_STORE_B128 2, 12, 16, 0
     %assign _k 0
 %ifdef MS_SPX_TP4

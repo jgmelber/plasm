@@ -4,9 +4,9 @@
 ; Target: gfx1250, Wave32, TP8: n_q=8, n_kv=1, d=128
 ;
 ; 1 Wave32 (block_x = 32) computes ALL 8 draft tokens of 1 (req_idx, q_h),
-; cutting HBM4 K/V ring traffic by 8x (64x with L2 across 8 Q heads!) and
-; hiding K/V load latency via double-buffering across the 8 token updates!
-; 100% bit-exact FP order vs k_cb_df_gqa_128.asm!
+; cutting HBM4 K/V ring traffic by 8x (64x with L2 across 8 Q heads) and
+; hiding K/V load latency via double-buffering across the 8 token updates
+; 100% bit-exact FP order vs k_cb_df_gqa_128.asm
 ;
 ; Identical 80B kernarg ABI to k_cb_df_gqa_128.asm:
 ; +0x00: u64 out_bf16 (bf16[M_df, n_q, 128])
@@ -147,7 +147,7 @@ times (256 - 64) db 0
 
     ; Load all 8 Q[req_idx*8 + b, h, :] -> v[2..33]
     ; Q base = Q + req_idx * 8 * 8 * 512 + h * 512 = Q + (req_idx << 15) + (h << 9)
-    ; Stride between tokens b and b+1 for same head h = 8 * 512 = 4096 B!
+    ; Stride between tokens b and b+1 for same head h = 8 * 512 = 4096 B
     R4_S_LSHL_B32        29, 26, R_IMM(15)
     R4_S_LSHL_B32        30, 25, R_IMM(9)
     R4_S_ADD_CO_U32      29, 29, 30
@@ -201,7 +201,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     34, 2047
     R4_S_MOV_B32         35, R_IMM(0)               ; k_idx = 0
 
-    ; Double-buffered ring loop!
+    ; Double-buffered ring loop
     R4_S_CMP_EQ_U32      33, R_IMM(0)
     R4_S_CBRANCH_SCC1    .blk_keys
 
@@ -233,7 +233,7 @@ times (256 - 64) db 0
     CB_DF_STEP_KEY_B8    74, 78
 
 .blk_keys:
-    ; Double-buffered 8 block keys (non-causal!)
+    ; Double-buffered 8 block keys (non-causal)
     R4_GLOBAL_LOAD_B128  66, 1, 8,  0
     R4_GLOBAL_LOAD_B128  70, 1, 10, 0
     %assign _k 0
@@ -256,7 +256,7 @@ times (256 - 64) db 0
 
     ; Normalize O[0..7] *= rcp(l[0..7]) and pack -> BF16 out_bf16
     ; out_bf16 base = out + req_idx * 8 * 8 * 256 + h * 256 = out + (req_idx << 14) + (h << 8)
-    ; Stride between tokens b and b+1 for same head h = 8 * 256 = 2048 B!
+    ; Stride between tokens b and b+1 for same head h = 8 * 256 = 2048 B
     R4_S_LSHL_B32        29, 26, R_IMM(14)
     R4_S_LSHL_B32        30, 25, R_IMM(8)
     R4_S_ADD_CO_U32      29, 29, 30

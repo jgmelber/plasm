@@ -1,6 +1,6 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_128.asm
-; Batched DFlash2 Non-Causal 8-Token Block GQA (d=128) with Per-Request KV Rings!
+; Batched DFlash2 Non-Causal 8-Token Block GQA (d=128) with Per-Request KV Rings
 ; Target: gfx1250, Wave32, TP8: n_q=8, n_kv=1, d=128
 ;
 ; For M_df = c_active * 8 tokens:
@@ -9,13 +9,13 @@
 ; - blk_base = req_idx << 3
 ; - req_slot = req_slots[req_idx] & 0xFF
 ; - donor_slot = (req_slots[req_idx] >> 8) & 0xFF
-; - prefix_len = req_slots[req_idx] >> 16 (0 = own ring only; >0 = read [0..prefix_len-1] from donor_slot!)
+; - prefix_len = req_slots[req_idx] >> 16 (0 = own ring only; >0 = read [0..prefix_len-1] from donor_slot)
 ; - ring_end = req_base_pos[req_idx] & 0xFFFF
 ; - req_ring_begin = req_base_pos[req_idx] >> 16
 ; - ring_begin = max(req_ring_begin, (ring_end > 2048) ? (ring_end - 2048) : 0)
 ; - Attends to K_ring[donor_or_own, ring_begin..ring_end-1] + K_blk[blk_base..blk_base+7]
-; - Outputs RNE BF16 to out_bf16[tok, q_h, 0..127]!
-; Zero LDS, zero barriers!
+; - Outputs RNE BF16 to out_bf16[tok, q_h, 0..127]
+; Zero LDS, zero barriers
 ;
 ; Kernarg (80B):
 ; +0x00: u64 out_bf16 (bf16[M_df, n_q, 128])
@@ -67,7 +67,7 @@ bits 64
 GFX1250_KERNEL_DESC 256, 80, 0, 32, 0, 0x80
 times (256 - 64) db 0
 
-    R4_S_MOV_B32         2, S_TTMP9                 ; s2 = tgid = tok * n_q + h (n_q=8 -> tok=tgid>>3, h=tgid&7!)
+    R4_S_MOV_B32         2, S_TTMP9                 ; s2 = tgid = tok * n_q + h (n_q=8 -> tok=tgid>>3, h=tgid&7)
     R4_S_LOAD_B256       4,  0, 0                   ; s[4:5]=out, s[6:7]=Q, s[8:9]=K_blk, s[10:11]=V_blk
     R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=K_rings, s[14:15]=V_rings, s[16:17]=req_slots, s[18:19]=req_base_pos
     R4_S_LOAD_B128       20, 0, 64                  ; s20=c_active, s21=n_q, s22=ring_stride_b
@@ -207,7 +207,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     34, 2047                   ; ring mask
     R4_S_MOV_B32         35, R_IMM(0)               ; k_idx = 0
 
-    ; Loop over ring keys (reads donor ring for k_pos < prefix_len, own ring otherwise!)
+    ; Loop over ring keys (reads donor ring for k_pos < prefix_len, own ring otherwise)
 .ring_lp:
     R4_S_CMP_LT_U32      35, 33
     R4_S_CBRANCH_SCC0    .blk_keys
@@ -249,7 +249,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .ring_lp
 
 .blk_keys:
-    ; Loop over all 8 block keys (non-causal!)
+    ; Loop over all 8 block keys (non-causal)
     R4_S_MOV_B32         35, R_IMM(0)
 .blk_lp:
     R4_S_LSHL_B32        36, 35, R_IMM(9)           ; TP4 BF16: 512B; TP8 F32: 512B

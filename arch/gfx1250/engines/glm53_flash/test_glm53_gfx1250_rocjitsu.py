@@ -417,7 +417,7 @@ def test_mla_attn_2steps(kfd):
 def test_moe_mxfp4_gu_and_dn_accum(kfd):
     rng = np.random.default_rng(8)
     # Test 1 active expert (slot 0 -> expert 0, slots 1..7 -> -1) with full GLM dims (4096 -> 2048 -> 4096)
-    # Check 64 output rows by launching smaller grid or full grid on 1 slot (n_slots=1 is super fast on CPU!)
+    # Check 64 output rows by launching smaller grid or full grid on 1 slot (n_slots=1 is super fast on CPU)
     x = rng.standard_normal(4096).astype(np.float32) * 0.1
     W_g = rng.integers(0, 256, size=(2048, 2048), dtype=np.uint8)
     S_g = rng.integers(123, 130, size=(2048, 128), dtype=np.uint8)
@@ -435,7 +435,7 @@ def test_moe_mxfp4_gu_and_dn_accum(kfd):
     b_Wu.write_array(W_u.ravel())
     b_Su.write_array(S_u.ravel())
 
-    # Dispatch first 8 rows (grid_x = 8 * 32) to keep CPU emu instant!
+    # Dispatch first 8 rows (grid_x = 8 * 32) to keep CPU emu instant
     ka_gu = struct.pack("<QQQQQQQII", b_mid.va, b_x.va, b_ids.va, b_Wg.va, b_Sg.va, b_Wu.va, b_Su.va, 1, 0)
     kfd.dispatch(kb_gu, ka_gu, grid_x=8 * 32, block_x=32, lds_bytes=64)
     got_mid = b_mid.read_array(np.float32, 8).astype(np.float64)

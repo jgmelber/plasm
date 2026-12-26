@@ -2,9 +2,9 @@
 ; serving/kernels/k_cb_gemm_fp8_m64_n128_tdm.asm
 ; GFX1250 Native FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) + 3-Stage TDM
 ; High-AI Wide-M/N (M_TILE=64, N_TILE=128, K_TILE=128 FP8 = 128 B/row)
-; Split-K GEMM Kernel (4-Wave/WG, 54 KiB LDS, 128 VGPRs, ZERO Barriers!)
+; Split-K GEMM Kernel (4-Wave/WG, 54 KiB LDS, 128 VGPRs, zero Barriers)
 ;
-; Used by Target & DFlash2 LM Head at M=1..1024 (2x less HBM4 + 2x WMMA K!).
+; Used by Target & DFlash2 LM Head at M=1..1024 (2x less HBM4 + 2x WMMA K).
 ;
 ; Kernarg (64B):
 ; +0x00: u64 C_out (f32[split_k, M, N])
@@ -145,12 +145,12 @@ times (256 - 64) db 0
     R4_S_AND_B32         28, 2, 27                  ; s28 = k_slice
     R4_S_LSHR_B32        16, 2, 26                  ; s16 = mn_wg
 
-    ; wg_tiles_m = (M + 63) >> 6 (N-major WG order: all M-tiles for same N-tile hit L2!)
+    ; wg_tiles_m = (M + 63) >> 6 (N-major WG order: all M-tiles for same N-tile hit L2)
     R4_S_ADD_CO_U32      14, 10, R_IMM(63)
     R4_S_LSHR_B32        14, 14, R_IMM(6)
 
     ; Decompose mn_wg (s16) -> (wg_n = s15, tile_m = s16)
-    ; Fast-path power-of-2 d (0 sub trips!) + 16x coarse fallback for non-pow2 d
+    ; Fast-path power-of-2 d (0 sub trips) + 16x coarse fallback for non-pow2 d
     R4_S_SUB_CO_U32      27, 14, R_IMM(1)
     R4_S_AND_B32         29, 14, 27
     R4_S_CMP_EQ_U32      29, R_IMM(0)
@@ -431,7 +431,7 @@ times (256 - 64) db 0
 %ifdef DF_TOP1
 %include "kernels/df_top1_epilogue.inc"
 %else
-    ; Fast path when scale_A == NULL (LM head argmax is scale-invariant per row!)
+    ; Fast path when scale_A == NULL (LM head argmax is scale-invariant per row)
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC0    .epilogue_with_sa
 

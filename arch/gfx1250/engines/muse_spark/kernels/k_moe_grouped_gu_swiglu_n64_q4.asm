@@ -4,19 +4,19 @@
 ; OCP MXFP4 Quantization Kernel (gfx1250 / gfx1250)
 ;
 ; Computes BOTH gate_proj AND up_proj AND in-register SiLU(gate) * up AND
-; quantizes the result DIRECTLY to OCP MXFP4 (out_fp4 + out_scale e8m0, g=32)
+; quantizes the result directly to OCP MXFP4 (out_fp4 + out_scale e8m0, g=32)
 ; in the epilogue — completely eliminating k_quant_mxfp4_active and 270 MiB/step
-; of intermediate F32 HBM4 write+read traffic!
+; of intermediate F32 HBM4 write+read traffic
 ;
 ; Architecture:
 ; - 4 Wave32s/WG (block_x = 128), N_TILE = 64 (4 x 16-col Wave32s)
-; - ZERO barriers in the K-loop: A_fp4[M<=16, K/2] (<=16 KiB) broadcasts
+; - zero barriers in the K-loop: A_fp4[M<=16, K/2] (<=16 KiB) broadcasts
 ; directly from L1 cache with full 2-stage double-buffered prefetching
 ; (Bank 0: v[8:34], Bank 1: v[36:62], 80 VGPRs/wave) — zero cross-wave
-; HBM4 stall coupling!
+; HBM4 stall coupling
 ; - lds_bytes = 2048: epilogue stages 8 rows x 64 cols F32 = 2048 B with a
 ; SINGLE S_BARRIER (1 pass for M<=8, 2 passes for 8<M<=16); 4 Wave32s
-; quantize 2 MXFP4 blocks/row in parallel with zero bank conflicts!
+; quantize 2 MXFP4 blocks/row in parallel with zero bank conflicts
 ; - Active-expert early exit: reads e_local = local_ids[slot]; if < 0,
 ; all 4 waves immediately R4_S_ENDPGM (uniform, barrier-safe).
 ;
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     %assign _r _r + 1
     %endrep
 
-    ; 2-stage software-pipelined K-loop (n_k_iters = K / 128), ZERO barriers!
+    ; 2-stage software-pipelined K-loop (n_k_iters = K / 128), zero barriers
     R4_S_LSHR_B32        42, 24, R_IMM(7)           ; s42 = n_k_iters
     R4_S_CMP_EQ_U32      42, R_IMM(0)
     R4_S_CBRANCH_SCC1    .k_done
@@ -342,7 +342,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; In-Epilogue OCP MXFP4 Quantization (g=32, 2 blocks/row x up to 16 rows)
-    ; LDS[0..2047] stages 8 rows x 64 cols F32 per pass (1 barrier total for M<=8!)
+    ; LDS[0..2047] stages 8 rows x 64 cols F32 per pass (1 barrier total for M<=8)
     ; ========================================================================
     R4_S_LSHL_B32        41, 35, R_IMM(4)           ; s41 = wave_id * 16
     R4_V_ADD_NC_U32_E32  16, 41, 1                  ; v16 = col_in_wg (0..63)
@@ -377,7 +377,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
 .ep_skip_lds_wr:
     R4_S_MOV_B32         S_EXEC_LO, 51
-    R4_S_BARRIER                                    ; ONLY barrier in the entire kernel for M<=8!
+    R4_S_BARRIER                                    ; only barrier in the entire kernel for M<=8
 
     R4_S_MOV_B32         52, 44                     ; s52 = r = row_start (0 or 1)
 .ep_row_lp:

@@ -2,7 +2,7 @@
 ; qwen4-exl3/kernels/k_exl3_i8_k4_b8.asm - RDNA4 (gfx1201) Fused EXL3-INT8 K=4
 ; Dense Trellis Matvec (B = 1..8 via n_tok, WMMA B-fragment tile layout,
 ; mul24 = 0x00DCD12D, fused on-the-fly H_128(x * suh) -> INT8 LDS +
-; v_wmma_i32_16x16x16_iu8 + FWHT128 + svh + adaptive Split-K!)
+; v_wmma_i32_16x16x16_iu8 + FWHT128 + svh + adaptive Split-K)
 ;
 ; Kernarg (80B, identical ABI to k_exl3_k8_b8.asm):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -30,7 +30,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 80, 4096, 48, 0, 0x80
 times (256 - 64) db 0
 
-; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead!
+; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead
 ; Uses: s24 = 0x00DCD12D, s25 = 515, s41 = 0x00000400, s42 = 0x05040100, s46 = 0xFFFF
 %macro DECODE_K4_HEAD 2             ; v_w0, v_w1
     R4_V_ALIGNBIT_B32    28, R_VSRC(%1), R_VSRC(%2), R_IMM(12)
@@ -191,7 +191,7 @@ times (256 - 64) db 0
 
     ; Constants (SGPRs)
     R4_S_MOV_B32_LIT     24, 0x00DCD12D             ; EXL3-INT8 mul24
-    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte!
+    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte
     R4_S_MOV_B32_LIT     28, 512                    ; x_f32 kb step
     R4_S_MOV_B32_LIT     29, 256                    ; suh_fp16 kb step
     R4_S_MOV_B32_LIT     30, 0x7FFFFFFF             ; abs mask
@@ -211,7 +211,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     4,  R_IMM(31), 4
     R4_V_LSHLREV_B32_E32 4,  R_IMM(2), 4            ; v4 = ((lane + 31) & 31) * 4 (bpermute w0)
 
-    ; v5 = WMMA A LDS load base: (lane & 7) * 16 + (lane >> 4) * 8 (zero bank conflicts!)
+    ; v5 = WMMA A LDS load base: (lane & 7) * 16 + (lane >> 4) * 8 (zero bank conflicts)
     R4_V_AND_B32_E32     5,  R_IMM(7), 1
     R4_V_LSHLREV_B32_E32 5,  R_IMM(4), 5            ; (lane & 7) * 16
     R4_V_LSHRREV_B32_E32 28, R_IMM(4), 1
@@ -248,7 +248,7 @@ times (256 - 64) db 0
 
 .kb_loop:
     ; On-the-fly H_128(x_f32[t] * suh_fp16) -> INT8 qx -> LDS[kt*128 + t*16 + k], amax -> LDS[1024 + t*4]
-    ; Overlap first 2 trellis tile prefetches (v47=kt0, v46=kt1) with FWHT128 + quantize!
+    ; Overlap first 2 trellis tile prefetches (v47=kt0, v46=kt1) with FWHT128 + quantize
     R4_S_CMP_LT_U32      16, 15
     R4_S_CBRANCH_SCC0    .skip_xh_ld
     R4_GLOBAL_LOAD_B128  24, 40, 8,  0
@@ -349,8 +349,8 @@ times (256 - 64) db 0
     ; --- Tile A (v47) ---
     R4_S_WAIT_LOADCNT    1
     R4_DS_BPERMUTE_B32   6, 4, 47
-    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok, kt_A] in parallel!
-    R4_S_WAIT_DSCNT      1                          ; wait for bpermute (A load can overlap decode!)
+    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok, kt_A] in parallel
+    R4_S_WAIT_DSCNT      1                          ; wait for bpermute (A load can overlap decode)
 
     DECODE_K4_HEAD       6, 47
 
@@ -375,7 +375,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
 .wait_b_ok:
     R4_DS_BPERMUTE_B32   6, 4, 46
-    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok, kt_B] in parallel!
+    R4_DS_LOAD_B64       26, 41, 0                  ; load A[tok, kt_B] in parallel
     R4_S_WAIT_DSCNT      1
 
     DECODE_K4_HEAD       6, 46
@@ -413,7 +413,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Flip LDS double-buffer (0 <-> 2048) — eliminates second s_barrier per kb!
+    ; Flip LDS double-buffer (0 <-> 2048) — eliminates second s_barrier per kb
     R4_V_XOR_B32_E32     5,  45, 5
     R4_V_XOR_B32_E32     42, 45, 42
     R4_V_XOR_B32_E32     44, 45, 44
@@ -425,7 +425,7 @@ times (256 - 64) db 0
     R4_S_BARRIER                                    ; ensure all waves finished LDS reads before Epilogue 1
 
     ; ========================================================================
-    ; Epilogue 1: Lanes 0..15 already hold full K-reduced tok 0..7 in v8..v15!
+    ; Epilogue 1: Lanes 0..15 already hold full K-reduced tok 0..7 in v8..v15
     ; Write col = wave * 16 + lane to LDS[tok * 512 + col * 4]
     ; ========================================================================
     R4_V_CMP_GT_U32_E32  R_IMM(16), 1               ; 16 > lane?
@@ -457,7 +457,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  29, 23, 40                 ; wave * 512 + lane * 16
     R4_DS_LOAD_B128      24, 29, 0
 
-    ; Prefetch svh_fp16 BEFORE FWHT128!
+    ; Prefetch svh_fp16 BEFORE FWHT128
     R4_S_LSHL_B32        23, 2, R_IMM(8)
     R4_S_ADD_CO_U32      10, 10, 23
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)

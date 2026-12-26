@@ -152,12 +152,12 @@ def build_df_v3_acc(out_dir: Path, defs=(), nwg=256, blk=256, lds=16384):
     kb_v2 = j.blob(df_v2.read_bytes())
     kb_v3 = j.blob(df_v3.read_bytes())
 
-    # Single shared scratch buffer reused across ALL cases & 10 back-to-back iterations!
-    b_scr = j.buf(2 * 1024 * 1024)  # 2 MiB zeroed at init; self-resetting!
+    # Single shared scratch buffer reused across ALL cases & 10 back-to-back iterations
+    b_scr = j.buf(2 * 1024 * 1024)  # 2 MiB zeroed at init; self-resetting
 
     # Test matrix:
-    # - Edge & wrap-around cases: Lr = 0, 1, 7, 32, 154, 512, 1024, 2048 with ring_begin > 0 (wrap!)
-    # - Plus 10 back-to-back iterations at Lr = 2048, 154, 512, 1024 with DIFFERENT random inputs each iter!
+    # - Edge & wrap-around cases: Lr = 0, 1, 7, 32, 154, 512, 1024, 2048 with ring_begin > 0 (wrap)
+    # - Plus 10 back-to-back iterations at Lr = 2048, 154, 512, 1024 with DIFFERENT random inputs each iter
     cases = [
         ("Lr0_rb0", 0, 0),
         ("Lr1_rb2047", 2047, 1),
@@ -299,7 +299,7 @@ def build_gqa_v3_acc(out_dir: Path, defs=(), nwg=256, blk=512, lds=49152):
     b_K = j.buf(K_cache_u16)
     b_V = j.buf(V_cache_u16)
 
-    # Shared WS buffers reused across ALL cases & 10 back-to-back iterations!
+    # Shared WS buffers reused across ALL cases & 10 back-to-back iterations
     H1_WS = 0x308000
     b_ws_v2 = j.buf(2 * H1_WS)
     b_ws_v3 = j.buf(2 * H1_WS)
@@ -325,17 +325,17 @@ def build_gqa_v3_acc(out_dir: Path, defs=(), nwg=256, blk=512, lds=49152):
 
     meta = []
     # Note: for H1_WS > 0, we put Q/gate/out/mask in a small arena with same H1_WS?
-    # Wait: h1_off applies to out, Q, gate, ws, mask!
+    # Wait: h1_off applies to out, Q, gate, ws, mask
     # So we keep ONE shared H1_WS arena for WS (zeroed once) and copy Q/gate/mask?
     # Better: in ktest Job, buffers are static per launch, so for H1_WS=0 we share b_ws_v3 across
     # ALL contiguous launches; and for H1_WS>0 we can ALSO share ONE arena? No, each launch needs
-    # its own Q/gate/out if we check every iteration's output!
+    # its own Q/gate/out if we check every iteration's output
     # How to test 10 back-to-back iterations reusing the EXACT SAME WS & counters WITH distinct Q/gate/out?
     # Easy: pass H1 = 0 for the 10 stress iterations (so out/Q/gate/mask are distinct buffers while b_ws_v3
-    # is the EXACT SAME buffer reused 10 times in a row!), AND also do a separate H1_WS > 0 check
+    # is the EXACT SAME buffer reused 10 times in a row), AND also do a separate H1_WS > 0 check
     # where we reuse the exact same H1_WS arena for 4 launches? No, wait — we CAN make H1_WS > 0
     # reuse the same WS too if we only check the last output, OR even better: check ALL 10 iters with
-    # H1 = 0 sharing b_ws_v3 AND check 5 H1_WS > 0 cases (plus 5 back-to-back launches on one H1_WS arena)!
+    # H1 = 0 sharing b_ws_v3 AND check 5 H1_WS > 0 cases (plus 5 back-to-back launches on one H1_WS arena)
     for idx, (cname, seq_len, use_mask, H1) in enumerate(cases):
         q_f = (rng.standard_normal((8, 16, 256)) * 0.5).astype(np.float32)
         g_f = (rng.standard_normal((8, 16, 256)) * 1.0).astype(np.float32)

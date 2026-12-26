@@ -60,7 +60,7 @@ bits 64
 %elifdef CC2
 %define CC      2
 %define KUL     10
-%define NI      4               ; 4 staging chunks per pass (32 VGPRs -> NVGPR=128 = 2x occ!)
+%define NI      4               ; 4 staging chunks per pass (32 VGPRs -> NVGPR=128 = 2x occ)
 %else
 %define CC      4
 %define KUL     11
@@ -402,7 +402,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32_LIT     99, 98, (NI * WG_TH)
     C4_S_CMP_LT_U32      99, 84
     C4_S_CBRANCH_SCC1    .st_mid_wait
-    ; Last pass: issue first two W units now so they fly while x converts!
+    ; Last pass: issue first two W units now so they fly while x converts
     C4_S_CMP_EQ_U32      73, R_IMM(0)
     C4_S_CBRANCH_SCC1    .pre_w0
     C4_S_MOV_B32         77, R_IMM(0)

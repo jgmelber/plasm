@@ -2,7 +2,7 @@
 ; qwen4-exl3/kernels/k_exl3_i8_k6_b16.asm - RDNA4 (gfx1201) Fused EXL3-INT8 K=6
 ; Full-WMMA Dense Trellis Matvec (B = 1..16 via n_tok, ALL 16 rows of
 ; v_wmma_i32_16x16x16_iu8 live!, mul24 = 0x00DCD12D, fused on-the-fly
-; H_128(x * suh) -> INT8 8 KiB double-buffered LDS + FWHT128 + svh + Split-K!)
+; H_128(x * suh) -> INT8 8 KiB double-buffered LDS + FWHT128 + svh + Split-K)
 ;
 ; Kernarg (80B, identical ABI to k_exl3_i8_k6_b8.asm):
 ;   +0x00: u64 y_f32            (f32[B, N], stride y_stride_bytes)
@@ -189,7 +189,7 @@ times (256 - 64) db 0
 
     ; Constants (SGPRs)
     R4_S_MOV_B32_LIT     24, 0x00DCD12D             ; EXL3-INT8 mul24
-    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte!
+    R4_S_MOV_B32_LIT     25, 515                    ; 3 + (128 << 2) -> direct i8 in low byte
     R4_S_MOV_B32_LIT     28, 512                    ; x_f32 kb step
     R4_S_MOV_B32_LIT     29, 256                    ; suh_fp16 kb step
     R4_S_MOV_B32_LIT     30, 0x7FFFFFFF             ; abs mask
@@ -197,7 +197,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     40, 0x2B8CBCCC             ; 1e-12f amax clamp
     R4_S_MOV_B32_LIT     41, 0x00000400             ; perm0
     R4_S_MOV_B32_LIT     42, 0x05040100             ; perm1
-    R4_S_MOV_B32_LIT     43, 256                    ; LDS kt_sub stride (256B for B=16!)
+    R4_S_MOV_B32_LIT     43, 256                    ; LDS kt_sub stride (256B for B=16)
     R4_S_MOV_B32_LIT     44, 0x80000000             ; FP32 sign bit mask
     R4_S_MOV_B32_LIT     45, 4096                   ; LDS double-buffer flip mask
 
@@ -231,7 +231,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 4,  R_IMM(2), 4            ; v4 = i1 * 4
     R4_V_LSHLREV_B32_E32 6,  R_IMM(2), 6            ; v6 = i2 * 4
 
-    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live!)
+    ; v5 = WMMA A LDS load base: (lane & 15) * 16 + (lane >> 4) * 8 (ALL 16 rows live)
     R4_V_AND_B32_E32     5,  R_IMM(15), 1
     R4_V_LSHLREV_B32_E32 5,  R_IMM(4), 5
     R4_V_LSHRREV_B32_E32 28, R_IMM(4), 1

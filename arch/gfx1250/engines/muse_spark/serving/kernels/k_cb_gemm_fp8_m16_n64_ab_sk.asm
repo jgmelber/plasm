@@ -141,7 +141,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        16, 2, 26                  ; s16 = mn_wg
     R4_S_MOV_B32         50, 16                     ; s50 = mn_wg (preserved)
 
-    ; wg_tiles_m = (M + 15) >> 4 (guard M==0 || N==0 || split_k==0 against infinite loop!)
+    ; wg_tiles_m = (M + 15) >> 4 (guard M==0 || N==0 || split_k==0 against infinite loop)
     R4_S_CMP_EQ_U32      10, R_IMM(0)
     R4_S_CBRANCH_SCC1    .bad_dims
     R4_S_CMP_EQ_U32      11, R_IMM(0)
@@ -174,7 +174,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     1, R_IMM(15), 0            ; lane row
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 0             ; lane half
 
-    ; Save slice_bytes = M * N * 4 in s53 (C_out in s[4:5] stays unshifted!)
+    ; Save slice_bytes = M * N * 4 in s53 (C_out in s[4:5] stays unshifted)
     R4_S_MUL_I32         53, 10, 11
     R4_S_LSHL_B32        53, 53, R_IMM(2)
 
@@ -359,8 +359,8 @@ times (256 - 64) db 0
     G1250_GLOBAL_INV_DEV
     R4_S_WAIT_LOADCNT    0
 
-    ; 4. Batched deterministic 0..(split_k-1) unscaled reduction (1 wait/slice, fixed order!)
-    ; Slice 0 loads directly into ACC (v56..v87); slices 1..split_k-1 burst-load into v24..v55!
+    ; 4. Batched deterministic 0..(split_k-1) unscaled reduction (1 wait/slice, fixed order)
+    ; Slice 0 loads directly into ACC (v56..v87); slices 1..split_k-1 burst-load into v24..v55
     R4_S_MOV_B32         77, R_IMM(0)
 .red_sl_lp:
     R4_S_CMP_LT_U32      77, 13
@@ -373,7 +373,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      77, R_IMM(0)
     R4_S_CBRANCH_SCC0    .red_sl_add
 
-    ; Slice 0: issue all 32 loads directly into ACC (v56..v87), then 1 wait!
+    ; Slice 0: issue all 32 loads directly into ACC (v56..v87), then 1 wait
     R4_V_MOV_B32_E32     20, R_VSRC(10)
     R4_V_LSHLREV_B32_E32 21, R_IMM(2), 13
     %assign i 0
@@ -397,7 +397,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .red_sl_next
 
 .red_sl_add:
-    ; Slices 1..split_k-1: issue all 32 loads into v[24..55], 1 wait, then 32 F32 adds!
+    ; Slices 1..split_k-1: issue all 32 loads into v[24..55], 1 wait, then 32 F32 adds
     R4_V_MOV_B32_E32     20, R_VSRC(10)
     R4_V_LSHLREV_B32_E32 21, R_IMM(2), 13
     %assign i 0

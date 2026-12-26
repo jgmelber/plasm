@@ -3,10 +3,10 @@
 ;   High-BW B128 Quark MXFP4 Gate+Up+Clamped-SwiGLU (limit = 10.0f)
 ;
 ; Optimizations:
-;   - 16-entry SIGNED E2M1 LUT in LDS[0..60] (ZERO sign-bit VALU ops!)
+;   - 16-entry SIGNED E2M1 LUT in LDS[0..60] (zero sign-bit VALU ops)
 ;   - GLOBAL_LOAD_B128 for W_gate and W_up (16 B/lane = 32 FP4 nibbles =
-;     1 exact MXFP4 scale block per lane = 1024 K-elements/iter -> 4 iters!)
-;   - Batched 8 x DS_LOAD_B32 per S_WAIT_DSCNT 0 (4x fewer LDS stalls!)
+;     1 exact MXFP4 scale block per lane = 1024 K-elements/iter -> 4 iters)
+;   - Batched 8 x DS_LOAD_B32 per S_WAIT_DSCNT 0 (4x fewer LDS stalls)
 ;
 ; Kernarg (64B, identical ABI):
 ;   +0x00: u64 out_mid     (f32[n_slots, 2048])
@@ -98,7 +98,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      16, 16, 25
     R4_S_ADD_CO_CI_U32   17, 17, R_IMM(0)
 
-    ; Loop K=4096 in 4 iters of 1024 K-elems (1 exact 32-elem block per lane!)
+    ; Loop K=4096 in 4 iters of 1024 K-elems (1 exact 32-elem block per lane)
     R4_S_MOV_B32         27, R_IMM(0)               ; iter = 0
     R4_S_MOV_B32         28, R_IMM(4)               ; 4096 / 1024 = 4
     R4_S_MOV_B32_LIT     29, 512                    ; W stride = 1024 / 2 = 512 B
@@ -108,10 +108,10 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     2, R_IMM(0)                ; v2 = acc_up
     R4_V_LSHLREV_B32_E32 3, R_IMM(4), 0             ; v3 = lane * 16  (W B128 offset)
     R4_V_LSHLREV_B32_E32 4, R_IMM(7), 0             ; v4 = lane * 128 (x 32-F32 offset)
-    ; v0 = lane (0..31) is ALREADY the exact S u8 offset!
+    ; v0 = lane (0..31) is ALREADY the exact S u8 offset
 
 .k_lp:
-    ; Load 32 gate nibbles, 32 up nibbles, 1 gate scale, 1 up scale per lane!
+    ; Load 32 gate nibbles, 32 up nibbles, 1 gate scale, 1 up scale per lane
     R4_GLOBAL_LOAD_B128  16, 3, 10, 0               ; v[16:19] = W_gate (32 FP4)
     R4_GLOBAL_LOAD_B128  20, 3, 14, 0               ; v[20:23] = W_up   (32 FP4)
     R4_GLOBAL_LOAD_U8    24, 0, 12, 0               ; v24 = S_gate e8m0
@@ -130,7 +130,7 @@ times (256 - 64) db 0
         R4_GLOBAL_LOAD_B128  8,  4, 6, (_d * 32)
         R4_GLOBAL_LOAD_B128  12, 4, 6, (_d * 32 + 16)
 
-        ; Sub-group 0: nibbles 0..3 -> issue 8 DS_LOAD_B32 in flight while x loads!
+        ; Sub-group 0: nibbles 0..3 -> issue 8 DS_LOAD_B32 in flight while x loads
         %assign _n 0
         %rep 4
             %if _n == 0
@@ -157,7 +157,7 @@ times (256 - 64) db 0
             %assign _n _n + 1
         %endrep
 
-        ; Sub-group 1: nibbles 4..7 -> issue 8 DS_LOAD_B32 in flight!
+        ; Sub-group 1: nibbles 4..7 -> issue 8 DS_LOAD_B32 in flight
         %assign _n 0
         %rep 4
             R4_V_LSHRREV_B32_E32 26, R_IMM(16 + _n * 4), (16 + _d)

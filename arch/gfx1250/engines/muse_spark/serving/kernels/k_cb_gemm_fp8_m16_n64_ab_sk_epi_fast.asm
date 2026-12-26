@@ -183,7 +183,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     1, R_IMM(15), 0            ; v1 = lane & 15
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 0             ; v2 = lane >> 4
 
-    ; Save slice_bytes = M * N * 4 in s53 (C_out in s[4:5] stays unshifted!)
+    ; Save slice_bytes = M * N * 4 in s53 (C_out in s[4:5] stays unshifted)
     R4_S_MUL_I32         53, 10, 11
     R4_S_LSHL_B32        53, 53, R_IMM(2)
 
@@ -301,7 +301,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      13, R_IMM(1)
     R4_S_CBRANCH_SCC1    .generic_entry
 
-    ; Hoist ALL epilogue kernarg loads right here (overlapped with LDS transpose!)
+    ; Hoist ALL epilogue kernarg loads right here (overlapped with LDS transpose)
     R4_S_LOAD_B32        55, 0, 40                  ; s55 = flags
     R4_S_LOAD_B128       56, 0, 48                  ; s[56:57]=scale_B, s[58:59]=scale_A
     R4_S_LOAD_B128       72, 0, 64                  ; s[72:73]=sk_partials, s[74:75]=tile_done
@@ -318,7 +318,7 @@ times (256 - 64) db 0
 
 .fast_sk_ok:
     ; Transpose our own 8x64 F32 slice into wave-private LDS[0..2047] (row-major, 256B/row).
-    ; ACC (v56..v87) and v1/v2 remain intact in case scale_A == NULL triggers fallback!
+    ; ACC (v56..v87) and v1/v2 remain intact in case scale_A == NULL triggers fallback
     R4_V_LSHLREV_B32_E32 0, R_IMM(2), 1             ; v0 = (lane & 15) * 4
     R4_S_MOV_B32_LIT     S_EXEC_LO, 0x0000ffff      ; lanes 0..15 hold rows 0..7
     %assign _r 0
@@ -337,7 +337,7 @@ times (256 - 64) db 0
     R4_S_OR_B32          54, 58, 59
     R4_S_CBRANCH_SCC0    .generic_sk_loaded
 
-    ; v3 = LDS read byte addr = (lane >> 4)*256 + (lane & 15)*16 (PRESERVED for .m8_group!)
+    ; v3 = LDS read byte addr = (lane >> 4)*256 + (lane & 15)*16 (PRESERVED for .m8_group)
     R4_V_LSHLREV_B32_E32 3, R_IMM(4), 1
     R4_V_LSHLREV_B32_E32 0, R_IMM(8), 2
     R4_V_OR_B32_E32      3, R_VSRC(0), 3
@@ -374,14 +374,14 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  10, 76, 9                  ; v10 = row (4+v2) byte offset
     R4_V_ADD_NC_U32_E32  11, 76, 10                 ; v11 = row (6+v2) byte offset
     R4_V_LSHLREV_B32_E32 1, R_IMM(2), 1             ; v1 = scale_B byte off = col * 4
-    R4_V_LSHLREV_B32_E32 2, R_IMM(2), 2             ; v2 = scale_A byte off = (lane>>4)*4 (== 0 on lane 0!)
+    R4_V_LSHLREV_B32_E32 2, R_IMM(2), 2             ; v2 = scale_A byte off = (lane>>4)*4 (== 0 on lane 0)
 
     ; s[78:79] = sk_partials + k_slice * slice_bytes
     R4_S_MUL_I32         76, 28, 53
     R4_S_ADD_CO_U32      78, 72, 76
     R4_S_ADD_CO_CI_U32   79, 73, R_IMM(0)
 
-    ; v0 = mn_wg * 4 (PRESERVED for non-blocking tile_done=0 store!), v7 = 1
+    ; v0 = mn_wg * 4 (PRESERVED for non-blocking tile_done=0 store), v7 = 1
     R4_S_LSHL_B32        76, 50, R_IMM(2)
     R4_V_MOV_B32_E32     0, 76
     R4_V_MOV_B32_E32     7, R_IMM(1)
@@ -418,13 +418,13 @@ times (256 - 64) db 0
 .fast_last_slice:
     ; 3. Non-blocking self-reset tile_done[mn_wg] = 0 (SCOPE_DEV):
     ;    v0 = mn_wg*4, v2 = 0 on Lane 0 (neither written again -> zero WAR hazard).
-    ;    Overlapped with peer loads + reduction + C_out; drained before s_endpgm!
+    ;    Overlapped with peer loads + reduction + C_out; drained before s_endpgm
     ;    NO G1250_GLOBAL_INV_DEV (all peer partial loads use SCOPE_DEV -> bypasses L0/L1).
     R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)
     G1250_GLOBAL_STORE_B32_DEV 0, 2, 74, 0
     R4_S_MOV_B32         S_EXEC_LO, 37
 
-    ; 4. Issue scale_B (v4..v7) and active scale_A (v12..v15) loads overlapped with Group 0!
+    ; 4. Issue scale_B (v4..v7) and active scale_A (v12..v15) loads overlapped with Group 0
     R4_GLOBAL_LOAD_B128  4, 1, 56, 0
     R4_S_MOV_B32         S_EXEC_LO, 80
     R4_GLOBAL_LOAD_B32   12, 2, 58, 0
@@ -441,7 +441,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 37
 
     ; 5. Reduction over groups of 4 slices (1 group for sk=4, 2 groups for sk=8).
-    ;    Own slice (s77 + part == k_slice) reads wave-private LDS[0..2047] (ZERO L2 read!).
+    ;    Own slice (s77 + part == k_slice) reads wave-private LDS[0..2047] (zero L2 read).
     R4_S_MOV_B32         78, 72
     R4_S_MOV_B32         79, 73
     R4_S_MOV_B32         77, R_IMM(0)
@@ -545,7 +545,7 @@ times (256 - 64) db 0
     M8_STORE             0xEE074000, 11, 28
 .m8_f32_done:
     R4_S_MOV_B32         S_EXEC_LO, 37
-    R4_S_WAIT_STORECNT   0                          ; drains BOTH tile_done=0 AND C_out!
+    R4_S_WAIT_STORECNT   0                          ; drains BOTH tile_done=0 AND C_out
     R4_S_ENDPGM
 
 .m8_bf16:
@@ -584,7 +584,7 @@ times (256 - 64) db 0
     M8_STORE             0xEE06C000, 11, 70
 .m8_bf16_done:
     R4_S_MOV_B32         S_EXEC_LO, 37
-    R4_S_WAIT_STORECNT   0                          ; drains BOTH tile_done=0 AND C_out!
+    R4_S_WAIT_STORECNT   0                          ; drains BOTH tile_done=0 AND C_out
     R4_S_ENDPGM
 
 ; ============================================================================
@@ -610,7 +610,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
 
 .generic_sk_loaded:
-    ; v1, v2, ACC (v56..v87), s[72:75], s55, s[56:59] are all valid here!
+    ; v1, v2, ACC (v56..v87), s[72:75], s55, s[56:59] are all valid here
     R4_V_LSHLREV_B32_E32 10, R_IMM(3), 2
     R4_V_ADD_NC_U32_E32  10, 17, 10                 ; v10 = first output row
     R4_V_ADD_NC_U32_E32  11, 18, 1                  ; v11 = first output col
@@ -665,8 +665,8 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .generic_last_slice:
-    ; 3. Non-blocking self-reset tile_done[mn_wg] = 0 (v6, v7 untouched below!)
-    ;    NO middle wait_storecnt 0, NO redundant GLOBAL_INV_DEV!
+    ; 3. Non-blocking self-reset tile_done[mn_wg] = 0 (v6, v7 untouched below)
+    ;    NO middle wait_storecnt 0, NO redundant GLOBAL_INV_DEV
     R4_V_MOV_B32_E32     7, R_IMM(0)
     R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)
     G1250_GLOBAL_STORE_B32_DEV 6, 7, 74, 0

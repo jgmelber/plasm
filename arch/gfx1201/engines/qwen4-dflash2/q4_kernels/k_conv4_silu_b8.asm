@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_conv4_silu_b8.asm - RDNA4 (gfx1201) 8-Token Conv4+SiLU
-; Computes 8 tokens + writes all 8 conv checkpoints st_out[0..7] in 1 dispatch!
+; Computes 8 tokens + writes all 8 conv checkpoints st_out[0..7] in 1 dispatch
 ;
 ; Kernarg (96B):
 ;   +0x00: u64 out_base   (stride 0x8000 = 32768B per token)
@@ -43,7 +43,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 2, R_IMM(2), 1             ; v2 = ch * 4
     R4_V_LSHLREV_B32_E32 3, R_IMM(4), 1             ; v3 = ch * 16
 
-    ; Load w[0..3], state_in[0..2], and qkv[0..7] all in parallel!
+    ; Load w[0..3], state_in[0..2], and qkv[0..7] all in parallel
     R4_GLOBAL_LOAD_B128  4,  3, 10, 0               ; v[4:7] = w[0..3]
     R4_GLOBAL_LOAD_B32   8,  2, 8,  0               ; v8  = s0
     R4_GLOBAL_LOAD_B32   9,  2, 8,  0x8000          ; v9  = s1

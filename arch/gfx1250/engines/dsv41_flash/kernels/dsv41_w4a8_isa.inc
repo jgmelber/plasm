@@ -2,7 +2,7 @@
 ; arch/gfx1250/engines/dsv41_flash/kernels/dsv41_w4a8_isa.inc
 ; Local gfx1250 W4A8 (MXFP8 x MXFP4) ISA Macros & Kernel Descriptor Helpers
 ;
-; Self-contained under dsv41_flash/kernels/ (ZERO edits to toolchain/isa/).
+; Self-contained under dsv41_flash/kernels/ (zero edits to toolchain/isa/).
 ; Every instruction encoding is verified byte-for-byte against:
 ;   /opt/rocm/llvm/bin/llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1250
 ;   /opt/rocm/llvm/bin/llvm-objdump -d --mcpu=gfx1250
@@ -20,7 +20,7 @@
 ;   - entry_off = 256 (aligned kernel entry immediately follows header)
 ;   - INST_PREF_SIZE = ceil((code_end - code_start) / 128) << 4 at +0x2C
 ;   - GRANULATED_WORKITEM_VGPR_COUNT = ((vgprs + 15) / 16) - 1 at +0x30[5:0]
-;     (gfx1250 Wave32 allocates VGPRs in 16-VGPR granules!)
+;     (gfx1250 Wave32 allocates VGPRs in 16-VGPR granules)
 ;   - GRANULATED_WAVEFRONT_SGPR_COUNT = 0 (ignored on gfx1250)
 ;   - COMPUTE_PGM_RSRC2 = 0x84 (USER_SGPR_COUNT=2, TGID_X_EN=1, USE_FLAT_SCRATCH=0)
 ;   - KERNEL_CODE_PROPERTIES = 0x0408 (KERNARG_SEGMENT_PTR=1, WAVEFRONT_SIZE32=1)
@@ -310,7 +310,7 @@
     dd (0xFF000000 | (((%4) & 0xFFFF) << 8) | ((%2) & 0xFF))
 %endmacro
 
-; Wave32 all-reduce max of F32 in vdst; broadcasts final max to ALL 32 lanes!
+; Wave32 all-reduce max of F32 in vdst; broadcasts final max to ALL 32 lanes
 ; v_tid holds lane id 0..31; vtmp is scratch VGPR.
 %macro G1250_WAVE32_MAX_F32 3 ; vdst, vtmp, v_tid
     G1250_V_MAX_NUM_F32_DPP %1, %1, %1, 0x00B1      ; quad_perm:[1,0,3,2] (xor 1)

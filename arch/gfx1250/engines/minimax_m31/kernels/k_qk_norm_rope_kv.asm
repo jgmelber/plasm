@@ -10,13 +10,13 @@
 ;   1. Per-head Zero-Centered GemmaRMSNorm (head_dim = 128, eps = 1e-6):
 ;        y[d] = x[d] * rsqrt(sum(x^2)/128 + 1e-6) * (1.0f + w_bf16[d])
 ;   2. Partial NeoX RoPE on first 64 dims (rotary_dim = 64, theta = 10,000,000):
-;        lane i (0..31) owns rotary pair (d0 = i, d1 = i + 32) AND NoPE dims (i + 64, i + 96)!
+;        lane i (0..31) owns rotary pair (d0 = i, d1 = i + 32) AND NoPE dims (i + 64, i + 96)
 ;        inv_freq[i] = 10000000^(-2*i/64) = 2^(i * -0.72667177f)
 ;        y[i]    = x[i]*cos - x[i+32]*sin
 ;        y[i+32] = x[i]*sin + x[i+32]*cos
-;        y[i+64], y[i+96] unchanged (NoPE)!
+;        y[i+64], y[i+96] unchanged (NoPE)
 ;
-; 1 Wave32 (block_x = 32) per head, ZERO LDS!
+; 1 Wave32 (block_x = 32) per head, zero LDS
 ;
 ; Kernarg (72B, extended to 248B for SPX RoPE table + fused index Q/K):
 ;   +0x00: u64 q_io        (act[n_q, 128], in-place)
@@ -81,9 +81,9 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     2, R_IMM(0)
     R4_GLOBAL_LOAD_B64   2, 2, 34, 0                ; v2 = pos, v3 = seq_slot
     R4_S_WAIT_LOADCNT    0
-    R4_V_READFIRSTLANE_B32 18, 2                    ; s18 = logical pos (for RoPE!)
+    R4_V_READFIRSTLANE_B32 18, 2                    ; s18 = logical pos (for RoPE)
     R4_V_READFIRSTLANE_B32 40, 3                    ; s40 = seq_slot
-    ; Padded seq_slot = -1: exit BEFORE any block_table read or KV/Q/K/V access!
+    ; Padded seq_slot = -1: exit BEFORE any block_table read or KV/Q/K/V access
     R4_S_CMP_EQ_U32      40, R_NEG(1)
     R4_S_CBRANCH_SCC0    .t4_slot_ok
     R4_S_ENDPGM
@@ -317,7 +317,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 14
     R4_V_MUL_F32_E32     5, R_VSRC(5), 15
 
-    ; Partial NeoX RoPE on dims 0..63 (v2=x[i], v3=x[i+32]); dims 64..127 (v4, v5) NoPE!
+    ; Partial NeoX RoPE on dims 0..63 (v2=x[i], v3=x[i+32]); dims 64..127 (v4, v5) NoPE
     ; inv_freq = 10000000^(-2*i/64) = 2^(i * -0.72667177f)
 %ifdef MM_SPX_TP4
     R4_S_CMP_EQ_U32 26, R_IMM(0)

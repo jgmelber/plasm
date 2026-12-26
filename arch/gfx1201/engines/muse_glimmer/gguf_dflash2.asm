@@ -8,7 +8,7 @@
 ;
 ; Loads dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf (81 tensors, 1.74 GiB):
 ;   - Keeps selector_predecessor.weight (103 MB BF16) & selector_successor.weight
-;     (103 MB BF16) in host mmap (only ~8 KB/step read by CPU selector walk!)
+;     (103 MB BF16) in host mmap (only ~8 KB/step read by CPU selector walk)
 ;   - Uploads selector_hidden.weight (3.4 MB BF16) + fc.weight .. output_norm.weight
 ;     (1.55 GiB) into contiguous KFD VRAM_PUBLIC chunks
 ;   - Allocates 5-layer SWA-2048 F16 KV cache for MG_MAX_SLOTS (40 MiB/slot)
@@ -418,7 +418,7 @@ dflash_load_model:
     lea rdi,[df_m_loading]
     call kfd_print_str
 
-    ; Host mmap pointers for selector_predecessor & selector_successor (206 MB total!)
+    ; Host mmap pointers for selector_predecessor & selector_successor (206 MB total)
     lea rdi,[df_t_sel_prev]
     call df_find_req
     mov rdx,[rax+DGGTensor.offset]
@@ -456,7 +456,7 @@ dflash_load_model:
     rep movsq
 %endif
 
-    ; Contiguous GPU upload for fc.weight .. end (~1.55 GiB -> 2 x 1 GiB KFD chunks!)
+    ; Contiguous GPU upload for fc.weight .. end (~1.55 GiB -> 2 x 1 GiB KFD chunks)
     lea rdi,[df_t_fc]
     call df_find_req
     mov rbx,[rax+DGGTensor.offset]

@@ -2,7 +2,7 @@
 ; minimax_m31/kernels/k_allreduce_8gpu_res.asm - gfx1250 4/8-GPU AllReduce + Residual Add
 ;
 ; Computes: out[i] = res[i] + sum(p_rank[i]) over all four or eight ranks
-; (If out == res, does in-place residual update!)
+; (If out == res, does in-place residual update)
 ; 1 WG = 64 threads, each thread processes 4 F32s (256 F32/WG; 6144 = 24 WGs).
 ;
 ; Kernarg (56B SPX with N at +0x30, 88B DPX):

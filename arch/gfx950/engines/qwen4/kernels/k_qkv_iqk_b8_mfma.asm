@@ -3,21 +3,21 @@
 ; Overlapped 128-bit dwordx4 BF16 MFMA True-B8 Fused Q + K + V + IQK GEMV
 ; for Full-Attention layers (B = 1..8, B8_HALVES & contiguous).
 ;
-; Exact 128 B kernarg ABI drop-in replacement for k_qkv_iqk_b8.asm!
-; Binary size <= 7.8 KiB (drops directly into existing 8 KiB KSLOT_QKV_IQK_B8!).
+; Exact 128 B kernarg ABI drop-in replacement for k_qkv_iqk_b8.asm
+; Binary size <= 7.8 KiB (drops directly into existing 8 KiB KSLOT_QKV_IQK_B8).
 ;
 ; Architecture (n_wg=256 = 1 WG/CU, block_x=256 = 4 waves/WG, KSPLIT=4):
 ;   - Replaces v_dot2c_f32_bf16 (10.40 us standalone / 11.30 us engine) with
-;     1024B-contiguous dwordx4 + CDNA4 v_mfma_f32_16x16x32_bf16 (~8.3-8.6 us!).
+;     1024B-contiguous dwordx4 + CDNA4 v_mfma_f32_16x16x32_bf16 (~8.3-8.6 us).
 ;   - Every WG 0..255 computes 32 rows of Q (2 full 16-row MFMA blocks: 256*32=8192).
 ;   - XCD-Balanced 8-row K/V/IQK distribution (-DXCD_BAL=1 default):
 ;       e_slot = (tgid & 31)*8 + (tgid >> 5) distributes the 208 8-row tiles
 ;       (64 K + 64 V + 80 IQK) EVENLY across ALL 8 XCDs (26 WGs/XCD do 40 rows,
-;       6 WGs/XCD do 32 rows) instead of 32/XCD on XCDs 0..5 and 0 on XCD 7!
-;       (Handles dense M_IQK=0 and arbitrary smaller test sizes cleanly!)
+;       6 WGs/XCD do 32 rows) instead of 32/XCD on XCDs 0..5 and 0 on XCD 7
+;       (Handles dense M_IQK=0 and arbitrary smaller test sizes cleanly)
 ;   - 4-chunk overlapped W staging (vmcnt 28/24/20/16) + early E prefetch after
 ;     Q0[0..7] stages + early epilogue ds_write_b128 of Q0 & Q1 overlapped with
-;     HBM flight + SINGLE-BARRIER 3-wave parallel epilogue (W0=Q0, W1=Q1, W2=E)!
+;     HBM flight + SINGLE-BARRIER 3-wave parallel epilogue (W0=Q0, W1=Q1, W2=E)
 ;   - Supports BOTH -DX_BF16=0 (FP32 X drop-in) and -DX_BF16=1 (BF16 X),
 ;     -DXCD_BAL=1|0, and -DW_CPOL=2|0.
 ;
@@ -49,7 +49,7 @@ bits 64
 %endif
 
 %define KSPLIT      4
-%define ROW_STRIDE  1040                ; 1024 B + 16 B pad (0 bank conflicts!)
+%define ROW_STRIDE  1040                ; 1024 B + 16 B pad (0 bank conflicts)
 %define W_SLICE     (16 * ROW_STRIDE)   ; 16,640 B/wave
 %define LDS_W_END   (4 * W_SLICE)       ; 66,560 B
 %define EPI_BLK_SZ  (4 * 1024)          ; 4,096 B/block
@@ -70,7 +70,7 @@ bits 64
 %define V_ACC       16                  ; v16..v27 (Q0, Q1, E)
 %define V_WA1       28                  ; v28..v31
 %define V_X         32                  ; v32..v95 (64 VGPRs)
-%define V_W0        96                  ; v96..v159 (Q0, then reused for E!)
+%define V_W0        96                  ; v96..v159 (Q0, then reused for E)
 %define V_W1        160                 ; v160..v223 (Q1)
 %define V_WA2       224                 ; v224..v227
 %define NVGPR       228
@@ -308,13 +308,13 @@ times (256 - 64) db 0
     C4_S_CMP_LT_U32      42, 12
     C4_S_CSELECT_B32     29, R_IMM(1), R_IMM(0)     ; has_q
 
-    ; XCD-balanced e_slot (s33): bijection (tgid&31)*8 + (tgid>>5) across 256 WGs!
-    ; Distributes 64 K + 64 V + 80 IQK = 208 tiles EVENLY (26 WGs/XCD on ALL 8 XCDs!)
+    ; XCD-balanced e_slot (s33): bijection (tgid&31)*8 + (tgid>>5) across 256 WGs
+    ; Distributes 64 K + 64 V + 80 IQK = 208 tiles EVENLY (26 WGs/XCD on ALL 8 XCDs)
 %if XCD_BAL
     C4_S_AND_B32         52, 2, R_IMM(31)
     C4_S_LSHL_B32        52, 52, R_IMM(3)
     C4_S_LSHR_B32        53, 2, R_IMM(5)
-    C4_S_ADD_U32         33, 52, 53                 ; s33 = e_slot (0..255 bijection!)
+    C4_S_ADD_U32         33, 52, 53                 ; s33 = e_slot (0..255 bijection)
 %else
     C4_S_MOV_B32         33, 2
 %endif
@@ -379,7 +379,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         6, 6, 32                   ; W_Q_wave
     C4_S_ADDC_U32        7, 7, R_IMM(0)
 
-    ; ---- FIRE X + 32 ROWS OF Q (Q0 + Q1) IMMEDIATELY! ----
+    ; ---- FIRE X + 32 ROWS OF Q (Q0 + Q1) IMMEDIATELY ----
     ISSUE_X_BASE         8
     C4_S_CMP_EQ_U32      29, R_IMM(0)
     C4_S_CBRANCH_SCC1    .e_only_ld
@@ -438,7 +438,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         (V_TMP + 0), 52, V_LOFF
 
     ; ========================================================================
-    ; 4-CHUNK OVERLAPPED COMPUTE + EARLY EPILOGUE LDS WRITES!
+    ; 4-CHUNK OVERLAPPED COMPUTE + EARLY EPILOGUE LDS WRITES
     ; ========================================================================
     C4_S_CMP_EQ_U32      29, R_IMM(0)
     C4_S_CBRANCH_SCC1    .path_e_only
@@ -452,7 +452,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      30, R_IMM(0)
     C4_S_CBRANCH_SCC1    .path_q_only
 
-    ; ---- HOT PATH (208/256 WGs, 26/XCD): Q0 + early E prefetch + Q1 + E! ----
+    ; ---- HOT PATH (208/256 WGs, 26/XCD): Q0 + early E prefetch + Q1 + E ----
     C4_S_SUB_U32         39, 21, R_IMM(1)
     C4_S_ADD_U32         52, 47, R_IMM(8)
     C4_S_CMP_LE_U32      52, 21

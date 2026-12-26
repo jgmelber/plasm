@@ -2,7 +2,7 @@
 ; qwen4-exl3/q4_extra/k_moe_dedup_b1.asm - RDNA4 (gfx1201) B=1 MoE Dedup (1 Wave32)
 ;
 ; Copies topk_ids[0..7] -> uniq_ids[0..7], sets uniq_mask[0..7] = 1,
-; uniq_slots[0..7] = 0..7, and fills uniq_ids[8..63] = 0xFFFFFFFF!
+; uniq_slots[0..7] = 0..7, and fills uniq_ids[8..63] = 0xFFFFFFFF
 ;
 ; Kernarg (32B): { u64 topk_ids, u64 uniq_ids, u64 uniq_mask, u64 uniq_slots }
 ; Launch: block_x = 32, grid_x = 32, lds_bytes = 0

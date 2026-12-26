@@ -8,14 +8,14 @@
 ;     1. WD_CPOL = 0 (L2/MALL cached) + WU_CPOL = 2 (CPOL_NT):
 ;        map_tok_g_c (c=tgid&3, g=(tgid>>2)&15, tok=tgid>>6) places ALL 4 tokens
 ;        for every (g, c) on the EXACT SAME physical XCD (XCC_ID == tgid & 7 =
-;        ((g&1)<<2)|c, verified 256/256 via HW_REG_XCC_ID!). Changing W_down from
+;        ((g&1)<<2)|c, verified 256/256 via HW_REG_XCC_ID). Changing W_down from
 ;        CPOL_NT (2) -> L2-cached (0) turns 4x cold HBM reads (17.0 MB) into 4x
-;        XCD L2 hits (4.26 MB HBM!), while WU_CPOL = 2 keeps once-read W_up
-;        (4.19 MB) out of MALL (-0.36 us/call = -29 us/step!).
+;        XCD L2 hits (4.26 MB HBM), while WU_CPOL = 2 keeps once-read W_up
+;        (4.19 MB) out of MALL (-0.36 us/call = -29 us/step).
 ;     2. True SPX XCC_ID==(tgid&7) isolated wg_flag layout (BAR_MODE=0, default):
 ;        +576 + (tgid&7)*256 + (tgid>>3)*4 puts all 32 WGs of each physical XCD
 ;        into their own dedicated 256B-isolated region (zero cross-XCD cache-line
-;        bouncing in MALL vs v3's tgid>>5!). Optional BAR_MODE=1 selects a true
+;        bouncing in MALL vs v3's tgid>>5). Optional BAR_MODE=1 selects a true
 ;        2-level XCD-local CPOL_SC0 atomic (+640+xcc*128) -> 128B-spaced xcd_flag
 ;        (+1664+xcc*128) direct 8-lane spin barrier (zero global atomic, zero
 ;        go_flag hop), with -DXCC_SC0=0 fallback for non-SPX GPUs.
@@ -24,7 +24,7 @@
 ;        .bar_spin scheduled ahead of Waves 1..7.
 ;     4. H8_RSQ latency hiding (vmcnt(1) before H8_LO4_V3, vmcnt(0) after MFMA
 ;        before V_CR/H8_XN): hides the per-token SC1 rsq load behind H8_LO4_V3 +
-;        s_barrier + 2x MFMA (safe for all modes including shexp_out != 0!).
+;        s_barrier + 2x MFMA (safe for all modes including shexp_out != 0).
 ;     5. Tight go_flag spin (BAR_SLEEP=0 default; configurable -DBAR_SLEEP=1)
 ;        for instant barrier exit.
 ;
@@ -53,7 +53,7 @@
 ;   +0x60 u64 tap_dst        optional DFlash2 tap dst (DF_ST_TAPS + col*8192), 0 => skip
 ;   +0x68 u64 W_up           BF16 [8192][256] (shared across all 8 tokens)
 ;   +0x70 u64 h1_off         half-1 byte offset (ACT_H1_OFF=0x2A000000), or 0 for contiguous B=8
-;   +0x78 u64 ctr            g_hc8_ctr (+0x240..+0xA44, strictly disjoint from B=4/GDN/FFN!)
+;   +0x78 u64 ctr            g_hc8_ctr (+0x240..+0xA44, strictly disjoint from B=4/GDN/FFN)
 ; Launch: block_x = 512, grid_x = 256 * 512, lds_bytes = 8704
 ; ============================================================================
 bits 64
@@ -96,23 +96,23 @@ bits 64
 %define BAR_SLEEP 0             ; 0: tight spin [default]; 1: s_sleep 1
 %endif
 %ifndef WD_CPOL
-%define WD_CPOL 0               ; 0: XCD-L2 cached 4x-reused W_down (-0.36 us/call vs NT!)
+%define WD_CPOL 0               ; 0: XCD-L2 cached 4x-reused W_down (-0.36 us/call vs NT)
 %endif
 %ifndef WU_CPOL
-%define WU_CPOL 2               ; 2: CPOL_NT once-read W_up (keeps MALL clean!)
+%define WU_CPOL 2               ; 2: CPOL_NT once-read W_up (keeps MALL clean)
 %endif
 %if XCC_SC0
-%define GRP_CPOL CPOL_SC0       ; XCD-local L2 atomic (zero MALL traffic on Level 1!)
+%define GRP_CPOL CPOL_SC0       ; XCD-local L2 atomic (zero MALL traffic on Level 1)
 %else
 %define GRP_CPOL CPOL_SYS       ; Non-SPX fallback
 %endif
 
-; LDS offsets (total = 8704 B — exact drop-in!)
+; LDS offsets (total = 8704 B — exact drop-in)
 %define LDS_XB0     512         ; Phase 1 tok0 bf16 xn (4096 B: 512..4607)
 %define LDS_XB1     4608        ; Phase 1 tok1 bf16 xn (4096 B: 4608..8703)
-%define H8_LDS_LOB  0           ; Phase 2 lo bf16: 8 * 528 = 4224 B (0..4223, ZERO bank conflicts!)
-%define H8_LOB_STR  528         ; 528 % 128 = 16 B (4 banks) -> 8 tokens hit 8 distinct bank groups!
-%define H8_LDS_MRED 4608        ; Phase 2 MFMA K-split partials: 4096 B (4608..8703, XOR-swizzled!)
+%define H8_LDS_LOB  0           ; Phase 2 lo bf16: 8 * 528 = 4224 B (0..4223, zero bank conflicts)
+%define H8_LOB_STR  528         ; 528 % 128 = 16 B (4 banks) -> 8 tokens hit 8 distinct bank groups
+%define H8_LDS_MRED 4608        ; Phase 2 MFMA K-split partials: 4096 B (4608..8703, XOR-swizzled)
 
 ; Coalesced W_down offsets
 %define WD_SHIFT    4           ; lane * 16
@@ -134,13 +134,13 @@ bits 64
 ; Persistent across Phase 1 -> Barrier -> Phase 2 (v96..v113):
 %define V_OLDG  96              ; prefetched old go_flag (+2624) on wave 0 lane 0
 %define V_RSQ   97              ; saved rsq for per-token 16B P_h[tok][0]+1040+c*4 store
-%define V_INJ2  98              ; prefetched Phase 2 inj_in[t=wave][c=lane>>3] (race-free!)
+%define V_INJ2  98              ; prefetched Phase 2 inj_in[t=wave][c=lane>>3] (race-free)
 %define H8_WA   99              ; Phase 2 W_up MFMA A global offset
 %define H8_A0   100             ; Phase 2 W_up MFMA A step 0 (v100..v103)
 %define H8_A1   104             ; Phase 2 W_up MFMA A step 1 (v104..v107)
 %define V_CR    108             ; saved 1024B res_new chunk on wave == g>>1 (v108..v111)
 %define V_CROFF 112             ; byte offset for coalesced 1024B res_hc store
-%define H8_RES  113             ; race-free prefetched Phase 2 res_hc[t][c_upd][col] (loaded BEFORE barrier!)
+%define H8_RES  113             ; race-free prefetched Phase 2 res_hc[t][c_upd][col] (loaded BEFORE barrier)
 ; Phase 1B (after LDS_XB write + s_barrier; v8..v43 dead):
 %define V_XB0   8               ; tok0 bf16 xn (v8..v23)
 %define V_XB1   24              ; tok1 bf16 xn (v24..v39)
@@ -158,14 +158,14 @@ bits 64
 %define H8_B0   24              ; lo MFMA B step 0 (v24..v27)
 %define H8_B1   28              ; lo MFMA B step 1 (v28..v31)
 %define H8_D    32              ; MFMA D accum (v32..v35)
-%define H8_ISG  36              ; Phase 2 inj_sig (computed inside barrier from V_INJ2!)
+%define H8_ISG  36              ; Phase 2 inj_sig (computed inside barrier from V_INJ2)
 %define H8_NW   38              ; norm_w[c_upd, col]
 %define H8_BLK  39              ; block_out[t, col]
 %define H8_SH   40              ; shexp_out[t, col]
-%define H8_RSQ  41              ; rsq[t, c_upd] (1 single cache-line read @ P_h[tok_i][0]+1040+c_upd*4!)
+%define H8_RSQ  41              ; rsq[t, c_upd] (1 single cache-line read @ P_h[tok_i][0]+1040+c_upd*4)
 %define H8_XN   42              ; xn = res_new * norm_w * rsq
 %define H8_MR   43              ; LDS_MRED K-split reads (v43..v46)
-%define H8_MRW  47              ; XOR-swizzled LDS_MRED write addr (ZERO bank conflicts!)
+%define H8_MRW  47              ; XOR-swizzled LDS_MRED write addr (zero bank conflicts)
 %define H8_P    48              ; P[t][c=0..3][4*l..4*l+3] (v48..v63)
 %define H8_INJ  64              ; inject 4 streams on tgid 1 (v64..v67)
 
@@ -174,7 +174,7 @@ CDNA4_KERNEL_DESC 256, 128, 8704, 124, 64, 0x80
 times (256 - 64) db 0
 
 ; Helper: s[dst:dst+1] = s[src:src+1] + (s55 != 0 ? s[52:53] : contig_imm)
-; Clobbers s31, s39, SCC. (NEVER pass src==38!)
+; Clobbers s31, s39, SCC. (never pass src==38)
 %macro ADD_H1_OFF 3
     C4_S_MOV_B32_LIT     31, %3
     C4_S_CMP_EQ_U32      55, R_IMM(0)
@@ -207,7 +207,7 @@ times (256 - 64) db 0
     ADD_H1_OFF           4,  4,  32768              ; cur_h1
     ADD_H1_OFF           12, 12, 32768              ; block_out_h1
 %%p2_h0:
-    ; Coalesced P_h[tok_i][c=0..3]: tok_i = s41 (0..3), stride 8192 B/tok, 2048 B/c!
+    ; Coalesced P_h[tok_i][c=0..3]: tok_i = s41 (0..3), stride 8192 B/tok, 2048 B/c
     C4_S_LSHL_B32        31, 41, R_IMM(13)          ; tok_i * 8192
     C4_S_ADD_U32         10, 10, 31                 ; s[10:11] = P_h[tok_i][c=0]
     C4_S_ADDC_U32        11, 11, R_IMM(0)
@@ -217,7 +217,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        23, 21, R_IMM(0)
     C4_S_ADD_U32_LIT     28, 22, 2048               ; s[28:29] = c=3; s24 still holds M
     C4_S_ADDC_U32        29, 23, R_IMM(0)
-    ; Per-token 16-byte contiguous rsq slot: P_h[tok_i][0] + 1040 + c*4 (1 single cache line per token!)
+    ; Per-token 16-byte contiguous rsq slot: P_h[tok_i][0] + 1040 + c*4 (1 single cache line per token)
     C4_S_ADD_U32_LIT     56, 10, 1040
     C4_S_ADDC_U32        57, 11, R_IMM(0)
 
@@ -230,7 +230,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         12, 12, 31                 ; block_out_t + tgid*32
     C4_S_ADDC_U32        13, 13, R_IMM(0)
 
-    ; Vector addresses (all precomputed inside barrier!):
+    ; Vector addresses (all precomputed inside barrier):
     C4_V_LSHLREV_B32     4, R_IMM(4), 3             ; lane * 16 (1024B coalesced P loads)
     C4_S_MUL_I32_LIT     31, 40, H8_LOB_STR
     C4_V_LSHLREV_B32     H8_LOA, R_IMM(3), 3
@@ -242,7 +242,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         12, 31, 12
     C4_V_LSHRREV_B32     15, R_IMM(4), 3            ; g = lane >> 4
     C4_V_LSHL_ADD_U32    12, R_VSRC(15), R_IMM(4), R_VSRC(12)
-    ; H8_MRW (v47): XOR-swizzled slot = (row_tile*4 + g) ^ (t & 7) -> ZERO bank conflicts!
+    ; H8_MRW (v47): XOR-swizzled slot = (row_tile*4 + g) ^ (t & 7) -> zero bank conflicts
     C4_V_AND_B32         47, R_IMM(7), 3
     C4_S_LSHL_B32        39, 50, R_IMM(2)
     C4_V_ADD_U32         14, 39, 15
@@ -257,7 +257,7 @@ times (256 - 64) db 0
     C4_V_LSHRREV_B32     14, R_IMM(3), 3
     C4_V_LSHL_ADD_U32    14, R_VSRC(14), R_IMM(13), R_VSRC(15)
 
-    ; Prefetch READ-ONLY warm-L2 norm_w + [block_out] inside barrier (H8_RES already prefetched!)
+    ; Prefetch read-only warm-L2 norm_w + [block_out] inside barrier (H8_RES already prefetched)
     C4_V_CMP_GT_U32      R_IMM(32), 3
     C4_S_AND_SAVEEXEC_B64 46, S_VCC
     C4_GLOBAL_LOAD_DWORD H8_NW, H8_UPD, 14, 0, 0
@@ -279,8 +279,8 @@ times (256 - 64) db 0
 %%no_isg:
 %endmacro
 
-; H8_LO4_V3: packed 2-wide FP32 reduction & scaling (half the VALU ops, exact same math as v2!)
-; Uses v4..v9 and dead H8_P v50..v51 (NEVER clobbers H8_LOA = v11!)
+; H8_LO4_V3: packed 2-wide FP32 reduction & scaling (half the VALU ops, exact same math as v2)
+; Uses v4..v9 and dead H8_P v50..v51 (never clobbers H8_LOA = v11)
 %macro H8_LO4_V3 0
     C4_V_MOV_B32_LIT     2, 0x3E800000
     PF_V_PK_ADD_F32      4,  R_VSRC(H8_P + 0),  R_VSRC(H8_P + 4),  3
@@ -315,7 +315,7 @@ times (256 - 64) db 0
 %endmacro
 
 ; ============================================================================
-; PHASE 1 (HOT STRAIGHT-LINE PATH: combine, shexp_out == 0!)
+; PHASE 1 (HOT straight-line path: combine, shexp_out == 0)
 ; ============================================================================
     C4_S_LOAD_DWORDX16   4,  0, 0                   ; s4 res, s6 blk, s8 lo_inj, s10 sh, s12 shg, s14 nw
     C4_S_LOAD_DWORDX4    20, 0, 0x40                ; s[20:21] W_down, s[22:23] P
@@ -427,12 +427,12 @@ times (256 - 64) db 0
     ADD_H1_OFF           8, 8, 8192
 .p1_ih0:
     C4_S_LOAD_DWORD      34, 8, 0
-    ; Rare cold branch to out-of-line shexp_out load (NOT taken on all 81 FP8 calls!)
+    ; Rare cold branch to out-of-line shexp_out load (NOT taken on all 81 FP8 calls)
     C4_S_CMP_LG_U32      33, R_IMM(0)
     C4_S_CBRANCH_SCC1    .cold_p1_sh_load
 .no_blk_load:
 
-    ; --- Phase B weight loads: row0, row1 + spread V_W5 (g=12..15, Wave 7 ONLY!) ---
+    ; --- Phase B weight loads: row0, row1 + spread V_W5 (g=12..15, Wave 7 only) ---
     C4_S_LSHL_B32        31, 28, R_IMM(12)
     C4_S_ADD_U32         20, 20, 31
     C4_S_ADDC_U32        21, 21, R_IMM(0)
@@ -453,7 +453,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORDX4 (V_WB + 16*_i + 12), V_L64, (36 + 2*_i), WD_O3, WD_CPOL
 %assign _i (_i + 1)
 %endrep
-    ; Optional 4 extra rows (M > 256): g == c*4 + 1 (ONLY 16 WGs, off tgid 0!), waves 0..3 -> 1 extra row each
+    ; Optional 4 extra rows (M > 256): g == c*4 + 1 (only 16 WGs, off tgid 0), waves 0..3 -> 1 extra row each
     C4_S_MOV_B32         50, R_IMM(0)
     C4_S_LSHL_B32        31, 28, R_IMM(2)
     C4_S_ADD_U32         31, 31, R_IMM(1)
@@ -478,9 +478,9 @@ times (256 - 64) db 0
     C4_V_AND_B32         5, R_IMM(28), 5
     C4_V_MOV_B32         2, R_IMM(0)
     C4_V_MOV_B32         3, R_IMM(0)
-    C4_S_MOV_B32         60, R_IMM(0)               ; s60 = cr_owner (0 if norm-only!)
+    C4_S_MOV_B32         60, R_IMM(0)               ; s60 = cr_owner (0 if norm-only)
 
-    ; Hot path: combine != 0 && shexp == 0 falls STRAIGHT THROUGH (zero taken branches!)
+    ; Hot path: combine != 0 && shexp == 0 falls straight through (zero taken branches)
     C4_S_CMP_EQ_U32      32, R_IMM(0)
     C4_S_CBRANCH_SCC1    .cold_norm_only_sum
     C4_S_WAITCNT_LGKMCNT 0
@@ -510,7 +510,7 @@ times (256 - 64) db 0
 %endrep
 
 .save_cr_chunk:
-    ; Save 1024-byte coalesced res_new chunk on wave == (g >> 1) -> V_CR (v108..v111), V_CROFF (v112), s[58:59]!
+    ; Save 1024-byte coalesced res_new chunk on wave == (g >> 1) -> V_CR (v108..v111), V_CROFF (v112), s[58:59]
     C4_S_LSHR_B32        31, 30, R_IMM(1)
     C4_S_CMP_EQ_U32      26, 31
     C4_S_CBRANCH_SCC0    .sum_sq_reduce
@@ -543,7 +543,7 @@ times (256 - 64) db 0
     C4_S_LSHL_B32        31, 27, R_IMM(4)
     C4_V_MOV_B32         6, 31
     C4_DS_READ_B128      V_A, 6, 0
-    C4_S_LOAD_DWORDX2    4, 0, 0x00                 ; fused with ds_read_b128 -> ZERO extra lgkmcnt wait!
+    C4_S_LOAD_DWORDX2    4, 0, 0x00                 ; fused with ds_read_b128 -> zero extra lgkmcnt wait
     C4_S_WAITCNT_LGKMCNT 0
     C4_V_ADD_F32         V_A,     R_VSRC(V_A),     V_A + 1
     C4_V_ADD_F32         V_A + 2, R_VSRC(V_A + 2), V_A + 3
@@ -554,7 +554,7 @@ times (256 - 64) db 0
     C4_HAZ_TRANS
     C4_V_MOV_B32         V_RSQ, R_VSRC(44)
 
-    ; Packed FP32 normalize in-place V_R -> V_Y -> bf16 (combine hot path falls straight through!)
+    ; Packed FP32 normalize in-place V_R -> V_Y -> bf16 (combine hot path falls straight through)
     C4_S_CMP_EQ_U32      32, R_IMM(0)
     C4_S_CBRANCH_SCC1    .cold_y_norm_only
 %assign _k 0
@@ -571,7 +571,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B64      6, V_A,     LDS_XB0
     C4_DS_WRITE_B64      6, V_A + 2, LDS_XB0 + 512
 
-    ; 100% RACE-FREE H8_RES prefetch hidden in ds_write_b64 shadow BEFORE s_barrier!
+    ; 100% RACE-FREE H8_RES prefetch hidden in ds_write_b64 shadow BEFORE s_barrier
     C4_V_AND_B32         6, R_IMM(63), 0
     C4_V_AND_B32         2, R_IMM(7), 6
     C4_V_LSHLREV_B32     2, R_IMM(2), 2
@@ -594,7 +594,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; --- Phase B: ALL 8 waves read V_XB0 & V_XB1; Waves 1..7 prefetch W_up; Wave 0 defers W_up! ---
+    ; --- Phase B: ALL 8 waves read V_XB0 & V_XB1; Waves 1..7 prefetch W_up; Wave 0 defers W_up ---
     C4_DS_READ_B128      (V_XB0 + 0),  V_L64, (LDS_XB0 + WD_O0)
     C4_DS_READ_B128      (V_XB0 + 4),  V_L64, (LDS_XB0 + WD_O1)
     C4_DS_READ_B128      (V_XB0 + 8),  V_L64, (LDS_XB0 + WD_O2)
@@ -608,7 +608,7 @@ times (256 - 64) db 0
     C4_V_MOV_B32         V_F + 2, R_IMM(0)
     C4_V_MOV_B32         V_F + 3, R_IMM(0)
 
-    ; Waves 1..7 prefetch W_up now; Wave 0 skips W_up here (never blocks wg_flag or go_flag!)
+    ; Waves 1..7 prefetch W_up now; Wave 0 skips W_up here (never blocks wg_flag or go_flag)
     ; In-flight VMEM order: [4 r0, 4 r1, (4 r5 if s50==1), 1 H8_RES, (2 W_up on w1..7)]
     C4_S_CMP_EQ_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .ew_w0_only
@@ -634,22 +634,22 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORDX4 H8_A1, H8_WA, 56, 64, WU_CPOL
     C4_S_CMP_EQ_U32      50, R_IMM(0)
     C4_S_CBRANCH_SCC1    .ew_pipe_w17
-    C4_S_WAITCNT_VMCNT   11                         ; r0 ready (leaves 4 r1 + 4 r5 + 1 H8_RES + 2 W_up!)
+    C4_S_WAITCNT_VMCNT   11                         ; r0 ready (leaves 4 r1 + 4 r5 + 1 H8_RES + 2 W_up)
     C4_S_BRANCH          .ew_done
 .ew_pipe_w17:
-    C4_S_WAITCNT_VMCNT   7                          ; r0 ready (leaves 4 r1 + 1 H8_RES + 2 W_up!)
+    C4_S_WAITCNT_VMCNT   7                          ; r0 ready (leaves 4 r1 + 1 H8_RES + 2 W_up)
     C4_S_BRANCH          .ew_done
 .ew_w0_only:
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_CMP_EQ_U32      50, R_IMM(0)
     C4_S_CBRANCH_SCC1    .ew_pipe_w0
-    C4_S_WAITCNT_VMCNT   9                          ; r0 ready (leaves 4 r1 + 4 r5 + 1 H8_RES!)
+    C4_S_WAITCNT_VMCNT   9                          ; r0 ready (leaves 4 r1 + 4 r5 + 1 H8_RES)
     C4_S_BRANCH          .ew_done
 .ew_pipe_w0:
-    C4_S_WAITCNT_VMCNT   5                          ; r0 ready (leaves 4 r1 + 1 H8_RES!)
+    C4_S_WAITCNT_VMCNT   5                          ; r0 ready (leaves 4 r1 + 1 H8_RES)
 .ew_done:
 
-    ; Pipelined row 0 (32 BF16 dot) while row 1 returns from HBM!
+    ; Pipelined row 0 (32 BF16 dot) while row 1 returns from HBM
 %assign _k 0
 %rep 16
     C4_DOT2C_F32_BF16_X (V_F + 0), R_VSRC(V_WB +  0 + _k), (V_XB0 + _k), 120, 121
@@ -660,18 +660,18 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .pdot_s50
     C4_S_CMP_EQ_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .pdot_w0
-    C4_S_WAITCNT_VMCNT   2                          ; guarantees r1 + H8_RES done on w1..7 (leaves 2 W_up!)
+    C4_S_WAITCNT_VMCNT   2                          ; guarantees r1 + H8_RES done on w1..7 (leaves 2 W_up)
     C4_S_BRANCH          .pdot_r1
 .pdot_w0:
-    C4_S_WAITCNT_VMCNT   0                          ; guarantees r1 + H8_RES + V_OLDG done on Wave 0!
+    C4_S_WAITCNT_VMCNT   0                          ; guarantees r1 + H8_RES + V_OLDG done on Wave 0
     C4_S_BRANCH          .pdot_r1
 .pdot_s50:
     C4_S_CMP_EQ_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .pdot_w0_50
-    C4_S_WAITCNT_VMCNT   7                          ; guarantees r1 ready on w1..3 (leaves 4 r5 + 1 H8_RES + 2 W_up!)
+    C4_S_WAITCNT_VMCNT   7                          ; guarantees r1 ready on w1..3 (leaves 4 r5 + 1 H8_RES + 2 W_up)
     C4_S_BRANCH          .pdot_r1
 .pdot_w0_50:
-    C4_S_WAITCNT_VMCNT   5                          ; guarantees r1 ready on Wave 0 (leaves 4 r5 + 1 H8_RES!)
+    C4_S_WAITCNT_VMCNT   5                          ; guarantees r1 ready on Wave 0 (leaves 4 r5 + 1 H8_RES)
 .pdot_r1:
 %assign _k 0
 %rep 16
@@ -688,7 +688,7 @@ times (256 - 64) db 0
     PL4                  C4_RED_PL16
     PL4                  C4_RED_PL32
 
-    ; COALESCED WAVE-0 P[t][c][g*16..g*16+15] GATHER VIA 128 B LDS!
+    ; COALESCED WAVE-0 P[t][c][g*16..g*16+15] GATHER VIA 128 B LDS
     C4_V_AND_B32         6, R_IMM(63), 0
     C4_V_CMP_EQ_U32      R_IMM(0), 6
     C4_S_AND_SAVEEXEC_B64 46, S_VCC
@@ -703,15 +703,15 @@ times (256 - 64) db 0
 .no_rsq1_lds:
     C4_S_MOV_B64         S_EXEC, 46
 
-    ; Extra row 256+wave on g==c*4+1, waves 0..3 when M > 256 (pipelined!)
+    ; Extra row 256+wave on g==c*4+1, waves 0..3 when M > 256 (pipelined)
     C4_S_CMP_EQ_U32      50, R_IMM(0)
     C4_S_CBRANCH_SCC1    .no_r5_dot
     C4_S_CMP_EQ_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .r5_v0
-    C4_S_WAITCNT_VMCNT   2                          ; guarantees V_W5 + H8_RES done on w1..3 (leaves 2 W_up!)
+    C4_S_WAITCNT_VMCNT   2                          ; guarantees V_W5 + H8_RES done on w1..3 (leaves 2 W_up)
     C4_S_BRANCH          .r5_go
 .r5_v0:
-    C4_S_WAITCNT_VMCNT   0                          ; guarantees V_W5 + H8_RES + V_OLDG done on Wave 0!
+    C4_S_WAITCNT_VMCNT   0                          ; guarantees V_W5 + H8_RES + V_OLDG done on Wave 0
 .r5_go:
     C4_V_MOV_B32         V_F5_0, R_IMM(0)
     C4_V_MOV_B32         V_F5_1, R_IMM(0)
@@ -735,11 +735,11 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ONLY WAVE 0 ISSUES COALESCED 64-BYTE P SC1 STORES -> IMMEDIATELY WRITES wg_flag!
+    ; only WAVE 0 ISSUES COALESCED 64-BYTE P SC1 STORES -> IMMEDIATELY WRITES wg_flag
     C4_S_CMP_LG_U32      26, R_IMM(0)
     C4_S_CBRANCH_SCC1    .p1_done
 
-    ; Optional rsq (s51==0): per-token 16-byte contiguous slot @ P_h[tok][0] + 1040 + c*4!
+    ; Optional rsq (s51==0): per-token 16-byte contiguous slot @ P_h[tok][0] + 1040 + c*4
     C4_S_CMP_LG_U32      51, R_IMM(0)
     C4_S_CBRANCH_SCC1    .w0_no_rsq
     C4_S_LSHL_B32        31, 29, R_IMM(13)          ; tok * 8192
@@ -777,7 +777,7 @@ times (256 - 64) db 0
     C4_GLOBAL_STORE_DWORD 8, 10, 40, 0, CPOL_SC1
     C4_S_MOV_B64         S_EXEC, 46
 
-    ; Optional V_W5 (s50==1 on Wave 0 iff g==c*4+1 && M>256 -> ONLY 16 WGs, coalesced 16B SC1 stores!)
+    ; Optional V_W5 (s50==1 on Wave 0 iff g==c*4+1 && M>256 -> only 16 WGs, coalesced 16B SC1 stores)
     C4_S_CMP_EQ_U32      50, R_IMM(0)
     C4_S_CBRANCH_SCC1    .w0_no_r5
     C4_V_CMP_GT_U32      R_IMM(4), 6
@@ -791,13 +791,13 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 46
 .w0_no_r5:
 
-    ; Wait for Wave 0's SC1 P stores -> Barrier Arrive!
+    ; Wait for Wave 0's SC1 P stores -> Barrier Arrive
     C4_S_WAITCNT_VMCNT   0
 %if BAR_MODE == 0
     C4_V_READFIRSTLANE_B32 48, R_VSRC(V_OLDG)
     C4_S_ADD_U32         48, 48, R_IMM(1)
 %if XCC_SC0
-    ; True SPX XCC_ID==(tgid&7) isolated wg_flag region (+576 + xcc*256 + loc*4)!
+    ; True SPX XCC_ID==(tgid&7) isolated wg_flag region (+576 + xcc*256 + loc*4)
     C4_S_AND_B32         44, 2, R_IMM(7)
     C4_S_LSHL_B32        44, 44, R_IMM(8)
     C4_S_LSHR_B32        45, 2, R_IMM(3)
@@ -817,7 +817,7 @@ times (256 - 64) db 0
     C4_GLOBAL_STORE_DWORD 7, 9, 42, 0, CPOL_SC1
     C4_S_MOV_B64         S_EXEC, 46
 %else
-    ; BAR_MODE=1: 2-level XCD-local ATOMIC_ADD (GRP_CPOL) -> 128B-spaced xcd_flag (+1664+xcc*128)!
+    ; BAR_MODE=1: 2-level XCD-local ATOMIC_ADD (GRP_CPOL) -> 128B-spaced xcd_flag (+1664+xcc*128)
     C4_S_AND_B32         44, 2, R_IMM(7)
     C4_S_LSHL_B32        45, 44, R_IMM(7)
     C4_S_ADD_U32_LIT     45, 45, 640
@@ -845,11 +845,11 @@ times (256 - 64) db 0
 .p1_done:
 
 ; ============================================================================
-; FAST-LEADER ZERO-ATOMIC XCC-ISOLATED SC1 FLAG1 GRID BARRIER + P2 SETUP
+; fast-leader zero-atomic XCC-ISOLATED SC1 FLAG1 GRID BARRIER + P2 SETUP
 ;   - Leader (tgid==0, Wave 0) jumps straight to .f1_leader -> broadcasts
-;     go_flag IMMEDIATELY before issuing its W_up + P2_SETUP_PTRS!
+;     go_flag IMMEDIATELY before issuing its W_up + P2_SETUP_PTRS
 ;   - WGs 1..255 Wave 0 issues W_up + P2_SETUP_PTRS BEFORE .bar_spin (with
-;     s_sleep 1), overlapping Wave 0's cold-HBM W_up with barrier wait!
+;     s_sleep 1), overlapping Wave 0's cold-HBM W_up with barrier wait
 ; ============================================================================
     C4_S_MOV_B32         40, 26
     C4_S_AND_B32         41, 40, R_IMM(3)
@@ -866,7 +866,7 @@ times (256 - 64) db 0
     C4_S_LOAD_DWORDX2    10, 0, 0x48                ; P
     C4_S_LOAD_DWORDX4    4,  0, 0x58                ; cur, tap_dst
     C4_S_LOAD_DWORD      51, 0, 0x30                ; zero_blk_flag (1 = Post-Attn ACT_BLOCK_OUT -> zero for SK2 M3)
-    C4_S_LOAD_DWORDX2    8,  0, 0x68                ; W_up (for Wave 0!)
+    C4_S_LOAD_DWORDX2    8,  0, 0x68                ; W_up (for Wave 0)
     C4_V_AND_B32         3, R_IMM(63), 0
     C4_S_CMP_LG_U32      40, R_IMM(0)
     C4_S_CBRANCH_SCC1    .sk_w0wa
@@ -971,39 +971,39 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; PHASE 2 (HOT STRAIGHT-LINE PATH!)
+; PHASE 2 (HOT straight-line path)
 ; ============================================================================
-    ; Optional inject rows 256..259 on tgid == 1 ONLY (off leader tgid == 0 critical path!)
+    ; Optional inject rows 256..259 on tgid == 1 only (off leader tgid == 0 critical path)
     C4_S_CMP_EQ_U32      2, R_IMM(1)
     C4_S_CBRANCH_SCC1    .cold_p2_inj_load
 .p2_after_inj_ld:
 
-    ; 4 x 1024-byte coalesced SC1 loads of P[t][c=0..3][0..255] + 1 single-cacheline per-token rsq load!
+    ; 4 x 1024-byte coalesced SC1 loads of P[t][c=0..3][0..255] + 1 single-cacheline per-token rsq load
     C4_GLOBAL_LOAD_DWORDX4 H8_P + 0,  4, 10, 0, CPOL_SC1
     C4_GLOBAL_LOAD_DWORDX4 H8_P + 4,  4, 20, 0, CPOL_SC1
     C4_GLOBAL_LOAD_DWORDX4 H8_P + 8,  4, 22, 0, CPOL_SC1
     C4_GLOBAL_LOAD_DWORDX4 H8_P + 12, 4, 28, 0, CPOL_SC1
     C4_V_LSHRREV_B32     9, R_IMM(3), 3             ; c_upd = lane >> 3
-    C4_V_LSHLREV_B32     9, R_IMM(2), 9             ; c_upd * 4 (1 single cache line per token!)
+    C4_V_LSHLREV_B32     9, R_IMM(2), 9             ; c_upd * 4 (1 single cache line per token)
     C4_V_CMP_GT_U32      R_IMM(32), 3
     C4_S_AND_SAVEEXEC_B64 46, S_VCC
     C4_GLOBAL_LOAD_DWORD H8_RSQ, 9, 56, 0, CPOL_SC1
     C4_S_MOV_B64         S_EXEC, 46
 
-    ; Rare shexp_out load + sh_sig (NOT taken on all 81 FP8 calls!)
+    ; Rare shexp_out load + sh_sig (NOT taken on all 81 FP8 calls)
     C4_S_CMP_LG_U32      33, R_IMM(0)
     C4_S_CBRANCH_SCC1    .cold_p2_sh_load
 .p2_after_sh_ld:
 
-    ; vmcnt(1): catches W_up + NW/BLK + 4 P + [inj/sh]; H8_RSQ (issued last!) hides behind H8_LO4_V3 + MFMA!
+    ; vmcnt(1): catches W_up + NW/BLK + 4 P + [inj/sh]; H8_RSQ (issued last) hides behind H8_LO4_V3 + MFMA
     C4_S_WAITCNT_VMCNT   1
 
-    ; H8_LO4_V3: packed 2-wide FP32 reduce+silu -> 1 ds_write_b64 into padded H8_LDS_LOB!
+    ; H8_LO4_V3: packed 2-wide FP32 reduce+silu -> 1 ds_write_b64 into padded H8_LDS_LOB
     H8_LO4_V3
-    ; Preload optional +0x38 cur_bf16 into dead s[20:21] (hidden behind s_barrier + MFMA -> 0 stall!)
+    ; Preload optional +0x38 cur_bf16 into dead s[20:21] (hidden behind s_barrier + MFMA -> 0 stall)
     C4_S_LOAD_DWORDX2    20, 0, 0x38
 
-    ; Optional inject store on tgid == 1 ONLY
+    ; Optional inject store on tgid == 1 only
     C4_S_CMP_EQ_U32      2, R_IMM(1)
     C4_S_CBRANCH_SCC1    .cold_p2_inj_store
 .p2_after_inj_st:
@@ -1011,7 +1011,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; CDNA4 BF16 MFMA UP: ONLY 2 bank-conflict-free ds_read_b128 + 2 MFMAs (32 cycles!)
+    ; CDNA4 BF16 MFMA UP: only 2 bank-conflict-free ds_read_b128 + 2 MFMAs (32 cycles)
     C4_DS_READ_B128      H8_B0, H8_BLD, H8_LDS_LOB + 0
     C4_DS_READ_B128      H8_B1, H8_BLD, H8_LDS_LOB + 64
     C4_V_MOV_B32         H8_D + 0, R_IMM(0)
@@ -1022,7 +1022,7 @@ times (256 - 64) db 0
     C4_MFMA_F32_16X16X32_BF16_X H8_D, R_VSRC(H8_A0), R_VSRC(H8_B0), R_VSRC(H8_D)
     C4_MFMA_F32_16X16X32_BF16_X H8_D, R_VSRC(H8_A1), R_VSRC(H8_B1), R_VSRC(H8_D)
 
-    ; Fill 16-cycle MFMA shadow with un-XOR addr + coalesced res_hc store + H8_XN compute!
+    ; Fill 16-cycle MFMA shadow with un-XOR addr + coalesced res_hc store + H8_XN compute
     C4_S_LSHL_B32        31, 40, R_IMM(7)
     C4_V_AND_B32         7, R_IMM(31), 3
     C4_V_LSHRREV_B32     5, R_IMM(2), 7
@@ -1031,13 +1031,13 @@ times (256 - 64) db 0
     C4_V_LSHL_ADD_U32    5, R_VSRC(5), R_IMM(2), R_VSRC(6)
     C4_V_LSHLREV_B32     7, R_IMM(2), 5
     C4_V_ADD_U32         7, 31, 7
-    ; Catch hidden H8_RSQ (+ H8_SH if shexp!=0) before V_CR store & H8_XN compute!
+    ; Catch hidden H8_RSQ (+ H8_SH if shexp!=0) before V_CR store & H8_XN compute
     C4_S_WAITCNT_VMCNT   0
     C4_S_CMP_EQ_U32      60, R_IMM(0)
     C4_S_CBRANCH_SCC1    .skip_cr_st
     C4_GLOBAL_STORE_DWORDX4 V_CROFF, V_CR, 58, 0, 0
 .skip_cr_st:
-    ; Compute H8_XN = res_new * norm_w * rsq in registers (hot path combine, shexp==0 falls straight through!)
+    ; Compute H8_XN = res_new * norm_w * rsq in registers (hot path combine, shexp==0 falls straight through)
     C4_S_CMP_EQ_U32      32, R_IMM(0)
     C4_S_CBRANCH_SCC1    .p2_xn_norm_only
     C4_S_CMP_LG_U32      33, R_IMM(0)
@@ -1049,7 +1049,7 @@ times (256 - 64) db 0
 .p2_xn_done:
     C4_S_NOP             2
 
-    ; Write 32 lanes (r = lane & 15 < 8) to XOR-swizzled H8_LDS_MRED (ZERO bank conflicts!)
+    ; Write 32 lanes (r = lane & 15 < 8) to XOR-swizzled H8_LDS_MRED (zero bank conflicts)
     C4_V_AND_B32         2, R_IMM(15), 3
     C4_V_CMP_GT_U32      R_IMM(8), 2
     C4_S_AND_SAVEEXEC_B64 46, S_VCC
@@ -1114,7 +1114,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; OUT-OF-LINE COLD SLOW PATHS (ZERO I$ POLLUTION ON HOT FP8 PATH!)
+; OUT-OF-LINE COLD SLOW PATHS (zero I$ POLLUTION ON HOT FP8 PATH)
 ; ============================================================================
 .cold_p1_sh_load:
     C4_S_LSHL_B32        31, 29, R_IMM(13)

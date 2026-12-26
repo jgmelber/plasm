@@ -1,10 +1,10 @@
 ; ============================================================================
 ; qwen4/kernels/k_delta128_b6.asm - RDNA4 (gfx1201) VGPR-Resident 4/5/6-Token GDN
 ;
-; Keeps each thread j's ENTIRE 128-float column S[0..127, j] in VGPRs v32..v159!
+; Keeps each thread j's ENTIRE 128-float column S[0..127, j] in VGPRs v32..v159
 ;   - Loads S_in ONCE from VRAM (60 MiB total)
 ;   - Runs n_tok (4, 5, or 6) tokens purely in VGPRs + LDS, storing S_out[t]
-;     once per token for 0.000ms O(1) checkpoint rollback on ANY k in 0..5!
+;     once per token for 0.000ms O(1) checkpoint rollback on ANY k in 0..5
 ;
 ; Kernarg (128B):
 ;   +0x00: u64 gdn_out_q8_base (stride 5120B per token)
@@ -105,7 +105,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        50, 22, R_IMM(9)
     R4_S_WAIT_KMCNT      0
 
-    ; Load ssm_norm[j] -> v28 AND load ENTIRE column S_in[0..127, j] -> v32..v159 ONCE!
+    ; Load ssm_norm[j] -> v28 AND load ENTIRE column S_in[0..127, j] -> v32..v159 ONCE
     R4_GLOBAL_LOAD_B32   28, 20, 18, 0
 %assign _i 0
 %rep 128
@@ -176,7 +176,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   7, 20, 24, 0
     R4_S_WAIT_LOADCNT    0
 
-    ; 3. Pass A (100% VGPR + LDS, ZERO VRAM!): S[i] *= g; kv_mem += S[i] * k_norm[i]
+    ; 3. Pass A (100% VGPR + LDS, zero VRAM): S[i] *= g; kv_mem += S[i] * k_norm[i]
     R4_V_MOV_B32_E32     8, R_IMM(0)
 %assign _i 0
 %rep 32
@@ -200,7 +200,7 @@ times (256 - 64) db 0
     R4_V_SUB_F32_E32     8, R_VSRC(7), 8
     R4_V_MUL_F32_E32     8, R_VSRC(8), 6
 
-    ; 4. Pass B (100% VGPR + LDS + 1 store to S_out[t], ZERO VRAM reads!)
+    ; 4. Pass B (100% VGPR + LDS + 1 store to S_out[t], zero VRAM reads)
     R4_V_MOV_B32_E32     12, R_IMM(0)
 %assign _i 0
 %rep 32
@@ -232,7 +232,7 @@ times (256 - 64) db 0
 %assign _i (_i + 1)
 %endrep
 
-    ; 5. RMSNorm(out, ssm_norm) * sigmoid(z[hv, j]) -> fused Q8_1!
+    ; 5. RMSNorm(out, ssm_norm) * sigmoid(z[hv, j]) -> fused Q8_1
     R4_V_MUL_F32_E32     3, R_VSRC(12), 12
     LDS_SUM_128          3, 4
     R4_V_MUL_F32_LIT     4, 0x3C000000, 4

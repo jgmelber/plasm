@@ -8,15 +8,15 @@
 ; - tile_tok_idx[max_tiles, 16] : i32 source token index (0..M-1) or -1
 ; - tok_slot_map[M, 8] : u32 (tile_id << 4) | row, or 0xFFFFFFFF
 ;
-; 1 WG = 1 Wave32 (block_x = 32), lane e = 0..31 owns local expert e!
+; 1 WG = 1 Wave32 (block_x = 32), lane e = 0..31 owns local expert e
 ; Pass 1: lane e counts occurrences of e in local_ids[0..M*8-1] -> cnt_e.
 ; n_tiles_e = (cnt_e + 15) >> 4.
 ; Prefix: exclusive Wave32 prefix sum of n_tiles_e -> tile_base_e & total_tiles.
 ; Pass 2: lane e initializes tile_exp_id[tile_base_e + t] = e and
 ; tile_tok_idx[tile_base_e + t, 0..15] = -1, then writes each match
-; into tile_tok_idx[t, r] = m AND tok_slot_map[m, k] = (t << 4) | r!
+; into tile_tok_idx[t, r] = m AND tok_slot_map[m, k] = (t << 4) | r
 ; Tail : all lanes collaboratively fill tile_exp_id[total_tiles .. max_tiles-1] = -1
-; and clear remote slots (local_ids[m, k] < 0) in tok_slot_map = 0xFFFFFFFF!
+; and clear remote slots (local_ids[m, k] < 0) in tok_slot_map = 0xFFFFFFFF
 ;
 ; Kernarg (48B):
 ; +0x00: u64 tile_exp_id (i32[max_tiles])
@@ -27,7 +27,7 @@
 ; +0x24: u32 max_tiles (e.g. 160)
 ; +0x28: u64 _pad
 ;
-; Launch: block_x = 32, grid_x = 32 (1 Wave32!), lds_bytes = 0, vgprs = 24
+; Launch: block_x = 32, grid_x = 32 (1 Wave32), lds_bytes = 0, vgprs = 24
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -60,7 +60,7 @@ times (256 - 64) db 0
 .init_map_done:
 
     ; 1. Pass 1: lane e = v0 counts matches in local_ids[0..N-1]
-    ; Broadcast via scalar loads (s_load_b32 is L1-cached & uniform across all 32 lanes!)
+    ; Broadcast via scalar loads (s_load_b32 is L1-cached & uniform across all 32 lanes)
     R4_V_MOV_B32_E32     4, R_IMM(0)                ; v4 = cnt_e = 0
     R4_S_MOV_B32         16, R_IMM(0)               ; s16 = i = 0
     R4_S_MOV_B32         18, 10                     ; s[18:19] = ptr = local_ids
@@ -117,7 +117,7 @@ times (256 - 64) db 0
     R4_V_SUB_NC_U32_E32  6, R_VSRC(6), 5            ; v6 = tile_base_e
 
     ; 2. Initialize tile_exp_id[0..max_tiles-1] = -1 and tile_tok_idx[0..max_tiles*16-1] = -1
-    ; Wait: initialize unused tail [total_tiles..max_tiles-1] = -1, and each active lane initializes its own tiles!
+    ; Wait: initialize unused tail [total_tiles..max_tiles-1] = -1, and each active lane initializes its own tiles
     R4_S_MOV_B32         16, 21                     ; base = total_tiles
 .init_tail:
     R4_S_CMP_LT_U32      16, 13
@@ -168,7 +168,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .set_eid_lp
 .set_eid_done:
 
-    ; 3. Pass 2: scan local_ids[0..N-1], fill tile_tok_idx & tok_slot_map!
+    ; 3. Pass 2: scan local_ids[0..N-1], fill tile_tok_idx & tok_slot_map
     R4_V_MOV_B32_E32     10, R_IMM(0)               ; v10 = cursor_e = 0
     R4_S_MOV_B32         16, R_IMM(0)               ; s16 = i = 0 (m = i >> 3, k = i & 7)
     R4_S_MOV_B32         18, 10                     ; s[18:19] = local_ids
@@ -181,7 +181,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      20, R_IMM(32)              ; skip remote (-1 -> 0xFFFFFFFF >= 32)
     R4_S_CBRANCH_SCC0    .p2_next
 
-    ; Only 1 lane (lane == s20) matches!
+    ; Only 1 lane (lane == s20) matches
     R4_V_CMP_EQ_U32_E32  20, 0
     R4_S_AND_SAVEEXEC_B32 17, S_VCC_LO
     ; slot_flat = (tile_base_e << 4) + cursor_e

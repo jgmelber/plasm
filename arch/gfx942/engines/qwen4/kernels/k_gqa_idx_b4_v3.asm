@@ -5,17 +5,17 @@
 ; Native B=4 port of k_gqa_idx_b8_v3.asm — 100% DROP-IN 64 B kernarg
 ; replacement for k_gqa_gate_fast.asm -DLONG -DIDX (FP8 MTP_K=3 verify path):
 ;   1. 128 WGs x 512 threads (8 (tok, kvh) pairs x MAX_NCH=16 splits = 1024 waves,
-;      ZERO B8_HALVES fixup overhead, HALF the KV HBM bytes vs B=8!).
+;      zero B8_HALVES fixup overhead, HALF the KV HBM bytes vs B=8).
 ;   2. XCD-Local WG Mapping (tgid = tk * MAX_NCH + split; tk = kvh*4 + tok):
 ;      all 16 splits of a (tok, kvh) land on the same XCD, localizing Q, mask,
-;      KV, and WS in the same XCD L2!
-;   3. 1-BURST Q + K + V_lo + V_hi (17 loads in ONE SINGLE HBM ROUND-TRIP!):
-;      cooperative 8-wave Q load + 8x K + 8x V in flight simultaneously!
-;   4. Disjoint L_EO at 49152 (LDS = 115,712 B <= 160 KiB): ZERO pre-L_EO barrier!
+;      KV, and WS in the same XCD L2
+;   3. 1-BURST Q + K + V_lo + V_hi (17 loads in ONE SINGLE HBM ROUND-TRIP):
+;      cooperative 8-wave Q load + 8x K + 8x V in flight simultaneously
+;   4. Disjoint L_EO at 49152 (LDS = 115,712 B <= 160 KiB): zero pre-L_EO barrier
 ;   5. Zero-False-Sharing Split-K: 256B-separated atomic counters (tk * 256),
-;      compact WS_ML, 1-burst <=16-way CPOL_SC1 merge!
+;      compact WS_ML, 1-burst <=16-way CPOL_SC1 merge
 ;
-; Kernarg (64 B — 100% drop-in compatible with k_gqa_gate_fast.asm -DLONG -DIDX!):
+; Kernarg (64 B — 100% drop-in compatible with k_gqa_gate_fast.asm -DLONG -DIDX):
 ;   +0x00 u64 out       f32 [4][16][256]
 ;   +0x08 u64 Q         f32 [4][16][256]
 ;   +0x10 u64 K_cache   bf16 [pos][2][256]
@@ -84,7 +84,7 @@ bits 64
 %define WS_O        0x10000
 
 ; ---- VGPR map (172 VGPRs) ----
-%define V_O         0                   ; v0..v63   (16 MFMA tiles x 4 f32; v32..v63 holds pre-issued V!)
+%define V_O         0                   ; v0..v63   (16 MFMA tiles x 4 f32; v32..v63 holds pre-issued V)
 %define V_Q         64                  ; v64..v95  (8 slices x 4 dwords)
 %define V_LD0       96                  ; v96..v111 (4x dwordx4 load buf 0 / PV batch LDS buf)
 %define V_LD1       112                 ; v112..v127(4x dwordx4 load buf 1)
@@ -316,8 +316,8 @@ times (256 - 64) db 0
     C4_V_LSHL_ADD_U32    V_LP_RD, R_VSRC(V_N16), R_IMM(5), R_VSRC(V_T0)
     C4_V_ADD_U32         V_LP_RD, 50, V_LP_RD
 
-    ; XCD-LOCAL NATIVE B=4 WG MAPPING: tgid = tk * MAX_NCH + split!
-    ; tk = 0..7 -> kvh = tk >> 2 (0..1), tok = tk & 3 (0..3)!
+    ; XCD-LOCAL NATIVE B=4 WG MAPPING: tgid = tk * MAX_NCH + split
+    ; tk = 0..7 -> kvh = tk >> 2 (0..1), tok = tk & 3 (0..3)
     C4_S_AND_B32         18, 2, R_IMM(MAX_NCH - 1)  ; split
     C4_S_LSHR_B32        19, 2, R_IMM(LOG2_MAX_NCH) ; tk (0..7)
     C4_S_LSHR_B32        21, 19, R_IMM(2)           ; kvh (0..1)
@@ -411,7 +411,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      25, R_IMM(16)
     C4_S_CSELECT_B32     31, R_IMM(4), 31
 
-    ; 1-BURST Q + K + V_lo + V_hi (17 LOADS IN ONE SINGLE HBM ROUND-TRIP!)
+    ; 1-BURST Q + K + V_lo + V_hi (17 LOADS IN ONE SINGLE HBM ROUND-TRIP)
     C4_V_LSHLREV_B32     V_KA1, R_IMM(4), V_LANE
     C4_S_LSHL_B32        50, 22, R_IMM(10)
     C4_S_ADD_U32         52, 6, 50
@@ -862,7 +862,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .final_store_out
 
 ; ============================================================================
-; Epilogue Phase 2: 256B-Ctr + Compact WS_ML + 1-Burst <=16-Way SC1 Merge!
+; Epilogue Phase 2: 256B-Ctr + Compact WS_ML + 1-Burst <=16-Way SC1 Merge
 ; ============================================================================
     C4_S_LSHL_B32        23, 19, R_IMM(3)
     C4_S_ADD_U32         23, 23, 22                 ; q_id (0..63)
@@ -892,7 +892,7 @@ times (256 - 64) db 0
 
     C4_S_CMP_EQ_U32      22, R_IMM(0)
     C4_S_CBRANCH_SCC0    .wait_last_bcast
-    C4_S_LSHL_B32        51, 19, R_IMM(8)           ; tk * 256!
+    C4_S_LSHL_B32        51, 19, R_IMM(8)           ; tk * 256
     C4_V_MOV_B32         V_T0, 51
     C4_S_SUB_U32         52, 25, R_IMM(1)
     C4_V_MOV_B32         V_T1, 52

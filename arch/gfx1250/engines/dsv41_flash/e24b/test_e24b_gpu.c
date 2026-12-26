@@ -13,7 +13,7 @@
  * Safety discipline:
  *   - Default mode is --dry: audits both kernel descriptors, parses every
  *     fixture, verifies CPU host hasher/rollback/gather/gate contracts, enforces
- *     ZERO 0xFF E8M0 scale bytes, verifies alignment contracts & virtual
+ *     zero 0xFF E8M0 scale bytes, verifies alignment contracts & virtual
  *     kernarg structs, and exits 0 with E24B_DRY_OK WITHOUT ever opening /dev/kfd.
  *   - --gpu DEV: allocates 512-slot 4 KiB 0xA5-guarded buffers (logging stderr
  *     when full), uses host-pinned UVA (kfd_mgpu_alloc_shared) for Engram tables,

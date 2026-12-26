@@ -2,7 +2,7 @@
 ; qwen4/kernels/k_hc_combine.asm - RDNA4 (gfx1201) HC Combine + Optional Shexp Add
 ; res_hc[c*2048 + i] += (block_out[i] + [sigmoid(gate)*shexp[i]]) * 2*sigmoid(inject[c]*0.25)
 ; Kernarg (40B): { u64 res_hc, u64 block_out, u64 inject, u64 shexp_out (0=skip), u64 shexp_gate }
-; Launch: block_x = 256, grid_x = B * 8192 (B=1 or B=4!)
+; Launch: block_x = 256, grid_x = B * 8192 (B=1 or B=4)
 ; ============================================================================
 bits 64
 %include "rdna2_gfx1030.inc"

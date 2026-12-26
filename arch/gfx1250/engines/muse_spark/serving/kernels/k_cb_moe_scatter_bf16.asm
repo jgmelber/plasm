@@ -1,10 +1,10 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_scatter_bf16.asm
-; Deterministic Weighted MoE Scatter-Accumulate -> BF16 P2P Output (2x smaller XGMI!)
+; Deterministic Weighted MoE Scatter-Accumulate -> BF16 P2P Output (2x smaller XGMI)
 ;
 ; For each token m = 0..M-1 and chunk c = 0..7 (512 elems/WG, 64 threads x 8 elems):
 ; acc[0..7] = sum_{k=0..7, slot[m,k]>=0} topk_weights[m,k] * tile_dn_f32[slot[m,k], d..d+7]
-; out_bf16[m, d..d+7] = rne_bf16(acc[0..7]) (1x G1250_GLOBAL_STORE_B128!)
+; out_bf16[m, d..d+7] = rne_bf16(acc[0..7]) (1x G1250_GLOBAL_STORE_B128)
 ;
 ; Kernarg (48B):
 ; +0x00: u64 out_bf16 (bf16[M, 4096])

@@ -149,7 +149,7 @@ times (256 - 64) db 0
 
     ; --- Compute global page index inside contiguous 46-SWA-layer region ---
     ; global_page = (2 * sl + is_v) * kv_pool_pages + phys16
-    ; Bounded by 92 * 1,048,575 < 2^27 -> exact u32 with zero overflow!
+    ; Bounded by 92 * 1,048,575 < 2^27 -> exact u32 with zero overflow
     R4_S_LSHL_B32        28, 22, R_IMM(1)           ; 2 * sl (0..90)
     R4_S_ADD_CO_U32      28, 28, 30                 ; 2 * sl + is_v (0..91)
     R4_S_MUL_I32         28, 28, 17                 ; * kv_pool_pages

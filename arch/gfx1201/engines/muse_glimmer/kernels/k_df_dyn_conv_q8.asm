@@ -5,7 +5,7 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_df_dyn_conv_q8.asm
 ; Muse Glimmer DFlash-2 Dynamic 2-Tap Grouped Conv (D=6656, group=16, 416 groups)
-; + optional residual add + optional F32 output + optional inline Q8_1!
+; + optional residual add + optional F32 output + optional inline Q8_1
 ;
 ; For t in 0..B-1, c in 0..6655, g = c >> 4 (0..415):
 ;   y[t, c] = (base[side, 0, c] + dyn[t, side, 0, g]) * x[t, c]
@@ -112,7 +112,7 @@ times (256 - 64) db 0
 
     R4_GLOBAL_LOAD_B32   6, 2, 24, 0                ; x[t-1, c]
     R4_GLOBAL_LOAD_B32   7, 2, 26, 0                ; base[side, 1, c]
-    R4_GLOBAL_LOAD_B32   8, 4, 8, 1664              ; dyn[t, side, 1, g] (1664 <= 4095!)
+    R4_GLOBAL_LOAD_B32   8, 4, 8, 1664              ; dyn[t, side, 1, g] (1664 <= 4095)
     R4_S_WAIT_LOADCNT    0
 
     R4_V_ADD_F32_E32     7, R_VSRC(7), 8

@@ -764,7 +764,7 @@ pf_qsa_groups:
     mov r12d,r12d
     ; c. k_qsa_iprep over ALL r12d rows -> ACT_QSA_IQ[0..r12d-1] + IK + IP.
     ; When (pos0 & 3) == 0 (always true for PF_C=512 prefill chunks), every 4-cell pooled block lies
-    ; within one 8-row WG's LDS, so ONE multi-WG launch (ceil(r12d/8) WGs) processes all rows at once!
+    ; within one 8-row WG's LDS, so ONE multi-WG launch (ceil(r12d/8) WGs) processes all rows at once
     test r13d,3
     jnz .iprep_seq
     call pf_maybe_sync
@@ -963,8 +963,8 @@ pf_qsa_groups:
     jmp .grp
 .run_attn_pf:
 %ifndef PF_QSA_SPLITK
-    ; ONE non-split-K KV-head-major launch for ALL r12d rows -> PFA_ATTN_OUT directly!
-    ; Eliminates 2.77 GB/chunk part_o writes/reads + k_qsa_combine, keeps 33.5 MB KV head MALL-resident on R9700!
+    ; ONE non-split-K KV-head-major launch for ALL r12d rows -> PFA_ATTN_OUT directly
+    ; Eliminates 2.77 GB/chunk part_o writes/reads + k_qsa_combine, keeps 33.5 MB KV head MALL-resident on R9700
     PF_KA r9
     lea rdx,[rbp+PFA_ATTN_OUT]
     mov [r9+KA_APF_OUT],rdx
@@ -1161,7 +1161,7 @@ pf_hc_mix:
     ENQM KSLOT_HC_NORM, 256, 1024, 1
     jmp pf_hc_mix_body
 
-; pf_hc_mix_after_norm(rsi = down_w, rdx = up_w, ecx = wtype): PFA_XN + PFA_XN_Q8 already computed by KSLOT_HC_COMB_NORM!
+; pf_hc_mix_after_norm(rsi = down_w, rdx = up_w, ecx = wtype): PFA_XN + PFA_XN_Q8 already computed by KSLOT_HC_COMB_NORM
 pf_hc_mix_after_norm:
     push rbx
     push r13
@@ -1293,7 +1293,7 @@ pf_hc_mix_body:
     ENQM KSLOT_HC_COMBINE, 256, 0, 1
 %endmacro
 
-; Fused HC combine + next RMSNorm + Q8_1 (1-barrier k_hc_comb_norm, kills 78x 16 MB roundtrips!)
+; Fused HC combine + next RMSNorm + Q8_1 (1-barrier k_hc_comb_norm, kills 78x 16 MB roundtrips)
 %macro HC_COMB_NORM 3                   ; block_out offset, with_shexp, next_norm_w operand
     PF_KA r9
     lea rdx,[rbx+PFA_RES_HC]
@@ -1439,7 +1439,7 @@ qwen4_prefill_chunk:
 .pre_attn_fused:
     call pf_hc_mix_after_norm
 .pre_attn_done:
-    ; DFlash2 trunk tap capture at layers 20, 24, 28, 32, 36 (last <= 2048 prompt tokens only!)
+    ; DFlash2 trunk tap capture at layers 20, 24, 28, 32, 36 (last <= 2048 prompt tokens only)
     cmp dword [pf_df_active],0
     je .no_df_tap
     mov eax,r14d
@@ -1464,7 +1464,7 @@ qwen4_prefill_chunk:
     lea rsi,[rbx+PFA_CUR+4096]
     mov edx,40960
     mov ecx,8192
-    mov r8d,256                             ; second 4096 B (dims 1024..2047) in parallel!
+    mov r8d,256                             ; second 4096 B (dims 1024..2047) in parallel
     xor r10d,r10d
     call pf_rowcopy
 .no_df_tap:
@@ -1477,7 +1477,7 @@ qwen4_prefill_chunk:
     DENSE PFA_QKVZ, [r15+Q4Layer.attn_q], PFA_CUR_Q8, 12288, Q4_N_EMBD, PFS_QKVZ, PFS_CUR_Q8, PF_WT_Q4_0, 1
     DENSE PFA_BA, [r15+Q4Layer.attn_k], PFA_CUR_Q8, 64, Q4_N_EMBD, PFS_BA, PFS_CUR_Q8, PF_WT_Q8_0, 0
 %else
-    ; Split Q4_0 QKVZ (30,208 B LDS -> 2 WG/CU on R9700) + Q8_0 BA (28,160 B LDS) in parallel!
+    ; Split Q4_0 QKVZ (30,208 B LDS -> 2 WG/CU on R9700) + Q8_0 BA (28,160 B LDS) in parallel
     lea r8,[rbx+PFA_CUR_Q8]
     lea r10,[rbx+PFA_QKVZ]
     PGSET r8, [r15+Q4Layer.attn_q], r10
@@ -1542,7 +1542,7 @@ qwen4_prefill_chunk:
     push r9
     mov edx,(64*64)
     ENQP PFK_GDN_SCAN, 64, PF_GDN_LDS, 0    ; 64 WGs fill all 64 CUs, LDS 20,736 B; parallel with conv-state copy
-    ; Epilogue: RMSNorm + ssm_norm * sigmoid(z) -> Q8_1 (reuses exact same kernarg!)
+    ; Epilogue: RMSNorm + ssm_norm * sigmoid(z) -> Q8_1 (reuses exact same kernarg)
     pop rsi
     mov rdi,[g_code_vram]
     add rdi,KSLOT_GDN_NORM_GATE_Q8
@@ -1743,7 +1743,7 @@ pf_qk_rope:
 ; ----------------------------------------------------------------------------
 pf_ple_block:
     ; Stage host PLE rows from uncached GTT (pf_host) into VRAM (PFA_QKVZ, dead at layer 1 entry)
-    ; once so the 2,560-WG BF16 PLE GEMM reads L2-cached VRAM instead of 160x uncached PCIe GTT!
+    ; once so the 2,560-WG BF16 PLE GEMM reads L2-cached VRAM instead of 160x uncached PCIe GTT
     PF_KA r9
     lea rdx,[rbx+PFA_QKVZ]
     mov [r9+0x00],rdx

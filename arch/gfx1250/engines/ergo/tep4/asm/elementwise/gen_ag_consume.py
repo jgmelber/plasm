@@ -36,7 +36,7 @@ assert CH % (BLOCK * 8) == 0, f"CH={CH} must be multiple of BLOCK*8={BLOCK * 8}"
 NVEC = CH // (BLOCK * 8)  # number of b128 (8 bf16) chunks per thread
 assert NVEC >= 1 and NVEC <= 4
 
-# VGPR allocation (<= 32 VGPRs for NVEC=1 -> max occupancy!):
+# VGPR allocation (<= 32 VGPRs for NVEC=1 -> max occupancy):
 # v0 = tid
 # v1 = byte_off_bf16 (tid * 16)
 # v2 = byte_off_fp8  (tid * 8)
@@ -83,7 +83,7 @@ stride_b16 = BLOCK * 16  # bytes between NVEC iterations in bf16
 stride_b8 = BLOCK * 8  # bytes between NVEC iterations in fp8
 stride_xs = BLOCK // 4  # bytes between NVEC iterations in xs
 
-# Kernel Descriptor: <= 64 VGPRs (rsrc1 = 0xc00f0003 for 64 VGPRs, max waves/SIMD!)
+# Kernel Descriptor: <= 64 VGPRs (rsrc1 = 0xc00f0003 for 64 VGPRs, max waves/SIMD)
 # 0 LDS, kernarg_preload = 10 dwords (s[2:11])
 kargs_sz = 56 if MX else 40
 e(f"; {NAME}.asm - hand-written gfx1250 ergo_ag_consume{'_mx' if MX else ''} (CH={CH} BLOCK={BLOCK} NVEC={NVEC})")
@@ -157,14 +157,14 @@ e(f"    R4_V_MOV_B32_E32 {V_SENT + 2}, R_VSRC({V_SENT})")
 e(f"    R4_V_MOV_B32_E32 {V_SENT + 3}, R_VSRC({V_SENT})")
 e(WAIT_VA_VDST0)
 
-# --- Poll loop (per-wave, zero LDS/barrier!) ---
+# --- Poll loop (per-wave, zero LDS/barrier) ---
 # Load all NVEC b128 chunks with scope:SCOPE_SYS th:TH_LOAD_NT, check if ANY 16-bit half == 0x8000
 e(".poll:")
 for k in range(NVEC):
     e(f"    G1250_GLOBAL_LOAD_B128 {V_DATA + 4 * k}, {V_OFF16}, {S_XG}, {k * stride_b16}, M_SCOPE_SYS|M_TH(1)")
 e("    G1250_S_WAIT_LOADCNT 0")
 # Sentinel check: xor with 0x80008000 -> a half is 0x8000 iff its xored 16-bit value is 0.
-# Compute min across all 8*NVEC halves; if min == 0 in any lane -> loop!
+# Compute min across all 8*NVEC halves; if min == 0 in any lane -> loop
 first = True
 for k in range(NVEC):
     for w in range(4):
@@ -181,13 +181,13 @@ for k in range(NVEC):
 e(f"    G1250_V_CMP_EQ_U32_E32 R_IMM(0), {V_T2}")
 e("    R4_S_CBRANCH_VCCNZ .poll")
 
-# --- Immediately issue ALL reset stores (SCOPE_DEV, NO wait_storecnt!) AND ALL XOut stores! ---
+# --- Immediately issue ALL reset stores (SCOPE_DEV, NO wait_storecnt) AND ALL XOut stores ---
 for k in range(NVEC):
     e(f"    G1250_GLOBAL_STORE_B128 {V_OFF16}, {V_SENT}, {S_XG}, {k * stride_b16}, M_SCOPE_DEV")
 for k in range(NVEC):
     e(f"    G1250_GLOBAL_STORE_B128 {V_OFF16}, {V_DATA + 4 * k}, {S_XO}, {k * stride_b16}")
 
-# --- MXFP8 quantization (runs 100% overlapped with XG reset & XOut stores!) ---
+# --- MXFP8 quantization (runs 100% overlapped with XG reset & XOut stores) ---
 if MX:
     for k in range(NVEC):
         base = V_DATA + 4 * k
@@ -214,9 +214,9 @@ if MX:
         e(f"    R4_S_AND_B32 S_VCC_LO, S_VCC_LO, {S_T0}")
         e(f"    G1250_V_ADD_CO_CI_U32_E64 {V_T0}, S_NULL, R_IMM(0), R_VSRC({V_T0}), S_VCC_LO")
         e(f"    G1250_V_MAX_U32_E32 {V_T0}, R_IMM(1), {V_T0}")
-        # scale = 2^(e - 127) = (e << 23); v_cvt_scalef32_pk8_fp8_f32 divides by scale!
+        # scale = 2^(e - 127) = (e << 23); v_cvt_scalef32_pk8_fp8_f32 divides by scale
         e(f"    R4_V_LSHLREV_B32_E32 {V_T1}, R_IMM(23), {V_T0}")
-        # Convert & scale 8 fp32 -> 8 fp8 in ONE instruction!
+        # Convert & scale 8 fp32 -> 8 fp8 in ONE instruction
         e(f"    G1250_V_CVT_SCALEF32_PK8_FP8_F32 {V_Q}, R_VSRC({V_F}), R_VSRC({V_T1}), R_IMM(0)")
         e(WAIT_VA_VDST0)
         e(f"    G1250_GLOBAL_STORE_B64 {V_OFF8}, {V_Q}, {S_XQ}, {k * stride_b8}")

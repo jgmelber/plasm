@@ -12,7 +12,7 @@
 ;         comb[r,c] /= (sum_c comb[r,c] + 1e-6f)
 ;         comb[r,c] /= (sum_r comb[r,c] + 1e-6f)
 ;
-; Runs on 1 Wave32 (only lane 0 active; 16-element matrix takes <1 us!).
+; Runs on 1 Wave32 (only lane 0 active; 16-element matrix takes <1 us).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 pre_out    (f32[4])
@@ -33,7 +33,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B128       12, 0, 32                  ; s[12:13]=base, s[14:15]=scale
     R4_S_WAIT_KMCNT      0
 
-    ; Only lane 0 executes (single 4x4 matrix, ultra-clean & exact!)
+    ; Only lane 0 executes (single 4x4 matrix, ultra-clean & exact)
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 0
     R4_S_AND_SAVEEXEC_B32 16, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done

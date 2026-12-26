@@ -14,7 +14,7 @@
 ;     5. WG 0 pushes (rank_val, rank_idx, step+1, 0) via SYS-bypass B128 to all tp_size
 ;        peer Lamport inboxes (3-slot ring, sentinel 0x80000000 = -0.0f sanitized to +0.0f),
 ;        clears clr_slot, and polls own inbox with bounded poll_limit.
-;        On timeout: writes {1, my_rank, step, stage} to timeout_record and exits cleanly!
+;        On timeout: writes {1, my_rank, step, stage} to timeout_record and exits cleanly
 ;     6. WG 0 reduces all tp_size ranks -> winner_tok, stores draft_tokens[step],
 ;        computes confidence prob sigmoid(dot(head_hidden[step], conf_w[:H]) +
 ;        dot(m_emb, conf_w[H:H+R]) + conf_b) -> conf_probs[step],
@@ -75,7 +75,7 @@ bits 64
 ;   best_v = cand_v; best_i = cand_i
 ; Args: v_best_v, v_best_i, v_cand_v, v_cand_i, s_tmp0, s_tmp1
 %macro ARGMAX_UPDATE 6
-    R4_V_CMP_GT_F32_E32  R_VSRC(%3), %1             ; vcc = (cand_v > best_v) -- wait: CMP_GT(src0, vsrc1) is src0 > vsrc1!
+    R4_V_CMP_GT_F32_E32  R_VSRC(%3), %1             ; vcc = (cand_v > best_v) -- wait: CMP_GT(src0, vsrc1) is src0 > vsrc1
     R4_S_MOV_B32         %5, S_VCC_LO
     DSPARK_V_CMP_EQ_F32_E32 R_VSRC(%3), %1             ; vcc = (cand_v == best_v)
     R4_S_MOV_B32         %6, S_VCC_LO
@@ -372,7 +372,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .wg_red_seq_lp
 .wg_red_all_done:
 
-    ; 4. Cross-WG reduction & TP4 Lamport argmax (Wave 0 only, ONE barrier per step!)
+    ; 4. Cross-WG reduction & TP4 Lamport argmax (Wave 0 only, ONE barrier per step)
     R4_S_CMP_EQ_U32      73, R_IMM(0)
     R4_S_CBRANCH_SCC0    .sync_status_barrier
 
@@ -448,7 +448,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 55
     R4_S_BRANCH          .timed_out_wg
 .wg0_poll_g_done:
-    ; Reduce Wave 0's 32 lanes via LDS[8192 + s*512] / LDS[12288 + s*512] (single wave -> no barrier!)
+    ; Reduce Wave 0's 32 lanes via LDS[8192 + s*512] / LDS[12288 + s*512] (single wave -> no barrier)
     R4_S_LSHL_B32        56, 92, R_IMM(9)
     R4_V_ADD_NC_U32_E32  14, 56, 1
     R4_DS_STORE_B32      14, 16, 8192
@@ -475,7 +475,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .wg0_poll_seq
 
 .rank_argmax_ready:
-    ; 5. WG 0 Wave 0 TP4 Lamport argmax across tp_size ranks (ONE round-trip for ALL n_seqs!)
+    ; 5. WG 0 Wave 0 TP4 Lamport argmax across tp_size ranks (ONE round-trip for ALL n_seqs)
     R4_S_CMP_EQ_U32      26, R_IMM(1)
     R4_S_CBRANCH_SCC1    .global_winner_ready
 
@@ -952,9 +952,9 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   13, 14, 50, 0              ; v13 = base_logit
 
     ; Compute 64-bit pointer or 32-bit byte offset for markov_w2[cur_row, 0]:
-    ; V_local <= 200064 -> V_local * 512 <= 102.4 MB < 4 GiB -> 32-bit byte offset fits cleanly!
+    ; V_local <= 200064 -> V_local * 512 <= 102.4 MB < 4 GiB -> 32-bit byte offset fits cleanly
     R4_V_LSHLREV_B32_E32 15, R_IMM(9), 12           ; v15 = cur_row * 512 B
-    R4_S_WAIT_LOADCNT    0                          ; v13 ready as accumulator!
+    R4_S_WAIT_LOADCNT    0                          ; v13 ready as accumulator
 
     ; Dot product over 256 dims (64 iterations of 4 BF16 = 8 B global_load_b64 + 16 B ds_load_b128)
     R4_S_MOV_B32         56, R_IMM(0)               ; s56 = d_off_bytes_lds (0..1024 step 16)
@@ -1011,7 +1011,7 @@ times (256 - 64) db 0
     %endrep
 
     ; ------------------------------------------------------------------------
-    ; 4. Cross-WG reduction & TP4 Lamport argmax (Wave 0 only, uniform barrier!)
+    ; 4. Cross-WG reduction & TP4 Lamport argmax (Wave 0 only, uniform barrier)
     ;    Only Wave 0 reloads LDS[1024]/LDS[1536] and runs cross-WG/peer polls,
     ;    then publishes (status, winner_tok) to LDS[1536..1543] across
     ;    .sync_status_barrier so all 4 waves branch uniformly on timeout.
@@ -1033,7 +1033,7 @@ times (256 - 64) db 0
 .wg_val_clean:
 
     R4_S_CMP_EQ_U32      27, R_IMM(1)
-    R4_S_CBRANCH_SCC1    .rank_argmax_ready         ; n_wgs == 1 -> WG 0 already has rank argmax!
+    R4_S_CBRANCH_SCC1    .rank_argmax_ready         ; n_wgs == 1 -> WG 0 already has rank argmax
 
     ; Compute wg_sync step offset: s62 = cur_wg_base + step * step_wg_stride
     R4_S_MUL_I32         62, 49, 40
@@ -1101,7 +1101,7 @@ times (256 - 64) db 0
 
 .rank_argmax_ready:
     ; ------------------------------------------------------------------------
-    ; 5. WG 0 Wave 0 TP4 Lamport argmax across tp_size ranks (bounded poll!)
+    ; 5. WG 0 Wave 0 TP4 Lamport argmax across tp_size ranks (bounded poll)
     ; ------------------------------------------------------------------------
     ; If tp_size == 1, skip peer inbox traffic entirely
     R4_S_CMP_EQ_U32      26, R_IMM(1)
@@ -1162,7 +1162,7 @@ times (256 - 64) db 0
     R4_S_WAIT_STORECNT   0
     R4_S_MOV_B32         S_EXEC_LO, 55
 
-    ; Poll own inbox for all tp_size peers with bounded poll_limit!
+    ; Poll own inbox for all tp_size peers with bounded poll_limit
     R4_V_MOV_B32_LIT     10, 0xFF800000
     R4_V_MOV_B32_LIT     11, 0xFFFFFFFF
     R4_S_MOV_B32         64, R_IMM(0)
@@ -1286,7 +1286,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 55
 
 .sync_status_barrier:
-    ; All 4 waves of every WG meet here unconditionally and branch uniformly!
+    ; All 4 waves of every WG meet here unconditionally and branch uniformly
     R4_S_BARRIER
     R4_V_MOV_B32_E32     20, R_IMM(0)
     R4_DS_LOAD_B32       24, 20, 1536
@@ -1396,7 +1396,7 @@ times (256 - 64) db 0
     R4_S_AND_SAVEEXEC_B32 55, S_VCC_LO
     R4_V_MOV_B32_E32     20, R_IMM(0)
     R4_V_MOV_B32_E32     24, R_IMM(1)               ; flag = 1
-    R4_V_MOV_B32_E32     25, 25                     ; my_rank (from s25!)
+    R4_V_MOV_B32_E32     25, 25                     ; my_rank (from s25)
     R4_V_MOV_B32_E32     26, 49                     ; step
     R4_V_MOV_B32_E32     27, 72                     ; stage
     G1250_GLOBAL_STORE_B128_SYS 20, 24, 36, 0

@@ -83,7 +83,7 @@ times (256 - 64) db 0
     ; Load q[d], k[d], v[d], g_lin[d], dt_bias[d]
     R4_GLOBAL_LOAD_B32   4, 1, 8,  0                ; v4 = q[d]
     R4_GLOBAL_LOAD_B32   5, 1, 10, 0                ; v5 = k[d]
-    R4_GLOBAL_LOAD_B32   6, 1, 12, 0                ; v6 = v[d] (kept across loops!)
+    R4_GLOBAL_LOAD_B32   6, 1, 12, 0                ; v6 = v[d] (kept across loops)
     R4_GLOBAL_LOAD_B32   7, 1, 14, 0                ; v7 = g_lin[d]
     R4_GLOBAL_LOAD_B32   8, 1, 16, 0                ; v8 = dt_bias[d]
     R4_S_WAIT_LOADCNT    0

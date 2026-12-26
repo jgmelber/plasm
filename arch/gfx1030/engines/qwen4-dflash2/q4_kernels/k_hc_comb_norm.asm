@@ -1,9 +1,9 @@
 ; ============================================================================
 ; qwen4/kernels/k_hc_comb_norm.asm - RDNA4 (gfx1201) Fused HC Combine + Next
-;   Grouped RMSNorm + Inline Wave32 Q8_1 Quantizer!
+;   Grouped RMSNorm + Inline Wave32 Q8_1 Quantizer
 ;
-; Eliminates 79 serial AQL barriers + 79 x 128 KiB VRAM roundtrips per step!
-; Keeps all 8 updated res_hc values/thread in VGPRs v24..v31 across RMSNorm!
+; Eliminates 79 serial AQL barriers + 79 x 128 KiB VRAM roundtrips per step
+; Keeps all 8 updated res_hc values/thread in VGPRs v24..v31 across RMSNorm
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 res_hc       (float[B, 4, 2048], updated in-place)
@@ -94,7 +94,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     2, R_IMM(0)                ; v2 = sum_sq = 0.0f
 
     ; --- Pass 1: Update 8 elements in res_hc, cache in v24..v31, accumulate sum_sq ---
-    ; Batched loads (2 waits instead of 8 waits!)
+    ; Batched loads (2 waits instead of 8 waits)
     R4_GLOBAL_LOAD_B32   24, 1, 4, 0
     R4_GLOBAL_LOAD_B32   25, 1, 4, 1024
     R4_GLOBAL_LOAD_B32   26, 1, 4, 2048
@@ -165,8 +165,8 @@ times (256 - 64) db 0
 %endrep
 
 .p1_done:
-    ; --- Fast 256-thread DPP + 1-barrier sum reduction (1 barrier instead of 9!) ---
-    ; Also prefetch ALL 8 next_norm_w into v32..v39 in parallel with reduction!
+    ; --- Fast 256-thread DPP + 1-barrier sum reduction (1 barrier instead of 9) ---
+    ; Also prefetch ALL 8 next_norm_w into v32..v39 in parallel with reduction
     R4_GLOBAL_LOAD_B32   32, 1, 14, 0
     R4_GLOBAL_LOAD_B32   33, 1, 14, 1024
     R4_GLOBAL_LOAD_B32   34, 1, 14, 2048
@@ -196,7 +196,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 23
     R4_S_BARRIER
 
-    ; Every wave loads LDS[0..28] into lanes 0..7, 3-step DPP, broadcasts lane 0 -> v7!
+    ; Every wave loads LDS[0..28] into lanes 0..7, 3-step DPP, broadcasts lane 0 -> v7
     R4_V_AND_B32_E32     6, R_IMM(7), 0
     R4_V_LSHLREV_B32_E32 6, R_IMM(2), 6
     R4_DS_LOAD_B32       7, 6, 0
@@ -211,7 +211,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_LIT     7, 0x358637BD, 7           ; + 1e-6f
     R4_V_RSQ_F32_E32     7, R_VSRC(7)               ; v7 = inv_rms
 
-    ; --- Pass 2: Normalize cached v24..v31 * v32..v39 -> out_xn (F32) + out_xn_q8 (Q8_1)! ---
+    ; --- Pass 2: Normalize cached v24..v31 * v32..v39 -> out_xn (F32) + out_xn_q8 (Q8_1) ---
 %assign _k 0
 %rep 8
     %assign _off (_k * 1024)

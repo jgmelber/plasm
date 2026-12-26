@@ -3,8 +3,8 @@
 ; Fused Input-Scaled Post-Expert RMSNorm + B=8 MoE Scatter-Accumulate
 ;
 ; Fuses active-only input-scaled post_expert_norm directly into the B=8 MoE
-; expert scatter-accumulate in a SINGLE HBM4 read pass (ZERO intermediate
-; HBM4 write/read — eliminates k_rmsnorm_muse_active and 480 MiB/step!):
+; expert scatter-accumulate in a SINGLE HBM4 read pass (zero intermediate
+; HBM4 write/read — eliminates k_rmsnorm_muse_active and 480 MiB/step):
 ;
 ; For each token b = tgid (0..B-1):
 ; moe_out[b, d] = sum_{slot=0..num_slots-1, active_ids[slot]>=0, w_table[slot,b]!=0}
@@ -15,10 +15,10 @@
 ; - lds_bytes = 32 (8 floats for 8-wave sum_sq reduction)
 ; - Each of the 256 threads owns 16 floats (4 x GLOBAL_LOAD_B128 covering all
 ; 4096 dims) and caches:
-; * eff_w[0..15] in v[16:31] (loaded ONCE from w_norm_bf16!)
-; * acc[0..15] in v[32:47] (accumulated across all active experts!)
+; * eff_w[0..15] in v[16:31] (loaded ONCE from w_norm_bf16)
+; * acc[0..15] in v[32:47] (accumulated across all active experts)
 ; * z[0..15] in v[48:63] (single-pass read of dn[slot, b, :])
-; - Writes moe_out[b, 0..4095] ONCE via 4 x GLOBAL_STORE_B128!
+; - Writes moe_out[b, 0..4095] ONCE via 4 x GLOBAL_STORE_B128
 ;
 ; Kernarg (64B):
 ; +0x00: u64 moe_out (f32[B, 4096])

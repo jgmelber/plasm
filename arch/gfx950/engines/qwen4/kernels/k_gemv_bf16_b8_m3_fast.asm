@@ -2,32 +2,32 @@
 ; qwen4/kernels/k_gemv_bf16_b8_m3_fast.asm - CDNA4 (gfx950) BF16-X + 2-Way
 ; Inter-WG Split-K (SK2) 1024B-Contiguous-Row BF16 MFMA GEMV, B = 1..8.
 ;
-; Drop-in 96 B kernarg ABI for M3 (2048x4096), Q (8192x2048), M2 (12288+64x2048)!
+; Drop-in 96 B kernarg ABI for M3 (2048x4096), Q (8192x2048), M2 (12288+64x2048)
 ;
 ; Key upgrades over k_gemv_bf16_b8_mfma.asm:
 ;   1. -DX_BF16=1: Reads pre-converted packed BF16 X ([n_tok][K] bf16,
-;      ldx = 2*K, x_h1 = ACT_H1_OFF or 4*ldx) in ONLY 8 global_load_dwordx4
-;      (half the X loads, ZERO v_cvt_pk_bf16_f32, half the X LDS writes,
-;      half the X L2 traffic!). Also supports -DX_BF16=0 (FP32 X).
+;      ldx = 2*K, x_h1 = ACT_H1_OFF or 4*ldx) in only 8 global_load_dwordx4
+;      (half the X loads, zero v_cvt_pk_bf16_f32, half the X LDS writes,
+;      half the X L2 traffic). Also supports -DX_BF16=0 (FP32 X).
 ;   2. -DSK2=1 (for M3 2048x4096): Same-XCD-paired 2-way inter-WG Split-K
 ;      (rt = tgid >> 1, kh = tgid & 1; 128 row-tiles x 2 K-halves = 256 WGs,
 ;      KSPLIT=4, block=256, 16 full rows/WG, lds=70656):
 ;      - Cuts X L2 traffic ANOTHER 2x -> 4x total reduction with X_BF16=1
-;        (32 MB -> 8 MB total X across GPU!) and 2x with X_BF16=0 (32 -> 16 MB)!
+;        (32 MB -> 8 MB total X across GPU) and 2x with X_BF16=0 (32 -> 16 MB)
 ;      - Eliminates HALF_BLK wasted MFMA lanes & halves waves/WG (8 -> 4).
 ;      - 4-chunk overlapped W staging (vmcnt 12/8/4/0) hides 75% of W LDS writes.
 ;      - Fire-and-forget global_atomic_add_f32 (op 0x4D) directly into
 ;        pre-zeroed Y (e.g. zeroed for free by consumer k_hc_fused_bf16_b8)
-;        or directly onto residual H! Same-XCD pairing keeps both K-halves
-;        in the same XCD L2 cache (avoids +12 us cross-XCD atomic thrashing!).
+;        or directly onto residual H. Same-XCD pairing keeps both K-halves
+;        in the same XCD L2 cache (avoids +12 us cross-XCD atomic thrashing).
 ;      - -DPAR_ATOM=0 (default, fastest: 5.00 us med / 4.60 us min): Wave 0
 ;        reduces via v_pk_add_f32 and issues 4 coalesced atomic_add_f32;
 ;        -DPAR_ATOM=1: all 4 waves each reduce & atomic-add 1 float (exact
 ;        per-row bounds for any M1 % 4 != 0).
-;   3. -DSK2=0: Single-WG overwrite mode (ZERO Y-zeroing needed):
-;      - M3 (KSPLIT=8, RB=1, HALF_BLK=1, X_BF16=1): 5.30 us drop-in overwrite!
-;      - M2 (KSPLIT=4, RB=3, M2_ROWS=2,  X_BF16=1): 9.86 us!
-;      - Q  (KSPLIT=4, RB=2,             X_BF16=1): 7.60 us!
+;   3. -DSK2=0: Single-WG overwrite mode (zero Y-zeroing needed):
+;      - M3 (KSPLIT=8, RB=1, HALF_BLK=1, X_BF16=1): 5.30 us drop-in overwrite
+;      - M2 (KSPLIT=4, RB=3, M2_ROWS=2,  X_BF16=1): 9.86 us
+;      - Q  (KSPLIT=4, RB=2,             X_BF16=1): 7.60 us
 ;
 ; Compile-time parameters:
 ;   -DX_BF16=0|1      (1: BF16 X input; 0: FP32 X input)
@@ -39,7 +39,7 @@
 ;   -DM2_ROWS=2|4|16  (rows/WG for fused M2 when SK2=0, RB=3, KSPLIT=4)
 ;   -DW_CPOL=0|2      (0: cached, 2: CPOL_NT)
 ;
-; Kernarg (96 B — IDENTICAL ABI to k_gemv_bf16_b8_v2 / k_gemv_bf16_b8_mfma!):
+; Kernarg (96 B — IDENTICAL ABI to k_gemv_bf16_b8_v2 / k_gemv_bf16_b8_mfma):
 ;   +0x00 u64 Y1          +0x08 u64 W1          +0x10 u64 X           +0x18 u64 cmax (unused)
 ;   +0x20 u32 M1          +0x24 u32 K           +0x28 u32 n_tok
 ;   +0x2C u32 ldx         +0x30 u32 ldy1        +0x34 u32 x_h1        +0x38 u32 y1_h1
@@ -130,7 +130,7 @@ bits 64
 %define V_YTOK      4
 %define V_WLDS_W    5
 %define V_WLDS_R    6
-%define V_XLDS_W    7                   ; unused when X_BF16=1 (uses V_WLDS_W!)
+%define V_XLDS_W    7                   ; unused when X_BF16=1 (uses V_WLDS_W)
 %define V_XLDS_R    8
 %define V_TMP       9                   ; v9..v11
 %define V_WA0       12                  ; v12..v15
@@ -161,7 +161,7 @@ bits 64
 CDNA4_KERNEL_DESC 256, 96, LDS_SZ, NVGPR, NSGPR, 0x80
 times (256 - 64) db 0
 
-; ---- ZERO-MUL fast contiguous W load ----
+; ---- zero-MUL fast contiguous W load ----
 %macro LOAD_W_FAST_START 5
   %if %4 == 0
     C4_S_MUL_I32         52, %2, 31
@@ -217,7 +217,7 @@ times (256 - 64) db 0
 %endrep
 %endmacro
 
-; ---- Issue X loads (BF16: ONLY 8 dwordx4! FP32: 16 dwordx4!) ----
+; ---- Issue X loads (BF16: only 8 dwordx4. FP32: 16 dwordx4) ----
 %macro ISSUE_X_BASE 1
 %if X_BF16
     C4_S_CMP_EQ_U32      14, R_IMM(8)
@@ -484,7 +484,7 @@ times (256 - 64) db 0
     C4_S_SUB_U32         39, 12, R_IMM(1)
 %endif
 
-    ; ---- FIRE X LOADS + IMMEDIATELY FIRE INITIAL CONTIGUOUS W LOADS! ----
+    ; ---- FIRE X LOADS + IMMEDIATELY FIRE INITIAL CONTIGUOUS W LOADS ----
     ISSUE_X_BASE         8
 
     C4_S_CMP_EQ_U32      29, R_IMM(0)
@@ -536,7 +536,7 @@ times (256 - 64) db 0
     C4_V_MUL_LO_U32      (V_TMP + 2), R_VSRC(V_TMP + 2), 18
     C4_V_ADD_U32         V_YTOK, R_VSRC(V_YTOK), (V_TMP + 2)
 
-    ; ---- WAIT ONLY FOR L2-HOT X & TRANSPOSE HIDDEN UNDER COLD-HBM W! ----
+    ; ---- wait only for L2-HOT X & TRANSPOSE HIDDEN UNDER COLD-HBM W ----
     C4_S_CMP_EQ_U32      29, R_IMM(0)
     C4_S_CBRANCH_SCC1    .x_only_wait
     TRANSPOSE_X_PIPE     (INIT_BLKS * BLK_ROWS)
@@ -573,7 +573,7 @@ times (256 - 64) db 0
     STAGE_W_PART         (V_W0 + 16), 4, 4
     MFMA_16STEPS         (V_ACC + 0)
   %else
-    ; 4-chunk overlapped W staging hides 75% of W LDS writes under HBM arrival!
+    ; 4-chunk overlapped W staging hides 75% of W LDS writes under HBM arrival
     C4_S_WAITCNT_VMCNT   12
     STAGE_W_PART         (V_W0 + 0),  4, 0
     C4_S_WAITCNT_VMCNT   8
@@ -675,7 +675,7 @@ times (256 - 64) db 0
     PF_HAZ_MFMA
 
     ; ========================================================================
-    ; SINGLE-BARRIER parallel multi-wave epilogue at LDS_W_END!
+    ; SINGLE-BARRIER parallel multi-wave epilogue at LDS_W_END
     ; ========================================================================
     C4_S_LSHL_B32        52, 28, R_IMM(10)
     C4_S_ADD_U32_LIT     52, 52, LDS_W_END
@@ -698,7 +698,7 @@ times (256 - 64) db 0
   %if PAR_ATOM
     ; ========================================================================
     ; SK2=1, PAR_ATOM=1: ALL 4 waves reduce & atomic-add 1 component (c=wave)
-    ; in parallel! (4x less LDS read + all 4 atomics fired across 4 SIMDs!)
+    ; in parallel (4x less LDS read + all 4 atomics fired across 4 SIMDs)
     ; ========================================================================
     C4_S_LSHL_B32        52, 28, R_IMM(2)           ; c * 4
     C4_S_ADD_U32_LIT     52, 52, LDS_W_END
@@ -712,7 +712,7 @@ times (256 - 64) db 0
     C4_V_ADD_F32         (V_W0 + 2), R_VSRC(V_W0 + 2), (V_W0 + 3)
     C4_V_ADD_F32         (V_W0 + 0), R_VSRC(V_W0 + 0), (V_W0 + 2)
 
-    ; row = row0 + 4*g + wave (exact per-row bounds check!)
+    ; row = row0 + 4*g + wave (exact per-row bounds check)
     C4_V_LSHLREV_B32     (V_TMP + 0), R_IMM(2), V_G
     C4_S_ADD_U32         52, 42, 28                 ; row0 + wave
     C4_V_ADD_U32         (V_TMP + 0), 52, (V_TMP + 0)
@@ -724,7 +724,7 @@ times (256 - 64) db 0
     C4_GLOBAL_ATOMIC_ADD_F32 (V_TMP + 1), (V_W0 + 0), 4, 0, 0
     C4_S_MOV_B64         S_EXEC, 54
   %else
-    ; SK2=1, PAR_ATOM=0: Wave 0 reduces all 4 floats and issues 4 atomic_add_f32!
+    ; SK2=1, PAR_ATOM=0: Wave 0 reduces all 4 floats and issues 4 atomic_add_f32
     C4_S_CMP_EQ_U32      28, R_IMM(0)
     C4_S_CBRANCH_SCC0    .next_tile
     C4_S_MOV_B32_LIT     52, LDS_W_END

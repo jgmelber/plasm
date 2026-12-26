@@ -46,7 +46,7 @@
 %define EXL3_MAGIC              0x334C5845  ; "EXL3"
 %define EXL3_LAYER_TABLE_OFF    0x0400
 
-; --- Per-layer weight record (384 bytes = 0x180 per layer, matches pack_exl3.py!) ---
+; --- Per-layer weight record (384 bytes = 0x180 per layer, matches pack_exl3.py) ---
 struc Exl3Layer
     ; Hyper-Connections (Q8_0 down/up + F32 norm)
     .hc_attn_norm:          resq 1      ; +0x000 (F32, 8192)
@@ -108,7 +108,7 @@ struc Exl3Layer
 endstruc
 
 %ifdef EXL3_INT8_B16
-%define ST_N_SLOTS              17      ; 17-slot checkpoint ring (0ms rollback on k=0..15!)
+%define ST_N_SLOTS              17      ; 17-slot checkpoint ring (0ms rollback on k=0..15)
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 1280 MiB state BO) ---
 %define ST_SLOT_STRIDE      0x04000000  ; 64 MiB per state slot (GDN + Conv + PLE)
@@ -118,7 +118,7 @@ endstruc
 %define ST_KV_K             0x44000000  ; 11 * 2048 * 2 * 256 * 4 = 44 MiB
 %define ST_KV_V             0x46C00000  ; 11 * 2048 * 2 * 256 * 4 = 44 MiB
 
-; Activation scratch buffers (sized for B=16 verify!)
+; Activation scratch buffers (sized for B=16 verify)
 %define ACT_RES_HC          0x4A000000  ; float[16 * 8192]   (512 KiB)
 %define ACT_XN              0x4A080000  ; float[16 * 8192]   (512 KiB)
 %define ACT_CUR             0x4A100000  ; float[16 * 2048]   (128 KiB)
@@ -165,7 +165,7 @@ endstruc
 %define ACT_EXL3_XH2        0x4AE20000  ; fp16[16 * 2048]     (64 KiB)
 %define ST_TOTAL_SIZE       0x50000000  ; 1280 MiB
 %else
-%define ST_N_SLOTS              9       ; 9-slot checkpoint ring (0ms rollback on k=0..7!)
+%define ST_N_SLOTS              9       ; 9-slot checkpoint ring (0ms rollback on k=0..7)
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 768 MiB state BO) ---
 %define ST_SLOT_STRIDE      0x04000000  ; 64 MiB per state slot (GDN + Conv + PLE)
@@ -175,7 +175,7 @@ endstruc
 %define ST_KV_K             0x24000000  ; 11 * 2048 * 2 * 256 * 4 = 44 MiB
 %define ST_KV_V             0x26C00000  ; 11 * 2048 * 2 * 256 * 4 = 44 MiB
 
-; Activation scratch buffers (sized for B=8 verify!)
+; Activation scratch buffers (sized for B=8 verify)
 %define ACT_RES_HC          0x2A000000  ; float[8 * 8192]   (256 KiB)
 %define ACT_XN              0x2A040000  ; float[8 * 8192]   (256 KiB)
 %define ACT_CUR             0x2A080000  ; float[8 * 2048]   (64 KiB)
@@ -209,7 +209,7 @@ endstruc
 %define ACT_SHEXP_GATE      0x2A3C0000  ; float[8 * 4]
 %define ACT_SHEXP_G         0x2A3C4000  ; float[8 * 512]     (16 KiB)
 %define ACT_SHEXP_U         0x2A3C8000  ; float[8 * 512]     (16 KiB)
-; Q8_1 quantized activation scratch buffers (for HC Q8_0, ssm_beta_alpha Q8_0, head_screen!)
+; Q8_1 quantized activation scratch buffers (for HC Q8_0, ssm_beta_alpha Q8_0, head_screen)
 %define ACT_XN_Q8           0x2A3D0000  ; Q8_1[8 * 8192]     (80 KiB)
 %define ACT_LO_Q8           0x2A3E8000  ; Q8_1[8 * 256]      (2.56 KiB)
 %define ACT_CUR_Q8          0x2A3EC000  ; Q8_1[8 * 2048]     (20 KiB)
@@ -299,7 +299,7 @@ endstruc
 %define KSLOT_HOST_ARGMAX       0x40000     ; u32[16]
 %define HOST_DF_TOPK_VAL        0x40400     ; float[7 * 16]
 %define HOST_DF_TOPK_IDX        0x40800     ; u32[7 * 16]
-%define KSLOT_KERNARG_BASE      0x50000     ; 13824 * 128B = 1.68 MiB kernarg ring!
+%define KSLOT_KERNARG_BASE      0x50000     ; 13824 * 128B = 1.68 MiB kernarg ring
 %define KSLOT_KERNARG_STRIDE    128
 %define KSLOT_ARENA_SIZE        0x200000    ; 2 MiB
 %else
@@ -308,7 +308,7 @@ endstruc
 %define KSLOT_HOST_ARGMAX       0x20000     ; u32[8]
 %define HOST_DF_TOPK_VAL        0x20400     ; float[7 * 16]
 %define HOST_DF_TOPK_IDX        0x20800     ; u32[7 * 16]
-%define KSLOT_KERNARG_BASE      0x30000     ; 6656 * 128B = 832 KiB kernarg ring!
+%define KSLOT_KERNARG_BASE      0x30000     ; 6656 * 128B = 832 KiB kernarg ring
 %define KSLOT_KERNARG_STRIDE    128
 %define KSLOT_ARENA_SIZE        0x100000    ; 1 MiB
 %endif

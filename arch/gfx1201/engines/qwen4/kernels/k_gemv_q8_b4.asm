@@ -2,10 +2,10 @@
 ; qwen4/kernels/k_gemv_q8_b4.asm - RDNA4 (gfx1201) B128 4-Token DP4A Q8_0xQ8_1
 ;
 ; For K >= 512 (K%512==0: output.weight, attn_qkv, ssm_out, attn_out, hc_down, shexp):
-;   2 lanes per 32-elem block -> 32 lanes = 16 blocks = 512 elems/iter!
-;   Uses GLOBAL_LOAD_B128 (16 int8s/lane = 4x V_DOT4_I32_I8 accumulated in i32!)
-;   Halves VMEM waits and FP32 scale ops vs B64!
-; For K == 256 (hc_up): fast 1-iteration B64 path!
+;   2 lanes per 32-elem block -> 32 lanes = 16 blocks = 512 elems/iter
+;   Uses GLOBAL_LOAD_B128 (16 int8s/lane = 4x V_DOT4_I32_I8 accumulated in i32)
+;   Halves VMEM waits and FP32 scale ops vs B64
+; For K == 256 (hc_up): fast 1-iteration B64 path
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base
@@ -66,7 +66,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      11, 14
     R4_S_CBRANCH_SCC1    .k256_path
 
-    ; === Fast B128 Path (512 elems/iter = 16 Q8_0 blocks/iter!) ===
+    ; === Fast B128 Path (512 elems/iter = 16 Q8_0 blocks/iter) ===
     R4_S_LSHR_B32        12, 11, R_IMM(9)           ; n_iters = K / 512
     R4_S_MOV_B32         15, R_IMM(0)
     R4_S_MOV_B32_LIT     16, 544                    ; 16 * 34 bytes per iter for W_q8_0
@@ -85,9 +85,9 @@ times (256 - 64) db 0
 
 .blk_loop:
     R4_GLOBAL_LOAD_U16   14, 12, 6, 0               ; v14 = dw
-    R4_GLOBAL_LOAD_B128  16, 13, 6, 0               ; v[16:19] = qw (16 x i8!)
+    R4_GLOBAL_LOAD_B128  16, 13, 6, 0               ; v[16:19] = qw (16 x i8)
     R4_GLOBAL_LOAD_B32   6, 10, 8, 0                ; dx0
-    R4_GLOBAL_LOAD_B128  20, 11, 8, 0               ; qx0 (16 x i8!)
+    R4_GLOBAL_LOAD_B128  20, 11, 8, 0               ; qx0 (16 x i8)
     R4_GLOBAL_LOAD_B32   7, 10, 18, 0               ; dx1
     R4_GLOBAL_LOAD_B128  24, 11, 18, 0              ; qx1
     R4_GLOBAL_LOAD_B32   8, 10, 20, 0               ; dx2
@@ -149,7 +149,7 @@ times (256 - 64) db 0
     Q8_B64_TOK           5, 9, 32
 
 .reduce:
-    ; Zero-LDS Wave32 DPP reduction across all 4 token accumulators (1 wait!)
+    ; Zero-LDS Wave32 DPP reduction across all 4 token accumulators (1 wait)
     R4_V_ADD_F32_DPP     1, 1, 1, 0x00B1
     R4_V_ADD_F32_DPP     1, 1, 1, 0x004E
     R4_V_ADD_F32_DPP     1, 1, 1, 0x0164

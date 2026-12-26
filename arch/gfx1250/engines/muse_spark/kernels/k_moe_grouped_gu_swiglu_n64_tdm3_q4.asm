@@ -2,10 +2,10 @@
 ; muse_spark/kernels/k_moe_grouped_gu_swiglu_n64_tdm3_q4.asm
 ; GFX1250 TDM Async DMA 4-Wave N_TILE=64 3-Stage Ring Grouped MoE
 ; MXFP4 gate+up+SwiGLU + In-Epilogue OCP MXFP4 Quantization Kernel
-; (4-Wave/WG, 16 cols/wave, 3-Stage TDM Ring in 57 KiB LDS, ZERO K-Loop Barriers!)
+; (4-Wave/WG, 16 cols/wave, 3-Stage TDM Ring in 57 KiB LDS, zero K-Loop Barriers)
 ;
 ; Computes BOTH gate_proj AND up_proj AND in-register SiLU(gate) * up AND
-; quantizes the result DIRECTLY to OCP MXFP4 (out_fp4 + out_scale e8m0, g=32)
+; quantizes the result directly to OCP MXFP4 (out_fp4 + out_scale e8m0, g=32)
 ; in a single PM4 dispatch for all active local routed experts (slot = 0..31):
 ; gate[slot, m, n] = A[m, :] * Wg[e_local, n, :]^T
 ; up [slot, m, n] = A[m, :] * Wu[e_local, n, :]^T
@@ -19,7 +19,7 @@
 ; cold MoE weights.
 ; - Per-wave independent 3-stage GFX1250 TDM (tensor_load_to_lds) async DMA
 ; pipeline with 2-stage lookahead (s_wait_tensorcnt 8 in main loop) and
-; ZERO K-loop barriers. Uses TH_LOAD_NT (0x10) so weights do not thrash L2.
+; zero K-loop barriers. Uses TH_LOAD_NT (0x10) so weights do not thrash L2.
 ; Per stage per wave (4864 B):
 ; +0 : Wg (16 rows x 144 B = 2304 B; 128 B data + 16 B HW pad)
 ; +2304 : Wu (16 rows x 144 B = 2304 B; 128 B data + 16 B HW pad)
@@ -151,19 +151,19 @@ bits 64
 %endmacro
 
 ; Consume 1 K_TILE=256 stage %1 from LDS with split Wg/Wu wait (%2 = wu_wait_cnt)
-; and early next-stage TDM reissue (%3 = 1 to reissue stage %1 early before last 2 WMMAs!).
+; and early next-stage TDM reissue (%3 = 1 to reissue stage %1 early before last 2 WMMAs).
 ; Double-buffers A[kh=1] into A-Bank 1 (v[36:43], v44) during kh=0 WMMAs.
 ; Accumulators: gate=v[48:55], up=v[56:63] (16 cols/wave = 1x 16x16 subtile).
 %macro CONSUME_TDM_STAGE 3 ; stage_idx, wu_wait_cnt, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (68 + (%1)), 5          ; v7 = stage_base + v_W_lds_base
     R4_V_ADD_NC_U32_E32  8, (68 + (%1)), 6          ; v8 = stage_base + v_Ws_lds_base
 
-    ; Preload Wg[kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving!
+    ; Preload Wg[kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving
     R4_DS_LOAD_B128      18, 7, 0
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, WS_G_OFF
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[36:43], v44) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[36:43], v44) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  36, 3, 8,  0
     R4_GLOBAL_LOAD_B128  40, 3, 8,  16
     R4_GLOBAL_LOAD_B32   44, 4, 10, 0
@@ -172,7 +172,7 @@ bits 64
     R4_S_ADD_CO_U32      10, 10, R_IMM(4)
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; Wait for Wu+Wus of this stage before issuing Wu DS_LOADs!
+    ; Wait for Wu+Wus of this stage before issuing Wu DS_LOADs
     G1250_S_WAIT_TENSORCNT (%2)
 
     ; Prefetch Wu[kh=0] into W-Bank 1 (v[26:33], v35)
@@ -203,7 +203,7 @@ bits 64
     R4_DS_LOAD_B32       35, 8, (WS_U_OFF + 4)
 
     ; Wait for A[kh=1] (0 global loads left) and Wg[kh=1] (3 DS loads left):
-    ; after S_WAIT_DSCNT 3, Wg+Wgs in stage %1 are 100% FREE!
+    ; after S_WAIT_DSCNT 3, Wg+Wgs in stage %1 are 100% FREE
     R4_S_WAIT_LOADCNT    0
     R4_S_WAIT_DSCNT      3
 %if (%3) != 0
@@ -213,7 +213,7 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 28
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 48, 36, 18, 48, 44, 34
 
-    ; Consume Wu[kh=1] (0 DS loads left -> Wu+Wus in stage %1 are 100% FREE!)
+    ; Consume Wu[kh=1] (0 DS loads left -> Wu+Wus in stage %1 are 100% FREE)
     R4_S_WAIT_DSCNT      0
 %if (%3) != 0
     ISSUE_TDM_WU         %1
@@ -322,7 +322,7 @@ times (256 - 64) db 0
     %endrep
 .act_mask_done:
 
-    ; WG column base: wg_col = wg_n * 64; guard wg_col < N (WG-uniform for epilogue barrier!)
+    ; WG column base: wg_col = wg_n * 64; guard wg_col < N (WG-uniform for epilogue barrier)
     R4_S_LSHL_B32        27, 30, R_IMM(N_TILE_SHIFT) ; s27 = wg_col = wg_n * 64
     R4_S_CMP_LT_U32      27, 23
     R4_S_CBRANCH_SCC1    .wgcol_ok
@@ -331,7 +331,7 @@ times (256 - 64) db 0
 
     ; Wave & lane decomposition from v0 = tid (0..127)
     R4_V_LSHRREV_B32_E32 3, R_IMM(5), 0             ; v3 = wave_id (0..3)
-    R4_V_READFIRSTLANE_B32 71, 3                    ; s71 = wave_id (0..3, saved for epilogue!)
+    R4_V_READFIRSTLANE_B32 71, 3                    ; s71 = wave_id (0..3, saved for epilogue)
     R4_V_AND_B32_E32     1, R_IMM(15), 0            ; v1 = lane_row = tid & 15 (0..15)
     R4_V_AND_B32_E32     2, R_IMM(31), 0            ; v2 = lane_id = tid & 31 (0..31)
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 2             ; v2 = lane_half = (tid & 31) >> 4 (0..1)
@@ -484,7 +484,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; 3-Stage TDM Async DMA K-Loop (n_ktiles = K >> 8, K_TILE = 256, 4 ops/stage)
     ; Prologue issues Stages 0, 1, 2 (12 ops). Main loop waits s_wait_tensorcnt 10
-    ; (Wg+Wgs ready) then 8 (Wu+Wus ready) and reissues Wg/Wu early inside CONSUME!
+    ; (Wg+Wgs ready) then 8 (Wu+Wus ready) and reissues Wg/Wu early inside CONSUME
     ; ========================================================================
     R4_S_LSHR_B32        27, 24, R_IMM(8)           ; s27 = n_ktiles
     R4_S_CMP_EQ_U32      27, R_IMM(0)
@@ -612,7 +612,7 @@ times (256 - 64) db 0
     ; wave_id (s71) writes cols [wave_id*16 .. wave_id*16+15]
     ; lane_half (v2) writes rows [0..7] or [8..15]
     ; First R4_S_BARRIER ensures Wave 0 has finished all K-loop TDM/DS ops
-    ; on LDS[0..4863] before Waves 1..3 stage into LDS[0..4095]!
+    ; on LDS[0..4863] before Waves 1..3 stage into LDS[0..4095]
     ; ========================================================================
     R4_S_LSHL_B32        64, 71, R_IMM(6)           ; s64 = wave_id * 64 (16 cols * 4 B)
     R4_V_LSHLREV_B32_E32 16, R_IMM(11), 2           ; v16 = lane_half * 2048 (8 rows * 256 B)
@@ -660,7 +660,7 @@ times (256 - 64) db 0
 
     R4_S_LSHL_B32        64, 31, R_IMM(8)           ; s64 = r * 256
     R4_V_ADD_NC_U32_E32  20, 64, 19                 ; v20 = r * 256 + blk_half*128 + lane_id*4
-    R4_DS_LOAD_B32       3, 20, 0                   ; v3 = act[r, blk_half*32 + lane_id] (BCF!)
+    R4_DS_LOAD_B32       3, 20, 0                   ; v3 = act[r, blk_half*32 + lane_id] (BCF)
     R4_S_WAIT_DSCNT      0
 
     R4_V_AND_B32_E32     4, 29, 3                   ; v4 = abs(x)

@@ -1,26 +1,26 @@
 ; ============================================================================
 ; qwen4/kernels/k_df_dn_pre_v3.asm - CDNA4 (gfx950) Zero-LDS MFMA_Q8_128
-; Cross-Sublayer Fused DOWN_PROJ (2048x6144) + NORM2 + [PRE_ATTN_NEXT | SEL_HPROJ]!
+; Cross-Sublayer Fused DOWN_PROJ (2048x6144) + NORM2 + [PRE_ATTN_NEXT | SEL_HPROJ]
 ;
 ; v3 MI355X SPX XCD-0-Local Architecture:
 ;   1. Stage 1 (ALL 256 WGs): optimal striped rb=tgid>>1, ksplit=tgid&1 ->
 ;      2-level arrive using TRUE physical XCC_ID = (tgid & 7) with XCD-local
-;      CPOL_SC0 on grp[xcd] (+0x0000 + xcd*128) -> 8 MALL atomics on top!
+;      CPOL_SC0 on grp[xcd] (+0x0000 + xcd*128) -> 8 MALL atomics on top
 ;   2. ALL of Stage 2 (norm2, 8 WGs: xcd==0, loc=0..7) AND Stage 3 (tm=1:
 ;      DYN+CONV0, 32 WGs: xcd==0, loc=0..31; tm=2: sel_hproj, 16 WGs:
-;      xcd==0, loc=8..23) run on PHYSICAL XCD 0 (tgid & 7 == 0)!
-;      * X_out (64 KiB) & XQ_out (20 KiB) stay 100% in XCD-0 L2 (CPOL_SC0)!
-;      * Stage 2 -> Stage 3 sync uses ZERO-ATOMIC per-WG norm_flag[0..7]
-;        (+0x0800, CPOL_SC0 store -> 1 single 32B CPOL_SC0 load on lanes 0..7)!
+;      xcd==0, loc=8..23) run on PHYSICAL XCD 0 (tgid & 7 == 0)
+;      * X_out (64 KiB) & XQ_out (20 KiB) stay 100% in XCD-0 L2 (CPOL_SC0)
+;      * Stage 2 -> Stage 3 sync uses zero-atomic per-WG norm_flag[0..7]
+;        (+0x0800, CPOL_SC0 store -> 1 single 32B CPOL_SC0 load on lanes 0..7)
 ;      * Stage 3 -> Stage 4 (tm=1) uses XCD-0 local s3_ctr (+0x0400, CPOL_SC0)
-;        -> ONLY the 16th side-0 WG writes sig_xinq (+0x3000) = gen (1 MALL store)!
+;        -> only the 16th side-0 WG writes sig_xinq (+0x3000) = gen (1 MALL store)
 ;   3. Stage 4 (tm=1, 160 QKV WGs) runs strictly on XCDs 1..7 (qkv_id =
-;      loc*7 + (xcd-1) < 160, 100% striped, ZERO polling contention on XCD 0!),
-;      prefetching 100% of W_qkv while XCD 0 runs norm2 + DYN + CONV0!
+;      loc*7 + (xcd-1) < 160, 100% striped, zero polling contention on XCD 0),
+;      prefetching 100% of W_qkv while XCD 0 runs norm2 + DYN + CONV0
 ;   4. tm=2 (L=4) exits 232 WGs right after Stage 1, runs norm2 + sel_hproj
-;      100% inside XCD-0 L2, and never needs dummy sig_xinq atomics!
+;      100% inside XCD-0 L2, and never needs dummy sig_xinq atomics
 ;
-; Kernarg (128 B, 100% IDENTICAL to v2!):
+; Kernarg (128 B, 100% IDENTICAL to v2):
 ;   +0x00 u64 tail_out    f32  [8][2560] (tm=1, DF_ST_QKV) or [8][256] (tm=2, DF_ST_HP)
 ;   +0x08 u64 dyn_io      f32  [8][512]  (DF_ST_DYN: read norm2, overwritten if tm=1)
 ;   +0x10 u64 H2_in       f32  [8][2048] (DF_ST_H2)
@@ -58,15 +58,15 @@ times (256 - 64) db 0
 ;   s[62:63]= bar_ctr
 ;   s[64:65]= scratch
 ;   s66     = gen
-;   s67     = xcd = tgid & 7  (0..7, TRUE physical XCC_ID!)
+;   s67     = xcd = tgid & 7  (0..7, TRUE physical XCC_ID)
 ;   s68     = loc = tgid >> 3 (0..31 on physical XCD)
 ;   s69     = tail_mode (1 or 2)
 ;   s70     = role: 0 = exit after Stage 1; 1 = XCD-0 norm2 (loc 0..7);
 ;             2 = XCD-0 Stage 3 (tm=1 loc 8..31 DYN, tm=2 loc 8..23 HP);
-;             3 = XCDs 1..7 Stage 4 QKV (tm=1 only, qkv_id in s71!)
+;             3 = XCDs 1..7 Stage 4 QKV (tm=1 only, qkv_id in s71)
 ;   s71     = qkv_id (0..159) for role==3
 
-; VGPR map (93 <= 96, v0..v5 persistent!):
+; VGPR map (93 <= 96, v0..v5 persistent):
 %define V_LANE  1
 %define V_R     2
 %define V_G     3
@@ -89,9 +89,9 @@ times (256 - 64) db 0
 %define V_DX    64                      ; v64..v79
 %define V_T     80                      ; v80..v83
 %define V_XT    84                      ; v84..v88
-%define V_W2    94                      ; v94..v101 (Stage 1 chunk-2 W_dn upfront prefetch!)
+%define V_W2    94                      ; v94..v101 (Stage 1 chunk-2 W_dn upfront prefetch)
 %define V_SC2   102                     ; v102..v103
-%define V_XT1   104                     ; v104..v108 (Stage 1 chunk-1 MQ upfront prefetch!)
+%define V_XT1   104                     ; v104..v108 (Stage 1 chunk-1 MQ upfront prefetch)
 
 ; ============================================================================
 ; PROLOGUE + STAGE 1: DOWN_PROJ (2048 x 6144, ALL 256 WGs x 8w, SK2, 3 chunks/w)
@@ -105,7 +105,7 @@ times (256 - 64) db 0
     C4_V_LSHRREV_B32     V_T, R_IMM(6), 0
     C4_HAZ_READLANE
     C4_V_READFIRSTLANE_B32 18, R_VSRC(V_T)
-    C4_S_AND_B32         67, 2, R_IMM(7)            ; xcd = tgid & 7 (physical XCC_ID!)
+    C4_S_AND_B32         67, 2, R_IMM(7)            ; xcd = tgid & 7 (physical XCC_ID)
     C4_S_LSHR_B32        68, 2, R_IMM(3)            ; loc = tgid >> 3 (0..31)
 
     C4_V_AND_B32         V_LANE, R_IMM(63), 0
@@ -114,7 +114,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     V_L16, R_IMM(4), V_LANE
     C4_V_LSHLREV_B32     V_R8,  R_IMM(3), V_R
 
-    ; Coalesced X setup for MQ (K=6144 -> x_stride = 192 * 40 = 7680!)
+    ; Coalesced X setup for MQ (K=6144 -> x_stride = 192 * 40 = 7680)
     C4_S_MOV_B32_LIT     13, 7680
     SETUP_X128_COAL      V_XL_M, V_XL_T, V_XSW_M, V_XSW_T, V_XSR_Q, V_XSR_D, 13, 18, V_LANE, V_R, V_G, V_T, 44
 
@@ -141,14 +141,14 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .role_done
     C4_S_SUB_U32         20, 67, R_IMM(1)
     C4_S_MUL_I32         71, 68, R_IMM(7)
-    C4_S_ADD_U32         71, 71, 20                 ; qkv_id = loc*7 + (xcd-1) (100% striped!)
+    C4_S_ADD_U32         71, 71, 20                 ; qkv_id = loc*7 + (xcd-1) (100% striped)
     C4_S_MOV_B32_LIT     20, 160
     C4_S_CMP_LT_U32      71, 20
     C4_S_CBRANCH_SCC0    .role_done
     C4_S_MOV_B32         70, R_IMM(3)
 .role_done:
 
-    ; SK2 for K=6144: optimal striped rb = tgid >> 1, ksplit = tgid & 1!
+    ; SK2 for K=6144: optimal striped rb = tgid >> 1, ksplit = tgid & 1
     C4_S_AND_B32         24, 2, R_IMM(1)
     C4_S_LSHR_B32        25, 2, R_IMM(1)            ; rb (0..127)
     C4_S_LSHL_B32        26, 24, R_IMM(3)
@@ -167,7 +167,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         32, 4, 32
     C4_S_ADDC_U32        33, 5, 33
 
-    ; ALL 3 W_dn chunks (13.4 MB) + 2 MQ chunks upfront (13 loads total -> full HBM peak from cycle 0!)
+    ; ALL 3 W_dn chunks (13.4 MB) + 2 MQ chunks upfront (13 loads total -> full HBM peak from cycle 0)
     ISSUE_W128           V_W0, V_SC0, 32, V_L16, V_R8
     ISSUE_X128_COAL      V_XT, V_XL_M, V_XL_T, 8, 0, 0
     C4_S_ADD_U32_LIT     32, 32, 2176
@@ -182,23 +182,23 @@ times (256 - 64) db 0
     C4_V_MOV_B32         V_ACC + 2, R_IMM(0)
     C4_V_MOV_B32         V_ACC + 3, R_IMM(0)
 
-    ; Chunk 0: wait ALL 3 W_dn + X0 + X1 (vmcnt 0 = 100% immune to out-of-order VMEM!)
+    ; Chunk 0: wait ALL 3 W_dn + X0 + X1 (vmcnt 0 = 100% immune to out-of-order VMEM)
     C4_S_WAITCNT_VMCNT   0
     STORE_X128_LDS       V_XT, V_XSW_M, V_XSW_T
     C4_S_WAITCNT_LGKMCNT 0
     READ_X128_Q_LDS      V_XQ, V_XSR_Q
-    ISSUE_X128_COAL      V_XT, V_XL_M, V_XL_T, 8, 320, 0 ; X2 overlaps with MFMA0 + MFMA1!
+    ISSUE_X128_COAL      V_XT, V_XL_M, V_XL_T, 8, 320, 0 ; X2 overlaps with MFMA0 + MFMA1
     C4_S_WAITCNT_LGKMCNT 0
     MFMA_4BLK_LDS_ACC    V_ACC, V_XQ, V_W0, V_SC0, V_XSR_D, V_D, V_DX, V_DW, V_T
 
-    ; Chunk 1: W1 & X1 ALREADY in VGPRs -> ZERO VMEM wait!
+    ; Chunk 1: W1 & X1 ALREADY in VGPRs -> zero VMEM wait
     STORE_X128_LDS       V_XT1, V_XSW_M, V_XSW_T
     C4_S_WAITCNT_LGKMCNT 0
     READ_X128_Q_LDS      V_XQ, V_XSR_Q
     C4_S_WAITCNT_LGKMCNT 0
     MFMA_4BLK_LDS_ACC    V_ACC, V_XQ, V_W1, V_SC1, V_XSR_D, V_D, V_DX, V_DW, V_T
 
-    ; Chunk 2: wait X2 (vmcnt 0) -> W2 ALREADY in VGPRs!
+    ; Chunk 2: wait X2 (vmcnt 0) -> W2 ALREADY in VGPRs
     C4_S_WAITCNT_VMCNT   0
     STORE_X128_LDS       V_XT, V_XSW_M, V_XSW_T
     C4_S_WAITCNT_LGKMCNT 0
@@ -206,7 +206,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     MFMA_4BLK_LDS_ACC    V_ACC, V_XQ, V_W2, V_SC2, V_XSR_D, V_D, V_DX, V_DW, V_T
 
-    ; 8-wave LDS reduction -> Wave 0 writes P0/P1 (SC1) + XCD-local CPOL_SC0 2-level arrive!
+    ; 8-wave LDS reduction -> Wave 0 writes P0/P1 (SC1) + XCD-local CPOL_SC0 2-level arrive
     C4_S_BARRIER
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 44, R_VSRC(V_LANE), R_IMM(32)
     C4_S_LSHL_B32        46, 18, R_IMM(9)
@@ -260,7 +260,7 @@ times (256 - 64) db 0
     C4_GLOBAL_STORE_DWORD V_T + 0, V_ACC + 3, 4, 0, CPOL_SC1
     C4_S_MOV_B64         S_EXEC, 48
 
-    ; 2-level arrive: XCD-local CPOL_SC0 on grp[xcd] (+0x0000 + xcd*128) -> 32nd WG bumps top (+0x1000) SC0|SC1!
+    ; 2-level arrive: XCD-local CPOL_SC0 on grp[xcd] (+0x0000 + xcd*128) -> 32nd WG bumps top (+0x1000) SC0|SC1
     C4_S_WAITCNT_VMCNT   0
     C4_S_LSHL_B32        54, 67, R_IMM(7)
     C4_V_MOV_B32         V_T + 0, 54
@@ -281,11 +281,11 @@ times (256 - 64) db 0
     C4_GLOBAL_ATOMIC_ADD V_T + 2, V_T + 0, V_T + 1, 62, 0, CPOL_SC0 | CPOL_SC1
     C4_S_WAITCNT_VMCNT   0
 .s1_not_last:
-    ; role == 0 -> EXIT IMMEDIATELY!
+    ; role == 0 -> EXIT IMMEDIATELY
     C4_S_CMP_EQ_U32      70, R_IMM(0)
     C4_S_CBRANCH_SCC1    .s1_restore_exit
     C4_S_MOV_B64         S_EXEC, 56
-    ; role == 1 (8 norm2 WGs on XCD 0): prefetch w_norm2/H2_in/base1_f/dyn_io BEFORE top spin!
+    ; role == 1 (8 norm2 WGs on XCD 0): prefetch w_norm2/H2_in/base1_f/dyn_io BEFORE top spin
     C4_S_CMP_EQ_U32      70, R_IMM(1)
     C4_S_CBRANCH_SCC1    .stage2_norm2
     C4_S_BRANCH          .s1_r1_bar
@@ -301,16 +301,16 @@ times (256 - 64) db 0
 .s1_r1_bar:
     C4_S_BARRIER
 .s1_setup_k2048:
-    ; Re-setup coalesced X addrs for K=2048 (x_stride=2560) for Stage 3/4!
+    ; Re-setup coalesced X addrs for K=2048 (x_stride=2560) for Stage 3/4
     C4_S_MOV_B32_LIT     13, 2560
     SETUP_X128_COAL      V_XL_M, V_XL_T, V_XSW_M, V_XSW_T, V_XSR_Q, V_XSR_D, 13, 18, V_LANE, V_R, V_G, V_T, 44
     C4_S_BRANCH          .skip_stage2
 
 ; ============================================================================
-; STAGE 2: 512-THREAD NORM2 (8 WGs ON XCD 0: loc=0..7, b = loc = s68!)
-;   Prefetches w_norm2, H2_in, base1_f, dyn_io BEFORE spinning on top >= gen*8!
-;   Writes H_out (CPOL=0), X_out (CPOL_SC0 -> XCD-0 L2!), XQ_out (CPOL_SC0!)
-;   Signals norm_flag[b] (+0x0800 + b*4) = gen -> tm=1: Stage 3 DYN; tm=2: EXIT!
+; STAGE 2: 512-THREAD NORM2 (8 WGs ON XCD 0: loc=0..7, b = loc = s68)
+;   Prefetches w_norm2, H2_in, base1_f, dyn_io BEFORE spinning on top >= gen*8
+;   Writes H_out (CPOL=0), X_out (CPOL_SC0 -> XCD-0 L2), XQ_out (CPOL_SC0)
+;   Signals norm_flag[b] (+0x0800 + b*4) = gen -> tm=1: Stage 3 DYN; tm=2: EXIT
 ; ============================================================================
 .stage2_norm2:
 %define N_H    12
@@ -363,7 +363,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         14, 14, 25
     C4_S_ADDC_U32        15, 15, R_IMM(0)
 
-    ; Prefetch cold weights (w_norm2, base1_f) + H2_in + dyn_io WHILE spinning on top!
+    ; Prefetch cold weights (w_norm2, base1_f) + H2_in + dyn_io WHILE spinning on top
     C4_GLOBAL_LOAD_DWORDX4 N_W,  N_O16, 6,  0, 0
     C4_GLOBAL_LOAD_DWORDX4 N_H,  N_O16, 12, 0, 0
     C4_GLOBAL_LOAD_DWORDX4 N_B0, N_O16, 16, 0, 0
@@ -374,7 +374,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD N_Y0, N_OG, 14, 1024, 0
     C4_GLOBAL_LOAD_DWORD N_Y1, N_OG, 14, 1536, 0
 
-    ; Wait for Stage 1 completion: Wave 0 spins on top (+0x1000) >= gen * 8!
+    ; Wait for Stage 1 completion: Wave 0 spins on top (+0x1000) >= gen * 8
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s2_top_bar
     C4_V_CMP_EQ_U32      R_IMM(0), V_LANE
@@ -398,7 +398,7 @@ times (256 - 64) db 0
 .s2_top_bar:
     C4_S_BARRIER
 
-    ; Load ONLY P0/P1 from MALL (cold weights ALREADY in VGPRs!)
+    ; Load only P0/P1 from MALL (cold weights ALREADY in VGPRs)
     C4_S_ADD_U32         26, 64, 24
     C4_S_ADDC_U32        27, 65, R_IMM(0)
     C4_S_MOV_B32_LIT     25, 65536
@@ -468,7 +468,7 @@ times (256 - 64) db 0
     C4_V_MUL_F32         N_H + _k, R_VSRC(N_H + _k), N_W + _k
 %assign _k _k + 1
 %endrep
-    ; X_out stays 100% in XCD-0 L2 (CPOL_SC0!) -> auto-flushed at kernel end for LM head on tm=2!
+    ; X_out stays 100% in XCD-0 L2 (CPOL_SC0) -> auto-flushed at kernel end for LM head on tm=2
     C4_GLOBAL_STORE_DWORDX4 N_O16, N_H, 10, 0, CPOL_SC0
 
     C4_S_MOV_B32_LIT     26, 0x7FFFFFFF
@@ -533,14 +533,14 @@ times (256 - 64) db 0
     C4_V_MUL_LO_U32      N_A0, R_VSRC(N_A0), R_IMM(40)
     C4_V_AND_B32         N_SUB, R_IMM(7), 0
     C4_V_LSHL_ADD_U32    N_A1, R_VSRC(N_SUB), R_IMM(2), R_VSRC(N_A0)
-    ; XQ_out stays 100% in XCD-0 L2 (CPOL_SC0!) -> read by XCD-0 DYN (tm=1) or HP (tm=2)!
+    ; XQ_out stays 100% in XCD-0 L2 (CPOL_SC0) -> read by XCD-0 DYN (tm=1) or HP (tm=2)
     C4_GLOBAL_STORE_DWORD N_A1, N_Q + 0, 4, 8, CPOL_SC0
     C4_V_CMP_EQ_U32      R_IMM(0), N_SUB
     C4_S_AND_SAVEEXEC_B64 48, S_VCC
     C4_GLOBAL_STORE_DWORDX2 N_A0, N_DS, 4, 0, CPOL_SC0
     C4_S_MOV_B64         S_EXEC, 48
 
-    ; ZERO-ATOMIC XCD-0 L2 signal: norm_flag[b] (+0x0800 + b*4) = gen (CPOL_SC0 store)!
+    ; zero-atomic XCD-0 L2 signal: norm_flag[b] (+0x0800 + b*4) = gen (CPOL_SC0 store)
     C4_S_WAITCNT_VMCNT   0
     C4_S_BARRIER
     C4_S_CMP_EQ_U32      18, R_IMM(0)
@@ -555,7 +555,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   0
     C4_S_MOV_B64         S_EXEC, 56
 .n2_after_sig:
-    ; tm == 2 -> norm2 WGs EXIT; tm == 1 -> setup K=2048 X addrs and fall into Stage 3 DYN!
+    ; tm == 2 -> norm2 WGs EXIT; tm == 1 -> setup K=2048 X addrs and fall into Stage 3 DYN
     C4_S_CMP_EQ_U32      69, R_IMM(2)
     C4_S_CBRANCH_SCC1    .done
     C4_S_MOV_B32_LIT     13, 2560
@@ -569,13 +569,13 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .stage4_qkv
 
 ; ============================================================================
-; STAGE 3 (tm=1, ALL 32 WGs OF XCD 0: s1_id = loc = 0..31!): DYN_NEXT + CONV0!
-;   Zero-atomic XCD-0 L2 poll on norm_flag[0..7] (+0x0800, CPOL_SC0)!
-;   Reads XQ_out & X_out straight out of XCD-0 L2 (CPOL_SC0)!
+; STAGE 3 (tm=1, ALL 32 WGs OF XCD 0: s1_id = loc = 0..31): DYN_NEXT + CONV0
+;   Zero-atomic XCD-0 L2 poll on norm_flag[0..7] (+0x0800, CPOL_SC0)
+;   Reads XQ_out & X_out straight out of XCD-0 L2 (CPOL_SC0)
 ; ============================================================================
 .stage3_dyn:
-    ; Map loc 8..23 (non-NORM WGs, already prefetched W_dyn+b0!) -> s1_id 0..15 (side-0 CONV0)!
-    ; Map loc 0..7 (NORM WGs!) + loc 24..31 -> s1_id 16..31 (side-1 DYN-only, off critical path!)
+    ; Map loc 8..23 (non-NORM WGs, already prefetched W_dyn+b0) -> s1_id 0..15 (side-0 CONV0)
+    ; Map loc 0..7 (NORM WGs) + loc 24..31 -> s1_id 16..31 (side-1 DYN-only, off critical path)
     C4_S_SUB_U32         19, 68, R_IMM(8)
     C4_S_AND_B32         19, 19, R_IMM(31)
 
@@ -611,7 +611,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD 92, V_T + 0, 26, 256, 0
 .s3_skip_b0:
 
-    ; Wave 0 lanes 0..7 poll norm_flag[0..7] (+0x0800, 1 single 32B CPOL_SC0 XCD-0 L2 load!)
+    ; Wave 0 lanes 0..7 poll norm_flag[0..7] (+0x0800, 1 single 32B CPOL_SC0 XCD-0 L2 load)
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s3_bar
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 54, R_VSRC(V_LANE), R_IMM(8)
@@ -632,7 +632,7 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 56
 .s3_bar:
     C4_S_BARRIER
-    C4_BUFFER_INV_L1                                ; all 8 waves invalidate CU L1 -> fresh XCD-0 L2!
+    C4_BUFFER_INV_L1                                ; all 8 waves invalidate CU L1 -> fresh XCD-0 L2
     C4_S_WAITCNT_VMCNT   0
 
     ; s[26:27] = XQ_out + wave_id*320, s[14:15] = XINQ = scratch + 0x20000
@@ -643,7 +643,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         14, 64, 20
     C4_S_ADDC_U32        15, 65, R_IMM(0)
 
-    ; Load XQ_out straight from XCD-0 L2 (CPOL_SC0 -> 1-hop L2 HIT!)
+    ; Load XQ_out straight from XCD-0 L2 (CPOL_SC0 -> 1-hop L2 HIT)
     ISSUE_X128_COAL      V_XT, V_XL_M, V_XL_T, 26, 0, CPOL_SC0
     C4_V_MOV_B32         V_ACC + 0, R_IMM(0)
     C4_V_MOV_B32         V_ACC + 1, R_IMM(0)
@@ -742,7 +742,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         25, 21, V_LANE
     C4_V_LSHLREV_B32     26, R_IMM(2), 25
 
-    ; Read X_out straight from XCD-0 L2 (CPOL_SC0 -> 1-hop L2 HIT!)
+    ; Read X_out straight from XCD-0 L2 (CPOL_SC0 -> 1-hop L2 HIT)
     C4_S_MOV_B32_LIT     20, 8192
     C4_S_LSHL_B32        24, 18, R_IMM(13)
     C4_S_ADD_U32         24, 6,  24
@@ -779,8 +779,8 @@ times (256 - 64) db 0
     WAVE64_QUANT_Q8_1_SC1 31, 35, 14, 48, 44
     WAVE64_QUANT_Q8_1_SC1 32, 36, 14, 48, 44
 
-    ; 16 side-0 WGs (ALL on XCD 0!) -> XCD-0 local s3_ctr (+0x0400, CPOL_SC0 atomic)
-    ; -> ONLY 16th WG writes sig_xinq (+0x3000) = gen (1 SINGLE MALL STORE!)
+    ; 16 side-0 WGs (ALL on XCD 0) -> XCD-0 local s3_ctr (+0x0400, CPOL_SC0 atomic)
+    ; -> only 16th WG writes sig_xinq (+0x3000) = gen (1 SINGLE MALL STORE)
     C4_S_WAITCNT_VMCNT   0
     C4_S_BARRIER
     C4_S_CMP_EQ_U32      18, R_IMM(0)
@@ -807,7 +807,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; STAGE 4 (tm=1, 160 WGs ON XCDs 1..7, qkv_id = s71): QKV_NEXT (2560 x 2048)!
+; STAGE 4 (tm=1, 160 WGs ON XCDs 1..7, qkv_id = s71): QKV_NEXT (2560 x 2048)
 ; ============================================================================
 .stage4_qkv:
     C4_S_LOAD_DWORDX2    4,  0, 0x00                ; tail_out = DF_ST_QKV
@@ -835,7 +835,7 @@ times (256 - 64) db 0
     ISSUE_W128           V_W0, V_SC0, 32, V_L16, V_R8
     ISSUE_W128           V_W1, V_SC1, 34, V_L16, V_R8
 
-    ; Spin sig_xinq (+0x3000) >= gen (ZERO polling on XCD 0!)
+    ; Spin sig_xinq (+0x3000) >= gen (zero polling on XCD 0)
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s4_qkv_bar
     C4_V_CMP_EQ_U32      R_IMM(0), V_LANE
@@ -859,7 +859,7 @@ times (256 - 64) db 0
     C4_S_BARRIER
     C4_S_MOV_B32_LIT     12, 10240                  ; output row stride = 2560 * 4
 
-    ; 2-chunk QKV MFMA reading XINQ with CPOL_SC1!
+    ; 2-chunk QKV MFMA reading XINQ with CPOL_SC1
     ISSUE_X128_COAL      V_XT, V_XL_M, V_XL_T, 8, 0, CPOL_SC1
     C4_V_MOV_B32         V_ACC + 0, R_IMM(0)
     C4_V_MOV_B32         V_ACC + 1, R_IMM(0)
@@ -883,9 +883,9 @@ times (256 - 64) db 0
     C4_S_BRANCH          .tail_reduce
 
 ; ============================================================================
-; STAGE 3 (tm=2, L=4, 16 WGs ALL ON XCD 0: loc 8..23!): SEL_HPROJ (256 x 2048)!
-;   Zero-atomic XCD-0 L2 poll on norm_flag[0..7] (+0x0800, CPOL_SC0)!
-;   Reads XQ_out straight out of XCD-0 L2 (CPOL_SC0)!
+; STAGE 3 (tm=2, L=4, 16 WGs ALL ON XCD 0: loc 8..23): SEL_HPROJ (256 x 2048)
+;   Zero-atomic XCD-0 L2 poll on norm_flag[0..7] (+0x0800, CPOL_SC0)
+;   Reads XQ_out straight out of XCD-0 L2 (CPOL_SC0)
 ; ============================================================================
 .tail_hp:
     C4_S_LOAD_DWORDX2    4,  0, 0x00                ; tail_out = DF_ST_HP
@@ -913,7 +913,7 @@ times (256 - 64) db 0
     ISSUE_W128           V_W0, V_SC0, 32, V_L16, V_R8
     ISSUE_W128           V_W1, V_SC1, 34, V_L16, V_R8
 
-    ; Zero-atomic XCD-0 L2 poll on norm_flag[0..7] (+0x0800, CPOL_SC0)!
+    ; Zero-atomic XCD-0 L2 poll on norm_flag[0..7] (+0x0800, CPOL_SC0)
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC0    .s4_hp_bar
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 54, R_VSRC(V_LANE), R_IMM(8)
@@ -934,11 +934,11 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 56
 .s4_hp_bar:
     C4_S_BARRIER
-    C4_BUFFER_INV_L1                                ; all 8 waves invalidate CU L1 -> fresh XCD-0 L2!
+    C4_BUFFER_INV_L1                                ; all 8 waves invalidate CU L1 -> fresh XCD-0 L2
     C4_S_WAITCNT_VMCNT   0
     C4_S_MOV_B32_LIT     12, 1024                   ; output row stride = 256 * 4
 
-    ; 2-chunk HP MFMA reading XQ_out straight from XCD-0 L2 (CPOL_SC0)!
+    ; 2-chunk HP MFMA reading XQ_out straight from XCD-0 L2 (CPOL_SC0)
     ISSUE_X128_COAL      V_XT, V_XL_M, V_XL_T, 8, 0, CPOL_SC0
     C4_V_MOV_B32         V_ACC + 0, R_IMM(0)
     C4_V_MOV_B32         V_ACC + 1, R_IMM(0)
@@ -960,7 +960,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     MFMA_4BLK_LDS_ACC    V_ACC, V_XQ, V_W1, V_SC1, V_XSR_D, V_D, V_DX, V_DW, V_T
 
-; ---- Shared 8-wave reduction + store (QKV tm=1 or HP tm=2!) ----
+; ---- Shared 8-wave reduction + store (QKV tm=1 or HP tm=2) ----
 .tail_reduce:
     C4_S_BARRIER
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 44, R_VSRC(V_LANE), R_IMM(32)

@@ -180,7 +180,7 @@ k_qsa_attn:
     global_load_b64 v[52:53], v4, s[62:63]
     global_load_b64 v[54:55], v4, s[62:63] offset:256
     s_waitcnt       vmcnt(8)                    // K rows (and Q) are in; V still loading
-    // F32 Q . F16 K -> F32 via native v_fma_mix_f32 (no F16 rounding loss on Q!)
+    // F32 Q . F16 K -> F32 via native v_fma_mix_f32 (no F16 rounding loss on Q)
     .irp c, 0,1,2,3
       v_fma_mix_f32   v[56+\c], v8,  v[24+4*\c], 0          op_sel:[0,0,0] op_sel_hi:[0,1,0]
       v_fma_mix_f32   v[56+\c], v9,  v[24+4*\c], v[56+\c]   op_sel:[0,1,0] op_sel_hi:[0,1,0]
@@ -241,7 +241,7 @@ k_qsa_attn:
     v_mul_f32_e32   v22, v22, v6
     v_mul_f32_e32   v23, v23, v6
     s_waitcnt       vmcnt(0)
-    // O += F32 p * F16 V via native v_fma_mix_f32 (no F16 underflow on p!)
+    // O += F32 p * F16 V via native v_fma_mix_f32 (no F16 underflow on p)
     .irp c, 0,1,2,3
       v_fma_mix_f32   v16, v[56+\c], v[40+4*\c], v16 op_sel:[0,0,0] op_sel_hi:[0,1,0]
       v_fma_mix_f32   v17, v[56+\c], v[40+4*\c], v17 op_sel:[0,1,0] op_sel_hi:[0,1,0]

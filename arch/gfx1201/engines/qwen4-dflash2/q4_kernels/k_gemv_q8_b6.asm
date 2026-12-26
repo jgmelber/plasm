@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q8_b6.asm - RDNA4 (gfx1201) B128 4/5/6-Token DP4A Q8_0xQ8_1
-; Reads Q8_0 weights ONCE for all n_tok (4..6) tokens! 3+3 overlapped x-loads
-; keep VGPRs = 40 (strictly <= 48 VGPR occupancy cliff!).
+; Reads Q8_0 weights ONCE for all n_tok (4..6) tokens 3+3 overlapped x-loads
+; keep VGPRs = 40 (strictly <= 48 VGPR occupancy cliff).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base
@@ -68,7 +68,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      11, 14
     R4_S_CBRANCH_SCC1    .k256_path
 
-    ; === Fast B128 Path (512 elems/iter = 16 Q8_0 blocks/iter!) ===
+    ; === Fast B128 Path (512 elems/iter = 16 Q8_0 blocks/iter) ===
     R4_S_LSHR_B32        12, 11, R_IMM(9)           ; n_iters = K / 512
     R4_S_MOV_B32         15, R_IMM(0)
     R4_S_MOV_B32_LIT     16, 544                    ; 16 * 34 bytes per iter for W_q8_0
@@ -86,7 +86,7 @@ times (256 - 64) db 0
 
 .blk_loop:
     R4_GLOBAL_LOAD_U16   14, 12, 6, 0               ; v14 = dw
-    R4_GLOBAL_LOAD_B128  16, 13, 6, 0               ; v[16:19] = qw (16 x i8!)
+    R4_GLOBAL_LOAD_B128  16, 13, 6, 0               ; v[16:19] = qw (16 x i8)
     R4_GLOBAL_LOAD_B32   7, 10, 8, 0                ; dx0
     R4_GLOBAL_LOAD_B128  20, 11, 8, 0               ; qx0
     R4_GLOBAL_LOAD_B32   8, 10, 18, 0               ; dx1

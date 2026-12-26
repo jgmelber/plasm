@@ -189,7 +189,7 @@ def run_verify(mode="run"):
         }
 
     def prefill_256(mode, s, c_gn=None, c_kv=None):
-        # Populate 256 x 8 = 2048 ring entries (pos 0..2047) so decode wraps past 2048 with real context!
+        # Populate 256 x 8 = 2048 ring entries (pos 0..2047) so decode wraps past 2048 with real context
         for p in range(256):
             tb = taps_f32_pool[p & 15]
             pos0 = p * 8
@@ -579,7 +579,7 @@ def run_verify(mode="run"):
             pos = ring_end
         return s
 
-    # Job 1: Run A vs Run B (v3 determinism, 2 x 766 = 1,532 dispatches) + split input (1,082 dispatches) = 2,647 launches!
+    # Job 1: Run A vs Run B (v3 determinism, 2 x 766 = 1,532 dispatches) + split input (1,082 dispatches) = 2,647 launches
     sA = run_v3(30)
     sB = run_v3(30)
     split_state = run_v3(30, split=True)

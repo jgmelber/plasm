@@ -61,7 +61,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     1, R_IMM(2), 30            ; lane * 4
     C4_S_WAITCNT_LGKMCNT 0
 %ifdef FP8X
-    ; 2-WG FP8X mode: WG 1 (tgid != 0) runs x -> xq_out quantization in parallel with WG 0!
+    ; 2-WG FP8X mode: WG 1 (tgid != 0) runs x -> xq_out quantization in parallel with WG 0
     C4_S_CMP_LG_U32      2, R_IMM(0)
     C4_S_CBRANCH_SCC1    .fp8x_wg1
 %endif
@@ -211,7 +211,7 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 %ifdef FP8X
 .fp8x_wg1:
-    ; WG 1 (4 waves = 4 tokens): load x[tok] -> quantize FP8 -> store xq_out (parallel with WG 0!)
+    ; WG 1 (4 waves = 4 tokens): load x[tok] -> quantize FP8 -> store xq_out (parallel with WG 0)
     C4_S_OR_B32          60, 62, 63
     C4_S_CMP_EQ_U32      60, R_IMM(0)
     C4_S_CBRANCH_SCC1    .done

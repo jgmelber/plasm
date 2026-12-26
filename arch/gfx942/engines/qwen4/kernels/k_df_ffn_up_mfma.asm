@@ -1,18 +1,18 @@
 ; ============================================================================
 ; qwen4/kernels/k_df_ffn_up_mfma.asm - CDNA4 (gfx950) Single-Dispatch Fused
 ; DFlash2 Pre-FFN: DYN (512x2048) + 0-Barrier CONV0 + 8-Wave Coalesced INT8
-; MFMA GATE_UP (12288x2048) + SWIGLU -> Q8_1 (DF_ST_MQ)!
+; MFMA GATE_UP (12288x2048) + SWIGLU -> Q8_1 (DF_ST_MQ)
 ;
 ; Architecture:
 ;   - Stage 1 (WGs 0..127, waves 0..3): 0-barrier DYN + CONV0 -> XINQ (SC1) + DYN
 ;   - 1x 6-group SC1 Grid Barrier (192 WGs = 6 groups of 32), overlapped with
-;     W_g0 + W_g1 prefetch on waves 1..7!
+;     W_g0 + W_g1 prefetch on waves 1..7
 ;   - Stage 2 (ALL 192 WGs, 8 waves/WG, 36 KiB wave-local LDS):
 ;     * Each WG owns 32 (gate, up) pairs = 4 tiles of 16 rows (g0, g1, u0, u1).
-;     * Each wave owns 1 chunk of 256 K (0 K-loop!).
+;     * Each wave owns 1 chunk of 256 K (0 K-loop).
 ;     * XINQ (8 blocks, CPOL_SC1) is loaded ONCE into VGPRs and bpermuted ONCE
-;       into V_DX0/V_DX1, then reused across ALL 4 tiles (g0, g1, u0, u1)!
-;     * 8-wave LDS reduction -> Waves 0..3 run SwiGLU + WAVE64_QUANT_Q8_1 -> mq_out!
+;       into V_DX0/V_DX1, then reused across ALL 4 tiles (g0, g1, u0, u1)
+;     * 8-wave LDS reduction -> Waves 0..3 run SwiGLU + WAVE64_QUANT_Q8_1 -> mq_out
 ;
 ; Kernarg (72 B, identical to k_df_pre_attn_fused.asm):
 ;   +0x00 u64 mq_out       Q8_1 [8][192]  output (DF_ST_MQ)
@@ -85,7 +85,7 @@ times (256 - 64) db 0
 %define V_DX1   136                     ; 136..151: bpermuted X d for blocks 4..7
 %define V_T     152                     ; 152..155: 4 temps
 
-%macro ISSUE_W16 3                      ; v_main (even), v_tail, s_ptr (CPOL=0!)
+%macro ISSUE_W16 3                      ; v_main (even), v_tail, s_ptr (CPOL=0)
     C4_GLOBAL_LOAD_DWORDX4 (%1) + 0,  V_WM, %3, 0, 0
     C4_S_ADD_U32           38, %3, 30
     C4_S_ADDC_U32          39, (%3) + 1, R_IMM(0)
@@ -107,7 +107,7 @@ times (256 - 64) db 0
     C4_DS_WRITE_B32      V_LW_T, %2,        0
 %endmacro
 
-; Compute 4 blocks (half of 256-K chunk) using ALREADY-LOADED V_XQ and V_DX!
+; Compute 4 blocks (half of 256-K chunk) using ALREADY-LOADED V_XQ and V_DX
 ; %1 = V_ACC_base, %2 = lds_off (0 or 136), %3 = xq_base (V_XQ or V_XQ+8), %4 = dx_base (V_DX0 or V_DX1)
 %macro RUN_4BLK_CACHED 4
     C4_DS_READ_B32       V_DW + 0, V_LR,  (%2) + 0
@@ -173,7 +173,7 @@ times (256 - 64) db 0
     DF_DYN_CONV0_STAGE   1
 
 ; ============================================================================
-; STAGE 2 SETUP + W_g0/W_g1 PREFETCH OVERLAPPED WITH 6-GROUP SC1 BARRIER!
+; STAGE 2 SETUP + W_g0/W_g1 PREFETCH OVERLAPPED WITH 6-GROUP SC1 BARRIER
 ; ============================================================================
     C4_S_LOAD_DWORDX2    4,  0, 0x00                ; s[4:5] = mq_out
     C4_S_LOAD_DWORDX2    6,  0, 0x30                ; s[6:7] = W_gu
@@ -249,11 +249,11 @@ times (256 - 64) db 0
     C4_S_ADD_U32         40, 36, 26
     C4_S_ADDC_U32        41, 37, R_IMM(0)
 
-    ; Ensure all Stage 1 XINQ stores are globally visible BEFORE barrier!
+    ; Ensure all Stage 1 XINQ stores are globally visible BEFORE barrier
     C4_S_WAITCNT_VMCNT   0
     C4_S_BARRIER
 
-    ; Waves 1..7 prefetch W_g0 + W_g1 while wave 0 runs the 6-group SC1 barrier!
+    ; Waves 1..7 prefetch W_g0 + W_g1 while wave 0 runs the 6-group SC1 barrier
     C4_S_CMP_EQ_U32      18, R_IMM(0)
     C4_S_CBRANCH_SCC1    .bar_w0
     ISSUE_W16            V_W0, V_W0T, 32
@@ -306,9 +306,9 @@ times (256 - 64) db 0
     C4_S_BARRIER
 
 ; ============================================================================
-; STAGE 2: 8-WAVE COALESCED MFMA GATE_UP (4 TILES, X LOADED ONCE!) + SWIGLU
+; STAGE 2: 8-WAVE COALESCED MFMA GATE_UP (4 TILES, X LOADED ONCE) + SWIGLU
 ; ============================================================================
-    ; Load ALL 8 blocks of XINQ ONCE (masked r < 8, L1-cached after BUFFER_INV_L1)!
+    ; Load ALL 8 blocks of XINQ ONCE (masked r < 8, L1-cached after BUFFER_INV_L1)
     C4_S_AND_SAVEEXEC_B64 46, 52
 %assign _b 0
 %rep 8
@@ -325,10 +325,10 @@ times (256 - 64) db 0
 %assign _a _a + 1
 %endrep
 
-    ; Wait for W_g0 + W_g1 + XINQ!
+    ; Wait for W_g0 + W_g1 + XINQ
     C4_S_WAITCNT_VMCNT   0
 
-    ; Bpermute ALL 8 blocks of V_XDR ONCE -> V_DX0 (0..3), V_DX1 (4..7)!
+    ; Bpermute ALL 8 blocks of V_XDR ONCE -> V_DX0 (0..3), V_DX1 (4..7)
 %assign _b 0
 %rep 4
     C4_DS_BPERMUTE_B32   V_DX0 + 4 * _b + 0, V_BP0, V_XDR + _b
@@ -346,37 +346,37 @@ times (256 - 64) db 0
 %assign _b _b + 1
 %endrep
 
-    ; Tile 0: g0 -> LDS, IMMEDIATELY prefetch u0 into V_W0!
+    ; Tile 0: g0 -> LDS, IMMEDIATELY prefetch u0 into V_W0
     STORE_W16_LDS        V_W0, V_W0T
     ISSUE_W16            V_W0, V_W0T, 36
     C4_S_WAITCNT_LGKMCNT 0
     RUN_4BLK_CACHED      V_ACC + 0, 0,   V_XQ + 0, V_DX0
     RUN_4BLK_CACHED      V_ACC + 0, 136, V_XQ + 8, V_DX1
 
-    ; Tile 1: g1 -> LDS, IMMEDIATELY prefetch u1 into V_W1!
+    ; Tile 1: g1 -> LDS, IMMEDIATELY prefetch u1 into V_W1
     STORE_W16_LDS        V_W1, V_W1T
     ISSUE_W16            V_W1, V_W1T, 40
     C4_S_WAITCNT_LGKMCNT 0
     RUN_4BLK_CACHED      V_ACC + 4, 0,   V_XQ + 0, V_DX0
     RUN_4BLK_CACHED      V_ACC + 4, 136, V_XQ + 8, V_DX1
 
-    ; Wait for u0 + u1!
+    ; Wait for u0 + u1
     C4_S_WAITCNT_VMCNT   0
 
-    ; Tile 2: u0 -> LDS -> compute!
+    ; Tile 2: u0 -> LDS -> compute
     STORE_W16_LDS        V_W0, V_W0T
     C4_S_WAITCNT_LGKMCNT 0
     RUN_4BLK_CACHED      V_ACC + 8, 0,   V_XQ + 0, V_DX0
     RUN_4BLK_CACHED      V_ACC + 8, 136, V_XQ + 8, V_DX1
 
-    ; Tile 3: u1 -> LDS -> compute!
+    ; Tile 3: u1 -> LDS -> compute
     STORE_W16_LDS        V_W1, V_W1T
     C4_S_WAITCNT_LGKMCNT 0
     RUN_4BLK_CACHED      V_ACC + 12, 0,   V_XQ + 0, V_DX0
     RUN_4BLK_CACHED      V_ACC + 12, 136, V_XQ + 8, V_DX1
 
     ; ---- 8-Wave LDS Reduction -> Waves 0..3 SwiGLU + WAVE64_QUANT_Q8_1 ----
-    ; LDS[wave*2048 + mat*1024 + tok*128 + row32*4] (16,384 B <= 36,864 B!)
+    ; LDS[wave*2048 + mat*1024 + tok*128 + row32*4] (16,384 B <= 36,864 B)
     C4_S_BARRIER
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 44, R_VSRC(V_LANE), R_IMM(32)
     C4_S_LSHL_B32        46, 18, R_IMM(11)          ; wave * 2048
@@ -396,7 +396,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; Waves 0..3 reduce 2 tokens each -> SwiGLU -> WAVE64_QUANT_Q8_1 -> mq_out!
+    ; Waves 0..3 reduce 2 tokens each -> SwiGLU -> WAVE64_QUANT_Q8_1 -> mq_out
     C4_S_CMP_LT_U32      18, R_IMM(4)
     C4_S_CBRANCH_SCC0    .done
     C4_V_LSHRREV_B32     V_T + 0, R_IMM(5), V_LANE  ; half (0 or 1)
@@ -406,7 +406,7 @@ times (256 - 64) db 0
     C4_V_LSHLREV_B32     V_T + 2, R_IMM(7), V_T + 0 ; tok * 128
     C4_V_LSHL_ADD_U32    V_T + 2, R_VSRC(V_T + 1), R_IMM(2), R_VSRC(V_T + 2)
 
-    ; Read all 8 waves' partials (unrolled, 16 ds_reads -> 1 lgkmcnt(0)!)
+    ; Read all 8 waves' partials (unrolled, 16 ds_reads -> 1 lgkmcnt(0))
 %assign _w 0
 %rep 8
     C4_DS_READ_B32       V_D + _w,     V_T + 2, (_w * 2048 + 0)

@@ -3,7 +3,7 @@
 ; Zero-Barrier 8-GPU 2-Level DPX+XGMI WG-Parity Split-Half Lamport AllReduce
 ; Target: 8x gfx1250, Wave32, 4 Dual-Die Packages: {0,1},{2,3},{4,5},{6,7}
 ;
-; Protocol (3-slot Lamport inbox ring per GPU, ZERO k_xgmi_barrier_8gpu!):
+; Protocol (3-slot Lamport inbox ring per GPU, zero k_xgmi_barrier_8gpu):
 ; Each GPU r = 0..7 owns a 3-slot inbox ring of size 3 * 8 * (N * 2) bytes
 ; in XGMI P2P VRAM (kfd_mgpu_alloc_vram_p2p), pre-initialized to SENT2 =
 ; 0x80008000 (two BF16 -0.0 sentinels per dword).
@@ -14,7 +14,7 @@
 ; - twin = my_rank ^ 1
 ; - OWNER WG ((tgid & 1) == (my_rank & 1)): owns inter-package XGMI for tgid
 ; - NON-OWNER WG ((tgid & 1) != (my_rank & 1)): delegates inter-package XGMI to twin
-; Uniform scalar branch on (tgid ^ my_rank) & 1 -> ZERO wave divergence!
+; Uniform scalar branch on (tgid ^ my_rank) & 1 -> zero wave divergence
 ;
 ; NON-OWNER WG:
 ; Step 1 (DPX Push): Pack local 8x F32 -> sanitized BF16 (16B) and push to
@@ -22,7 +22,7 @@
 ; Step 3 (DPX Recv): Spin-wait on inbox[my_rank] at slot = my_rank (written by
 ; twin in Step 3), unpack 8x F32 -> out_f32, clear 1 slot
 ; (clr_slot[my_rank]), wait storecnt 0.
-; -> ZERO inter-package XGMI traffic!
+; -> zero inter-package XGMI traffic
 ;
 ; OWNER WG:
 ; Step 1 (DPX Reduce): Load local 8x F32, spin-wait on inbox[my_rank] at slot = twin
@@ -41,8 +41,8 @@
 ; Traffic & Disjointness Proof:
 ; - Inter-package XGMI: Only half the WGs send, and only to 3 peers instead of 6
 ; -> 0.5 * (3/6) = 1/4 .
-; - Clear traffic: (4 + 1) / 2 = 2.5 slots/WG vs 8 -> less clear traffic!
-; - Slot-disjointness: For any (tgid, r), non-owner inbox[r] receives ONLY from twin
+; - Clear traffic: (4 + 1) / 2 = 2.5 slots/WG vs 8 -> less clear traffic
+; - Slot-disjointness: For any (tgid, r), non-owner inbox[r] receives only from twin
 ; at slot r; owner inbox[r] receives from {twin, p1, p2, p3} at their own distinct
 ; slot indices {twin, p1, p2, p3}. All writers are 100% pairwise disjoint.
 ;
@@ -98,7 +98,7 @@ bits 64
     R4_S_LOAD_B64        %1, %3, 0
 %endmacro
 
-; Non-destructive RNE 2x F32 (vlo, vhi) -> sanitized BF16 packed in vdst (preserves vlo, vhi!).
+; Non-destructive RNE 2x F32 (vlo, vhi) -> sanitized BF16 packed in vdst (preserves vlo, vhi).
 ; Requires vdst != vlo and vdst != vhi.
 ; Args: vdst, vlo, vhi, vtmp0, vtmp1, s_bias(0x7FFF), s_himask(0xFFFF0000), s_losent(0x8000), s_hisent(0x80000000)
 %macro G1250_PACK_2F32_TO_BF16_ND 9
@@ -254,7 +254,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .owner_wg
 
     ; ========================================================================
-    ; NON-OWNER WG: DPX-only (1 push to twin, 1 recv from twin, 1 clear!)
+    ; NON-OWNER WG: DPX-only (1 push to twin, 1 recv from twin, 1 clear)
     ; ========================================================================
     R4_S_WAIT_LOADCNT    0
     R4_S_WAIT_KMCNT      0

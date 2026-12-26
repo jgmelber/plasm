@@ -187,10 +187,10 @@ def build_corr10(out_dir: Path):
             # Capture the committed conv_hist window [0..2] (before this step's 4 inputs)
             enqueue_copy(cap[s]["conv"], d_out + D_OFF_CONV, 0x18000)
 
-    # Also run old eager 4-checkpoint k_gdn_conv_delta_b4_f32 (picking checkpoint nc-1 from prev step!)
+    # Also run old eager 4-checkpoint k_gdn_conv_delta_b4_f32 (picking checkpoint nc-1 from prev step)
     def run_old_seq(cap):
         ctr = j.buf(np.zeros(1280, np.uint8))
-        # Each slot holds S (0x200000) + conv (0x18000) at +0x200000 -> conv_out_delta = +0x200000!
+        # Each slot holds S (0x200000) + conv (0x18000) at +0x200000 -> conv_out_delta = +0x200000
         SLOT_STR = 0x220000
         slots = [j.scratch(SLOT_STR) for _ in range(5)]  # 0..3 = outputs, 4 = current S_in/conv_in
         enqueue_copy(slots[4], img_S0, 0x200000)
@@ -265,7 +265,7 @@ def check_corr10(out_dir: Path):
         # 2. Bit-exact BF16OUT vs RNE(F32OUT) (0 ULP)
         bf_vs_f32_mism = int(np.count_nonzero(y_sc0 != f32_to_bf16_rne(y_f32)))
         f32_S_mism = int(np.count_nonzero(S_sc0 != S_f32))
-        # 3. F32OUT vs old_b4_f32 baseline (MFMA vs scalar FMA order -> ~1e-6!)
+        # 3. F32OUT vs old_b4_f32 baseline (MFMA vs scalar FMA order -> ~1e-6)
         ym_old = float(np.max(np.abs(y_f32 - y_old)))
         Sm_old = float(np.max(np.abs(S_f32.view(F32) - S_old.view(F32))))
         cm_old = int(np.count_nonzero(c_sc0 != c_old))
@@ -319,13 +319,13 @@ def build_bench(out_dir: Path):
     ssm_a = j.scratch(4096)
     ssm_norm = j.scratch(4096)
 
-    # 140 cold slots * 2 MiB = 280 MiB > 256 MiB MALL!
+    # 140 cold slots * 2 MiB = 280 MiB > 256 MiB MALL
     N_COLD = 140
     lazy_s = j.scratch(N_COLD * 0x200000)
     lazy_d0 = j.scratch(N_COLD * D_BUF_STRIDE)
     lazy_d1 = j.scratch(N_COLD * D_BUF_STRIDE)
     lazy_cw = j.scratch(N_COLD * 8192 * 16)
-    # For old eager 4-checkpoint baseline: 4x 30 layers = 120 slots (240 MiB) + 30 S_in = 300 MiB > MALL!
+    # For old eager 4-checkpoint baseline: 4x 30 layers = 120 slots (240 MiB) + 30 S_in = 300 MiB > MALL
     old_sout = j.scratch(120 * 0x200000)
     old_conv = j.scratch(30 * 0x18000)
     nc_bufs = {nc: j.buf(np.array([nc], dtype=np.uint32)) for nc in (0, 1, 2, 3, 4)}

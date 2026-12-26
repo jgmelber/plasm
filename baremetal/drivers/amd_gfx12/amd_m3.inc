@@ -473,7 +473,7 @@ amd_m3_emit_token:
 
 ; ============================================================================
 ; amd_m3_bake_pm4_stream() - Pre-bakes single-kick PM4 stream into amd_m3_pm4_buf
-; Elides CS_PARTIAL_FLUSH + ACQUIRE_MEM on independent dispatches (M3_FLAG_NO_PRE_SYNC)!
+; Elides CS_PARTIAL_FLUSH + ACQUIRE_MEM on independent dispatches (M3_FLAG_NO_PRE_SYNC)
 ; ============================================================================
 amd_m3_bake_pm4_stream:
     push rbx
@@ -627,7 +627,7 @@ amd_m3_bake_pm4_stream:
 
 ; ============================================================================
 ; amd_m3_forward(edi=token_id, esi=pos, edx=compute_logits) -> eax=next_tok (-1 err)
-; Single rep movsd + 1 doorbell kick + 1 trailing RELEASE_MEM fence!
+; Single rep movsd + 1 doorbell kick + 1 trailing RELEASE_MEM fence
 ; ============================================================================
 amd_m3_forward:
     push rbx
@@ -640,7 +640,7 @@ amd_m3_forward:
     cmp rax,[m3_vocab_size]
     jae .err
 
-    ; Select pre-baked PM4 stream length BEFORE amd_hdp_flush clobbers edx!
+    ; Select pre-baked PM4 stream length BEFORE amd_hdp_flush clobbers edx
     mov r13d,[amd_m3_pm4_pref_dw]
     test edx,edx
     jz .got_dw
@@ -653,7 +653,7 @@ amd_m3_forward:
     mov dword [r12+8],0
     call amd_hdp_flush
 
-    ; Copy entire pre-baked PM4 stream into 128 KiB ring in ONE rep movsd!
+    ; Copy entire pre-baked PM4 stream into 128 KiB ring in ONE rep movsd
     lea rsi,[amd_m3_pm4_buf]
     mov ecx,r13d
     call amd_m2_ring_append
@@ -662,7 +662,7 @@ amd_m3_forward:
     test eax,eax
     jnz .err
 
-    ; Single doorbell kick + single trailing RELEASE_MEM fence wait!
+    ; Single doorbell kick + single trailing RELEASE_MEM fence wait
     mov edi,15000
     call amd_m2_fence_kick_wait
     test eax,eax
@@ -680,7 +680,7 @@ amd_m3_forward:
 
 ; ============================================================================
 ; amd_m3_init() - Parse MODEL.DAT, Upload 604 MiB Weights/Kernels/RoPE to VRAM,
-;                 Bake 452 RDNA4 Dispatch Descriptors & Kernargs!
+;                 Bake 452 RDNA4 Dispatch Descriptors & Kernargs
 ; ============================================================================
 amd_m3_init:
     push rbx
@@ -795,7 +795,7 @@ amd_m3_init:
     add rax,256
     mov [amd_m3_ka_base_cpu],rax
 
-    ; 2. Model Weights (~604 MiB): copy directly from MODEL.DAT -> BAR0 WC VRAM!
+    ; 2. Model Weights (~604 MiB): copy directly from MODEL.DAT -> BAR0 WC VRAM
     say k_m3a_upload
     mov r12,[r15+M3_HDR_OFF_EMB]
     mov r13,r14
@@ -1076,7 +1076,7 @@ amd_m3_init:
     mov [rax+28],ecx
     inc qword [rsp+8]
 
-    ; (2) Q proj: va_q = w_q @ va_xb (4 rows/wave!)
+    ; (2) Q proj: va_q = w_q @ va_xb (4 rows/wave)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_q_dim]
@@ -1100,7 +1100,7 @@ amd_m3_init:
     mov dword [rax+36],0
     inc qword [rsp+8]
 
-    ; (3) K proj: va_k = w_k @ va_xb (parallel with Q -> NO_PRE_SYNC!)
+    ; (3) K proj: va_k = w_k @ va_xb (parallel with Q -> NO_PRE_SYNC)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_kv_dim]
@@ -1125,7 +1125,7 @@ amd_m3_init:
     mov dword [rax+36],0
     inc qword [rsp+8]
 
-    ; (4) V proj: va_v = w_v @ va_xb (parallel with Q/K -> NO_PRE_SYNC!)
+    ; (4) V proj: va_v = w_v @ va_xb (parallel with Q/K -> NO_PRE_SYNC)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_kv_dim]
@@ -1169,7 +1169,7 @@ amd_m3_init:
     mov [rax+28],ecx
     inc qword [rsp+8]
 
-    ; (6) K-norm: per-head rmsnorm on va_k (parallel with Q-norm -> NO_PRE_SYNC!)
+    ; (6) K-norm: per-head rmsnorm on va_k (parallel with Q-norm -> NO_PRE_SYNC)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_rmsnorm]
     mov edx,[m3_n_kv_heads]
@@ -1213,7 +1213,7 @@ amd_m3_init:
     mov dword [rax+48],0
     inc qword [rsp+8]
 
-    ; (8) K RoPE -> K-cache at pos (parallel with Q RoPE -> NO_PRE_SYNC!)
+    ; (8) K RoPE -> K-cache at pos (parallel with Q RoPE -> NO_PRE_SYNC)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_rope_tbl]
     mov edx,[m3_n_kv_heads]
@@ -1239,7 +1239,7 @@ amd_m3_init:
     mov dword [rax+48],1
     inc qword [rsp+8]
 
-    ; (9) Copy V -> V-cache at pos (parallel with Q/K RoPE -> NO_PRE_SYNC!)
+    ; (9) Copy V -> V-cache at pos (parallel with Q/K RoPE -> NO_PRE_SYNC)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_copy_v]
     mov edx,[m3_kv_dim]
@@ -1286,7 +1286,7 @@ amd_m3_init:
     mov [rax+52],ecx
     inc qword [rsp+8]
 
-    ; (11) O proj + residual: va_x += w_o @ va_att_out (4 rows/wave!)
+    ; (11) O proj + residual: va_x += w_o @ va_att_out (4 rows/wave)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_dim]
@@ -1330,7 +1330,7 @@ amd_m3_init:
     mov [rax+28],ecx
     inc qword [rsp+8]
 
-    ; (13) Gate proj: va_gate = w_gate @ va_xb (4 rows/wave!)
+    ; (13) Gate proj: va_gate = w_gate @ va_xb (4 rows/wave)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_hidden_dim]
@@ -1354,7 +1354,7 @@ amd_m3_init:
     mov dword [rax+36],0
     inc qword [rsp+8]
 
-    ; (14) Up proj: va_up = w_up @ va_xb (parallel with Gate -> NO_PRE_SYNC!)
+    ; (14) Up proj: va_up = w_up @ va_xb (parallel with Gate -> NO_PRE_SYNC)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_hidden_dim]
@@ -1398,7 +1398,7 @@ amd_m3_init:
     mov [rax+24],ecx
     inc qword [rsp+8]
 
-    ; (16) Down proj + residual: va_x += w_down @ va_gate (4 rows/wave!)
+    ; (16) Down proj + residual: va_x += w_down @ va_gate (4 rows/wave)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_dim]
@@ -1427,7 +1427,7 @@ amd_m3_init:
 
 .lay_done:
     mov eax,[rsp+8]
-    mov [amd_m3_num_pref],eax           ; 449 dispatches (prefill!)
+    mov [amd_m3_num_pref],eax           ; 449 dispatches (prefill)
 
     ; Tail 1: final RMSNorm
     mov rdi,[rsp+8]
@@ -1449,7 +1449,7 @@ amd_m3_init:
     mov [rax+28],ecx
     inc qword [rsp+8]
 
-    ; Tail 2: tied LM head (vocab_size x dim, 4 rows/wave -> 37,984 workgroups!)
+    ; Tail 2: tied LM head (vocab_size x dim, 4 rows/wave -> 37,984 workgroups)
     mov rdi,[rsp+8]
     lea rsi,[r4_k_gemv_q8_asml_4r]
     mov edx,[m3_vocab_size]
@@ -1504,9 +1504,9 @@ amd_m3_init:
     inc qword [rsp+8]
 
     mov eax,[rsp+8]
-    mov [amd_m3_num_dec],eax            ; 453 dispatches (decode!)
+    mov [amd_m3_num_dec],eax            ; 453 dispatches (decode)
 
-    ; Pre-bake single-kick PM4 command stream (eliding 168 redundant barriers!)
+    ; Pre-bake single-kick PM4 command stream (eliding 168 redundant barriers)
     call amd_m3_bake_pm4_stream
 
     call amd_hdp_flush
@@ -1702,7 +1702,7 @@ amd_m3_run_prompt:
     ret
 
 ; ============================================================================
-; amd_m3_run() - Initializes Qwen3-0.6B on Navi 48 & runs 2 benchmark prompts!
+; amd_m3_run() - Initializes Qwen3-0.6B on Navi 48 & runs 2 benchmark prompts
 ; ============================================================================
 amd_m3_run:
     call amd_m3_init

@@ -28,7 +28,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 96, 4096, 48, 0, 0x80
 times (256 - 64) db 0
 
-; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead!
+; Decode Quad 0 -> v24 and extract Quad 1 states (v29,v28,v30,v31). After this, v_w0 & v_w1 are dead
 ; Uses: s24 = 0x00DCD12D, s40 = 515, s44 = 0x00000400, s45 = 0x05040100, s49 = 0xFFFF
 %macro DECODE_K4_HEAD 2             ; v_w0, v_w1
     R4_V_ALIGNBIT_B32    28, R_VSRC(%1), R_VSRC(%2), R_IMM(12)
@@ -195,7 +195,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     22, 4096                   ; k_stride_bytes = 32 * 128
     R4_S_MOV_B32_LIT     28, 256                    ; suh kb step
     R4_S_MOV_B32_LIT     29, 512                    ; x_f32 kb step
-    R4_S_MOV_B32_LIT     40, 515                    ; 3 + (128 << 2) -> direct i8 in low byte!
+    R4_S_MOV_B32_LIT     40, 515                    ; 3 + (128 << 2) -> direct i8 in low byte
     R4_S_MOV_B32_LIT     41, 0x7FFFFFFF             ; abs mask
     R4_S_MOV_B32_LIT     42, 0x42FDFF7D             ; 126.999f
     R4_S_MOV_B32_LIT     43, 0x2B8CBCCC             ; 1e-12f
@@ -464,7 +464,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  29, 21, 40
     R4_DS_LOAD_B128      24, 29, 0
 
-    ; Prefetch svh_fp16 BEFORE FWHT128 so global load overlaps with FWHT!
+    ; Prefetch svh_fp16 BEFORE FWHT128 so global load overlaps with FWHT
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC0    .ld_up_svh
     R4_S_LOAD_B64        4, 0, 32

@@ -1,10 +1,10 @@
 ; ============================================================================
 ; qwen4/kernels/k_delta128_b4.asm - RDNA4 (gfx1201) VGPR-Resident 4-Token GDN
 ;
-; Keeps each thread j's ENTIRE 128-float column S[0..127, j] in VGPRs v32..v159!
-;   - Loads S_in ONCE from VRAM (60 MiB total — ZERO Pass A/B VRAM reloads!)
+; Keeps each thread j's ENTIRE 128-float column S[0..127, j] in VGPRs v32..v159
+;   - Loads S_in ONCE from VRAM (60 MiB total — zero Pass A/B VRAM reloads)
 ;   - Runs all 4 tokens purely in VGPRs + LDS, storing S_out[t] once per token
-;     for 0.000ms O(1) checkpoint rollback (cuts S traffic 720 MiB -> 300 MiB!).
+;     for 0.000ms O(1) checkpoint rollback (cuts S traffic 720 MiB -> 300 MiB).
 ;
 ; Kernarg (96B):
 ;   +0x00: u64 gdn_out_q8_base (stride 5120B per token)
@@ -15,10 +15,10 @@
 ;   +0x28: u64 dt_bias         (float[32])
 ;   +0x30: u64 ssm_a           (float[32])
 ;   +0x38: u64 ssm_norm        (float[128])
-;   +0x40: u64 S_out[0]        (post-t0 state!)
-;   +0x48: u64 S_out[1]        (post-t1 state!)
-;   +0x50: u64 S_out[2]        (post-t2 state!)
-;   +0x58: u64 S_out[3]        (post-t3 state!)
+;   +0x40: u64 S_out[0]        (post-t0 state)
+;   +0x48: u64 S_out[1]        (post-t1 state)
+;   +0x50: u64 S_out[2]        (post-t2 state)
+;   +0x58: u64 S_out[3]        (post-t3 state)
 ; Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = 2048
 ; ============================================================================
 bits 64
@@ -97,7 +97,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        50, 22, R_IMM(9)
     R4_S_WAIT_KMCNT      0
 
-    ; Load ssm_norm[j] -> v28 AND load ENTIRE column S_in[0..127, j] -> v32..v159 ONCE!
+    ; Load ssm_norm[j] -> v28 AND load ENTIRE column S_in[0..127, j] -> v32..v159 ONCE
     R4_GLOBAL_LOAD_B32   28, 20, 18, 0
 %assign _i 0
 %rep 128
@@ -110,7 +110,7 @@ times (256 - 64) db 0
 
 .tok_loop:
     R4_V_LSHLREV_B32_E32 20, R_IMM(2), 0            ; v20 = j * 4
-    R4_V_MOV_B32_E32     9, R_IMM(0)                ; v9  = 0 (LDS base for direct offsets!)
+    R4_V_MOV_B32_E32     9, R_IMM(0)                ; v9  = 0 (LDS base for direct offsets)
 
     ; 1. Load q[hk, j] and k[hk, j]
     R4_S_ADD_CO_U32      24, 6, 50
@@ -168,7 +168,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   7, 20, 24, 0
     R4_S_WAIT_LOADCNT    0
 
-    ; 3. Pass A (100% VGPR + LDS, ZERO VRAM!): S[i] *= g; kv_mem += S[i] * k_norm[i]
+    ; 3. Pass A (100% VGPR + LDS, zero VRAM): S[i] *= g; kv_mem += S[i] * k_norm[i]
     R4_V_MOV_B32_E32     8, R_IMM(0)
 %assign _i 0
 %rep 32
@@ -192,7 +192,7 @@ times (256 - 64) db 0
     R4_V_SUB_F32_E32     8, R_VSRC(7), 8
     R4_V_MUL_F32_E32     8, R_VSRC(8), 6
 
-    ; 4. Pass B (100% VGPR + LDS + 1 store to S_out[t], ZERO VRAM reads!)
+    ; 4. Pass B (100% VGPR + LDS + 1 store to S_out[t], zero VRAM reads)
     R4_V_MOV_B32_E32     12, R_IMM(0)
 %assign _i 0
 %rep 32
@@ -224,7 +224,7 @@ times (256 - 64) db 0
 %assign _i (_i + 1)
 %endrep
 
-    ; 5. RMSNorm(out, ssm_norm) * sigmoid(z[hv, j]) -> fused Q8_1!
+    ; 5. RMSNorm(out, ssm_norm) * sigmoid(z[hv, j]) -> fused Q8_1
     R4_V_MUL_F32_E32     3, R_VSRC(12), 12
     LDS_SUM_128          3, 4
     R4_V_MUL_F32_LIT     4, 0x3C000000, 4

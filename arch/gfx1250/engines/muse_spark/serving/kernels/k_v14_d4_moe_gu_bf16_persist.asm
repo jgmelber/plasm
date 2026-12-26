@@ -13,9 +13,9 @@
 ; Key D4 optimizations over k_prefill_moe_gu_bf16 (4w, N128, K64, 72 KiB LDS):
 ;   1. Active-only persistent grid (PERSIST_WGS=2304 = 9 WGs/CU * 256 CUs,
 ;      grid_x = 2304 * 32 = 73,728 threads vs 278,528 baseline): eliminates
-;      ~75-85% dead-slot WG launches & launch/tail skew!
+;      ~75-85% dead-slot WG launches & launch/tail skew
 ;   2. N_TILE=32 (128 tasks/slot): exact 5.0 WGs/CU at L61 (S=10) and
-;      8.0 WGs/CU at L0 (S=16) -> ZERO wave quantization imbalance!
+;      8.0 WGs/CU at L0 (S=16) -> zero wave quantization imbalance
 ;   3. TILE_K=128 BF16 (256 B/row TDM via 0x07500000, W_LDS_ROW_STRIDE=272 B,
 ;      0 LDS bank conflicts): 2x wider TDM transfers, 2x fewer K-stages (32
 ;      vs 64), 34,816 B LDS/WG (34 KiB <= 64 KiB -> 9 WGs/CU = 2,304 resident).
@@ -56,7 +56,7 @@ bits 64
 %endif
 
 %ifndef PERSIST_WGS
-%define PERSIST_WGS         2304            ; 9 WGs/CU * 256 CUs (18 slots/pass, 100% resident!)
+%define PERSIST_WGS         2304            ; 9 WGs/CU * 256 CUs (18 slots/pass, 100% resident)
 %endif
 
 %define WAVES_PER_WG        1
@@ -69,7 +69,7 @@ bits 64
 
 ; TILE_K = 128 BF16 = 256 B/row, 2 stages, Wg + Wu:
 ; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=256B (enc=5), pad=16B (enc=3)
-; -> W_LDS_ROW_STRIDE = 272 B (0 LDS bank conflicts!)
+; -> W_LDS_ROW_STRIDE = 272 B (0 LDS bank conflicts)
 ; W_STAGE_BYTES = 32 * 272 = 8704 B
 ; STAGE_BYTES   = 2 * 8704 = 17408 B (Wg + Wu)
 ; LDS_TOTAL     = 2 * 17408 = 34816 B (34 KiB)
@@ -90,10 +90,10 @@ bits 64
 %define S_TOK_VALID_MASK    83
 %define S_TOK_SLOT_LO       84
 %define S_TOK_SLOT_HI       85
-%define S_N_ACT             88              ; persistent across .persist_reload!
-%define S_TOK_LO            90              ; persistent across .persist_reload!
-%define S_TOK_HI            91              ; persistent across .persist_reload!
-%define S_HAS_TOK           92              ; persistent across .persist_reload!
+%define S_N_ACT             88              ; persistent across .persist_reload
+%define S_TOK_LO            90              ; persistent across .persist_reload
+%define S_TOK_HI            91              ; persistent across .persist_reload
+%define S_HAS_TOK           92              ; persistent across .persist_reload
 
 ; GFX1250 16-bit global store (VFLAT op=0x19: 0xEE064000)
 %macro G1250_GLOBAL_STORE_B16 4 ; vaddr, vdata, saddr, offset
@@ -259,14 +259,14 @@ bits 64
     R4_DS_LOAD_B128      24, 6, (W_U_OFF + W_SUBTILE_BYTES + 192)
     R4_DS_LOAD_B128      28, 6, (W_U_OFF + W_SUBTILE_BYTES + 208)
 
-    ; After S_WAIT_DSCNT 2, Wg in stage %1 is 100% FREE!
+    ; After S_WAIT_DSCNT 2, Wg in stage %1 is 100% FREE
     R4_S_WAIT_DSCNT      2
 %if (%3) != 0
     ISSUE_TDM_WG         %1
 %endif
     G1250_V_WMMA_F32_16X16X32_BF16 64, 32, 16, 64
 
-    ; After S_WAIT_DSCNT 0, Wu in stage %1 is 100% FREE!
+    ; After S_WAIT_DSCNT 0, Wu in stage %1 is 100% FREE
     R4_S_WAIT_DSCNT      0
 %if (%3) != 0
     ISSUE_TDM_WU         %1
@@ -275,7 +275,7 @@ bits 64
 %endmacro
 
 ; Exact 6-insn SwiGLU + 5-insn RNE F32->BF16 (bit-exact with k_prefill_moe_gu_bf16)
-; Uses v7 and v46 as scratch, s28 = -log2(e), s39 = 0x7FFF. Overwrites gate_vreg with BF16 u16!
+; Uses v7 and v46 as scratch, s28 = -log2(e), s39 = 0x7FFF. Overwrites gate_vreg with BF16 u16
 %macro SWIGLU_RNE_BF16 2 ; gate_vreg, up_vreg
     R4_V_MUL_F32_E32     7,  28, (%1)
     R4_V_EXP_F32_E32     7,  R_VSRC(7)
@@ -351,7 +351,7 @@ _code_start:
     R4_S_MOV_B32_LIT     25, 127
     R4_S_AND_B32         22, 2, 25                  ; s22 = n_tile = task_id & 127
 
-    ; Active-only exit BEFORE reading local_ids[slot] (zero OOB reads even when n_act==0!)
+    ; Active-only exit BEFORE reading local_ids[slot] (zero OOB reads even when n_act==0)
     R4_S_CMP_LT_U32      21, S_N_ACT
     R4_S_CBRANCH_SCC1    .slot_ok
     R4_S_ENDPGM
@@ -366,7 +366,7 @@ _code_start:
 
     ; Load raw_e = local_ids[slot]
     R4_S_LSHL_B32        54, 21, R_IMM(2)
-    R4_S_MOV_B32         55, R_IMM(0)               ; s55 = 0 (kept 0 across prologue u64 adds!)
+    R4_S_MOV_B32         55, R_IMM(0)               ; s55 = 0 (kept 0 across prologue u64 adds)
     G1250_S_ADD_NC_U64   12, 12, 54
     R4_S_LOAD_B32        23, 12, 0                  ; s23 = raw_e
     R4_S_WAIT_KMCNT      0
@@ -402,7 +402,7 @@ _code_start:
     R4_S_BRANCH          .persist_next
 .m_nonzero:
 
-    ; Fire ASYNC w_table load into s[64:71] (+ s[72:79] if M>8) with ZERO wait!
+    ; Fire ASYNC w_table load into s[64:71] (+ s[72:79] if M>8) with zero wait
     R4_S_MOV_B32         S_WTAB_OFF, 19
     R4_S_CMP_EQ_U32      19, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wtab_async_done
@@ -410,7 +410,7 @@ _code_start:
     R4_S_LSHL_B32        54, 54, R_IMM(2)           ; (M - 1) * 4
     R4_S_MUL_I32         54, 54, 21                 ; slot * (M - 1) * 4
     R4_S_ADD_CO_U32      54, 54, 19                 ; w_table_off + slot * (M - 1) * 4
-    G1250_S_ADD_NC_U64   12, 12, 54                 ; s55 == 0!
+    G1250_S_ADD_NC_U64   12, 12, 54                 ; s55 == 0
     R4_S_LOAD_B256       64, 12, 0
     R4_S_CMP_GE_U32      14, R_IMM(9)
     R4_S_CBRANCH_SCC0    .wtab_async_done
@@ -471,7 +471,7 @@ _code_start:
     R4_S_LSHR_B32        23, 16, R_IMM(K_STAGE_SHIFT) ; s23 = n_ktiles = K / 128
     R4_S_CMP_GE_U32      23, R_IMM(2)
     R4_S_CBRANCH_SCC0    .no_hoist_tdm
-    ; HOISTED TDM: Fire Wg0 + Wu0 + Wg1 (tensorcnt=3 == HW cap!) BEFORE out/A/lane setup!
+    ; HOISTED TDM: Fire Wg0 + Wu0 + Wg1 (tensorcnt=3 == HW cap) BEFORE out/A/lane setup
     ISSUE_TDM_STAGE      0
     ISSUE_TDM_WG         1
 .no_hoist_tdm:
@@ -524,7 +524,7 @@ _code_start:
     R4_V_MUL_LO_U32      4, R_VSRC(1), 25
     R4_V_ADD_NC_U32_E32  4, R_VSRC(4), 7            ; v4 = lane_row * 272 + lane_half * 32
 
-    ; Issue 4th TDM (Wu1) if n_ktiles >= 2, overlapped with zeroing 32 F32 accumulators!
+    ; Issue 4th TDM (Wu1) if n_ktiles >= 2, overlapped with zeroing 32 F32 accumulators
     R4_S_CMP_GE_U32      23, R_IMM(2)
     R4_S_CBRANCH_SCC0    .zero_accs_small
     ISSUE_TDM_WU         1                          ; Wu1 -> tensorcnt = 4
@@ -536,7 +536,7 @@ _code_start:
     %endrep
 
     ; ========================================================================
-    ; 2-Stage TDM Async DMA K-Loop (TILE_K=128 BF16, 256 B/row, ZERO barriers)
+    ; 2-Stage TDM Async DMA K-Loop (TILE_K=128 BF16, 256 B/row, zero barriers)
     ; ========================================================================
     R4_S_CMP_EQ_U32      23, R_IMM(0)
     R4_S_CBRANCH_SCC1    .k_done
@@ -550,7 +550,7 @@ _code_start:
     R4_S_BRANCH          .k_done
 
 .k_multi:
-    ; Stages 0 & 1 already in flight (tensorcnt = 4)!
+    ; Stages 0 & 1 already in flight (tensorcnt = 4)
     R4_S_SUB_CO_U32      23, 23, R_IMM(2)
 
 .k_lp2:
@@ -585,7 +585,7 @@ _code_start:
     R4_S_BRANCH          .k_done
 
 .k_tail2_0:
-    ; rem == 0 (production K=4096 -> 32 stages hits this path!)
+    ; rem == 0 (production K=4096 -> 32 stages hits this path)
     PREFETCH_A_KH0
     G1250_S_WAIT_TENSORCNT 3
     CONSUME_TDM_STAGE    0, 2, 0
@@ -595,7 +595,7 @@ _code_start:
 
 .k_done:
     ; ========================================================================
-    ; Epilogue Setup: 4+ VALU ops on non-WMMA v[40:47] clear ALL WMMA hazards!
+    ; Epilogue Setup: 4+ VALU ops on non-WMMA v[40:47] clear ALL WMMA hazards
     ; ========================================================================
     R4_V_LSHLREV_B32_E32 40, R_IMM(3), 2            ; v40 = row0 = 8 * lane_half
     R4_V_ADD_NC_U32_E32  41, 22, 1                  ; v41 = col0 = n_base + lane_row
@@ -647,7 +647,7 @@ _code_start:
     ; ========================================================================
     ; Fast Decode Epilogue (S_VALID_M <= 8 AND n_base + 32 <= N):
     ; Masks EXEC to 0x0000FFFF (lane_half==0 -> row == _i), computes SwiGLU +
-    ; RNE BF16 ONLY for active rows 0..S_VALID_M-1, early-breaks immediately!
+    ; RNE BF16 only for active rows 0..S_VALID_M-1, early-breaks immediately
     ; ========================================================================
     R4_S_CMP_LT_U32      S_VALID_M, R_IMM(9)
     R4_S_CBRANCH_SCC0    .ep_general
@@ -725,7 +725,7 @@ _code_start:
         %rep 8
             R4_V_CMP_GT_U32_E32  S_VALID_M, 42      ; vcc = (S_VALID_M > row)
             R4_S_AND_SAVEEXEC_B32 38, S_VCC_LO
-            R4_S_CBRANCH_EXECZ   .skip_sub_%[_s]    ; monotonic row -> break!
+            R4_S_CBRANCH_EXECZ   .skip_sub_%[_s]    ; monotonic row -> break
             R4_V_LSHRREV_B32_E32 46, R_VSRC(42), 44 ; act_mask >> row
             R4_V_AND_B32_E32     46, R_IMM(1), 46
             R4_V_CMP_NE_U32_E32  R_IMM(0), 46

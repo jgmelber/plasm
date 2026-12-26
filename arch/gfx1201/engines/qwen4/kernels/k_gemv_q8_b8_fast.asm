@@ -1,10 +1,10 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q8_b8_fast.asm - RDNA4 (gfx1201) 2-Wave b128 B=8 Q8_0
-; block_x = 64 (2 Wave32s): 64 lanes x 1 Q8_0 block (32 elems) = 2048 elems/iter!
-;   - ZERO K-loop for K=2048 (ssm_beta_alpha, 30x/step)
-;   - Only 4 iters for K=8192 (HC down_inject, 81x/step -> 4x fewer iters vs k_gemv_q8_b8!)
-;   - Reads W_q8_0 ONCE from GDDR6 for all 8 tokens (double-buffered 2-token streaming!)
-;   - 48 VGPRs (max occupancy!), 64 bytes LDS (1 barrier at end)
+; block_x = 64 (2 Wave32s): 64 lanes x 1 Q8_0 block (32 elems) = 2048 elems/iter
+;   - zero K-loop for K=2048 (ssm_beta_alpha, 30x/step)
+;   - Only 4 iters for K=8192 (HC down_inject, 81x/step -> 4x fewer iters vs k_gemv_q8_b8)
+;   - Reads W_q8_0 ONCE from GDDR6 for all 8 tokens (double-buffered 2-token streaming)
+;   - 48 VGPRs (max occupancy), 64 bytes LDS (1 barrier at end)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b8.asm):
 ;   +0x00: u64 y_base, +0x08: u64 W_q8_0, +0x10: u64 x_q8_1_base
@@ -115,7 +115,7 @@ times (256 - 64) db 0
 
     R4_V_CVT_F32_F16_E32 14, R_VSRC(14)
 
-    ; Double-buffered 2-token streaming over W!
+    ; Double-buffered 2-token streaming over W
     Q8_B128_2W_TOK       1, 24, 26, 30
     R4_GLOBAL_LOAD_B32   24, 10, 20, 0              ; tok 2
     R4_GLOBAL_LOAD_B128  26, 10, 20, 8

@@ -1,13 +1,13 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_gate_q8.asm
-; Continuous-Batching Multi-Slot GQA SDPA (32 Q / 2 KV, HD=128, F16 KV!)
-; + SWA-2048 Ring / Global Full Causal + Sigmoid Output Gate + inline Q8_1!
+; Continuous-Batching Multi-Slot GQA SDPA (32 Q / 2 KV, HD=128, F16 KV)
+; + SWA-2048 Ring / Global Full Causal + Sigmoid Output Gate + inline Q8_1
 ;
-; 1 Wave32 (32 lanes, 0 LDS, 0 barriers!) per (row, h):
+; 1 Wave32 (32 lanes, 0 LDS, 0 barriers) per (row, h):
 ;   - row = tgid >> 5, h = tgid & 31, kvh = h >> 4 (0 or 1)
 ;   - Reads {cur_pos, slot_id} from row_meta[row]
-;   - Loads FP16 K & V from slot_id's KV cache (64B coalesced U16 loads!)
-;   - 100% batch-invariant across parallel requests & prefill chunks!
+;   - Loads FP16 K & V from slot_id's KV cache (64B coalesced U16 loads)
+;   - 100% batch-invariant across parallel requests & prefill chunks
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 out_q8       (Q8_1[B, 128], stride 5120 B)
@@ -60,7 +60,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      22, 6, 19
     R4_S_ADD_CO_CI_U32   23, 7, R_IMM(0)            ; s[22:23] = Gate[row, h]
 
-    ; Offset K_cache, V_cache by slot_id * slot_bytes + kvh * 256 (FP16!)
+    ; Offset K_cache, V_cache by slot_id * slot_bytes + kvh * 256 (FP16)
     R4_S_MUL_I32         19, 21, 15                 ; slot_id * slot_bytes
     R4_S_LSHL_B32        24, 18, R_IMM(8)           ; kvh * 256
     R4_S_ADD_CO_U32      19, 19, 24
@@ -69,7 +69,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      10, 10, 19
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; v1 = lane * 4 (F32 Q/Gate offset), v24 = lane * 2 (F16 KV offset!)
+    ; v1 = lane * 4 (F32 Q/Gate offset), v24 = lane * 2 (F16 KV offset)
     R4_V_LSHLREV_B32_E32 1, R_IMM(2), 0
     R4_V_LSHLREV_B32_E32 24, R_IMM(1), 0
 
@@ -97,7 +97,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     17, R_IMM(0)
     R4_V_MOV_B32_LIT     18, 0xF1000000
     R4_V_MOV_B32_E32     19, R_IMM(0)
-    R4_S_MOV_B32_LIT     25, 4095                   ; SWA 4096-entry ring mask (strict 2048 window!)
+    R4_S_MOV_B32_LIT     25, 4095                   ; SWA 4096-entry ring mask (strict 2048 window)
     R4_S_WAIT_LOADCNT    0
 
 .t_loop:
@@ -107,7 +107,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .no_wrap
     R4_S_AND_B32         26, 26, 25
 .no_wrap:
-    R4_S_LSHL_B32        26, 26, R_IMM(MG_L_KV_SH)  ; cache_slot * 512 (FP16!)
+    R4_S_LSHL_B32        26, 26, R_IMM(MG_L_KV_SH)  ; cache_slot * 512 (FP16)
     R4_S_ADD_CO_U32      28, 8, 26                  ; K_ptr
     R4_S_ADD_CO_CI_U32   29, 9, R_IMM(0)
     R4_S_ADD_CO_U32      30, 10, 26                 ; V_ptr
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_S_CMP_GE_U32      20, 24
     R4_S_CBRANCH_SCC1    .t_loop
 
-    ; Normalize O[0..3], multiply by sigmoid(Gate[0..3]), inline Q8_1 quantize!
+    ; Normalize O[0..3], multiply by sigmoid(Gate[0..3]), inline Q8_1 quantize
     R4_V_RCP_F32_E32     19, R_VSRC(19)
     R4_GLOBAL_LOAD_B32   2, 1, 22, 0
     R4_GLOBAL_LOAD_B32   3, 1, 22, 128

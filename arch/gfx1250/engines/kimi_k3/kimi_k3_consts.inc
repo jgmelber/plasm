@@ -5,7 +5,7 @@
 ;
 ; Verified against HF configs & safetensors headers:
 ; - Target: amd/Kimi-K3-Quark-MXFP4-AttnFP8 (93 layers, 1,523.78 GB, 96 shards)
-;   * hidden_size = 7168, vocab_size = 163840 (TP8: 20480/GPU exact!)
+;   * hidden_size = 7168, vocab_size = 163840 (TP8: 20480/GPU exact)
 ;   * Layer 0: Dense MLP (intermediate_size = 33792, Quark MXFP4)
 ;   * Layers 1..92: Latent MoE (896 experts -> EP8: 112/GPU, top_k = 16,
 ;     routed_expert_hidden_size = 3584, moe_intermediate_size = 3072,

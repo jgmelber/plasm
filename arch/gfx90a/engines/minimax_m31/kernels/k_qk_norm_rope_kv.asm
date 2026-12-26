@@ -1,14 +1,14 @@
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/kernels/k_qk_norm_rope_kv.asm - CDNA2 Wave64 QK-Norm + Partial RoPE + KV
 ;
-; Native Wave64 (64 lanes) per 128-dim head, ZERO LDS:
+; Native Wave64 (64 lanes) per 128-dim head, zero LDS:
 ;   - Lanes  0..31: own rotary pair d0 = lane (0..31), d1 = lane + 32 (32..63)
 ;   - Lanes 32..63: own NoPE pair   d0 = lane + 32 (64..95), d1 = lane + 64 (96..127)
 ;   Formula for every lane l in 0..63:
 ;     d0 = l + (l & 32)  (i.e. 0..31 for l<32, 64..95 for l>=32)
 ;     d1 = d0 + 32       (i.e. 32..63 for l<32, 96..127 for l>=32)
 ;   All 64 lanes participate in GemmaRMSNorm (C4_WAVE64_SUM_F32);
-;   only lanes 0..31 apply NeoX RoPE (theta=10M), lanes 32..63 keep NoPE!
+;   only lanes 0..31 apply NeoX RoPE (theta=10M), lanes 32..63 keep NoPE
 ;
 ; Kernarg (72B, identical to gfx1250):
 ;   +0x00 q_io, +0x08 k_in, +0x10 v_in, +0x18 kc_k, +0x20 kc_v,
@@ -110,7 +110,7 @@ times (256 - 64) db 0
     C4_V_MUL_F32         4, R_VSRC(4), 6
     C4_V_MUL_F32         5, R_VSRC(5), 7
 
-    ; Partial NeoX RoPE on lanes 0..31 ONLY (dims 0..63); lanes 32..63 untouched!
+    ; Partial NeoX RoPE on lanes 0..31 only (dims 0..63); lanes 32..63 untouched
     C4_V_CMP_GT_U32      R_IMM(32), 0               ; vcc = (lane < 32)
     C4_S_AND_SAVEEXEC_B64 26, S_VCC
     C4_S_CBRANCH_EXECZ   .rope_done

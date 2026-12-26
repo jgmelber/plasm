@@ -1,9 +1,9 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_router_fast.asm - RDNA4 (gfx1201) Zero-Barrier MoE Router
 ;
-; 1 Wave32 (32 threads) per token, 0 bytes LDS, ZERO s_barriers!
+; 1 Wave32 (32 threads) per token, 0 bytes LDS, zero s_barriers
 ; Each lane owns 8 experts: lane + k*32 (k = 0..7) in VGPRs v2..v9.
-; Replaces 88-barrier 256-thread LDS tree reduction with 100% VGPR-resident Wave32!
+; Replaces 88-barrier 256-thread LDS tree reduction with 100% VGPR-resident Wave32
 ;
 ; Kernarg (24B, identical to k_moe_router.asm): { u64 topk_ids, u64 topk_w, u64 logits }
 ; Launch: block_x = 32, grid_x = B * 32 (256 for B=8), lds_bytes = 0
@@ -88,7 +88,7 @@ times (256 - 64) db 0
 %assign _k (_k + 1)
 %endrep
 
-    ; 3. Iteratively select top-8 (k = 0..7) in registers (ZERO barriers, ZERO LDS!)
+    ; 3. Iteratively select top-8 (k = 0..7) in registers (zero barriers, zero LDS)
     R4_V_MOV_B32_E32     15, R_IMM(0)               ; v15 = w_sum = 0.0f
     R4_V_MOV_B32_E32     17, R_FN1                  ; v17 = -1.0f
     R4_S_MOV_B32         14, R_IMM(0)               ; s14 = k = 0

@@ -245,7 +245,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      38, R_IMM(0)
     R4_S_CBRANCH_SCC0    .delay
 
-    ; Clear own AG inbox slot back to 0x80008000 immediately (overlaps with unpack & norm!)
+    ; Clear own AG inbox slot back to 0x80008000 immediately (overlaps with unpack & norm)
     R4_V_MOV_B32_LIT     56, 0x80008000
     R4_V_MOV_B32_LIT     57, 0x80008000
     R4_V_MOV_B32_LIT     58, 0x80008000
@@ -354,7 +354,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     5, 18, 5
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
-    ; --- Phase 3: pre_ffn_norm (ZC) -> RNE BF16 -> out_bf16 (2x batched B128 loads!) ---
+    ; --- Phase 3: pre_ffn_norm (ZC) -> RNE BF16 -> out_bf16 (2x batched B128 loads) ---
     %assign _b 0
     %rep 2
     R4_GLOBAL_LOAD_B128  48, 2, 14, ((_b * 2 + 0) * 512)

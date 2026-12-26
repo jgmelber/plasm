@@ -100,7 +100,7 @@
 ; L1208-1238 & L2734-2953), verified with ROCm 10.3 clang (ROCm/llvm-project
 ; commit 2792f8ceeb5aa6e188c1ce2b735923b2406a8e59).
 ;
-; ONLY VALU instructions (v_*, including v_nop = 0x7E000000) count as wait
+; only VALU instructions (v_*, including v_nop = 0x7E000000) count as wait
 ; states. SALU, s_nop, SMEM, VMEM, DS, TDM, and barriers count as 0.
 ;   - Category 0 (latency 8): bf16, f16, 16x16x128 fp8/bf8, mixed f8f6f4
 ;       WMMA -> dependent VALU (RAW D0, or WAR/WAW A0/B0/C0/D0): 4

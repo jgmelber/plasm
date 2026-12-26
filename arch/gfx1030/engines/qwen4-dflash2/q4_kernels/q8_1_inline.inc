@@ -7,14 +7,14 @@
 ; WAVE32_QUANT_Q8_1 val_v, gid_v, out_q8_sbase, v_tmp_base, s_tmp_base
 ;   Uses VGPRs: v_tmp_base .. v_tmp_base + 11 (12 temp VGPRs)
 ;   Uses SGPRs: s_tmp_base .. s_tmp_base + 5  (6 temp SGPRs, s_tmp_base even)
-;   Preserves EXEC_LO (restores saved exec at end!).
+;   Preserves EXEC_LO (restores saved exec at end).
 ; ============================================================================
 %macro WAVE32_QUANT_Q8_1 5
     %assign _val  (%1)
     %assign _gid  (%2)
     %assign _sbas (%3)
     %assign _vt   (%4)              ; v[_vt+0 .. _vt+11]
-    %assign _st   (%5)              ; s[_st+0 .. _st+5] (even!)
+    %assign _st   (%5)              ; s[_st+0 .. _st+5] (even)
 
     ; lane = v0 & 31 -> _vt+0; blk_id = readfirstlane(gid >> 5) -> _st+2
     R4_V_AND_B32_E32     (_vt+0), R_IMM(31), 0
@@ -53,7 +53,7 @@
     R4_V_MAX_NUM_F32_E32 (_vt+3), (_st+3), (_vt+3)
     R4_V_CVT_I32_F32_E32 (_vt+5), R_VSRC(_vt+3)
 
-    ; s = d * sum(q_f) -> _vt+6 (4-step DPP + 1 bpermute instead of 5 bpermutes!)
+    ; s = d * sum(q_f) -> _vt+6 (4-step DPP + 1 bpermute instead of 5 bpermutes)
     R4_V_MOV_B32_E32     (_vt+6), R_VSRC(_vt+3)
     R4_V_ADD_F32_DPP     (_vt+6), (_vt+6), (_vt+6), 0x00B1
     R4_V_ADD_F32_DPP     (_vt+6), (_vt+6), (_vt+6), 0x004E

@@ -3,23 +3,23 @@
 ; Rev 3: "256-WG 1-Burst Q+K+V_lo+V_hi Overlapped MFMA-HiLo"
 ;
 ; Major Upgrades over k_gqa_idx_b8_v2.asm (128 WGs, 17.37 us @ sparse):
-;   1. 256 WGs x 512 threads (MAX_NCH = 16, SP_NCH = 16 -> 2,048 waves, ALL 256 CUs!).
+;   1. 256 WGs x 512 threads (MAX_NCH = 16, SP_NCH = 16 -> 2,048 waves, ALL 256 CUs).
 ;   2. XCD-Local WG Mapping (tgid = tk * MAX_NCH + split): all splits of a
-;      (tok, kh) land on the same XCD, localizing Q, mask, KV, and WS!
-;   3. 1-BURST Q + K + V_lo + V_hi (17 loads in ONE SINGLE HBM ROUND-TRIP!!):
+;      (tok, kh) land on the same XCD, localizing Q, mask, KV, and WS
+;   3. 1-BURST Q + K + V_lo + V_hi (17 loads in ONE SINGLE HBM ROUND-TRIP):
 ;        - Wave w issues 1x Q[w] -> V_O[0..3] (cooperative 8-wave Q load -> 16x
-;          fewer Q loads & 16x less cvt_q!), IMMEDIATELY followed by 8x K ->
-;          V_LD0/V_LD1 AND 8x V (V_lo -> V_O[32..47], V_hi -> V_O[48..63])!
+;          fewer Q loads & 16x less cvt_q), IMMEDIATELY followed by 8x K ->
+;          V_LD0/V_LD1 AND 8x V (V_lo -> V_O[32..47], V_hi -> V_O[48..63])
 ;        - Q returns at vmcnt(16) -> cvt_q + L_Q + s_barrier + 8x ds_read_b128
-;          runs 100% hidden behind K+V HBM flight!
-;        - K returns at vmcnt(12)/vmcnt(8) -> 8 QK MFMAs + SOFTMAX16_FIRST!
-;        - V_lo/V_hi are ALREADY IN REGISTERS at vmcnt(4)/vmcnt(0) (ZERO 2nd HBM trip!)
-;          -> RUN_PV4_BATCH_FIRST (srcC = 0 -> ZERO V_O zeroing!)
+;          runs 100% hidden behind K+V HBM flight
+;        - K returns at vmcnt(12)/vmcnt(8) -> 8 QK MFMAs + SOFTMAX16_FIRST
+;        - V_lo/V_hi are ALREADY IN REGISTERS at vmcnt(4)/vmcnt(0) (zero 2nd HBM trip)
+;          -> RUN_PV4_BATCH_FIRST (srcC = 0 -> zero V_O zeroing)
 ;   4. Exchange m/l first and reuse LDS for O.
 ;   5. Zero-False-Sharing Split-K: 256 B-separated atomic counters (tk * 256),
-;      compact WS_ML (1 cache line/head), 1-burst <=16-way CPOL_SC1 merge!
+;      compact WS_ML (1 cache line/head), 1-burst <=16-way CPOL_SC1 merge
 ;
-; Kernarg (72 B — 100% drop-in compatible with k_gqa_idx_b8_v2.asm!):
+; Kernarg (72 B — 100% drop-in compatible with k_gqa_idx_b8_v2.asm):
 ;   +0x00 u64 out       f32 [4][16][256] (half 1 at +h1_off)
 ;   +0x08 u64 Q         f32 [4][16][256] (half 1 at +h1_off)
 ;   +0x10 u64 K_cache   bf16 [pos][2][256] (SHARED)
@@ -83,13 +83,13 @@ bits 64
 
 ; Workspace layout in ws (half 0): 2.06 MiB total (ACT_GQA_WS = 3.03 MiB):
 ;   +0x00000 : 16 u32 atomic counters separated by 256 B (tk * 256, 4 KiB)
-;   +0x01000 : WS_ML [128 q_id][16 splits][2 f32] = 16 KiB (1 cache line/head!)
+;   +0x01000 : WS_ML [128 q_id][16 splits][2 f32] = 16 KiB (1 cache line/head)
 ;   +0x10000 : WS_O  [128 q_id][16 splits][256 f32] = 2.0 MiB
 %define WS_ML       0x1000
 %define WS_O        0x10000
 
 ; ---- VGPR map (172 VGPRs) ----
-%define V_O         0                   ; v0..v63   (16 MFMA tiles x 4 f32; v32..v63 holds pre-issued V!)
+%define V_O         0                   ; v0..v63   (16 MFMA tiles x 4 f32; v32..v63 holds pre-issued V)
 %define V_Q         64                  ; v64..v95  (8 slices x 4 dwords)
 %define V_LD0       96                  ; v96..v111 (4x dwordx4 load buf 0 / PV batch LDS buf)
 %define V_LD1       112                 ; v112..v127(4x dwordx4 load buf 1)
@@ -217,7 +217,7 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32     ((%1) + 3), R_VSRC(V_B1 + 1), (V_B0 + 3)
 %endmacro
 
-; %1 = out_db_base, %2 = lds_db_base, %3 = is_first (1 -> srcC = R_IMM(0), 0 -> accumulate V_O!)
+; %1 = out_db_base, %2 = lds_db_base, %3 = is_first (1 -> srcC = R_IMM(0), 0 -> accumulate V_O)
 %macro RUN_PV4_BATCH 3
     C4_V_AND_B32         V_T0, R_IMM(1), V_LANE
     C4_V_CMP_EQ_U32      R_IMM(1), V_T0
@@ -302,7 +302,7 @@ times (256 - 64) db 0
     C4_S_MOV_B32_LIT     39, L_V_STRIDE             ; 272
     C4_V_MOV_B32         V_NINF, 38
 
-    ; Pre-zero V_AP[0..3] (lanes 32..63 stay 0 forever during compute!)
+    ; Pre-zero V_AP[0..3] (lanes 32..63 stay 0 forever during compute)
     C4_V_MOV_B32         (V_AP + 0), R_IMM(0)
     C4_V_MOV_B32         (V_AP + 1), R_IMM(0)
     C4_V_MOV_B32         (V_AP + 2), R_IMM(0)
@@ -328,7 +328,7 @@ times (256 - 64) db 0
     C4_V_LSHL_ADD_U32    V_LP_RD, R_VSRC(V_N16), R_IMM(5), R_VSRC(V_T0)
     C4_V_ADD_U32         V_LP_RD, 50, V_LP_RD
 
-    ; XCD-LOCAL WG MAPPING: tgid = tk * MAX_NCH + split!
+    ; XCD-LOCAL WG MAPPING: tgid = tk * MAX_NCH + split
     C4_S_AND_B32         18, 2, R_IMM(MAX_NCH - 1)
     C4_S_LSHR_B32        19, 2, R_IMM(LOG2_MAX_NCH)
     C4_S_LSHR_B32        21, 19, R_IMM(3)
@@ -366,7 +366,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        33, 33, R_IMM(0)
     C4_S_LOAD_DWORD      30, 32, 0
 %if SP_NCH == 16 && MAX_NCH == 16
-    ; Overlap first 4 sparse block IDs right behind V load (0 extra round-trips!)
+    ; Overlap first 4 sparse block IDs right behind V load (0 extra round-trips)
     C4_S_LSHL_B32        50, 18, R_IMM(7)           ; split * 128
     C4_S_LSHL_B32        51, 22, R_IMM(4)           ; wave * 16
     C4_S_ADD_U32         50, 50, 51
@@ -377,7 +377,7 @@ times (256 - 64) db 0
 %endif
 .mask_done:
 
-    ; Hide ptr advance, scale*log2(e), and V_M/V_L init behind mask s_load!
+    ; Hide ptr advance, scale*log2(e), and V_M/V_L init behind mask s_load
     C4_S_LSHL_B32        50, 24, R_IMM(14)
     C4_S_LSHL_B32        51, 21, R_IMM(13)
     C4_S_ADD_U32         50, 50, 51
@@ -444,7 +444,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      25, R_IMM(16)
     C4_S_CSELECT_B32     31, R_IMM(4), 31
 
-    ; 1-BURST Q + K + V_lo + V_hi (17 LOADS IN ONE SINGLE HBM ROUND-TRIP!!)
+    ; 1-BURST Q + K + V_lo + V_hi (17 LOADS IN ONE SINGLE HBM ROUND-TRIP)
     C4_V_LSHLREV_B32     V_KA1, R_IMM(4), V_LANE
     C4_S_LSHL_B32        50, 22, R_IMM(10)
     C4_S_ADD_U32         52, 6, 50
@@ -454,9 +454,9 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      30, R_IMM(0)
     C4_S_CBRANCH_SCC1    .pre_dense_kv
 
-    ; Sparse: issue 8x K (-> V_LD0/V_LD1) + 8x V (-> V_O[32..63]) immediately!
+    ; Sparse: issue 8x K (-> V_LD0/V_LD1) + 8x V (-> V_O[32..63]) immediately
 %if SP_NCH == 16 && MAX_NCH == 16
-    ; s[40:43] ALREADY loaded in prologue! rem_quartets = 1 -> 0 after this burst!
+    ; s[40:43] ALREADY loaded in prologue rem_quartets = 1 -> 0 after this burst
     C4_S_MOV_B32         27, R_IMM(0)
     BUILD_SPARSE_KA0
     ISSUE_K16
@@ -519,7 +519,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   0
 
 .cvt_q_coop:
-    ; Convert ONLY 4 floats (1 Q-head/wave), write Q_hi & Q_lo to L_Q!
+    ; Convert only 4 floats (1 Q-head/wave), write Q_hi & Q_lo to L_Q
     C4_V_MUL_F32         (V_O + 0), 15, (V_O + 0)
     C4_V_MUL_F32         (V_O + 1), 15, (V_O + 1)
     C4_V_MUL_F32         (V_O + 2), 15, (V_O + 2)
@@ -548,7 +548,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; All 8 waves read V_Q[0..31] from L_Q in 8x ds_read_b128 (hidden behind K+V HBM flight!)
+    ; All 8 waves read V_Q[0..31] from L_Q in 8x ds_read_b128 (hidden behind K+V HBM flight)
     C4_V_MUL_LO_U32      V_T4, 50, R_VSRC(V_N16)
     C4_V_LSHL_ADD_U32    V_T4, R_VSRC(V_G4), R_IMM(4), R_VSRC(V_T4)
     C4_S_MOV_B32_LIT     51, L_Q_BASE
@@ -560,13 +560,13 @@ times (256 - 64) db 0
 %endrep
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; s45 = 1 (first_iter: V_lo/V_hi are ALREADY in V_O[32..63], srcC = R_IMM(0)!)
+    ; s45 = 1 (first_iter: V_lo/V_hi are ALREADY in V_O[32..63], srcC = R_IMM(0))
     C4_S_MOV_B32         45, R_IMM(1)
     C4_S_CMP_EQ_U32      30, R_IMM(0)
     C4_S_CBRANCH_SCC0    .sparse_first_entry
 
 ; ============================================================================
-; DENSE KEY LOOP (first iter has K+V_lo+V_hi ALREADY in flight!)
+; DENSE KEY LOOP (first iter has K+V_lo+V_hi ALREADY in flight)
 ; ============================================================================
     C4_S_CMP_LT_U32      26, 27
     C4_S_CBRANCH_SCC1    .dense_first_entry
@@ -580,7 +580,7 @@ times (256 - 64) db 0
 
 .dense_first_entry:
     C4_S_MOV_B32         46, R_IMM(1)               ; ret_mode = dense_next
-    RUN_QK16_MFMAS       8                          ; 8 V loads still behind K!
+    RUN_QK16_MFMAS       8                          ; 8 V loads still behind K
     C4_S_ADD_U32         50, 26, R_IMM(16)
     C4_S_CMP_LE_U32      50, 27
     C4_S_CBRANCH_SCC1    .shared_sm_unmasked
@@ -603,11 +603,11 @@ times (256 - 64) db 0
     C4_S_BRANCH          .shared_sm_masked
 
 ; ============================================================================
-; SPARSE KEY LOOP (first iter has K+V_lo+V_hi ALREADY in flight!)
+; SPARSE KEY LOOP (first iter has K+V_lo+V_hi ALREADY in flight)
 ; ============================================================================
 .sparse_first_entry:
     C4_S_MOV_B32         46, R_IMM(0)               ; ret_mode = sparse_next
-    RUN_QK16_MFMAS       8                          ; 8 V loads behind K!
+    RUN_QK16_MFMAS       8                          ; 8 V loads behind K
     C4_S_BRANCH          .shared_sm_unmasked
 
 .sparse_next:
@@ -626,7 +626,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .shared_sm_unmasked
 
 .sparse_tail:
-    ; Sparse tail (0..3 keys at [4*V .. L_tok-1]): ONLY last split, Wave 0!
+    ; Sparse tail (0..3 keys at [4*V .. L_tok-1]): only last split, Wave 0
     C4_S_SUB_U32         50, 25, R_IMM(1)
     C4_S_CMP_EQ_U32      18, 50
     C4_S_CBRANCH_SCC0    .epilogue_combine
@@ -798,7 +798,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      45, R_IMM(1)
     C4_S_CBRANCH_SCC0    .pv_accum
 
-    ; FIRST ITERATION: V_lo in V_O[32..47], V_hi in V_O[48..63] (ALREADY IN FLIGHT!), srcC = R_IMM(0)!
+    ; FIRST ITERATION: V_lo in V_O[32..47], V_hi in V_O[48..63] (ALREADY IN FLIGHT), srcC = R_IMM(0)
     C4_S_MOV_B32         45, R_IMM(0)
     C4_S_WAITCNT_VMCNT   4
     WRITE_LV16           (V_O + 32)
@@ -904,7 +904,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC1    .final_store_out
 
 ; ============================================================================
-; Epilogue Phase 2: 256B-Ctr + Compact WS_ML + 1-Burst <=16-Way SC1 Merge!
+; Epilogue Phase 2: 256B-Ctr + Compact WS_ML + 1-Burst <=16-Way SC1 Merge
 ; ============================================================================
     C4_S_LSHL_B32        23, 19, R_IMM(3)
     C4_S_ADD_U32         23, 23, 22                 ; q_id (0..127)
@@ -917,7 +917,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        55, 55, R_IMM(0)
     C4_GLOBAL_STORE_DWORDX4 V_KA1, V_S0, 54, 0, CPOL_SC1
 
-    C4_S_LSHL_B32        52, 51, R_IMM(3)           ; slot * 8 (compact: 1 cache line/head!)
+    C4_S_LSHL_B32        52, 51, R_IMM(3)           ; slot * 8 (compact: 1 cache line/head)
     C4_S_ADD_U32         54, 16, 52
     C4_S_ADDC_U32        55, 17, R_IMM(0)
     C4_S_ADD_U32_LIT     54, 54, WS_ML
@@ -935,7 +935,7 @@ times (256 - 64) db 0
     ; Wave 0 Lane 0 runs global_atomic_inc(ws + tk*256, nch - 1)
     C4_S_CMP_EQ_U32      22, R_IMM(0)
     C4_S_CBRANCH_SCC0    .wait_last_bcast
-    C4_S_LSHL_B32        51, 19, R_IMM(8)           ; tk * 256!
+    C4_S_LSHL_B32        51, 19, R_IMM(8)           ; tk * 256
     C4_V_MOV_B32         V_T0, 51
     C4_S_SUB_U32         52, 25, R_IMM(1)
     C4_V_MOV_B32         V_T1, 52
@@ -959,7 +959,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      51, 52
     C4_S_CBRANCH_SCC0    .exit
 
-    ; LAST WG: ALL 8 waves burst ALL nch (2, 4, 8, or 16) WS_ML + WS_O + gate!
+    ; LAST WG: ALL 8 waves burst ALL nch (2, 4, 8, or 16) WS_ML + WS_O + gate
     C4_S_LSHL_B32        51, 23, R_IMM(7)           ; q_id * 128
     C4_S_ADD_U32         54, 16, 51
     C4_S_ADDC_U32        55, 17, R_IMM(0)
@@ -1033,7 +1033,7 @@ times (256 - 64) db 0
 %endrep
     C4_S_BRANCH          .final_store_out
 
-; nch == 16: 8x WS_ML + 16x WS_O + gate = 25 loads in ONE PIPELINED BURST!!
+; nch == 16: 8x WS_ML + 16x WS_O + gate = 25 loads in ONE PIPELINED BURST
 .sk_merge16:
 %assign _s 0
 %rep 8

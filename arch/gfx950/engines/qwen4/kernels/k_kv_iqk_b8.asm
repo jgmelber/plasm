@@ -10,11 +10,11 @@
 ; Architecture (same high-BW engine as k_gemv_bf16_b8_v2.asm):
 ;   - KSPLIT = 4 waves/WG (block_x = 256), K_wave = 512 per wave64.
 ;   - ALL 8 tokens of X[k_wave..k_wave+511] (bf16 RNE) live permanently in
-;     32 VGPRs (v32..v63); ZERO X loads/LDS reads in the compute loop!
+;     32 VGPRs (v32..v63); zero X loads/LDS reads in the compute loop
 ;   - Cold-HBM W prefetch overlapped with X prologue (PIPE=4, 96 VGPRs).
 ;   - 100% coalesced 1024-byte-per-row W loads (optional CPOL_NT).
 ;   - TILE_M = 8 (default): 64 (K) + 64 (V) + 80 (IQK) = 208 WGs -> ONE single
-;     wave on 256-CU MI355X! (-DTILE_M=4 -> 416 WGs, -DW_CPOL=0|2).
+;     wave on 256-CU MI355X (-DTILE_M=4 -> 416 WGs, -DW_CPOL=0|2).
 ;
 ; Kernarg (96 B):
 ;   +0x00 u64 Y_K         f32 output K (half 0; half 1 at +y_kv_h1_off)
@@ -219,7 +219,7 @@ times (256 - 64) db 0
     C4_V_ADD_U32         V_LDSW, 52, V_LDSW
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Select which of the 3 matrices (K, V, IQK) this WG (s2 = tgid) owns!
+    ; Select which of the 3 matrices (K, V, IQK) this WG (s2 = tgid) owns
     C4_S_ADD_U32_LIT     29, 18, (TILE_M - 1)
     C4_S_LSHR_B32        29, 29, R_IMM(TILE_SH)     ; s29 = nt_kv = ceil(M_KV / TILE_M)
     C4_S_LSHL_B32        30, 29, R_IMM(1)           ; s30 = 2 * nt_kv
@@ -266,7 +266,7 @@ times (256 - 64) db 0
     C4_S_SUB_U32         39, 38, R_IMM(1)           ; cur_M - 1
 
 %if PIPE == 4
-    ; Prefetch g=0 (V_WB2) and g=1 (V_WB3) BEFORE loading X!
+    ; Prefetch g=0 (V_WB2) and g=1 (V_WB3) BEFORE loading X
     C4_S_MOV_B32         43, R_IMM(0)
     ISSUE_W2             V_WB2, 43
     C4_S_MOV_B32         43, R_IMM(1)
@@ -304,7 +304,7 @@ times (256 - 64) db 0
     ZERO_ACC16
 
 %if PIPE == 4
-    ; TILE_M == 8: g=0 (V_WB2) and g=1 (V_WB3) are ALREADY READY!
+    ; TILE_M == 8: g=0 (V_WB2) and g=1 (V_WB3) are ALREADY READY
     C4_S_MOV_B32         43, R_IMM(2)
     ISSUE_W2             V_WB0, 43
     C4_S_MOV_B32         43, R_IMM(3)

@@ -42,7 +42,7 @@ def make_realistic_inputs(M: int, K: int, B: int = 7, seed: int = 2026, inject_t
                 W[r] = W[r] * 0.5 + x_dir * (0.25 - 0.004 * rank)
 
     if inject_ties and M >= 31040:
-        # Force exact ties across distinct WGs and tile iterations (testing exact smaller-idx tie-break!)
+        # Force exact ties across distinct WGs and tile iterations (testing exact smaller-idx tie-break)
         tie_rows = [17, 4099, 16401, M - 13, M - 5]
         for r in tie_rows[1:]:
             W[r] = W[tie_rows[0]].copy()
@@ -125,7 +125,7 @@ def build_corr_fused(
     b_x0 = j.buf(X0)
     b_x1 = j.buf(X1)
 
-    # Scratch & monotonic counters (zeroed ONCE before both rounds!)
+    # Scratch & monotonic counters (zeroed ONCE before both rounds)
     b_scr_pv = j.buf(0x44000)
     b_scr_pi = j.buf(0x44000)
     b_ctr_fus = j.buf(np.zeros(1024, dtype=np.uint32))
@@ -155,7 +155,7 @@ def build_corr_fused(
     ka_rep = Kernarg().ptr(b_wfp8).ptr(b_wsc).ptr(b_wbf16).u32(M).u32(K)
     j.launch(kb_rep, ka_rep, grid_x=(M // 4) * 256, block_x=256, lds=8192, queued=True)
 
-    # 2. Round 0 & Round 1 of FUSED kernel (reusing b_ctr_fus with NO reset!)
+    # 2. Round 0 & Round 1 of FUSED kernel (reusing b_ctr_fus with NO reset)
     for b_x, b_tv, b_ti in [(b_x0, b_fus_tv0, b_fus_ti0), (b_x1, b_fus_tv1, b_fus_ti1)]:
         ka_fus = (
             Kernarg()
@@ -414,7 +414,7 @@ def build_bench_fused(out_dir: Path, repack_bin: Path, fused_bin: Path, bf16_bin
     b_wbf16 = j.scratch(M * K * 2)  # 1017 MB
     b_wfp8 = j.scratch(M * K)  # 508.56 MB
     b_wsc = j.scratch(M * 16 * 2)  # 7.95 MB
-    b_x = j.buf(X)  # 56 KiB realistic X_f32!
+    b_x = j.buf(X)  # 56 KiB realistic X_f32
     b_log = j.scratch(B * M * 4)  # 6.95 MB
     b_pv = j.scratch(B * 512 * 4)
     b_pi = j.scratch(B * 512 * 4)
@@ -537,7 +537,7 @@ def prof_bench_fused(out_dir: Path):
     )
     print(f"SAVED vs engine 170.3 us:    {170.3 - fus_med:+.2f} us/step")
 
-    # Sanity-check full-248K top-16 output validity & overlap vs BF16!
+    # Sanity-check full-248K top-16 output validity & overlap vs BF16
     out_p = out_dir / "out_bench.bin"
     if out_p.exists():
         out = out_p.read_bytes()

@@ -319,7 +319,7 @@ _start:
     ; Test 7: Latency benchmark on 2048-token edit history (worst-case hit at idx 16)
     ; ========================================================================
     ; Place matching 4-gram at indices 16..19 with continuation 20..26,
-    ; matching suffix at indices 2044..2047 (forces ~2020-token backward scan!)
+    ; matching suffix at indices 2044..2047 (forces ~2020-token backward scan)
     lea rbx,[bench_hist]
     mov dword [rbx+16*4],90001
     mov dword [rbx+17*4],90002

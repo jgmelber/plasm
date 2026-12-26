@@ -1552,7 +1552,7 @@ st_upload_replicated:
 
 ; st_upload_tp_col(rdi=src, rsi=total_bytes, edx=n_gpus, rcx=out_arr, r8d=layer_idx, r9d=field_off)
 ; Contiguous equal slice per GPU: GPU g gets [g * chunk .. (g+1) * chunk).
-; Used for QKV proj, LM head, and fused EP8 experts!
+; Used for QKV proj, LM head, and fused EP8 experts
 st_upload_tp_col:
     push rbx
     push rbp
@@ -1754,7 +1754,7 @@ st_upload_qkvg_slice:
 ; REPLICATED Pre-Expert projection (BF16 [4096, 8192]) into a single
 ; contiguous per-GPU MuseLayer.router_preexp_proj ([4352, 8192] BF16 = 68 MiB)
 ; allocated lazily on whichever of {router_w, pre_expert_proj} arrives first.
-; Eliminates AllGather #9 completely!
+; Eliminates AllGather #9 completely
 ; is_router = 1: converts F32 src -> RNE BF16 into rows 0..255 (+0) on every GPU.
 ; is_router = 0: copies full BF16 [4096, 8192] into rows 256..4351 (+256*8192*2) on
 ; every GPU and stores that exact sub-slice VA into
@@ -2009,7 +2009,7 @@ st_upload_tp_row:
     ret
 
 ; st_upload_ep_expert(rdi=StEntry*, esi=n_gpus, edx=field_off, ecx=quant_hint)
-; Handles BOTH fused [256, ...] and per-expert experts.<E>.* tensors!
+; Handles BOTH fused [256, ...] and per-expert experts.<E>.* tensors
 st_upload_ep_expert:
     push rbx
     push rbp
@@ -2202,7 +2202,7 @@ st_upload_ep_expert:
     mov [r9 + rcx*8],rdx
 
 .ring_per_have_buf:
-    ; Verify per-expert byte_len matches allocated slot stride (prevents OOB on corrupt shards!)
+    ; Verify per-expert byte_len matches allocated slot stride (prevents OOB on corrupt shards)
     imul ecx,ebx,MS_N_LAYER
     add ecx,[r12 + StEntry.layer_idx]
     imul ecx,ecx,6
@@ -2228,7 +2228,7 @@ st_upload_ep_expert:
 .ring_per_copy:
     cmp dword [g_st_dry_run],0
     jne .ring_per_next
-    ; Direct host-to-VRAM write: base + phys_id * byte_len (64-bit exact!)
+    ; Direct host-to-VRAM write: base + phys_id * byte_len (64-bit exact)
     mov rcx,[r12 + StEntry.byte_len]
     mov edx,r15d
     imul rdx,rcx
@@ -2847,7 +2847,7 @@ st_parse_and_load_shard:
     jmp .top_lp
 
 .chk_classify:
-    ; Classify tensor name early; if TK_SKIP (e.g. vision_tower/audio_tower), skip object fast!
+    ; Classify tensor name early; if TK_SKIP (e.g. vision_tower/audio_tower), skip object fast
     lea rdi,[st_cur_entry]
     call st_classify_tensor
     cmp dword [st_cur_entry + StEntry.kind],TK_SKIP

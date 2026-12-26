@@ -1,17 +1,17 @@
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_topk16_s2_r128.asm - RDNA4 (gfx1201) Exact Top-16
-; Stage 2 Reduction for R=128 LM Head Partials (1-dispatch, 8x Load-Batched!)
+; Stage 2 Reduction for R=128 LM Head Partials (1-dispatch, 8x Load-Batched)
 ;
 ; Reduces N = n_chunks * 16 (e.g. 1940 * 16 = 31,040, supports any N <= 32768)
 ; partial (val, idx) pairs per row -> exact descending top-16 for R rows
-; (e.g. R=7) in ONE tiny dispatch!
+; (e.g. R=7) in ONE tiny dispatch
 ;
 ; Key optimizations:
-;   - 1 WG per row, block_x = 256 (8 Wave32s), only 64 B LDS, 36 VGPRs!
+;   - 1 WG per row, block_x = 256 (8 Wave32s), only 64 B LDS, 36 VGPRs
 ;   - 8x load-batched global reads (8 in-flight loads per s_wait_loadcnt 0)
-;     saturates MALL/L2 bandwidth -> ~5x faster than serial loads!
-;   - 128-bit per-thread skip mask in v16..v19 (ZERO mutation of input partials,
-;     100% mathematically exact for any N <= 32768!).
+;     saturates MALL/L2 bandwidth -> ~5x faster than serial loads
+;   - 128-bit per-thread skip mask in v16..v19 (zero mutation of input partials,
+;     100% mathematically exact for any N <= 32768).
 ;   - Fast 5-step Wave32 bpermute + 8-wave LDS exchange (2 barriers/k).
 ;
 ; Kernarg (48B):
@@ -79,7 +79,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      10, 10, 15
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; (Base-pos + 2048 <= N check done per batch below so N < 2048 works cleanly!)
+    ; (Base-pos + 2048 <= N check done per batch below so N < 2048 works cleanly)
 
     ; Precompute thread constants:
     R4_V_MOV_B32_E32     16, R_IMM(0)
@@ -95,7 +95,7 @@ times (256 - 64) db 0
 
     R4_S_MOV_B32         16, R_IMM(0)               ; s16 = k (0..15)
     R4_S_MOV_B32_LIT     17, 256                    ; stride = 256
-    R4_S_MOV_B32_LIT     24, 1024                   ; 4 * 256 (4-wide batch -> fast for N=1024 & N=2048!)
+    R4_S_MOV_B32_LIT     24, 1024                   ; 4 * 256 (4-wide batch -> fast for N=1024 & N=2048)
 
 .topk_lp:
     R4_V_MOV_B32_E32     1, R_VSRC(20)              ; v1 = best_val = -2^99
@@ -113,7 +113,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      12, 23                     ; N < base_pos + 1024?
     R4_S_CBRANCH_SCC1    .tail_w %+ _w
 
-    ; Fast path: 4 global loads in flight at once! (offsets 0, 1024, 2048, 3072)
+    ; Fast path: 4 global loads in flight at once (offsets 0, 1024, 2048, 3072)
     R4_V_LSHLREV_B32_E32 4, R_IMM(2), 3             ; pos * 4
     R4_GLOBAL_LOAD_B32   27, 4, 8, 0
     R4_GLOBAL_LOAD_B32   28, 4, 8, 1024

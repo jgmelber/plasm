@@ -5,16 +5,16 @@
 ;
 ; v3 Optimizations:
 ; 1. 32-Token Aligned Split Sizing:
-; - Aligns split_size to a multiple of 32 tokens so sp16 wastes ZERO
-; partial tiles at ctx=256 (8 active waves x 32 toks, 8 empty waves)!
+; - Aligns split_size to a multiple of 32 tokens so sp16 wastes zero
+; partial tiles at ctx=256 (8 active waves x 32 toks, 8 empty waves)
 ; 2. Double-Buffered 2-Slot Per-Wave LDS V-Transpose (2304 B/wave):
-; - Stores V_tile0 -> slot 0 and V_tile1 -> slot 1 back-to-back (1 wait!)
-; - Overlaps V_tile2/V_tile3 DS_STORE with PV_TILE 0/1 WMMA!
-; 3. Fast 9-op RTN 2-Term BF16 Packing (`PACK_2TERM_BF16_PAIR`, <= 1 ULP!)
-; 4. Interleaved 16x V_EXP_F32 + 32x O-Rescale V_MUL_F32 (hides trans!)
+; - Stores V_tile0 -> slot 0 and V_tile1 -> slot 1 back-to-back (1 wait)
+; - Overlaps V_tile2/V_tile3 DS_STORE with PV_TILE 0/1 WMMA
+; 3. Fast 9-op RTN 2-Term BF16 Packing (`PACK_2TERM_BF16_PAIR`, <= 1 ULP)
+; 4. Interleaved 16x V_EXP_F32 + 32x O-Rescale V_MUL_F32 (hides trans)
 ; 5. Software-Pipelined K/V Global Loads (overlaps V0/V1 with Softmax+Pack,
-; V2/V3 with PV_TILE 0/1!)
-; 6. Parallel 2-Stage LDS Tree Merge for SPLITS=16!
+; V2/V3 with PV_TILE 0/1)
+; 6. Parallel 2-Stage LDS Tree Merge for SPLITS=16
 ;
 ; Build variants (default SPLITS=8, override with -DSPLITS=16):
 ; SPLITS=8: block_x = 256, grid_x = (B * kv_heads_pg) * 256, lds_bytes = 18432
@@ -43,7 +43,7 @@ bits 64
 %define HEAD_LDS_STRIDE (SPLITS * SLOT_STRIDE)
 %define V_ROW_STRIDE    36
 %define V_SLOT_BYTES    (32 * V_ROW_STRIDE)     ; 1152 bytes/slot
-%define V_WAVE_STRIDE   (2 * V_SLOT_BYTES)      ; 2304 bytes/wave (2 slots!)
+%define V_WAVE_STRIDE   (2 * V_SLOT_BYTES)      ; 2304 bytes/wave (2 slots)
 
 ; Verified via llvm-mc --mcpu=gfx1250: v_readlane_b32 sdst, vsrc, lane_imm
 %macro G1250_V_READLANE_B32_IMM 3 ; sdst, vsrc, lane_imm (0..31)
@@ -51,7 +51,7 @@ bits 64
     dd (0x02000000 | (((128 + (%3)) & 0x1FF) << 9) | ((256 + (%2)) & 0x1FF))
 %endmacro
 
-; Fast 9-op RTN 2-Term BF16 Pack (<= 1 BF16 ULP exact parity!):
+; Fast 9-op RTN 2-Term BF16 Pack (<= 1 BF16 ULP exact parity):
 ; lane_row < 8 (vcc=0): rtn_bf16(f)
 ; lane_row >= 8 (vcc=1): rtn_bf16(f - rtn_bf16(f))
 ; Expects: vcc = (lane_row >= 8), s26 = 0x00007FFF, s27 = 0xFFFF0000, s28 = 0x07060302
@@ -71,7 +71,7 @@ bits 64
 %endmacro
 
 ; Read transposed 16x32 V tile from LDS slot (slot_off = 0 or V_SLOT_BYTES) into v[80:87]
-; using scratch v[96:103] (does NOT touch v[72:79] or v[88:95]!)
+; using scratch v[96:103] (does NOT touch v[72:79] or v[88:95])
 %macro PV_LOAD_SLOT 1 ; slot_off (0 or V_SLOT_BYTES)
     %assign _k 0
     %rep 8
@@ -166,7 +166,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        31, 31, R_IMM(5)
     R4_S_ADD_CO_U32      31, 31, R_IMM(SPLIT_ROUND)
     R4_S_LSHR_B32        31, 31, R_IMM(SPLIT_SHIFT)
-    R4_S_LSHL_B32        31, 31, R_IMM(5)           ; s31 = split_size (multiple of 32!)
+    R4_S_LSHL_B32        31, 31, R_IMM(5)           ; s31 = split_size (multiple of 32)
     R4_S_MUL_I32         30, 3, 31
     R4_S_ADD_CO_U32      24, 24, 30
 
@@ -315,7 +315,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      8,  8,  25
     R4_S_ADD_CO_CI_U32   9,  9,  R_IMM(0)
 
-    ; Zero S0 (v[64:71]) while waiting for prefetched K0 (leave 4 K1 loads in flight!)
+    ; Zero S0 (v[64:71]) while waiting for prefetched K0 (leave 4 K1 loads in flight)
     %assign _r 64
     %rep 8
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -326,11 +326,11 @@ times (256 - 64) db 0
     G1250_V_WMMA_F32_16X16X32_BF16 64, 72, 16, 64
     G1250_V_WMMA_F32_16X16X32_BF16 64, 88, 24, 64
 
-    ; Prefetch V_tile0 (d=0..15) -> v[88:95] now that K0 is consumed!
+    ; Prefetch V_tile0 (d=0..15) -> v[88:95] now that K0 is consumed
     R4_GLOBAL_LOAD_B128  88, 4, 10, 0
     R4_GLOBAL_LOAD_B128  92, 4, 10, 16
 
-    ; Zero S1 (v[72:79]) and combine S0 = S0_hi + S0_lo while K1 + V_tile0 load!
+    ; Zero S1 (v[72:79]) and combine S0 = S0_hi + S0_lo while K1 + V_tile0 load
     %assign _r 72
     %rep 8
     R4_V_MOV_B32_E32     _r, R_IMM(0)
@@ -342,12 +342,12 @@ times (256 - 64) db 0
     %assign _s _s + 1
     %endrep
 
-    ; Wait for K1 (leave V_tile0's 2 loads in flight!)
+    ; Wait for K1 (leave V_tile0's 2 loads in flight)
     R4_S_WAIT_LOADCNT    2
     G1250_V_WMMA_F32_16X16X32_BF16 72, 96, 16, 72
     G1250_V_WMMA_F32_16X16X32_BF16 72, 80, 24, 72
 
-    ; Prefetch V_tile1 (d=16..31) -> v[80:87] BEFORE Softmax + PACK_2TERM!
+    ; Prefetch V_tile1 (d=16..31) -> v[80:87] BEFORE Softmax + PACK_2TERM
     R4_GLOBAL_LOAD_B128  80, 4, 10, 32
     R4_GLOBAL_LOAD_B128  84, 4, 10, 48
 
@@ -453,14 +453,14 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; 5. Double-Buffered 2-Slot LDS V-Transpose + Pipelined PV_TILE 0..3 + Next-Iter K0 Prefetch!
-    ; V_tile0 is in v[88:95], V_tile1 is in v[80:87] -> store BOTH to slot 0 & slot 1!
+    ; 5. Double-Buffered 2-Slot LDS V-Transpose + Pipelined PV_TILE 0..3 + Next-Iter K0 Prefetch
+    ; V_tile0 is in v[88:95], V_tile1 is in v[80:87] -> store BOTH to slot 0 & slot 1
     R4_S_WAIT_LOADCNT    0
     R4_DS_STORE_B128     5, 88, 0                   ; V_tile0 -> slot 0
     R4_DS_STORE_B128     5, 92, 16
     R4_DS_STORE_B128     5, 80, (V_SLOT_BYTES + 0)  ; V_tile1 -> slot 1
     R4_DS_STORE_B128     5, 84, (V_SLOT_BYTES + 16)
-    ; Prefetch BOTH V_tile2 -> v[72:79] and V_tile3 -> v[88:95] right now!
+    ; Prefetch BOTH V_tile2 -> v[72:79] and V_tile3 -> v[88:95] right now
     R4_GLOBAL_LOAD_B128  72, 4, 10, 64
     R4_GLOBAL_LOAD_B128  76, 4, 10, 80
     R4_GLOBAL_LOAD_B128  88, 4, 10, 96
@@ -488,7 +488,7 @@ times (256 - 64) db 0
     PV_PERM_WMMA         48                         ; O_d2
 
     ; Check if another iteration remains; if so, prefetch next K0 into v[72:79], v[88:95]
-    ; IN PARALLEL with PV_LOAD_SLOT 1 + PV_PERM_WMMA 56 (O_d3)!
+    ; IN PARALLEL with PV_LOAD_SLOT 1 + PV_PERM_WMMA 56 (O_d3)
     R4_S_CMP_LT_U32      R_IMM(32), 23
     R4_S_CBRANCH_SCC0    .last_od3
 
@@ -529,7 +529,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  92, 2, 8, 80
     PV_LOAD_SLOT         V_SLOT_BYTES
     R4_S_WAIT_DSCNT      0
-    PV_PERM_WMMA         56                         ; O_d3 (overlaps next K0 load!)
+    PV_PERM_WMMA         56                         ; O_d3 (overlaps next K0 load)
     R4_S_BRANCH          .tile_lp
 
 .last_od3:

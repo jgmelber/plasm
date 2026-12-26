@@ -3,7 +3,7 @@
 ;
 ; In-place update of 4 residual streams:
 ;   streams[i, d] = post[i] * blk_out[d] + sum_{j=0..3} comb[j, i] * streams[j, d]
-; Note: comb^T @ residual, so column i of comb dots with residual[0..3, d]!
+; Note: comb^T @ residual, so column i of comb dots with residual[0..3, d]
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 streams_f32  (f32[4, 4096], updated in-place)

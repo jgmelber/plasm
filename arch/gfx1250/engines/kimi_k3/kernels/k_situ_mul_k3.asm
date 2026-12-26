@@ -7,7 +7,7 @@
 ;   out[i] = situ_a * up_t
 ; where:
 ;   tanh(z)    = (1 - exp(-2z)) / (1 + exp(-2z)) = 1 - 2 / (1 + exp(2z))
-;              = 2 * sigmoid(2z) - 1  (numerically stable for all z!)
+;              = 2 * sigmoid(2z) - 1  (numerically stable for all z)
 ;   sigmoid(z) = 1 / (1 + exp2(-z * log2(e)))
 ;
 ; Kernarg (40B):

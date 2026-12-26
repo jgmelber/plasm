@@ -147,7 +147,7 @@ def build_acc(out_dir: Path, bins):
     kb_sel = j.blob(bins["idx_sel_b4"].read_bytes())
     kb_gqa = j.blob(bins["gqa_v3_sp16"].read_bytes())
 
-    # ---- 1. k_qk_gqa_dense_b4 accuracy (vs base_qkn_idx + base_gqa_idx AND FP32 oracle!) ----
+    # ---- 1. k_qk_gqa_dense_b4 accuracy (vs base_qkn_idx + base_gqa_idx AND FP32 oracle) ----
     dense_meta = []
     b_ws_d_base = j.buf(0x308000)
     b_ws_d_new = j.buf(0x308000)
@@ -266,7 +266,7 @@ def build_acc(out_dir: Path, bins):
             )
         )
 
-    # ---- 2. k_idx_select_b4_v2 accuracy (0-byte-diff vs base_idx_sel!) ----
+    # ---- 2. k_idx_select_b4_v2 accuracy (0-byte-diff vs base_idx_sel) ----
     sel_meta = []
     b_ws_sel_b = j.buf(0x8100)
     b_ws_sel_n = j.buf(0x8100)
@@ -288,7 +288,7 @@ def build_acc(out_dir: Path, bins):
         j.launch(kb_base_sel, ka_sb, grid_x=4 * 32 * 256, block_x=256, lds=4352, queued=False)
         j.launch(kb_sel, ka_sn, grid_x=4 * 16 * 512, block_x=512, lds=11776, queued=False)
         sel_meta.append((base_pos, b_m_b, b_m_n, b_ws_sel_n))
-    # Edge cases: all-zero & 500-way tie across top-512 boundary (exercises 4-pass tie-break!)
+    # Edge cases: all-zero & 500-way tie across top-512 boundary (exercises 4-pass tie-break)
     for tag_pos, q_e, kc_e in [
         (4096, np.zeros((4, 4, 128), dtype=np.uint8), np.zeros((2048, 128), dtype=np.uint8)),
         (
@@ -311,7 +311,7 @@ def build_acc(out_dir: Path, bins):
         j.launch(kb_sel, ka_sn, grid_x=4 * 16 * 512, block_x=512, lds=11776, queued=False)
         sel_meta.append((tag_pos, b_m_b, b_m_n, b_ws_sel_n))
 
-    # ---- 3. k_gqa_idx_b4_v3 accuracy (vs FP64 Python oracle + base_gqa_idx + 10-iter WS reuse!) ----
+    # ---- 3. k_gqa_idx_b4_v3 accuracy (vs FP64 Python oracle + base_gqa_idx + 10-iter WS reuse) ----
     gqa_meta = []
     MAX_L = 8210
     K_u16 = f32_to_bf16_u16((rng.standard_normal((MAX_L, 2, 256)) * 0.4).astype(np.float32))
@@ -328,7 +328,7 @@ def build_acc(out_dir: Path, bins):
         ("sp_p2767", 2768, True),
         ("sp_p4096", 4097, True),
         ("sp_p8184", 8185, True),
-        # Back-to-back stress reusing SAME b_ws_gqa!
+        # Back-to-back stress reusing SAME b_ws_gqa
         ("stress1_sp", 2768, True),
         ("stress2_dn", 1024, False),
         ("stress3_sp", 4097, True),

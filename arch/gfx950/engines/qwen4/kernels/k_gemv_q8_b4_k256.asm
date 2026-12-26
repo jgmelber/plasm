@@ -5,7 +5,7 @@
 ; Specialized for hc_up (M=8192, K=256 = 8 Q8_0 blocks/row):
 ;   - 8 rows per wave64: row_in_wave = lane >> 3 (0..7), blk = lane & 7 (0..7)
 ;     (gfx1201: 4 rows per wave32). Row offsets are per-lane VGPRs, as before.
-;   - 64/64 active lanes, ZERO K-loop, 0 B LDS
+;   - 64/64 active lanes, zero K-loop, 0 B LDS
 ;   - 3-step DPP reduction inside each 8-lane group (quad_perm x2 + row_half_mirror)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b4.asm):

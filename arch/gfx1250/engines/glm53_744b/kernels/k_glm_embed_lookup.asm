@@ -23,7 +23,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B64        8, 0, 16                   ; s8=token_id, s9=dim
     R4_S_WAIT_KMCNT      0
 
-    ; Row byte offset = token_id * (dim * 2) — 64-bit safe (max 154880 * 12288 = 1.90 GB, fits u32!)
+    ; Row byte offset = token_id * (dim * 2) — 64-bit safe (max 154880 * 12288 = 1.90 GB, fits u32)
     R4_S_LSHL_B32        10, 9, R_IMM(1)            ; dim * 2 = 12288
     R4_S_MUL_I32         11, 8, 10                  ; token_id * 12288 (< 2^31)
     R4_S_ADD_CO_U32      6, 6, 11

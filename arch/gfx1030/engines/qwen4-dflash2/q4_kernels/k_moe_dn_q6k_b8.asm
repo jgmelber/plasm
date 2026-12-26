@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_dn_q6k_b8.asm - RDNA4 (gfx1201) B=8 MoE Down Q6_K
-; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel), 40 VGPRs (<= 48 cliff!).
-; Reads each unique expert's Q6_K down weights ONCE for all active tokens in uniq_mask[0..7]!
+; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel), 40 VGPRs (<= 48 cliff).
+; Reads each unique expert's Q6_K down weights ONCE for all active tokens in uniq_mask[0..7]
 ; Same 64-byte kernarg ABI as k_moe_dn_q6k_b128.asm (up to 64 unique experts).
 ; ============================================================================
 bits 64
@@ -151,7 +151,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      6, 6, 39
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)
 
-    ; Load BOTH super-blocks ONCE for all 8 tokens!
+    ; Load BOTH super-blocks ONCE for all 8 tokens
     R4_GLOBAL_LOAD_B128  12, 1, 6, 0
     R4_GLOBAL_LOAD_B128  16, 2, 6, 0
     R4_GLOBAL_LOAD_I8    9,  3, 6, 0

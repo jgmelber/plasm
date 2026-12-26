@@ -6,7 +6,7 @@
  *   Test 1: Full 48-shard dry-plan (96,085/96,085 tensors), 100% WRef slot
  *           closure, 64B alignment & non-overlap audit, exact VRAM/host totals,
  *           and REAL dsv41_plan_step + dsv41_append_draft + dsv41_index_step +
- *           dsv41_kargs_build closure for flags=7 AND flags=15 (PL_FUSE_SHARED)!
+ *           dsv41_kargs_build closure for flags=7 AND flags=15 (PL_FUSE_SHARED)
  *   Test 2: Real-shard streaming pack into heap RAM for Layers 0, 1, 2, 20, 40
  *           + global weights (embed, head, markov_embed/head, final norms, etc.),
  *           verifying 0xFF-free scales, non-zero packed bytes, finite Engram

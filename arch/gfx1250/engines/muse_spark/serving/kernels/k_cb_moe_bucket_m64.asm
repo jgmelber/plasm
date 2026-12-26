@@ -1,14 +1,14 @@
 ; ============================================================================
 ; serving/kernels/k_cb_moe_bucket_m64.asm  [Agent C item 3: M_TILE=64 tiles for the prefill MoE path; derived from bucket_m32]
 ;   32-WG Parallel (1 WG per local expert e=0..31) 8-Wave32 MoE Token Bucketing
-;   100% identical 64B kernarg ABI & bit-exact deterministic output!
+;   100% identical 64B kernarg ABI & bit-exact deterministic output
 ;
 ; Architecture:
 ;   - 32 WGs (grid_x = 32 * 256, block_x = 256, lds_bytes = 1024, vgprs = 24):
 ;     * Pass 1: 8 waves/WG count local expert hits (4-token batched S_LOAD_B256, L2 broadcast)
 ;       + LDS reduce + Wave32 prefix sum -> exact deterministic tile_off[e], total_tiles.
-;     * Step 2: Disjoint parallel metadata + tail -1 + non-local tok_tile_slot=-1 (ZERO races!).
-;     * Step 3: 32x parallel vectorized scatter (32 tokens/iter/wave, coalesced B32 stores!).
+;     * Step 2: Disjoint parallel metadata + tail -1 + non-local tok_tile_slot=-1 (zero races).
+;     * Step 3: 32x parallel vectorized scatter (32 tokens/iter/wave, coalesced B32 stores).
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 topk_ids       (i32[M, 8])
@@ -340,7 +340,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Step 3 (All 8 waves of WG e_my): 32x Parallel Vectorized Scatter
-    ;   Each wave scans [m_start..m_end) 32 tokens at a time!
+    ;   Each wave scans [m_start..m_end) 32 tokens at a time
     ; ========================================================================
     R4_S_CMP_EQ_U32      66, R_IMM(0)
     R4_S_CBRANCH_SCC1    .done
@@ -410,7 +410,7 @@ times (256 - 64) db 0
     R4_V_CMP_EQ_U32_E32  R_IMM(1), 4
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_V_LSHLREV_B32_E32 10, R_IMM(2), 9
-    R4_GLOBAL_STORE_B32  10, 2, 8, 0                ; tile_tok_ids[slot] = m (COALESCED!)
+    R4_GLOBAL_STORE_B32  10, 2, 8, 0                ; tile_tok_ids[slot] = m (COALESCED)
     R4_V_LSHLREV_B32_E32 11, R_IMM(3), 2            ; m * 8
     R4_V_ADD_NC_U32_E32  11, R_VSRC(11), 5          ; m * 8 + k_hit
     R4_V_LSHLREV_B32_E32 11, R_IMM(2), 11           ; * 4 bytes

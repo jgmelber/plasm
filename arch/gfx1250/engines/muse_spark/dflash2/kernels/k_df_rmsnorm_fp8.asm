@@ -1,7 +1,7 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_rmsnorm_fp8.asm
 ; GFX1250 8-Wave/WG Fused RMSNorm (D=8192) -> Per-Row Dynamic FP8 E4M3 + scale_A
-; (+ optional F32 output, + optional bar=0 wait_ptr & sig_ptr!)
+; (+ optional F32 output, + optional bar=0 wait_ptr & sig_ptr)
 ;
 ; Eliminates standalone k_df_quant_act_bf16_to_fp8 dispatches after:
 ; - Stage 0 hidden_norm (DF_WS_AR_LOCAL -> CTX_FP8 + CTX_SCALE_A + CTX_F32)
@@ -226,7 +226,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     9,  R_VSRC(9),  28
     R4_V_ADD_F32_E32     2,  R_VSRC(2),  9
 
-    ; Overlap all 8 w_bf16 B64 loads into v[12:27] with inv_rms!
+    ; Overlap all 8 w_bf16 B64 loads into v[12:27] with inv_rms
     R4_GLOBAL_LOAD_B64   12, 3, 12, 0
     R4_GLOBAL_LOAD_B64   14, 3, 12, 2048
     R4_GLOBAL_LOAD_B64   16, 3, 12, 4096
@@ -319,7 +319,7 @@ times (256 - 64) db 0
 .skip_sc:
     R4_S_MOV_B32         S_EXEC_LO, 28
 
-    ; Pass 3: Scale & pack all 8 chunks in-register -> FP8!
+    ; Pass 3: Scale & pack all 8 chunks in-register -> FP8
     %assign _k 0
     %rep 8
     %assign _s (32 + _k * 4)

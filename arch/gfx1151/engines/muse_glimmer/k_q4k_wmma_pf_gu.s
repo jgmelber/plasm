@@ -2,15 +2,15 @@
 // arch/gfx1151/engines/muse_glimmer/k_q4k_wmma_pf_gu.s
 // Native RDNA3.5 (gfx1151) Fused FFN Gate+Up Q4_K x Q8_1 WMMA + SwiGLU + Q8_1
 //
-// ZERO-EXTRA-LDS, ZERO-EXTRA-VGPR Fused FFN Prefill Kernel (Lever M2):
+// zero-extra-LDS, zero-extra-VGPR Fused FFN Prefill Kernel (Lever M2):
 //   - Same BM=64 x BN_total=128 tile as k_q4k_wmma_pf.s (block_x=256,
-//     2M x 4N = 8 waves/WG, 21,504 B LDS, 126 VGPRs -> 24 waves/CU!).
+//     2M x 4N = 8 waves/WG, 21,504 B LDS, 126 VGPRs -> 24 waves/CU).
 //   - Computes BN_out=64 FFN channels per WG (312 M-tiles for D_FF=19968):
 //       * nx = 0, 1: Gate[wg_m*64 + 0..31] and Gate[wg_m*64 + 32..63]
 //       * nx = 2, 3: Up  [wg_m*64 + 0..31] and Up  [wg_m*64 + 32..63]
 //   - 2-pass epilogue reuses the ALREADY-ALLOCATED 21,504 B LDS (16,384 B/pass
 //     = Gate[32,64] + Up[32,64]) to compute exact silu(g)*u + Q8_1 directly
-//     into ACT_FFN_Q8 -> eliminates 276 GB ACT_FFN_GU DRAM traffic @ 16K!
+//     into ACT_FFN_Q8 -> eliminates 276 GB ACT_FFN_GU DRAM traffic @ 16K
 //
 // Launch: block_x = 256, grid_x = (M / 128) * ceil(B / 64) * 256 (= M * 2 * n_btiles),
 //         lds_bytes = 21504
@@ -192,7 +192,7 @@
 .endm
 
 // Native gfx1151 Wave32 FP32 -> Q8_1 quantizer (val=v20, gid=v21, base=s[34:35],
-// uses v[24:35] and s[38:43] — preserves v[8:15] & v[72:95]!)
+// uses v[24:35] and s[38:43] — preserves v[8:15] & v[72:95])
 .macro WAVE32_QUANT_Q8_1_GFX11
     v_and_b32_e32     v24, 31, v0                   // lane
     v_lshrrev_b32_e32 v25, 5, v21
@@ -337,7 +337,7 @@ k_q4k_wmma_pf_gu:
     s_mov_b32 s29, 64
 .Lwg_ntok_ok:
 
-    // 2M x 4N wave geometry (Gate/Up paired!)
+    // 2M x 4N wave geometry (Gate/Up paired)
     v_lshrrev_b32_e32 v55, 5, v0
     v_readfirstlane_b32 s21, v55
     s_lshr_b32 s23, s21, 2                // s23 = my (0..1)
@@ -396,7 +396,7 @@ k_q4k_wmma_pf_gu:
     s_mov_b32 s26, 0x0F0F0F0F
     s_mov_b32 s27, 0x30303030
 
-    // Per-lane addressing (0-bank-conflict XOR-swizzled A!)
+    // Per-lane addressing (0-bank-conflict XOR-swizzled A)
     s_mul_i32 s28, s23, 10752
 
     v_and_b32_e32 v54, 31, v0
@@ -582,7 +582,7 @@ k_q4k_wmma_pf_gu:
 
     // =========================================================================
     // Fused 2-Pass SwiGLU + WAVE32_QUANT_Q8_1 Epilogue (16,384 B <= 21,504 B LDS)
-    //   Preserves v[8:15] & v[72:95] across Pass 0 so my=1 waves keep accs!
+    //   Preserves v[8:15] & v[72:95] across Pass 0 so my=1 waves keep accs
     // =========================================================================
     s_lshl_b32 s33, s23, 2
     s_or_b32   s33, s33, s21              // s33 = wave_id (0..7)
@@ -623,7 +623,7 @@ k_q4k_wmma_pf_gu:
     s_cmp_eq_u32      s23, s32
     s_cbranch_scc0    .Lepi_wait_lds
 
-    // Store interleaved m0 (v8..v15, v72..v79) & m1 (v80..v87, v88..v95) to LDS!
+    // Store interleaved m0 (v8..v15, v72..v79) & m1 (v80..v87, v88..v95) to LDS
     .macro EPI_ST_R idx, r0, r1, r2, r3
         ds_store_b32 v36, \r0 offset:(\idx * 512)
         ds_store_b32 v36, \r1 offset:(\idx * 512 + 64)

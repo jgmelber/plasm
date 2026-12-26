@@ -3,12 +3,12 @@
 ; GFX1250 Small-Grid Zero-LDS Zero-Barrier Per-Head RMSNorm (d=128) + NeoX RoPE
 ;
 ; Shrinks grid from (n_tok*n_heads) WGs (64 WGs for Q at B=8) -> ceil(total/8) WGs
-; (8 WGs for Q, 1 WG for K/V at B=8) using 8 Wave32s/WG (block_x = 256, 1 Wave32/head)!
+; (8 WGs for Q, 1 WG for K/V at B=8) using 8 Wave32s/WG (block_x = 256, 1 Wave32/head)
 ; Lane l (0..31) holds all 4 quarters: x0=x[l], x1=x[l+32], x2=x[l+64], x3=x[l+96].
 ; - RMSNorm uses 4x R4_WAVE32_SUM_F32 -> ((w0+w1)+(w2+w3)) = 100% BIT-EXACT to
-; the old 4-wave LDS reduction, with ZERO LDS and ZERO S_BARRIER!
+; the old 4-wave LDS reduction, with zero LDS and zero S_BARRIER
 ; - NeoX RoPE pairs (x[l], x[l+64]) and (x[l+32], x[l+96]) are ALREADY in the
-; same lane's registers -> ZERO LDS, ZERO S_BARRIER, 100% BIT-EXACT!
+; same lane's registers -> zero LDS, zero S_BARRIER, 100% BIT-EXACT
 ;
 ; Kernarg (48B, unchanged):
 ; +0x00: u64 out_f32 (float[n_tok or ring_size, n_heads, 128])
@@ -66,7 +66,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; Optional bar=0 atomic-flag wait BEFORE per-wave tok<n_tok exit (barrier-safe!)
+    ; Optional bar=0 atomic-flag wait BEFORE per-wave tok<n_tok exit (barrier-safe)
     R4_S_OR_B32          35, 32, 33
     R4_S_CMP_EQ_U32      35, R_IMM(0)
     R4_S_CBRANCH_SCC1    .qk_pipe_done
@@ -102,7 +102,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .div_lp
 .div_done:
 
-    ; Bounds guard: tok < n_tok (OOB waves still signal sig_flag_ptr!)
+    ; Bounds guard: tok < n_tok (OOB waves still signal sig_flag_ptr)
     R4_S_CMP_LT_U32      16, 10
     R4_S_CBRANCH_SCC1    .tok_ok
     R4_S_BRANCH          .qk_sig_and_exit
@@ -186,7 +186,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     9, R_F1, 9
 .w_ready:
 
-    ; Bit-exact 4-quarter RMSNorm sum_sq = ((w0 + w1) + (w2 + w3)), ZERO LDS!
+    ; Bit-exact 4-quarter RMSNorm sum_sq = ((w0 + w1) + (w2 + w3)), zero LDS
     R4_V_MUL_F32_E32     10, R_VSRC(2), 2
     R4_WAVE32_SUM_F32    10, 14
     R4_V_READFIRSTLANE_B32 20, 10                   ; s20 = w0
@@ -229,7 +229,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      19, R_IMM(0)
     R4_S_CBRANCH_SCC0    .do_store
 
-    ; NeoX split-half RoPE (head_dim=128, theta=500000.0), ZERO LDS!
+    ; NeoX split-half RoPE (head_dim=128, theta=500000.0), zero LDS
     ; pos = base_pos + tok
     R4_S_ADD_CO_U32      22, 12, 16
     R4_V_CVT_F32_U32_E32 11, 22                     ; v11 = (float)pos

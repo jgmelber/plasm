@@ -1,17 +1,17 @@
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_highbw.asm
 ; High-BW 8-WG/CU (38 KiB LDS, 2-Stage TDM) Grouped MoE MXFP4 Gate+Up+SwiGLU
-; + In-Epilogue OCP MXFP4 Quantization Kernel (GFX1250, ZERO Barriers!)
+; + In-Epilogue OCP MXFP4 Quantization Kernel (GFX1250, zero Barriers)
 ;
 ; Roofline-derived optimizations over k_moe_grouped_gu_swiglu_n128_tdm_q4:
 ; - Parameterized WAVES_PER_WG (default 2 -> N_TILE=64, block_x=64,
-; LDS=38,912 B = 38 KiB -> 8 WGs/CU = 16 waves/CU in 320 KiB LDS!).
+; LDS=38,912 B = 38 KiB -> 8 WGs/CU = 16 waves/CU in 320 KiB LDS).
 ; - Also supports -DWAVES_PER_WG=1 (N_TILE=32, block_x=32, LDS=19,456 B ->
 ; 16 WGs/CU) and -DWAVES_PER_WG=4 (N_TILE=128, block_x=128, LDS=77,824 B).
 ; - Doubles/quadruples active WGs at 6/16 experts (384 WGs for w=2, 768 WGs
 ; for w=1) to saturate HBM4 memory-level parallelism on both 1-XCC PM4 and
 ; 3-XCC AQL (96 CUs -> up to).
-; - 100% identical 96B kernarg ABI & bit-exact output vs n128_tdm_q4!
+; - 100% identical 96B kernarg ABI & bit-exact output vs n128_tdm_q4
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -57,8 +57,8 @@ bits 64
 %define WS_G_OFF            (2 * W_STAGE_BYTES)                 ; 9216 B
 %define WS_U_OFF            (WS_G_OFF + WS_STAGE_BYTES)         ; 9472 B
 %define STAGE_BYTES         (WS_U_OFF + WS_STAGE_BYTES)         ; 9728 B
-%define WAVE_LDS_BYTES      (2 * STAGE_BYTES)                   ; 19456 B (2-stage -> 4 WGs/CU!)
-%define LDS_TOTAL_BYTES     (WAVES_PER_WG * WAVE_LDS_BYTES)     ; 77824 B (76 KiB -> 384 resident WGs!)
+%define WAVE_LDS_BYTES      (2 * STAGE_BYTES)                   ; 19456 B (2-stage -> 4 WGs/CU)
+%define LDS_TOTAL_BYTES     (WAVES_PER_WG * WAVE_LDS_BYTES)     ; 77824 B (76 KiB -> 384 resident WGs)
 
 ; TDM D1[0]: data_size=0 (u8), pad_en=1, interval=128B (enc=4), pad=16B (enc=3)
 %define TDM_W_D1_DW0        0x07100000
@@ -116,17 +116,17 @@ bits 64
 %endmacro
 
 ; Consume 1 K_TILE=256 stage %1 from LDS with split Wg/Wu wait (%2 = wu_wait_cnt)
-; and early next-stage TDM reissue (%3 = 1 to reissue stage %1 early before last 2 WMMAs!).
+; and early next-stage TDM reissue (%3 = 1 to reissue stage %1 early before last 2 WMMAs).
 %macro CONSUME_TDM_STAGE 3 ; stage_idx, wu_wait_cnt, reissue_flag
     R4_V_ADD_NC_U32_E32  7, (68 + (%1)), 5          ; v7 = stage_base + v_W_lds_base
     R4_V_ADD_NC_U32_E32  8, (68 + (%1)), 6          ; v8 = stage_base + v_Ws_lds_base
 
-    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving!
+    ; Preload Wg[sub=0, kh=0] into W-Bank 0 (v[18:25], v34) while Wu is still arriving
     R4_DS_LOAD_B128      18, 7, 0
     R4_DS_LOAD_B128      22, 7, 16
     R4_DS_LOAD_B32       34, 8, WS_G_OFF
 
-    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[36:43], v44) in parallel with kh=0!
+    ; Issue A[kh=1] + As[kh=1] into A-Bank 1 (v[36:43], v44) in parallel with kh=0
     R4_GLOBAL_LOAD_B128  36, 3, 8,  0
     R4_GLOBAL_LOAD_B128  40, 3, 8,  16
     R4_GLOBAL_LOAD_B32   44, 4, 10, 0
@@ -135,7 +135,7 @@ bits 64
     R4_S_ADD_CO_U32      10, 10, R_IMM(4)
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
 
-    ; Wait for Wu+Wus of this stage before issuing Wu DS_LOADs!
+    ; Wait for Wu+Wus of this stage before issuing Wu DS_LOADs
     G1250_S_WAIT_TENSORCNT (%2)
 
     ; Prefetch Wu[sub=0, kh=0] into W-Bank 1 (v[26:33], v35)
@@ -207,7 +207,7 @@ bits 64
     R4_DS_LOAD_B128      30, 7, (W_U_OFF + W_SUBTILE_BYTES + 80)
     R4_DS_LOAD_B32       35, 8, (WS_U_OFF + WS_SUBTILE_BYTES + 4)
 
-    ; Consume Wg[sub=1, kh=1]: after S_WAIT_DSCNT 3, Wg+Wgs in stage %1 are 100% FREE!
+    ; Consume Wg[sub=1, kh=1]: after S_WAIT_DSCNT 3, Wg+Wgs in stage %1 are 100% FREE
     R4_S_WAIT_DSCNT      3
 %if (%3) != 0
     ISSUE_TDM_WG         %1
@@ -215,7 +215,7 @@ bits 64
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 28
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 64, 36, 18, 64, 44, 34
 
-    ; Consume Wu[sub=1, kh=1]: after S_WAIT_DSCNT 0, Wu+Wus in stage %1 are 100% FREE!
+    ; Consume Wu[sub=1, kh=1]: after S_WAIT_DSCNT 0, Wu+Wus in stage %1 are 100% FREE
     R4_S_WAIT_DSCNT      0
 %if (%3) != 0
     ISSUE_TDM_WU         %1
@@ -484,7 +484,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; 2-Stage TDM Async DMA K-Loop (n_ktiles = K >> 8, K_TILE = 256, 4 ops/stage)
-    ; 76 KiB LDS/WG -> 4 WGs/CU = 384 resident WGs (2x HBM4 MLP vs 3-stage 114 KiB!)
+    ; 76 KiB LDS/WG -> 4 WGs/CU = 384 resident WGs (2x HBM4 MLP vs 3-stage 114 KiB)
     ; ========================================================================
     R4_S_LSHR_B32        27, 24, R_IMM(8)           ; s27 = n_ktiles
     R4_S_CMP_EQ_U32      27, R_IMM(0)
@@ -571,7 +571,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; Per-Wave Zero-Barrier OCP MXFP4 Quantization (g=32, 1 block/wave x M rows)
     ; Uses wave's own private LDS slice [s68 .. s68 + 2047] (16 rows x 32 cols F32)
-    ; No S_BARRIER required: only this wave accesses [s68 .. s68 + 2047]!
+    ; No S_BARRIER required: only this wave accesses [s68 .. s68 + 2047]
     ; ========================================================================
     R4_V_LSHLREV_B32_E32 16, R_IMM(10), 2           ; v16 = lane_half * 1024 (8 rows * 128 B)
     R4_V_LSHLREV_B32_E32 17, R_IMM(2), 1            ; v17 = lane_row * 4
@@ -608,7 +608,7 @@ times (256 - 64) db 0
     R4_S_CMP_EQ_U32      65, R_IMM(0)
     R4_S_CBRANCH_SCC1    .ep_next_row
 
-    R4_DS_LOAD_B32       3, 19, 0                   ; v3 = act[r, lane_id] (bank-conflict-free!)
+    R4_DS_LOAD_B32       3, 19, 0                   ; v3 = act[r, lane_id] (bank-conflict-free)
     R4_S_WAIT_DSCNT      0
 
     R4_V_AND_B32_E32     4, 29, 3                   ; v4 = abs(x)

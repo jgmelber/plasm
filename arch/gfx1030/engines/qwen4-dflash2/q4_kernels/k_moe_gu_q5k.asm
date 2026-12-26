@@ -202,7 +202,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     14, 80
     R4_V_MUL_LO_U32      21, R_VSRC(25), 14
     R4_V_AND_B32_E32     26, R_IMM(7), 0
-    R4_V_LSHLREV_B32_E32 26, R_IMM(2), 26           ; v26 = l * 4 (qh offset!)
+    R4_V_LSHLREV_B32_E32 26, R_IMM(2), 26           ; v26 = l * 4 (qh offset)
     R4_V_ADD_NC_U32_E32  22, R_IMM(8), 26
     R4_V_ADD_NC_U32_E32  22, R_VSRC(21), 22
     R4_V_AND_B32_E32     23, R_IMM(1), 25
@@ -231,7 +231,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; Unpack 5-bit gate (v40/v41) & up (v42/v43) ONCE!
+    ; Unpack 5-bit gate (v40/v41) & up (v42/v43) ONCE
     R4_V_AND_B32_E32     40, 51, 6
     R4_V_LSHRREV_B32_E32 29, R_VSRC(27), 19
     R4_V_AND_B32_E32     29, 60, 29

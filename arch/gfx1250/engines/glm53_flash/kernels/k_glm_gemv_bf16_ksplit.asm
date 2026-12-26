@@ -4,7 +4,7 @@
 ;
 ; Used for small-N, large-K projections (hc_proj N=24 K=16384, kda_b N=64,
 ; kda_f_a/g_a N=128, moe_router N=288 K=4096) where 1 wave/row underutilizes
-; the 256-CU array!
+; the 256-CU array
 ;   - block_x = 256 (8 Wave32s per output row n = tgid_x)
 ;   - Each iteration processes 256 * 8 = 2048 K-elements (8 BF16/lane via B128)
 ;   - Wave32 DPP reduction -> LDS[wave * 4] -> barrier -> wave 0 sums 8 dwords
@@ -44,7 +44,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     17, 8192                   ; x stride = 2048 * 4 B
     R4_S_MOV_B32_LIT     18, 0xFFFF0000
 
-    ; tid (v0 = 0..255): each thread handles 8 consecutive K-elements!
+    ; tid (v0 = 0..255): each thread handles 8 consecutive K-elements
     R4_V_LSHLREV_B32_E32 1, R_IMM(4), 0             ; v1 = tid * 16 (W B128 offset)
     R4_V_LSHLREV_B32_E32 2, R_IMM(5), 0             ; v2 = tid * 32 (x B128 offset)
     R4_V_MOV_B32_E32     3, R_IMM(0)                ; v3 = acc

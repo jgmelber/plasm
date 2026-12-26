@@ -1,19 +1,19 @@
 ; ============================================================================
 ; qwen4/kernels/k_idx_select_b8_v2.asm - CDNA4 (gfx950) Adaptive Multi-WG x
-; 8-Wave True-B8 QSA Indexer Top-512 Block Selection!
+; 8-Wave True-B8 QSA Indexer Top-512 Block Selection
 ;
 ; Drop-in replacement for k_idx_select_b8.asm (IDENTICAL 48 B kernarg,
-; IDENTICAL 4,352 B LDS, 100% bit-exact 0-byte-diff output on IDX_MASK[0..7]!):
+; IDENTICAL 4,352 B LDS, 100% bit-exact 0-byte-diff output on IDX_MASK[0..7]):
 ;   1. Adaptive active WG count: 128 blocks/WG (8 waves x 16 blocks = 1 MFMA/wave)
-;      -> n_act = (V + 127) >> 7 (5 WGs/tok @ L=2500, 8 @ L=4096, 16 @ L=8184)!
+;      -> n_act = (V + 127) >> 7 (5 WGs/tok @ L=2500, 8 @ L=4096, 16 @ L=8184)
 ;      WGs with w >= n_act exit IMMEDIATELY before touching atomics (up to 6x
-;      less global_atomic_inc contention vs baseline's fixed 32 WGs/tok!),
-;      while keeping full multi-CU HBM parallelism across 40..128 CUs!
+;      less global_atomic_inc contention vs baseline's fixed 32 WGs/tok),
+;      while keeping full multi-CU HBM parallelism across 40..128 CUs
 ;   2. Interleaved zero-NOP DPP quad reduction in scoring.
 ;   3. 8-wave (512-thread) radix top-512 in the last WG: only 4 scores/thread
-;      (HALF the WS loads/thread and HALF the LDS histogram atomics per pass!).
+;      (HALF the WS loads/thread and HALF the LDS histogram atomics per pass).
 ;
-; Kernarg (48 B — 100% drop-in compatible with k_idx_select_b8.asm!):
+; Kernarg (48 B — 100% drop-in compatible with k_idx_select_b8.asm):
 ;   +0x00 u64 q         fp8 [4][4][128] (half 1 at +h1_off)
 ;   +0x08 u64 kc        fp8 [2048][128] (SHARED IDX_LAYER, no h1_off)
 ;   +0x10 u64 ws        f32 [4][2048] + u32[4] counters at +0x8000 (half 1 at +h1_off)
@@ -81,14 +81,14 @@ times (256 - 64) db 0
     C4_S_ENDPGM
 
 ; ============================================================================
-; Phase 1: Adaptive Multi-WG Scoring (128 blocks/WG = 1 MFMA/wave, 0 excess atomics!)
+; Phase 1: Adaptive Multi-WG Scoring (128 blocks/WG = 1 MFMA/wave, 0 excess atomics)
 ; ============================================================================
 .sparse:
-    ; n_act = (V + 127) >> 7 (5 @ L=2500, 8 @ L=4096, 16 @ L=8184); exit if w >= n_act!
+    ; n_act = (V + 127) >> 7 (5 @ L=2500, 8 @ L=4096, 16 @ L=8184); exit if w >= n_act
     C4_S_ADD_U32_LIT     34, 16, 127
     C4_S_LSHR_B32        34, 34, R_IMM(7)           ; s34 = n_act (5..16)
     C4_S_CMP_LT_U32      14, 34
-    C4_S_CBRANCH_SCC0    .exit                      ; ZERO atomic contention from idle WGs!!
+    C4_S_CBRANCH_SCC0    .exit                      ; zero atomic contention from idle WGs
 
     ; n0 = w * 128 + wave * 16
     C4_S_LSHL_B32        18, 14, R_IMM(7)
@@ -126,7 +126,7 @@ times (256 - 64) db 0
     C4_V_MAX_F32         (24 + _i), R_IMM(0), (24 + _i)
 %assign _i (_i + 1)
 %endrep
-    ; Zero-NOP interleaved quad reductions (saves 8 s_nops vs baseline!)
+    ; Zero-NOP interleaved quad reductions (saves 8 s_nops vs baseline)
 %assign _i 0
 %rep 4
     C4_VOP2_DPP          0x01, (24 + _i), (24 + _i), (24 + _i), DPP_QUAD_PERM(1,0,3,2), 0xF, 0xF, 0
@@ -205,7 +205,7 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD 42, 3, 22, 0,    CPOL_SC1
     C4_GLOBAL_LOAD_DWORD 43, 3, 22, 2048, CPOL_SC1
 
-    ; Zero L_HIST (4096 B) while WS loads arrive! (512 threads * 8 B = 4096 B)
+    ; Zero L_HIST (4096 B) while WS loads arrive (512 threads * 8 B = 4096 B)
     C4_V_MOV_B32         52, R_IMM(0)
     C4_V_MOV_B32         53, R_IMM(0)
     C4_V_LSHLREV_B32     4, R_IMM(3), 0             ; tid * 8

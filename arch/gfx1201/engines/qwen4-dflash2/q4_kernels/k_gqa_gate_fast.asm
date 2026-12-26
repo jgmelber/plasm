@@ -1,15 +1,15 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gqa_gate_fast.asm - RDNA4 (gfx1201)
-; VGPR-Resident b128 GQA Decode + Sigmoid Output Gate (36 VGPRs, 0 B LDS!)
+; VGPR-Resident b128 GQA Decode + Sigmoid Output Gate (36 VGPRs, 0 B LDS)
 ;
 ; Eliminates ALL Q re-loads, ALL LDS O-accumulator traffic, and ALL b32 scalar
 ; K/V loads from k_gqa_gate.asm:
 ;   - Q[0..255] loaded ONCE before .t_loop via 2x global_load_b128 -> v8..v15
-;   - O[0..255] kept 100% in VGPRs v16..v23 (0 B LDS!)
+;   - O[0..255] kept 100% in VGPRs v16..v23 (0 B LDS)
 ;   - K[t] loaded via 2x global_load_b128 -> v24..v31
 ;   - V[t] issued via 2x global_load_b128 BEFORE softmax/DPP/O*=alpha so V
-;     memory latency is completely hidden behind softmax math!
-;   - Output written via 2x global_store_b128!
+;     memory latency is completely hidden behind softmax math
+;   - Output written via 2x global_store_b128
 ;
 ; Kernarg (56B, identical to k_gqa_gate.asm; out_q8 must be 0):
 ;   +0x00: u64 out      (float[B, 16, 256])
@@ -101,7 +101,7 @@ times (256 - 64) db 0
     R4_V_FMAC_F32_E32    4, R_VSRC(14), 30
     R4_V_FMAC_F32_E32    4, R_VSRC(15), 31
 
-    ; 3. Issue V[t] load EARLY (hides V latency behind DPP + softmax + O*=alpha!)
+    ; 3. Issue V[t] load EARLY (hides V latency behind DPP + softmax + O*=alpha)
     R4_GLOBAL_LOAD_B128  24, 3, 10, 0
     R4_GLOBAL_LOAD_B128  28, 3, 10, 512
 
@@ -150,7 +150,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      22, 14
     R4_S_CBRANCH_SCC1    .t_loop
 
-    ; Epilogue: load gate[0..255] (2x b128), apply (O / l) * sigmoid(gate), store 2x b128!
+    ; Epilogue: load gate[0..255] (2x b128), apply (O / l) * sigmoid(gate), store 2x b128
     R4_GLOBAL_LOAD_B128  24, 3, 12, 0
     R4_GLOBAL_LOAD_B128  28, 3, 12, 512
     R4_V_RCP_F32_E32     2, R_VSRC(2)               ; inv_l = 1.0f / l

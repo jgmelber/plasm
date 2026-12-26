@@ -109,7 +109,7 @@ times (256 - 64) db 0
     C4_S_LOAD_DWORD      20, 6, 0                   ; anchor
 %ifdef SMP_Q
     C4_S_LOAD_DWORD      47, 50, 0                  ; s47 = P (step state pos for Philox)
-    C4_S_LOAD_DWORD      72, 50, 20                 ; s72 = steps (state[5], prevents RNG repeat on reject!)
+    C4_S_LOAD_DWORD      72, 50, 20                 ; s72 = steps (state[5], prevents RNG repeat on reject)
 %endif
 
     C4_V_AND_B32         V_J4, R_IMM(3), 0
@@ -251,7 +251,7 @@ times (256 - 64) db 0
     C4_HAZ_DPP
 %ifdef SMP_Q
     ; If scale != 0 (T > 0): sample c* ~ q = softmax((score - max) * scale) over the 16 candidates
-    ; and store (q_id[16], q_prob[16]) into q_out + e*128 for lossless min(1, p/q) rejection sampling!
+    ; and store (q_id[16], q_prob[16]) into q_out + e*128 for lossless min(1, p/q) rejection sampling
     C4_S_CMP_EQ_U32      46, R_IMM(0)
     C4_S_CBRANCH_SCC1    .greedy_sel
     ; Only lanes j==0 (V_J4 == 0, i.e., lanes 0,4,8,...,60 -> c = 0..15) contribute to sum and store
@@ -270,7 +270,7 @@ times (256 - 64) db 0
 %endif
 %if DF_MINP_HEX != 0
     C4_S_MOV_B32_LIT     70, DF_MINP_HEX
-    C4_V_CMP_E64         C4_OP_CMP_GT_F32, 70, R_VSRC(V_ACC), 70      ; w_c > min_p (max w_c == 1.0!)
+    C4_V_CMP_E64         C4_OP_CMP_GT_F32, 70, R_VSRC(V_ACC), 70      ; w_c > min_p (max w_c == 1.0)
     C4_S_AND_B64         26, 26, 70
 %endif
     C4_V_CNDMASK_B32_E64 V_ACC, R_IMM(0), R_VSRC(V_ACC), 26           ; w_c (0 if !valid or j!=0)
@@ -296,7 +296,7 @@ times (256 - 64) db 0
     ; Philox4x32-10: key=(seed_lo, seed_hi), counter=(P + e, steps, 1, 0) -> u_d in s56
     C4_S_ADD_U32         56, 47, 21
     C4_S_MOV_B32         57, 72
-    C4_S_MOV_B32         58, R_IMM(1)                                 ; stream 1 (independent of verifier stream 0!)
+    C4_S_MOV_B32         58, R_IMM(1)                                 ; stream 1 (independent of verifier stream 0)
     C4_S_MOV_B32         59, R_IMM(0)
     C4_S_MOV_B32         60, 48
     C4_S_MOV_B32         61, 49

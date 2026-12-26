@@ -6,12 +6,12 @@
 ; Drop-in ABI-compatible upgrade to k_moe_grouped_bf16_n128_tdm.asm:
 ; - Kernarg +0x34 (previously _pad0):
 ; bit 31 (0x80000000): 0 = F32 output (f32[num_slots, M, N])
-; 1 = RNE BF16 output (bf16[num_slots, M, N], 2x less HBM4!)
+; 1 = RNE BF16 output (bf16[num_slots, M, N], 2x less HBM4)
 ; bits [30:0] : w_table_off (0 = store all M rows; non-zero = byte
 ; offset from local_ids to compact_w f32[num_slots, M]
 ; to skip dead token rows with w == 0 in epilogue)
-; - Already supported by k_lamport_moe_finalize_8gpu_b128 via bit 31 of num_slots!
-; - ZERO R4_S_BARRIER anywhere in the kernel!
+; - Already supported by k_lamport_moe_finalize_8gpu_b128 via bit 31 of num_slots
+; - zero R4_S_BARRIER anywhere in the kernel
 ;
 ; Kernarg (64B — 100% ABI-compatible with k_moe_grouped_bf16_n128_tdm.asm):
 ; +0x00: u64 C_base (f32 or bf16[num_slots, M, N] per +0x34 bit 31)
@@ -87,7 +87,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=64 BF16 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0!)
+; Consume 1 K_TILE=64 BF16 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0)
 ; Double-buffers A[kh=1] into A-Bank 1 (v[48:55]) during kh=0 WMMAs.
 ; Accumulators: sub0 = v[32:39], sub1 = v[40:47].
 %macro CONSUME_TDM_STAGE 1 ; stage_idx
@@ -97,7 +97,7 @@ bits 64
     R4_DS_LOAD_B128      16, 6, 0
     R4_DS_LOAD_B128      20, 6, 16
 
-    ; Issue A[kh=1] into A-Bank 1 (v[48:55]) in parallel with kh=0 WMMAs!
+    ; Issue A[kh=1] into A-Bank 1 (v[48:55]) in parallel with kh=0 WMMAs
     R4_GLOBAL_LOAD_B128  48, 3, 6, 0
     R4_GLOBAL_LOAD_B128  52, 3, 6, 16
     R4_S_ADD_CO_U32      6,  6, R_IMM(64)
@@ -129,7 +129,7 @@ bits 64
     R4_S_WAIT_DSCNT      2
     G1250_V_WMMA_F32_16X16X32_BF16 32, 48, 16, 32
 
-    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free!)
+    ; Wait for W[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free)
     R4_S_WAIT_DSCNT      0
     G1250_V_WMMA_F32_16X16X32_BF16 40, 48, 24, 40
 %endmacro
@@ -327,7 +327,7 @@ times (256 - 64) db 0
     %endrep
 
     ; ========================================================================
-    ; 3-Stage TDM Async DMA K-Loop (n_ktiles = K >> 6, 1 op/stage, ZERO barriers)
+    ; 3-Stage TDM Async DMA K-Loop (n_ktiles = K >> 6, 1 op/stage, zero barriers)
     ; ========================================================================
     R4_S_LSHR_B32        23, 14, R_IMM(6)           ; s23 = n_ktiles = K / 64
     R4_S_CMP_EQ_U32      23, R_IMM(0)

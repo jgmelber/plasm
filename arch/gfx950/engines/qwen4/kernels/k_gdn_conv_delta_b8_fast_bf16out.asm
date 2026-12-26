@@ -8,28 +8,28 @@
 ;   - 256 WGs = 32 V-heads x 8 V-tiles (SW1: pairs hv & hv+16 on same XCD for
 ;     2x L2 reuse on Q[hk], K[hk], conv_w, conv_state_in).
 ;   - 6 waves/WG (192 VGPRs <= 256 -> 100% co-resident across all 256 CUs;
-;     17,792 B LDS; binary <= 8192 B to fit KSLOT_GDN_CONV_DELTA_B8_F32!).
+;     17,792 B LDS; binary <= 8192 B to fit KSLOT_GDN_CONV_DELTA_B8_F32).
 ;   - Phase 0:
-;       * Shared CONV_LOADS8 + shared CONV_COMPUTE8_INT across all 6 waves!
+;       * Shared CONV_LOADS8 + shared CONV_COMPUTE8_INT across all 6 waves
 ;       * Waves 0..3: coalesced Q (w=0..1) / K (w=2..3) conv4 + S_in (CPOL_NT)
-;         issued AFTER conv loads -> vmcnt(8) hides cold-HBM S_in latency!
+;         issued AFTER conv loads -> vmcnt(8) hides cold-HBM S_in latency
 ;       * Waves 4..5: coalesced V conv4 (8 lanes/wave) -> L_V + L_CV.
 ;       * 1-pass parallel 8-token gate compute (v_writelane_b32, 5 trans vs 40).
-;   - Phase 1 (100% OVERLAPPED!):
+;   - Phase 1 (100% OVERLAPPED):
 ;       * Waves 0..3: 8 Gram MFMAs -> vmcnt(0) -> 8 State MFMAs -> L_GR, L_PQ.
-;       * Waves 4..5 (otherwise idle!): pre-load ssm_norm + z[4*ep..4*ep+3],
+;       * Waves 4..5 (otherwise idle): pre-load ssm_norm + z[4*ep..4*ep+3],
 ;         pre-compute w_z[0..3] = ssm_norm * sig(z) into v[28..35], and hoist
-;         out_f32 / qkv_conv NG base pointers -> Bar 2!
-;   - Phase 2 & 3 (100% ASYNCHRONOUS — ZERO BARRIER AFTER BAR 2!):
+;         out_f32 / qkv_conv NG base pointers -> Bar 2
+;   - Phase 2 & 3 (100% ASYNCHRONOUS — zero barrier after BAR 2):
 ;       * Waves 0..3 (Data): pure fused u_t + double-buffered DS_BPERMUTE +
 ;         v_pk_mul/fma S_out[0..7] (CPOL_NT) + parallel Q/K & V conv_ckpt
-;         (CPOL_NT) -> S_ENDPGM immediately (ZERO V_O, ZERO atomic, ZERO NG!).
-;       * Waves 4..5 (Epilogue, s_setprio 2): Wave 4 reads ONLY P_K[0..3] and
+;         (CPOL_NT) -> S_ENDPGM immediately (zero V_O, zero atomic, zero NG).
+;       * Waves 4..5 (Epilogue, s_setprio 2): Wave 4 reads only P_K[0..3] and
 ;         exits WY at t=3; Wave 5 reads P_K[0..7] and exits at t=7. Each stores
 ;         4 V_O (CPOL_SC1) -> vmcnt(0) -> gdn_ctr[hv*32 + ep*4] atomic
-;         (32B-strided = 1024B <= 1280B already zeroed in main.asm!) ->
-;         last arriver runs ultra-short NG (ONLY 4 DWORDX2 loads of o +
-;         WAVE64_SUM4_INT + rsq + mul precomputed w_z + 4 DWORDX2 stores)!
+;         (32B-strided = 1024B <= 1280B already zeroed in main.asm) ->
+;         last arriver runs ultra-short NG (only 4 DWORDX2 loads of o +
+;         WAVE64_SUM4_INT + rsq + mul precomputed w_z + 4 DWORDX2 stores)
 ;
 ; Kernarg (128 B, exact match with k_gdn_conv_delta_b4 -DB8 -DF32OUT):
 ;   +0x00 u64 out_bf16       ([8][4096] packed BF16, ldx=8192B, half 1 at +0x2A000000)
@@ -238,7 +238,7 @@ bits 64
 CDNA4_KERNEL_DESC 256, 128, LDS_SZ, 192, 100, 0x80
 times (256 - 64) db 0
 
-    ; SW1: pair hv & hv+16 on same XCD for 2x L2 reuse of Q[hk]/K[hk]!
+    ; SW1: pair hv & hv+16 on same XCD for 2x L2 reuse of Q[hk]/K[hk]
     C4_S_LSHR_B32        3, 2, R_IMM(4)
     C4_S_LSHR_B32        4, 2, R_IMM(3)
     C4_S_AND_B32         4, 4, R_IMM(1)
@@ -324,7 +324,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Phase 0: Shared CONV_LOADS8 across all 6 waves!
+    ; Phase 0: Shared CONV_LOADS8 across all 6 waves
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .p0_ep_addr
     C4_S_LSHR_B32        47, 45, R_IMM(1)
@@ -406,7 +406,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Shared CONV_COMPUTE8_INT across all 6 waves!
+    ; Shared CONV_COMPUTE8_INT across all 6 waves
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .p0_ep_wait
     C4_S_WAITCNT_VMCNT   8
@@ -440,7 +440,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ================= Phase 1: Waves 0..3 = 16 MFMAs; Waves 4..5 = Precompute w_z + Hoist NG ptrs! =================
+    ; ================= Phase 1: Waves 0..3 = 16 MFMAs; Waves 4..5 = Precompute w_z + Hoist NG ptrs =================
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .p1_ep_work
 
@@ -487,10 +487,10 @@ times (256 - 64) db 0
     C4_S_BRANCH          .bar2
 
 .p1_ep_work:
-    ; Hoist out_f32 (s[4:5]) & qkv_conv (s[6:7]) NG base ptrs + gdn_ctr (s[14:15]) + precompute w_z[0..3]!
-    C4_S_LOAD_DWORDX2    14, 0, 0x78                ; gdn_ctr -> s[14:15] (free on ep waves!)
+    ; Hoist out_f32 (s[4:5]) & qkv_conv (s[6:7]) NG base ptrs + gdn_ctr (s[14:15]) + precompute w_z[0..3]
+    C4_S_LOAD_DWORDX2    14, 0, 0x78                ; gdn_ctr -> s[14:15] (free on ep waves)
     C4_V_LSHLREV_B32     36, R_IMM(3), 9            ; v36 = lane * 8
-    C4_V_LSHLREV_B32     37, R_IMM(2), 9            ; v37 = lane * 4 (packed BF16!)
+    C4_V_LSHLREV_B32     37, R_IMM(2), 9            ; v37 = lane * 4 (packed BF16)
     C4_S_LSHL_B32        82, 3, R_IMM(9)            ; hv * 512
     C4_S_CMP_EQ_U32      45, R_IMM(1)
     C4_S_MOV_B32_LIT     85, 0x2A000000
@@ -650,14 +650,14 @@ times (256 - 64) db 0
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .ep_waves
 
-    ; ================= WAVES 0..3: Pure Fused u_t + S_out[0..7] + Parallel Q/K & V CKPT -> EXIT! =================
+    ; ================= WAVES 0..3: Pure Fused u_t + S_out[0..7] + Parallel Q/K & V CKPT -> EXIT =================
     C4_S_LSHR_B32        46, 3, R_IMM(4)
     C4_S_LSHL_B32        46, 46, R_IMM(3)
     C4_S_OR_B32          46, 46, 2
     C4_S_MOV_B32_LIT     92, 0x8000
-    C4_V_ADD_U32         56, 92, C_CH               ; C_CH + 0x8000 (hoisted!)
+    C4_V_ADD_U32         56, 92, C_CH               ; C_CH + 0x8000 (hoisted)
     C4_S_MOV_B32_LIT     92, 0x10000
-    C4_V_ADD_U32         57, 92, C_CH               ; C_CH + 0x10000 (hoisted!)
+    C4_V_ADD_U32         57, 92, C_CH               ; C_CH + 0x10000 (hoisted)
 %assign _j 0
 %rep 8
     C4_DS_BPERMUTE_B32   (V_KCA + _j), 8, (V_X + _j)
@@ -774,14 +774,14 @@ times (256 - 64) db 0
     C4_S_MOV_B64         S_EXEC, 94
     C4_S_ENDPGM
 
-    ; ================= WAVES 4..5: 2 Async Epilogue Waves (Precomputed w_z, EXEC<16 once!) =================
+    ; ================= WAVES 4..5: 2 Async Epilogue Waves (Precomputed w_z, EXEC<16 once) =================
 .ep_waves:
 %assign _t 0
 %rep 8
     C4_V_READLANE_B32    (S_RQ + _t), 81, R_IMM(16 * ((8 + _t) >> 2) + 8 + _t)
 %assign _t (_t + 1)
 %endrep
-    ; Only lanes 0..15 needed for P_Q, u, and V_O stores (V_READLANE ignores EXEC!)
+    ; Only lanes 0..15 needed for P_Q, u, and V_O stores (V_READLANE ignores EXEC)
     C4_V_CMP_GT_U32      R_IMM(16), 9
     C4_S_AND_SAVEEXEC_B64 94, S_VCC
 %assign _k 0
@@ -790,7 +790,7 @@ times (256 - 64) db 0
     C4_V_ADD_F32         (V_PV + 8 + _k), R_VSRC(V_TMP + 32 + 4*_k), (V_TMP + 33 + 4*_k)
 %assign _k (_k + 1)
 %endrep
-    ; s[6:7] already holds qkv_conv[4*ep, hv]; add s21 (tile*64) for V_O ptr!
+    ; s[6:7] already holds qkv_conv[4*ep, hv]; add s21 (tile*64) for V_O ptr
     C4_S_ADD_U32         80, 6, 21
     C4_S_ADDC_U32        81, 7, R_IMM(0)
 
@@ -882,7 +882,7 @@ times (256 - 64) db 0
     C4_S_CMP_EQ_U32      86, R_IMM(7)
     C4_S_CBRANCH_SCC0    .done
 
-    ; ULTRA-SHORT NG: s[4:5]=out_f32, s[6:7]=qkv_conv, v[28..35]=w_z[0..3], v36=lane*8 ALL READY!
+    ; ULTRA-SHORT NG: s[4:5]=out_f32, s[6:7]=qkv_conv, v[28..35]=w_z[0..3], v36=lane*8 ALL READY
     C4_S_MOV_B64         70, 6
 %assign _k 0
 %rep 4

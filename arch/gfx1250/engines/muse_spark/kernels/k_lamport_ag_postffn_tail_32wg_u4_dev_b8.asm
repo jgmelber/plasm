@@ -2,7 +2,7 @@
 ; muse_spark/kernels/k_lamport_ag_postffn_tail_32wg_b8.asm
 ; 32-WG (4 WGs/token) 1-Hop Direct 7-Peer Lamport 5-in-1 Post-Expert Tail (#14):
 ; Split-K Reduction (sk=8, post_expert_proj slice [sub*256..+255])
-; + 1-Hop Zero-Barrier 8-GPU Lamport B128 BF16 AllGather (1024 -> 8192, 1 RTT!)
+; + 1-Hop Zero-Barrier 8-GPU Lamport B128 BF16 AllGather (1024 -> 8192, 1 RTT)
 ; + Input-Scaled Zero-Centered post_ffn_norm (32B LDS + 4-WG Lamport sum_sq)
 ; + 4-Way Interleaved res_gate_ffn (in-place x_hidden update)
 ; + Optional Next-Layer input_layernorm (32B LDS + 4-WG Lamport sum_sq -> out_bf16)
@@ -11,10 +11,10 @@
 ; Why 32-WG Single-Kernel Wins vs 8-WG 1-Hop:
 ; - 4 WGs/token (32 WGs at B=8) unlocks 4x UALoE injection concurrency:
 ; each WG sub=0..3 reduces/pushes 256 cols (Wave 0, 32x B128_SYS) to all 7 peers
-; + self simultaneously from 32 CUs!
+; + self simultaneously from 32 CUs
 ; - Each WG sub=0..3 owns 2048 contiguous dims = 2 peer slices (2*sub, 2*sub+1):
 ; each thread owns 8 elements = 1x B128_SYS poll, 1x B128_SYS clr_slot clear,
-; 1x B128 weight prefetch (post_ffn_w, res_gate_w, next_inorm_w) -> 64 VGPRs!
+; 1x B128 weight prefetch (post_ffn_w, res_gate_w, next_inorm_w) -> 64 VGPRs
 ; - Hidden clr_slot clears + post_ffn_w/res_gate_w prefetches overlap 1-hop XGMI RTT;
 ; zero-atomic G1250_EXCHANGE_4WG_SSQ in local ssq_scratch (hidden clr_ssq clear,
 ; 1x S_NOP 15 spin delay, trailing S_BARRIER); 1 single final S_WAIT_STORECNT 0.
@@ -51,7 +51,7 @@ bits 64
 %ifndef LAMP_MEM_MOD
 %define LAMP_MEM_MOD 0x003C0000
 
-; GFX1250 device-coherent L2 global load/store (3-XCC coherent, hits L2 instead of bypassing to HBM4/GMI!):
+; GFX1250 device-coherent L2 global load/store (3-XCC coherent, hits L2 instead of bypassing to HBM4/GMI):
 ; dw1[21:20] = TH_DEFAULT (0), dw1[19:18] = SCOPE_DEV (2) -> 0x00080000
 %define SSQ_DEV_MOD 0x00080000
 
@@ -150,7 +150,7 @@ bits 64
     R4_V_OR_B32_E32      %1, R_VSRC(%4), %6
 %endmacro
 
-; 4-WG Lock-Free Lamport sum_sq Exchange via ssq_scratch (ZERO atomics!):
+; 4-WG Lock-Free Lamport sum_sq Exchange via ssq_scratch (zero atomics):
 ; Input: v2 = per-thread partial sum_sq; v25 = 0x80000000 (pre-loaded)
 ; Output: v2 = total sum_sq across all 4 quarters (sub=0..3) of token b
 ; Args: %1 = sub_off (0 for post_ffn_norm, 16 for next_inorm)
@@ -452,7 +452,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 1: Split-K Reduce (sk) + 1-Hop Direct 7-Peer + Self Push (Wave 0 only)
-    ; 32 lanes x 8 floats = 256 cols = [sub*256 .. +255] -> 4x UALoE concurrency!
+    ; 32 lanes x 8 floats = 256 cols = [sub*256 .. +255] -> 4x UALoE concurrency
     ; ========================================================================
     R4_S_CMP_EQ_U32      52, R_IMM(0)
     R4_S_CBRANCH_SCC0    .phase2
@@ -469,7 +469,7 @@ times (256 - 64) db 0
     R4_S_CMP_GE_U32      24, R_IMM(4)
     R4_S_CBRANCH_SCC0    .sk_lp2
 
-    ; Issue 4 slices (8x GLOBAL_LOAD_B128) in flight into v[40:63] + v[16:23]!
+    ; Issue 4 slices (8x GLOBAL_LOAD_B128) in flight into v[40:63] + v[16:23]
     R4_GLOBAL_LOAD_B128  40, 1, 6, 0
     R4_GLOBAL_LOAD_B128  44, 1, 6, 16
     R4_S_ADD_CO_U32      6,  6, 60
@@ -583,7 +583,7 @@ times (256 - 64) db 0
     %assign _k _k + 1
     %endrep
 
-    ; Pack 8 reduced F32s -> 4 sanitized BF16 dwords (v[16:19], RESERVED!)
+    ; Pack 8 reduced F32s -> 4 sanitized BF16 dwords (v[16:19], RESERVED)
     G1250_PACK_2F32_TO_BF16_SANITIZED 16, 32, 33, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 17, 34, 35, 4, 5, 28, 29, 30, 31
     G1250_PACK_2F32_TO_BF16_SANITIZED 18, 36, 37, 4, 5, 28, 29, 30, 31
@@ -600,7 +600,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_KMCNT      0
 
-    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B128_SYS in parallel!)
+    ; 1-Hop Direct Push to ALL 7 remote peers + self (8 x B128_SYS in parallel)
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 32, 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 34, 0
     G1250_GLOBAL_STORE_B128_SYS 3, 16, 36, 0
@@ -613,7 +613,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; Phase 2: Hidden clr_slot Clear + Weight Prefetches + Single-RTT AG Spin
     ; Each WG sub owns ranks {2*sub (Waves 0..3), 2*sub+1 (Waves 4..7)}!
-    ; Each thread polls 1x B128_SYS (8 BF16s) and clears 1x B128_SYS in clr_slot!
+    ; Each thread polls 1x B128_SYS (8 BF16s) and clears 1x B128_SYS in clr_slot
     ; ========================================================================
 .phase2:
     R4_S_WAIT_KMCNT      0
@@ -635,7 +635,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 5,  R_IMM(4), 5            ; (tid & 127) * 16
     R4_V_ADD_NC_U32_E32  10, 24, 5                  ; v10 = base_rank_off
 
-    ; OPT 1: Issue 1x clr_slot B128_SYS clear NOW (disjoint v[28:31], overlaps XGMI RTT!)
+    ; OPT 1: Issue 1x clr_slot B128_SYS clear NOW (disjoint v[28:31], overlaps XGMI RTT)
     R4_V_ADD_NC_U32_E32  9,  20, 10
     R4_V_MOV_B32_LIT     28, 0x80008000
     R4_V_MOV_B32_LIT     29, 0x80008000
@@ -643,7 +643,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     31, 0x80008000
     G1250_GLOBAL_STORE_B128_SYS 9, 28, 48, 0
 
-    ; OPT 2: Prefetch post_ffn_w (v[20:23]) & res_gate_w (v[56:59]) during XGMI RTT!
+    ; OPT 2: Prefetch post_ffn_w (v[20:23]) & res_gate_w (v[56:59]) during XGMI RTT
     R4_GLOBAL_LOAD_B128  20, 11, 10, 0              ; post_ffn_w[sub*2048 + tid*8 .. +7]
     R4_GLOBAL_LOAD_B128  56, 11, 12, 0              ; res_gate_w[sub*2048 + tid*8 .. +7]
 
@@ -677,7 +677,7 @@ times (256 - 64) db 0
 .ag_got:
     ; ========================================================================
     ; Phase 3a: Input-Scaled Zero-Centered post_ffn_norm (4-WG Lamport sum_sq)
-    ; post_ffn_w ALREADY in v[20:23] (zero load wait!)
+    ; post_ffn_w ALREADY in v[20:23] (zero load wait)
     ; ========================================================================
     R4_V_MOV_B32_E32     2, R_IMM(0)
 
@@ -696,7 +696,7 @@ times (256 - 64) db 0
 
     G1250_EXCHANGE_4WG_SSQ 0, 0
 
-    ; Prefetch x_hidden[0..7] -> v[40:47] while computing inv_rms_post & scaling v[32:39]!
+    ; Prefetch x_hidden[0..7] -> v[40:47] while computing inv_rms_post & scaling v[32:39]
     R4_GLOBAL_LOAD_B128  40, 1, 4, 0
     R4_GLOBAL_LOAD_B128  44, 1, 4, 16
 
@@ -710,7 +710,7 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3b: Double-Buffered x_hidden + 4-Way Interleaved res_gate_ffn
-    ; res_gate_w ALREADY in v[56:59], x_hidden ALREADY in-flight -> v[40:47]!
+    ; res_gate_w ALREADY in v[56:59], x_hidden ALREADY in-flight -> v[40:47]
     ; ========================================================================
     R4_V_MOV_B32_E32     2, R_IMM(0)
 
@@ -743,11 +743,11 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 3c: Optional Next-Layer input_layernorm (4-WG Lamport sum_sq -> out_bf16)
-    ; Overlap next_inorm_w load with 4-WG ssq exchange; non-destructive pack!
+    ; Overlap next_inorm_w load with 4-WG ssq exchange; non-destructive pack
     ; ========================================================================
     R4_S_CMP_EQ_U32      54, R_IMM(0)
     R4_S_CBRANCH_SCC0    .do_next_inorm
-    ; Clear clr_ssq+16 on L61 so next step's L1 sees clean 0x80000000 sentinel!
+    ; Clear clr_ssq+16 on L61 so next step's L1 sees clean 0x80000000 sentinel
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 0
     R4_S_AND_SAVEEXEC_B32 44, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .skip_l61_clr
@@ -773,7 +773,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; Non-destructive compute + RNE pack -> v[48:51] (does NOT touch v[32:39]!)
+    ; Non-destructive compute + RNE pack -> v[48:51] (does NOT touch v[32:39])
     %assign _d 0
     %rep 4
     R4_V_LSHLREV_B32_E32 4, R_IMM(16), (60 + _d)

@@ -1,17 +1,17 @@
 ; ============================================================================
 ; ck78_4wg_sg.asm — Original 4-WG/Token (4*M WGs) Fused 1-Hop TP4 Attention Tail
 ;   with Static Precomputed FP32 Residual Gate Table (4 coalesced B128 loads
-;   into v[64..79], removing 88 VALU/wave incl. 24 special functions!)
+;   into v[64..79], removing 88 VALU/wave incl. 24 special functions)
 ;   and Optional 5-op Integer RNE BF16 Pack (-DINT_PACK=1, removing 48 VALU/wave
-;   across BOTH split_k reduction pack AND pre_ffn_norm output pack = -136 VALU/wave!)
+;   across BOTH split_k reduction pack AND pre_ffn_norm output pack = -136 VALU/wave)
 ;
 ; Identical to comb_v12_cand k_cb_lamp_ar1hop_attn_tail_4wg_tp4_burst_min.asm
 ; (0dd745048627) on ALL split_k==4 burst / generic / split_k==1 paths,
 ; 1-hop 3-peer push/poll/self-clear, deterministic rank 0..3 FP32 reduction,
-; 4-WG L2 Lamport ssq_scratch exchange, and live x_hidden/out_bf16 math!
+; 4-WG L2 Lamport ssq_scratch exchange, and live x_hidden/out_bf16 math
 ;
 ; Target: gfx1250-strict, Wave32, block_x=256 (8 waves/WG), lds=32 B, vgprs=80
-; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs!)
+; Grid:   (4 * M) * 256  (M <= 64, 100% co-resident on 256 CUs)
 ;
 ; Kernarg (160B, 16B-aligned — 100% ABI-compatible with base_ck78; +0x40 = table):
 ; +0x00..+0x1F: u64 rs_inbox[0..3] (cb_lamp_rs[0..3])
@@ -19,7 +19,7 @@
 ; +0x28: u64 local_in       (bf16[M, 8192], used when split_k == 1)
 ; +0x30: u64 x_hidden       (f32[M, 8192], updated in-place)
 ; +0x38: u64 out_bf16       (bf16[M, 8192], pre_ffn_norm output -> ws.x_bf16)
-; +0x40: u64 res_gate_table (65,536 B coalesced 16-plane FP32 [g,t] table!)
+; +0x40: u64 res_gate_table (65,536 B coalesced 16-plane FP32 [g,t] table)
 ; +0x48: u64 pre_ffn_w      (bf16[8192], zero-centered)
 ; +0x50: u64 ssq_scratch    (u32[3, 64, 8] in local VRAM, init to 0x80000000)
 ; +0x58: u32 M              (1..64)
@@ -128,7 +128,7 @@ bits 64
     %endrep
 %endmacro
 
-; 4-WG Lock-Free L2 Lamport sum_sq Exchange via ssq_scratch (ZERO atomics!)
+; 4-WG Lock-Free L2 Lamport sum_sq Exchange via ssq_scratch (zero atomics)
 %macro EXCHANGE_4WG_SSQ 2
     R4_WAVE32_SUM_F32    4, 48
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 1
@@ -162,7 +162,7 @@ bits 64
     R4_V_ADD_F32_E32     52, R_VSRC(52), 54
     R4_V_ADD_F32_E32     48, R_VSRC(48), 52         ; quarter sum_sq
 
-    R4_V_AND_B32_E32     48, 36, 48                 ; clear sign bit (never 0x80000000!)
+    R4_V_AND_B32_E32     48, 36, 48                 ; clear sign bit (never 0x80000000)
     G1250_GLOBAL_STORE_B32_DEV 6, 48, 18, (%1)
 
     R4_S_MOV_B32_LIT     37, 0x04000000
@@ -197,7 +197,7 @@ bits 64
     R4_S_BARRIER
 %endmacro
 
-; 80 VGPRs -> RSRC1 = 0xE00F0004 (gran=4) after PATCH_KDESC!
+; 80 VGPRs -> RSRC1 = 0xE00F0004 (gran=4) after PATCH_KDESC
 GFX1250_KERNEL_DESC 256, 160, 32, 80, 0, 0x80
 times (256 - 64) db 0
 
@@ -206,7 +206,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        40, 2, R_IMM(2)            ; s40 = m (0..M-1)
     R4_S_AND_B32         41, 2, R_IMM(3)            ; s41 = q (0..3)
 
-    ; All SMEM tuple loads strictly aligned!
+    ; All SMEM tuple loads strictly aligned
     R4_S_LOAD_B256       4,  0, 0x20                ; s[4:5]=sk_partials, s[6:7]=local_in, s[8:9]=x_hidden, s[10:11]=out_bf16
     R4_S_LOAD_B256       12, 0, 0x40                ; s[12:13]=res_gate_table, s[14:15]=pre_ffn_w, s[16:17]=ssq_scratch, s18=M, s19=split_k
     R4_S_LOAD_B256       20, 0, 0x60                ; s20=eps_post, s21=eps_pre, s22=inv_temp, s23=my_rank, s24=rs_slot_off, s25=cur_ssq_off, s26=clr_ssq_off, s27=_pad
@@ -377,7 +377,7 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; Select own_rs_inbox -> s[4:5] while P2P pushes are in flight!
+    ; Select own_rs_inbox -> s[4:5] while P2P pushes are in flight
     R4_S_MOV_B32         4, 44
     R4_S_MOV_B32         5, 45
     R4_S_CMP_EQ_U32      23, R_IMM(1)
@@ -396,7 +396,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         5, 51
 .own_ok:
 
-    ; Hide XGMI RTT behind x_hidden + 4-plane coalesced static gate table prefetches!
+    ; Hide XGMI RTT behind x_hidden + 4-plane coalesced static gate table prefetches
     R4_GLOBAL_LOAD_B128  28, 11, 8,  0              ; x_hidden[0..3]
     R4_GLOBAL_LOAD_B128  32, 11, 8,  16             ; x_hidden[4..7]
     R4_GLOBAL_LOAD_B128  64, 10, 12, 0              ; gate_tbl plane 0: [g0,t0,g1,t1]
@@ -410,7 +410,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     62, 0x80008000
     R4_V_MOV_B32_LIT     63, 0x80008000
 
-    ; --- Step 2: PARALLEL 3-Peer Poll (1x XGMI RTT!) + Self-Clear + Deterministic 0..3 Sum into v[20:27] ---
+    ; --- Step 2: PARALLEL 3-Peer Poll (1x XGMI RTT) + Self-Clear + Deterministic 0..3 Sum into v[20:27] ---
     R4_S_ADD_CO_U32      58, 24, 52                 ; rs_slot_off + bf16_q_off
     %assign _p 0
     %rep 4
@@ -520,10 +520,10 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; Prefetch pre_ffn_w into v[40..43] now (hides behind post_attn_norm + res_gate_attn!)
+    ; Prefetch pre_ffn_w into v[40..43] now (hides behind post_attn_norm + res_gate_attn)
     R4_GLOBAL_LOAD_B128  40, 10, 14, 0              ; pre_ffn_w[0..7]
 
-    ; --- Step 3: Weightless post_attn_norm (4-WG L2 ssq exchange!) ---
+    ; --- Step 3: Weightless post_attn_norm (4-WG L2 ssq exchange) ---
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _i 20
     %rep 8
@@ -538,7 +538,7 @@ times (256 - 64) db 0
     ; Ensure prefetched x_hidden / static gate table / pre_ffn_w arrived
     R4_S_WAIT_LOADCNT    0
 
-    ; --- Step 4: Static res_gate_attn (ZERO gate exp/rcp/rsq!) + store x_hidden + sum_sq_pre ---
+    ; --- Step 4: Static res_gate_attn (zero gate exp/rcp/rsq) + store x_hidden + sum_sq_pre ---
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _j 0
     %rep 8
@@ -556,7 +556,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 11, 28, 8, 0
     G1250_GLOBAL_STORE_B128 11, 32, 8, 16
 
-    ; --- Step 5: ZC pre_ffn_norm (4-WG L2 ssq exchange!) -> out_bf16 ---
+    ; --- Step 5: ZC pre_ffn_norm (4-WG L2 ssq exchange) -> out_bf16 ---
     EXCHANGE_4WG_SSQ     16, 0
     R4_V_MUL_F32_E32     5, 32, 4
     R4_V_ADD_F32_E32     5, 21, 5                   ; + eps_pre

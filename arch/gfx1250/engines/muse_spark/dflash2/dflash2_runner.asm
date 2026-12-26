@@ -80,7 +80,7 @@ extern g_df_dry_run
 %define DF_SK_OFF_CONV          0x300000        ; sk=16, B<=16, 2048 -> <= 2 MiB (disjoint from K/V)
 %define DF_SK_OFF_GATE          0x000000        ; sk=4/8, B<=16, inter_pg<=7168 -> <= 3.5 MiB
 %define DF_SK_OFF_UP            0x400000        ; sk=4/8, B<=16, inter_pg<=7168 -> <= 3.5 MiB
-%define DF_SK_OFF_MLP_CONV      0x600000        ; sk=16, B<=16, 2048 -> <= 2 MiB (disjoint from GATE/UP/DOWN!)
+%define DF_SK_OFF_MLP_CONV      0x600000        ; sk=16, B<=16, 2048 -> <= 2 MiB (disjoint from GATE/UP/DOWN)
 
 ; Separate 3-slot Lamport rings per GPU so mixed B=8 (fc) and B=16 (layers) never collide:
 ; B=8 ring: +0x000000 (3 MiB = 3 slots * 8 ranks * 65536 * 2B, 1 MiB/slot)
@@ -246,7 +246,7 @@ g_df_fp8_scale_ptr:     resq 1
 g_df_fp8_scale_a_ptr:   resq 1
 g_df_wait_cnt:          resd 1
 
-; Load-time FP8 E4M3 quantized draft weights + per-row F32 scales (2x HBM4 reduction!)
+; Load-time FP8 E4M3 quantized draft weights + per-row F32 scales (2x HBM4 reduction)
 ; Layer matrix indices: 0=attn_conv_proj, 1=qkv_proj, 2=o_proj, 3=mlp_conv_proj, 4=gate_up_proj, 5=down_proj
 alignb 64
 g_df_fc_fp8:            resq DF_MAX_GPUS
@@ -357,7 +357,7 @@ df_pipe_set_sig:
     test rax,rax
     jz .off
     mov edx,esi
-    shl edx,6                   ; stage_id * 64B (64 stages in 4 KiB slab!)
+    shl edx,6                   ; stage_id * 64B (64 stages in 4 KiB slab)
     add rax,rdx
     mov [g_df_sig_ptr],rax
     ret
@@ -989,7 +989,7 @@ df_init:
     jz .err_oom
     mov [rbp + DfGpuWs.sk_partials],rax
 
-    ; 6c. VRAM kernarg ring (DF_KERNARG_POOL_SZ, HIP_FORCE_DEV_KERNARG=1!)
+    ; 6c. VRAM kernarg ring (DF_KERNARG_POOL_SZ, HIP_FORCE_DEV_KERNARG=1)
     mov edi,ebx
     mov rsi,DF_KERNARG_POOL_SZ
     mov edx,KFD_ALLOC_VRAM_PUBLIC
@@ -1364,7 +1364,7 @@ df_quant_all_weights:
 
 ; df_ensure_lm_fp8 -> rax (0 ok/already-ready/no-op, KFD_ERR_WAIT_TIMEOUT on sync failure)
 ; Lazily quantizes g_df_lm_head[0..n_gpus-1] -> g_df_lm_fp8[] / g_df_lm_sc[] ONCE whenever
-; g_df_lm_head[0] changes (covers both standalone init and target df_set_lm_head!).
+; g_df_lm_head[0] changes (covers both standalone init and target df_set_lm_head).
 df_ensure_lm_fp8:
     push rbx
     push r12
@@ -1402,7 +1402,7 @@ df_ensure_lm_fp8:
     call kfd_mgpu_sync_all
     test rax,rax
     js .err_wait
-    ; Publish LM-head FP8 cache and mark ready ONLY AFTER sync succeeds
+    ; Publish LM-head FP8 cache and mark ready only after sync succeeds
     xor ebx,ebx
 .lmq_pub:
     cmp ebx,r12d
@@ -1565,7 +1565,7 @@ df_xgmi_barrier_all:
 ; 1. 1x df_xgmi_barrier_all (flushes L2 on all GPUs + syncs partials ready)
 ; 2. On ALL n_gpus GPUs, enqueues 256-WG k_allreduce_8gpu / k_allreduce_4gpu
 ; via kfd_mgpu_enqueue_sys into each GPU's LOCAL ws_base + DF_WS_AR_LOCAL
-; 3. Flips ping-pong slot g_df_ar_slot ^= 1 (zero WAR hazard, ZERO Barrier #2!)
+; 3. Flips ping-pong slot g_df_ar_slot ^= 1 (zero WAR hazard, zero Barrier #2)
 ; Subsequent local consumers (hidden_norm, k_df_dyn_conv) read DF_WS_AR_LOCAL
 ; with use_sys=0 (standard kfd_mgpu_enqueue, 100% local L2/HBM4).
 ; ============================================================================
@@ -1721,7 +1721,7 @@ df_allreduce_sk:
     add r9,r13
     jmp .ar8_in_ok
 .ar8_in_sk:
-    mov r9,rbp                  ; fused Split-K: read ws.sk_partials[g] directly!
+    mov r9,rbp                  ; fused Split-K: read ws.sk_partials[g] directly
 .ar8_in_ok:
     mov [rax + 0x08],r9
     lea r8,[g_df_lamp_inboxes]
@@ -1805,7 +1805,7 @@ df_allreduce_sk:
     test rax,rax
     js .cpu_fb
 
-    ; Symmetric 256-WG local-dest k_allreduce_8gpu on ALL 8 GPUs (ZERO Barrier #2!)
+    ; Symmetric 256-WG local-dest k_allreduce_8gpu on ALL 8 GPUs (zero Barrier #2)
     xor ebx,ebx                 ; g = 0..7
 .ar8_lp:
     cmp ebx,8
@@ -1871,7 +1871,7 @@ df_allreduce_sk:
 
 .ar8_done:
     xor dword [g_df_ar_slot],1
-    ; Deferred kick: all 8 GPUs are kicked once at .lm_sync (saves 11x8 = 88 MMIO doorbells/draft!)
+    ; Deferred kick: all 8 GPUs are kicked once at .lm_sync (saves 11x8 = 88 MMIO doorbells/draft)
     xor eax,eax
     jmp .ret
 
@@ -1887,7 +1887,7 @@ df_allreduce_sk:
     test rax,rax
     js .cpu_fb
 
-    ; Symmetric 256-WG local-dest k_allreduce_4gpu on ALL 4 GPUs (ZERO Barrier #2!)
+    ; Symmetric 256-WG local-dest k_allreduce_4gpu on ALL 4 GPUs (zero Barrier #2)
     xor ebx,ebx                 ; g = 0..3
 .ar4_lp:
     cmp ebx,4
@@ -2415,7 +2415,7 @@ df_disp_gemm_bf16_raw:
     mov [rsp+32],rax            ; sig_ptr (0 if none)
     mov qword [g_df_sig_ptr],0
     mov rax,[g_df_fp8_scale_ptr]
-    mov [rsp+40],rax            ; fp8_scale_B (0 = BF16 mode, !=0 = FP8 W8A8 mode!)
+    mov [rsp+40],rax            ; fp8_scale_B (0 = BF16 mode, !=0 = FP8 W8A8 mode)
     mov qword [g_df_fp8_scale_ptr],0
     mov rax,[g_df_fp8_scale_a_ptr]
     mov [rsp+48],rax            ; fp8_scale_A (0 = auto-quant, 1 = unscaled FP8 A ready, >1 = scale_A ptr)
@@ -2458,8 +2458,8 @@ df_disp_gemm_bf16_raw:
     test rax,rax
     jz .chk_bf16_tdm
     mov r15,rax
-    ; If scale_A == 1: A is already unscaled FP8 -> pass scale_A = 0 without auto-quantizing!
-    ; If scale_A == 0: auto-quantize A_bf16 -> DF_WS_CONV_OUT (FP8) + DF_WS_SEL_PROJ (scale_A)!
+    ; If scale_A == 1: A is already unscaled FP8 -> pass scale_A = 0 without auto-quantizing
+    ; If scale_A == 0: auto-quantize A_bf16 -> DF_WS_CONV_OUT (FP8) + DF_WS_SEL_PROJ (scale_A)
     cmp qword [rsp+48],1
     jne .fp8_chk_zero
     mov qword [rsp+48],0
@@ -2480,7 +2480,7 @@ df_disp_gemm_bf16_raw:
     mov r9d,r14d                ; K
     call df_disp_bf16_to_fp8
     mov qword [rsp+56],0        ; auto-quantize used bar=1; clear wait_ptr
-    mov dword [rsp+20],0        ; GEMM must barrier after auto-quantize!
+    mov dword [rsp+20],0        ; GEMM must barrier after auto-quantize
 .fp8_a_ready:
     mov dword [rsp+24],1        ; use_tdm = 1 (N128 TDM, 54 KiB LDS)
     jmp .alloc_ka
@@ -2565,7 +2565,7 @@ df_disp_gemm_bf16_raw:
     mov [rbx + 0x20],r14d
     mov eax,[rsp+16]
     mov [rbx + 0x24],eax
-    mov rdx,[rsp+32]            ; done_flag_ptr (0 if none; preserve eax = split_k!)
+    mov rdx,[rsp+32]            ; done_flag_ptr (0 if none; preserve eax = split_k)
     mov [rbx + 0x28],rdx
     mov rdx,[rsp+40]            ; scale_B (or 0 in BF16 mode)
     mov [rbx + 0x30],rdx
@@ -2928,7 +2928,7 @@ df_disp_dyn_conv_res_rmsnorm:
     mov edx,eax
     cmp qword [g_df_l_fp8],0
     je .cn_b_ok
-    or edx,0x80000000           ; fused per-row dynamic FP8 + scale_A at y_base+0x20000!
+    or edx,0x80000000           ; fused per-row dynamic FP8 + scale_A at y_base+0x20000
 .cn_b_ok:
     mov [rbx + 0x38],edx
     mov dword [rbx + 0x3C],DF_RMS_EPS_F32
@@ -2981,7 +2981,7 @@ df_disp_dyn_conv_res_rmsnorm:
     ret
 ; r8=base_bf16, r9d=split_k)
 ; Dispatches k_df_dyn_conv (side_flags=2|(split_k<<8): side=0 + RNE BF16 output)
-; for DFlashGroupedConv.prepare, writing BF16 directly (eliminates f32_to_bf16!).
+; for DFlashGroupedConv.prepare, writing BF16 directly (eliminates f32_to_bf16).
 ; ============================================================================
 df_disp_dyn_conv_side0:
     push rbx
@@ -3034,7 +3034,7 @@ df_disp_dyn_conv_side0:
 .s0_flg_ok:
     cmp qword [g_df_l_fp8],0
     je .s0_fp8_ok
-    or eax,8                    ; fused per-row dynamic FP8 + scale_A at out_base+0x20000!
+    or eax,8                    ; fused per-row dynamic FP8 + scale_A at out_base+0x20000
 .s0_fp8_ok:
     mov [rbx + 0x28],eax
     mov eax,[g_df_cur_M]
@@ -3192,7 +3192,7 @@ df_disp_qk_norm_rope_128:
     ; grid_x = (eff_n_tok * n_heads) * 128, block_x = 128, lds_bytes = 512
     ; For Context K/V ring scatter (ring_mask != 0, n_tok <= 8), launch fixed
     ; DF_BLOCK_SIZE (8) token WGs so recorded PM4 IB is 100% static for all n_new in 1..8
-    ; (k_df_qk_norm_rope_128 guards tok < n_tok before any memory access!).
+    ; (k_df_qk_norm_rope_128 guards tok < n_tok before any memory access).
     mov ecx,r13d
     test dword [rsp+28],0xFFFF
     jz .qk_grid_ok
@@ -3237,7 +3237,7 @@ df_disp_qk_norm_rope_128:
 ; Both delegate to single-pass parameterized df_draft_block(..., ecx=B):
 ; - df_draft_b8: B = 8 (100% backward-compatible 5-layer + lm_head pass)
 ; - df_draft_b16: B = 16 (single-pass native B=16 parallel draft, filling
-; gfx1250 M_TILE=16 WMMA at 100% utilization!)
+; gfx1250 M_TILE=16 WMMA at 100% utilization)
 ; ============================================================================
 df_draft_b8:
     mov ecx,DF_BLOCK_SIZE
@@ -3465,7 +3465,7 @@ df_draft_block:
     mov [g_df_lamp_slot],eax
     xor dword [g_df_ar_slot],1
 
-    ; 5. Replay recorded AQL packets per GPU (with optional P1 early doorbell) -> .lm_sync kicks tail!
+    ; 5. Replay recorded AQL packets per GPU (with optional P1 early doorbell) -> .lm_sync kicks tail
 .ib_rp_enq:
     mov eax,r12d
     shl eax,3
@@ -3520,7 +3520,7 @@ df_draft_block:
     mov rbp,[rax + DfGpuWs.ws_base]
     lea r13,[rbp + DF_WS_X_F32] ; dst_base = x_f32[8, 8192]
 
-    ; Fast GPU path: k_embed_lookup_b8 (zero CPU PCIe BAR reads!)
+    ; Fast GPU path: k_embed_lookup_b8 (zero CPU PCIe BAR reads)
     ; For B <= 8: 1 dispatch [cur_tok, MASK x (B-1)].
     ; For B > 8 (B=16): 2 concurrent dispatches (rows 0..7 + nobar rows 8..B-1).
     mov edi,ebx
@@ -3533,7 +3533,7 @@ df_draft_block:
     mov r14d,[rsp+16]           ; r14d = B (8 or 16)
     mov edi,ebx
     mov esi,64
-    call df_r_alloc_ka          ; note: clobbers rcx/rdx; compute batch 0 count after!
+    call df_r_alloc_ka          ; note: clobbers rcx/rdx; compute batch 0 count after
     cmp dword [g_df_ib_recording],0
     je .emb_no_rec
     mov edx,[g_df_ib_rec_slot]
@@ -3643,7 +3643,7 @@ df_draft_block:
     sfence
 
     ; Convert TAPS_CTX[8, 40960] slice -> TAPS_BF16[8, fc_k_pg] when n_new > 0
-    ; (Note: DFlash2 uses raw target embed_tokens WITHOUT embed_norm!)
+    ; (Note: DFlash2 uses raw target embed_tokens WITHOUT embed_norm)
     cmp dword [rsp+24],0
     jle .stage_fc
 
@@ -3658,7 +3658,7 @@ df_draft_block:
 
     ; Convert GPU g's column slice [g*fc_k_pg .. (g+1)*fc_k_pg) for all 8 slots.
     ; Fast fused FP8 path: 1 single k_df_taps_f32_to_fp8 dispatch (nobar=1, signals stage 78)
-    ; replaces 8x k_f32_to_bf16 + 1x k_df_quant_act_bf16_to_fp8 + 1x bar=1!
+    ; replaces 8x k_f32_to_bf16 + 1x k_df_quant_act_bf16_to_fp8 + 1x bar=1
     mov eax,[g_df_fc_k_pg]
     imul eax,ebx
     shl eax,2                   ; col_off_bytes = g * fc_k_pg * 4
@@ -3698,7 +3698,7 @@ df_draft_block:
     lea rsi,[rbp + DF_WS_TAPS_BF16]
     add rsi,rax
     mov edi,ebx
-    mov r8d,1                   ; nobar = 1 for ALL slots b=0..7 (disjoint from k_embed_lookup_b8 -> X_F32!)
+    mov r8d,1                   ; nobar = 1 for ALL slots b=0..7 (disjoint from k_embed_lookup_b8 -> X_F32)
     call df_disp_f32_to_bf16_nb
     inc r14d
     jmp .taps_slot
@@ -3723,7 +3723,7 @@ df_draft_block:
     mov eax,[rsp+16]
     mov [g_df_cur_M],eax
 .fc_run:
-    ; Check if 8-WG 1-hop Lamport AR can fuse fc Split-K reduction (eliminates reduce_splitk + barrier!)
+    ; Check if 8-WG 1-hop Lamport AR can fuse fc Split-K reduction (eliminates reduce_splitk + barrier)
     mov r14d,0
     cmp dword [g_df_n_gpus],8
     jne .fc_gpu_init
@@ -3751,7 +3751,7 @@ df_draft_block:
     cmp qword [g_df_kern_va + DF_KID_TAPS_F32_TO_FP8 * 8],0
     je .fc_no_taps_wait
     mov edi,ebx
-    mov esi,78                  ; bar=0 wait on k_df_taps_f32_to_fp8 (64 waves!)
+    mov esi,78                  ; bar=0 wait on k_df_taps_f32_to_fp8 (64 waves)
     mov edx,(DF_BLOCK_SIZE * 8)
     call df_pipe_set_wait
     lea rax,[rbp + DF_WS_SEL_PROJ]
@@ -3761,7 +3761,7 @@ df_draft_block:
     xor esi,esi                 ; stage 0: fc -> fc_ar
     call df_pipe_set_sig
     mov edi,ebx
-    mov rsi,r13                 ; C_out = ws.sk_partials (reduced inside 1-hop Lamport AR!)
+    mov rsi,r13                 ; C_out = ws.sk_partials (reduced inside 1-hop Lamport AR)
     lea rdx,[rbp + DF_WS_TAPS_BF16]
     lea r9,[g_df_fc]
     mov rcx,[r9 + rbx*8]
@@ -3793,7 +3793,7 @@ df_draft_block:
     mov edi,ebx
     mov r8d,DF_HIDDEN           ; N = 8192
     mov r9d,[g_df_fc_k_pg]      ; K = 40960 / n_gpus (5120 in TP8)
-    mov r10d,4                  ; split_k = 4 -> 256 WGs (100% CU saturation!)
+    mov r10d,4                  ; split_k = 4 -> 256 WGs (100% CU saturation)
     call df_disp_gemm_bf16
 .fc_gpu_next:
     inc ebx
@@ -3805,7 +3805,7 @@ df_draft_block:
     mov esi,1
     test r14d,r14d
     jz .fc_ar_call
-    mov esi,4                   ; fused split_k = 4!
+    mov esi,4                   ; fused split_k = 4
     mov dword [g_df_ar_pipe_stage],0
     mov eax,[g_df_cur_M]
     add eax,15
@@ -3821,7 +3821,7 @@ df_draft_block:
     call df_allreduce_sk
     test rax,rax
     js .ret_err
-    ; Kick GPUs early in live-ring mode so Stage 0 runs while CPU enqueues layers 0..4!
+    ; Kick GPUs early in live-ring mode so Stage 0 runs while CPU enqueues layers 0..4
     cmp dword [g_df_ib_recording],0
     jne .fc_no_kick
     call kfd_mgpu_kick_all
@@ -3829,7 +3829,7 @@ df_draft_block:
 
     ; Fused hidden_norm: read 100% local DF_WS_AR_LOCAL (use_sys=0) ->
     ; FP8 fast path: k_df_rmsnorm_fp8 writes CTX_FP8 (+0x40000) + CTX_SCALE_A (SEL_PROJ+256) + CTX_F32/X_F32
-    ; with ZERO standalone k_df_quant_act_bf16_to_fp8 and bar=0 wait on fc_ar stage 79!
+    ; with zero standalone k_df_quant_act_bf16_to_fp8 and bar=0 wait on fc_ar stage 79
     xor ebx,ebx
 .hnorm_gpu:
     cmp ebx,[g_df_n_gpus]
@@ -3872,7 +3872,7 @@ df_draft_block:
 
 .hnorm_bf16:
     mov edi,ebx
-    lea rsi,[rbp + DF_WS_TAPS_BF16] ; y_bf16 = persistent CTX_BF16 (dead after fc!)
+    lea rsi,[rbp + DF_WS_TAPS_BF16] ; y_bf16 = persistent CTX_BF16 (dead after fc)
     lea rdx,[rbp + DF_WS_X_F32]
     cmp qword [g_df_embed_tokens],0
     je .hnorm_dst_ok
@@ -3884,7 +3884,7 @@ df_draft_block:
     xor r9d,r9d                 ; use_sys = 0, flags = 0
     call df_disp_rmsnorm_bf16
 
-    ; If FP8 WMMA active, pre-quantize CTX_BF16 -> CTX_FP8 (+0x40000) + CTX_SCALE_A (SEL_PROJ+256) ONCE!
+    ; If FP8 WMMA active, pre-quantize CTX_BF16 -> CTX_FP8 (+0x40000) + CTX_SCALE_A (SEL_PROJ+256) ONCE
     cmp qword [g_df_l_fp8],0
     je .hnorm_next
     mov edi,ebx
@@ -3899,7 +3899,7 @@ df_draft_block:
     jmp .hnorm_gpu
 
     ; ========================================================================
-    ; Stage 1: 5 DFlash2 Layers (ZERO host syncs across all 5 layers!)
+    ; Stage 1: 5 DFlash2 Layers (zero host syncs across all 5 layers)
     ; ========================================================================
 .layers_start:
     mov eax,[rsp+16]
@@ -3925,15 +3925,15 @@ df_draft_block:
     call df_st_get_layer
     mov r12,rax                 ; r12 = DFlashLayer*
 
-    ; Wave 1: Fused input_layernorm (X_F32 -> NORM_BF16 + NORM_F32, 0 extra f32_to_bf16!)
+    ; Wave 1: Fused input_layernorm (X_F32 -> NORM_BF16 + NORM_F32, 0 extra f32_to_bf16)
     ; For il > 0, if k_df_dyn_conv_res_rmsnorm is loaded, previous layer's .mlp_res_gpu ALREADY
-    ; computed NORM_BF16 + NORM_F32 — skip input_layernorm completely!
+    ; computed NORM_BF16 + NORM_F32 — skip input_layernorm completely
     test r14d,r14d
     jz .attn_ln_go
     cmp qword [g_df_kern_va + DF_KID_DYN_CONV_RES_RMSNORM * 8],0
     jne .attn_ctx_kv
 .attn_ln_go:
-    ; Fast fused FP8 RMSNorm for il == 0 (eliminates standalone quant + bar=1 before attn_conv_proj!)
+    ; Fast fused FP8 RMSNorm for il == 0 (eliminates standalone quant + bar=1 before attn_conv_proj)
     test r14d,r14d
     jnz .attn_ln_bf16
     cmp qword [g_df_l_fp8],0
@@ -3944,7 +3944,7 @@ df_draft_block:
     je .attn_ln_fp8_st
     cmp qword [g_df_kern_va + DF_KID_EMBED_LOOKUP_B8 * 8],0
     je .attn_ln_bf16            ; CPU embed fallback needs use_sys=1
-    ; Live E2E il=0: bar=1 ensures both k_embed_lookup_b8 and hidden_norm completed!
+    ; Live E2E il=0: bar=1 ensures both k_embed_lookup_b8 and hidden_norm completed
     jmp .attn_ln_fp8_sig
 .attn_ln_fp8_st:
     ; Standalone il=0: bar=0 wait on hidden_norm stage 86 (M * 8 waves)
@@ -3955,7 +3955,7 @@ df_draft_block:
     call df_pipe_set_wait
 .attn_ln_fp8_sig:
     mov edi,ebx
-    mov esi,85                  ; signal stage 85 for bar=0 il=0 attn_conv_proj!
+    mov esi,85                  ; signal stage 85 for bar=0 il=0 attn_conv_proj
     call df_pipe_set_sig
     mov edi,ebx
     lea rsi,[rbp + DF_WS_NORM_BF16]
@@ -3985,9 +3985,9 @@ df_draft_block:
 .attn_ctx_kv:
 
     ; Wave 1 (concurrent nobar): if target-integrated and n_new > 0, launch Context K || V
-    ; reading persistent CTX_BF16 (DF_WS_TAPS_BF16, written once by hidden_norm with M=8!)
+    ; reading persistent CTX_BF16 (DF_WS_TAPS_BF16, written once by hidden_norm with M=8)
     ; into disjoint sk_partials slices DF_SK_OFF_K / DF_SK_OFF_V (sk=16).
-    ; When k_df_qkv_norm_rope_128 & kv_proj are loaded, fuse ctx_k + ctx_v into 1 GEMM!
+    ; When k_df_qkv_norm_rope_128 & kv_proj are loaded, fuse ctx_k + ctx_v into 1 GEMM
     cmp qword [g_df_embed_tokens],0
     je .attn_conv_gemm
     cmp dword [rsp+24],0
@@ -4010,8 +4010,8 @@ df_draft_block:
     mov r9,[r8 + rax*8]
     test r9,r9
     jz .ctx_kv_w_ok
-    lea rdx,[rbp + DF_WS_TAPS_BF16 + 0x40000] ; CTX_FP8!
-    lea r10,[rbp + DF_WS_SEL_PROJ + 256]      ; CTX_SCALE_A!
+    lea rdx,[rbp + DF_WS_TAPS_BF16 + 0x40000] ; CTX_FP8
+    lea r10,[rbp + DF_WS_SEL_PROJ + 256]      ; CTX_SCALE_A
     mov [g_df_fp8_scale_a_ptr],r10
     mov r10d,[g_df_q_dim_pg]
     mov r11,r10
@@ -4025,7 +4025,7 @@ df_draft_block:
 .ctx_kv_w_ok:
     push rdx
     mov edi,ebx
-    lea esi,[r14d + 80]         ; stage (80 + il): ctx_kv_proj -> ctx qkv_norm_rope (bar=0!)
+    lea esi,[r14d + 80]         ; stage (80 + il): ctx_kv_proj -> ctx qkv_norm_rope (bar=0)
     call df_pipe_set_sig
     pop rdx
     mov edi,ebx
@@ -4034,7 +4034,7 @@ df_draft_block:
     shl r8d,1                   ; N = 2 * kv_dim_pg (256 in TP8)
     mov r9d,DF_HIDDEN
     mov r10d,16
-    mov r11d,1                  ; nobar = 1 (concurrent with input_layernorm / prev mlp_res!)
+    mov r11d,1                  ; nobar = 1 (concurrent with input_layernorm / prev mlp_res)
     call df_disp_gemm_bf16_raw
     jmp .ctx_kv_gemm_done
 .ctx_kv_unfused:
@@ -4045,7 +4045,7 @@ df_draft_block:
     mov r8d,[g_df_kv_dim_pg]
     mov r9d,DF_HIDDEN
     mov r10d,16
-    mov r11d,1                  ; nobar = 1 (concurrent with input_layernorm!)
+    mov r11d,1                  ; nobar = 1 (concurrent with input_layernorm)
     call df_disp_gemm_bf16_raw
 
     mov edi,ebx
@@ -4055,7 +4055,7 @@ df_draft_block:
     mov r8d,[g_df_kv_dim_pg]
     mov r9d,DF_HIDDEN
     mov r10d,16
-    mov r11d,1                  ; nobar = 1 (concurrent with input_layernorm || Context K!)
+    mov r11d,1                  ; nobar = 1 (concurrent with input_layernorm || Context K)
     call df_disp_gemm_bf16_raw
 .ctx_kv_gemm_done:
     mov eax,[rsp+16]
@@ -4063,8 +4063,8 @@ df_draft_block:
 
 .attn_conv_gemm:
     ; Wave 2: attn_conv_proj (replicated [2048, 8192], sk=16 -> DF_SK_OFF_CONV), signal stage (1 + il*6)
-    ; il == 0: bar=0 wait on k_df_rmsnorm_fp8 (stage 85) when active!
-    ; il > 0: bar=0 wait on previous layer's mlp_conv_res_rmsnorm (stage 53+(il-1)*6) even in live E2E!
+    ; il == 0: bar=0 wait on k_df_rmsnorm_fp8 (stage 85) when active
+    ; il > 0: bar=0 wait on previous layer's mlp_conv_res_rmsnorm (stage 53+(il-1)*6) even in live E2E
     test r14d,r14d
     jnz .acg_wait_prev
     cmp qword [g_df_l_fp8],0
@@ -4108,7 +4108,7 @@ df_draft_block:
     xor edx,edx                 ; mat_idx = 0 (attn_conv_proj)
     mov rcx,[r12 + DFlashLayer.attn_conv_proj]
     call df_sel_layer_w
-    ; DF_WS_NORM_BF16 is ALREADY per-row FP8 for il>0 (dyn_conv_res_rmsnorm) AND il==0 (k_df_rmsnorm_fp8)!
+    ; DF_WS_NORM_BF16 is ALREADY per-row FP8 for il>0 (dyn_conv_res_rmsnorm) AND il==0 (k_df_rmsnorm_fp8)
     cmp qword [g_df_fp8_scale_ptr],0
     je .acg_sc_ok
     test r14d,r14d
@@ -4137,7 +4137,7 @@ df_draft_block:
     call df_disp_gemm_bf16_raw
 
     ; Wave 2 (concurrent nobar): Fused Split-K Reduce + Context K norm+RoPE -> k_ring
-    ; & Fused Split-K Reduce + Context V copy -> v_ring!
+    ; & Fused Split-K Reduce + Context V copy -> v_ring
     cmp qword [g_df_embed_tokens],0
     je .attn_conv_red
     cmp dword [rsp+24],0
@@ -4148,8 +4148,8 @@ df_draft_block:
     cmp qword [r12 + DFlashLayer.kv_proj],0
     je .ctx_rope_unfused
 
-    ; Single fused k_df_qkv_norm_rope_128 dispatch for BOTH Context K and Context V!
-    ; bar=0 wait on ctx_kv_proj stage (80 + il) -> waves = ceil(2*kv_dim_pg / 128) * 16 * 4!
+    ; Single fused k_df_qkv_norm_rope_128 dispatch for BOTH Context K and Context V
+    ; bar=0 wait on ctx_kv_proj stage (80 + il) -> waves = ceil(2*kv_dim_pg / 128) * 16 * 4
     mov edx,[g_df_kv_dim_pg]
     shl edx,1
     add edx,127
@@ -4197,9 +4197,9 @@ df_draft_block:
     mov rdx,[g_df_sig_ptr]
     mov [rax + 0x58],rdx        ; sig_flag_ptr
     mov qword [g_df_sig_ptr],0
-    ; grid_x = ((8 * 2 * kv_per_gpu + 7) / 8) * 256 = (kv_per_gpu * 2) * 256 (2 WGs in TP8 -> 16 waves!)
+    ; grid_x = ((8 * 2 * kv_per_gpu + 7) / 8) * 256 = (kv_per_gpu * 2) * 256 (2 WGs in TP8 -> 16 waves)
     shl ecx,1                   ; 2 * kv_per_gpu
-    shl ecx,8                   ; * 256 (eff_n_tok=8 cancels /8!)
+    shl ecx,8                   ; * 256 (eff_n_tok=8 cancels /8)
     mov edi,ebx
     mov rsi,r15
     mov rdx,rax
@@ -4241,7 +4241,7 @@ df_draft_block:
 
 .attn_conv_red:
 .attn_conv_prep:
-    ; Wave 3 (fused + bar=0 pipelined!): wait stage (1 + il*6), signal stage (48 + il*6) for Q||K||V!
+    ; Wave 3 (fused + bar=0 pipelined): wait stage (1 + il*6), signal stage (48 + il*6) for Q||K||V
     imul esi,r14d,6
     inc esi
     mov edx,[g_df_cur_M]
@@ -4271,7 +4271,7 @@ df_draft_block:
     lea r10,[rbp + DF_WS_CONV_DYN]
     call df_disp_dyn_conv_side0
 
-    ; Q || K || V projections -> fused single qkv_proj GEMM + single k_df_qkv_norm_rope_128!
+    ; Q || K || V projections -> fused single qkv_proj GEMM + single k_df_qkv_norm_rope_128
     cmp qword [g_df_kern_va + DF_KID_QKV_NORM_ROPE_128 * 8],0
     je .blk_qkv_unfused
     cmp qword [r12 + DFlashLayer.qkv_proj],0
@@ -4309,7 +4309,7 @@ df_draft_block:
     xor r11d,r11d
     call df_disp_gemm_bf16_raw
 
-    ; 2. Fused Block Q+K+V Split-K Reduce + Norm + RoPE (1 dispatch instead of 3!)
+    ; 2. Fused Block Q+K+V Split-K Reduce + Norm + RoPE (1 dispatch instead of 3)
     mov edx,[g_df_kv_dim_pg]
     shl edx,1
     add edx,[g_df_q_dim_pg]     ; N_qkv = q_dim_pg + 2 * kv_dim_pg
@@ -4324,7 +4324,7 @@ df_draft_block:
     add esi,2
     mov edi,ebx
     call df_pipe_set_wait
-    lea esi,[r14d + 42]         ; signal stage (42 + il) for bar=0 GQA!
+    lea esi,[r14d + 42]         ; signal stage (42 + il) for bar=0 GQA
     mov edi,ebx
     call df_pipe_set_sig
 
@@ -4367,7 +4367,7 @@ df_draft_block:
     mov [rax + 0x58],rdx
     mov qword [g_df_sig_ptr],0
 
-    ; grid_x = ((B * (q_per_gpu + 2 * kv_per_gpu) + 7) / 8) * 256 (10 WGs at B=8 TP8 = 80 waves!)
+    ; grid_x = ((B * (q_per_gpu + 2 * kv_per_gpu) + 7) / 8) * 256 (10 WGs at B=8 TP8 = 80 waves)
     mov edx,[g_df_kv_per_gpu]
     shl edx,1
     add edx,[g_df_q_per_gpu]    ; H_tot = q_per_gpu + 2 * kv_per_gpu
@@ -4399,7 +4399,7 @@ df_draft_block:
     jmp .blk_qkv_done
 
 .blk_qkv_unfused:
-    ; Q || K || V concurrent projections (sk=16, bar=0 wait on 48 + il*6, all signal stage 2 + il*6!)
+    ; Q || K || V concurrent projections (sk=16, bar=0 wait on 48 + il*6, all signal stage 2 + il*6)
     imul esi,r14d,6
     add esi,48
     mov edx,[g_df_cur_M]
@@ -4417,7 +4417,7 @@ df_draft_block:
     mov r8d,[g_df_q_dim_pg]
     mov r9d,DF_HIDDEN
     mov r10d,16
-    xor r11d,r11d               ; bar=0 automatic via wait_ptr!
+    xor r11d,r11d               ; bar=0 automatic via wait_ptr
     call df_disp_gemm_bf16_raw
 
     imul esi,r14d,6
@@ -4458,7 +4458,7 @@ df_draft_block:
     mov r11d,1                  ; nobar = 1 (concurrent with Q || K)
     call df_disp_gemm_bf16_raw
 
-    ; Fused Split-K Reduce + Block Q || K || V norm+RoPE (bar=0 pipelined on stage 2 + il*6!)
+    ; Fused Split-K Reduce + Block Q || K || V norm+RoPE (bar=0 pipelined on stage 2 + il*6)
     mov edx,[g_df_q_dim_pg]
     add edx,127
     shr edx,7
@@ -4476,7 +4476,7 @@ df_draft_block:
     add esi,2
     mov edi,ebx
     call df_pipe_set_wait
-    lea esi,[r14d + 42]         ; signal stage (42 + il) for bar=0 GQA!
+    lea esi,[r14d + 42]         ; signal stage (42 + il) for bar=0 GQA
     mov edi,ebx
     call df_pipe_set_sig
     mov edi,ebx
@@ -4486,13 +4486,13 @@ df_draft_block:
     mov r8d,[rsp+16]            ; n_tok = B (8 or 16)
     mov r9d,[g_df_q_per_gpu]
     mov r10d,[rsp+4]            ; base_pos = ctx_pos
-    xor r11d,r11d               ; ring_mask = 0, flags = 0 (nobar automatic when wait_ptr != 0!)
+    xor r11d,r11d               ; ring_mask = 0, flags = 0 (nobar automatic when wait_ptr != 0)
     mov eax,16                  ; split_k = 16, slice_M = n_tok
     call df_disp_qk_norm_rope_128
 
     imul esi,r14d,6
     add esi,2
-    xor edx,edx                 ; waves = 0 (reuse same target_cnt as Block Q!)
+    xor edx,edx                 ; waves = 0 (reuse same target_cnt as Block Q)
     mov edi,ebx
     call df_pipe_set_wait
     lea esi,[r14d + 42]
@@ -4511,7 +4511,7 @@ df_draft_block:
 
     imul esi,r14d,6
     add esi,2
-    xor edx,edx                 ; waves = 0 (reuse same target_cnt!)
+    xor edx,edx                 ; waves = 0 (reuse same target_cnt)
     mov edi,ebx
     call df_pipe_set_wait
     lea esi,[r14d + 42]
@@ -4530,7 +4530,7 @@ df_draft_block:
 .blk_qkv_done:
 
     ; GQA: Prefer WMMA 16x16x32 BF16 Split-KV GQA (k_df_gqa_128_wmma_splitkv + parallel merge)
-    ; for B=8 TP8 at ctx > 256 (64x less KV traffic across B=8 x n_q=8 sharing 1 KV head!).
+    ; for B=8 TP8 at ctx > 256 (64x less KV traffic across B=8 x n_q=8 sharing 1 KV head).
     cmp dword [rsp+4],256
     jbe .gqa_try_w8g
     cmp dword [rsp+16],DF_BLOCK_SIZE
@@ -4619,14 +4619,14 @@ df_draft_block:
     mov r9d,12800
     call kfd_mgpu_enqueue_nobar_norel
 
-    ; Pass 2: k_df_gqa_128_wmma_merge (bar=0 wait stage 90+il, signal stage 49+il*6 for o_proj!)
+    ; Pass 2: k_df_gqa_128_wmma_merge (bar=0 wait stage 90+il, signal stage 49+il*6 for o_proj)
     mov edx,[rsp+36]
     shl edx,3                   ; n_splits * 8 waves
     lea esi,[r14d + 90]
     mov edi,ebx
     call df_pipe_set_wait
     imul esi,r14d,6
-    add esi,49                  ; stage (49 + il*6): merge -> o_proj (64 waves!)
+    add esi,49                  ; stage (49 + il*6): merge -> o_proj (64 waves)
     mov edi,ebx
     call df_pipe_set_sig
 
@@ -4662,8 +4662,8 @@ df_draft_block:
     jmp .gqa_done
 
 .gqa_try_w8g:
-    ; GQA: prefer 16-WG Fused 8-Way Split-KV + 16.5 KiB LDS Merge k_df_gqa_128_w8g!
-    ; (ZERO 512 KiB global partials, ZERO k_df_gqa_merge_128 launch, ZERO merge barrier, 16 WGs < 32!)
+    ; GQA: prefer 16-WG Fused 8-Way Split-KV + 16.5 KiB LDS Merge k_df_gqa_128_w8g
+    ; (zero 512 KiB global partials, zero k_df_gqa_merge_128 launch, zero merge barrier, 16 WGs < 32)
     mov edi,ebx
     mov esi,DF_KID_GQA_128_W8G
     call df_r_get_kern
@@ -4691,7 +4691,7 @@ df_draft_block:
     mov esi,88
     call df_r_alloc_ka
     lea rdx,[rbp + DF_WS_ATT_BF16]
-    mov [rax + 0x00],rdx        ; out_bf16 directly (fused LDS merge!)
+    mov [rax + 0x00],rdx        ; out_bf16 directly (fused LDS merge)
     lea rdx,[rbp + DF_WS_Q_F32]
     mov [rax + 0x08],rdx
     lea rdx,[rbp + DF_WS_K_BLK]
@@ -4717,7 +4717,7 @@ df_draft_block:
     mov qword [g_df_wait_ptr],0
     push rax
     imul esi,r14d,6
-    add esi,49                  ; signal stage (49 + il*6) for bar=0 o_proj!
+    add esi,49                  ; signal stage (49 + il*6) for bar=0 o_proj
     mov edi,ebx
     call df_pipe_set_sig
     pop rax
@@ -4742,7 +4742,7 @@ df_draft_block:
     inc esi
     mov [r8 + rdx*4],esi
 .gqa_w8g_no_rec:
-    ; Launch k_df_gqa_128_w8g: block_x = 1024 (32 Wave32s/WG), lds_bytes = 16896 (16.5 KiB), 64 WGs at B=8 TP8 (1 head/WG x 32 splits)!
+    ; Launch k_df_gqa_128_w8g: block_x = 1024 (32 Wave32s/WG), lds_bytes = 16896 (16.5 KiB), 64 WGs at B=8 TP8 (1 head/WG x 32 splits)
     mov edx,[rsp+16]
     imul ecx,edx                ; total_heads
     shl ecx,10                  ; * 1024 threads (1 head/WG -> 64 WGs at B=8 TP8, 128 WGs at B=16)
@@ -4888,8 +4888,8 @@ df_draft_block:
     call kfd_mgpu_enqueue
 .gqa_done:
 
-    ; O-proj: [B, q_dim_pg] x [8192, q_dim_pg]^T -> ws.sk_partials (BF16 sk=4, 256 WGs, fused into attn_ar!)
-    ; Keeps exact BF16 parity (avg_AL=4.37, 29 steps) while saturating all 256 CUs (vs 64 WGs at sk=1)!
+    ; O-proj: [B, q_dim_pg] x [8192, q_dim_pg]^T -> ws.sk_partials (BF16 sk=4, 256 WGs, fused into attn_ar)
+    ; Keeps exact BF16 parity (avg_AL=4.37, 29 steps) while saturating all 256 CUs (vs 64 WGs at sk=1)
     cmp dword [g_df_n_gpus],8
     jne .oproj_sk1_fb
     cmp qword [g_df_lamp_inboxes],0
@@ -4907,12 +4907,12 @@ df_draft_block:
     mov edi,ebx
     call df_pipe_set_sig
     mov edi,ebx
-    mov rsi,r13                 ; C_out = ws.sk_partials (reduced inside 1-hop Lamport attn_ar!)
+    mov rsi,r13                 ; C_out = ws.sk_partials (reduced inside 1-hop Lamport attn_ar)
     lea rdx,[rbp + DF_WS_ATT_BF16]
-    mov rcx,[r12 + DFlashLayer.o_proj] ; Exact BF16 for full avg_AL=4.37 parity!
+    mov rcx,[r12 + DFlashLayer.o_proj] ; Exact BF16 for full avg_AL=4.37 parity
     mov r8d,DF_HIDDEN
     mov r9d,[g_df_q_dim_pg]
-    mov r10d,4                  ; sk = 4 -> 256 WGs (100% CU saturation!)
+    mov r10d,4                  ; sk = 4 -> 256 WGs (100% CU saturation)
     xor r11d,r11d
     call df_disp_gemm_bf16_raw
     jmp .oproj_done
@@ -4924,7 +4924,7 @@ df_draft_block:
     je .oproj_ar_off_ok
     add rsi,DF_AR_BYTES
 .oproj_ar_off_ok:
-    ; Wait stage (49 + il*6) from GQA (B * q_per_gpu split0-waves) & signal stage (3 + il*6) for attn_ar!
+    ; Wait stage (49 + il*6) from GQA (B * q_per_gpu split0-waves) & signal stage (3 + il*6) for attn_ar
     push rsi
     imul esi,r14d,6
     add esi,49
@@ -4949,7 +4949,7 @@ df_draft_block:
     inc ebx
     jmp .attn_gpu
 
-    ; --- 1b. Attention XGMI AllReduce (bar=0 pipelined on stage 3 + il*6, fused sk=4, signals 32 + il*2!) ---
+    ; --- 1b. Attention XGMI AllReduce (bar=0 pipelined on stage 3 + il*6, fused sk=4, signals 32 + il*2) ---
 .attn_ar:
     mov edi,[rsp+16]
     shl edi,13                  ; B * DF_HIDDEN (65536 for B=8, 131072 for B=16)
@@ -4960,7 +4960,7 @@ df_draft_block:
     je .attn_ar_call
     cmp qword [g_df_kern_va + DF_KID_LAMPORT_AR_1HOP_W8G * 8],0
     je .attn_ar_call
-    mov esi,4                   ; fused split_k = 4!
+    mov esi,4                   ; fused split_k = 4
     imul eax,r14d,6
     add eax,3
     mov [g_df_ar_pipe_stage],eax
@@ -4996,7 +4996,7 @@ df_draft_block:
     call df_st_get_layer
     mov r12,rax
 
-    ; Super-fused attn_conv(side=1) + res + post_attn_layernorm (bar=0 wait 32+il*2, signal 50+il*6!)
+    ; Super-fused attn_conv(side=1) + res + post_attn_layernorm (bar=0 wait 32+il*2, signal 50+il*6)
     lea esi,[r14d*2 + 32]
     mov edx,[rsp+16]
     shl edx,5                   ; B * 32 waves (256 waves at B=8, 512 at B=16)
@@ -5069,7 +5069,7 @@ df_draft_block:
     xor r11d,r11d
     call df_disp_gemm_bf16_raw
 
-    ; Fused Split-K=16 reduce + save side=1 + mlp_conv.prepare (wait 4+il*6, signal 51+il*6!)
+    ; Fused Split-K=16 reduce + save side=1 + mlp_conv.prepare (wait 4+il*6, signal 51+il*6)
     imul esi,r14d,6
     add esi,4
     mov edx,[g_df_cur_M]
@@ -5091,7 +5091,7 @@ df_draft_block:
     lea r10,[rbp + DF_WS_CONV_DYN]
     call df_disp_dyn_conv_side0
 
-    ; gate_proj + up_proj -> fused single gate_up_proj GEMM + k_df_swiglu_gu_bf16!
+    ; gate_proj + up_proj -> fused single gate_up_proj GEMM + k_df_swiglu_gu_bf16
     cmp qword [g_df_kern_va + DF_KID_SWIGLU_GU_BF16 * 8],0
     je .mlp_gu_unfused
     cmp qword [r12 + DFlashLayer.gate_up_proj],0
@@ -5128,7 +5128,7 @@ df_draft_block:
     xor r11d,r11d
     call df_disp_gemm_bf16_raw
 
-    ; 2. Fused Split-K Reduce (interleaved Gate+Up) + SwiGLU + RNE BF16 Pack (B WGs, 1 WG/token!)
+    ; 2. Fused Split-K Reduce (interleaved Gate+Up) + SwiGLU + RNE BF16 Pack (B WGs, 1 WG/token)
     mov edi,ebx
     mov esi,DF_KID_SWIGLU_GU_BF16
     call df_r_get_kern
@@ -5148,7 +5148,7 @@ df_draft_block:
     mov edi,ebx
     call df_pipe_set_wait
     imul esi,r14d,6
-    add esi,52                  ; signal stage (52 + il*6) for bar=0 down_proj!
+    add esi,52                  ; signal stage (52 + il*6) for bar=0 down_proj
     mov edi,ebx
     call df_pipe_set_sig
 
@@ -5167,7 +5167,7 @@ df_draft_block:
     je .swgu_b_ok
     cmp dword [g_df_inter_pg],4096
     ja .swgu_b_ok
-    or r8d,0x80000000           ; fused per-row dynamic FP8 + scale_A at MLP_BF16+0x30000!
+    or r8d,0x80000000           ; fused per-row dynamic FP8 + scale_A at MLP_BF16+0x30000
 .swgu_b_ok:
     mov [rax + 0x14],r8d
     mov dword [rax + 0x18],4    ; split_k = 4
@@ -5209,7 +5209,7 @@ df_draft_block:
     jmp .mlp_down_proj
 
 .mlp_gu_unfused:
-    ; gate_proj || up_proj concurrent projections (sk=4, bar=0 wait 51+il*6, signal 5+il*6!)
+    ; gate_proj || up_proj concurrent projections (sk=4, bar=0 wait 51+il*6, signal 5+il*6)
     imul esi,r14d,6
     add esi,51
     mov edx,[g_df_cur_M]
@@ -5227,7 +5227,7 @@ df_draft_block:
     mov r8d,[g_df_inter_pg]
     mov r9d,DF_HIDDEN
     mov r10d,4
-    xor r11d,r11d               ; bar=0 automatic via wait_ptr!
+    xor r11d,r11d               ; bar=0 automatic via wait_ptr
     call df_disp_gemm_bf16_raw
 
     imul esi,r14d,6
@@ -5249,7 +5249,7 @@ df_draft_block:
     mov r11d,1                  ; nobar = 1 (concurrent with gate_proj)
     call df_disp_gemm_bf16_raw
 
-    ; Fused Split-K Reduce(gate, up) + SwiGLU + RNE BF16 Pack (bar=0 pipelined on stage 5 + il*6!)
+    ; Fused Split-K Reduce(gate, up) + SwiGLU + RNE BF16 Pack (bar=0 pipelined on stage 5 + il*6)
     mov edi,ebx
     mov esi,DF_KID_SWIGLU_BF16
     call df_r_get_kern
@@ -5270,7 +5270,7 @@ df_draft_block:
     mov edi,ebx
     call df_pipe_set_wait
     imul esi,r14d,6
-    add esi,52                  ; signal stage (52 + il*6) for bar=0 down_proj!
+    add esi,52                  ; signal stage (52 + il*6) for bar=0 down_proj
     mov edi,ebx
     call df_pipe_set_sig
 
@@ -5371,7 +5371,7 @@ df_draft_block:
 .mlp_down_proj:
     ; down_proj: [8, inter_pg] x [8192, inter_pg]^T
     ; split_k = 4 -> 256 WGs with n128_tdm. When 8-WG 1-hop Lamport AR is available,
-    ; write directly into ws.sk_partials (eliminating 5x reduce_splitk + 5x barriers!).
+    ; write directly into ws.sk_partials (eliminating 5x reduce_splitk + 5x barriers).
     cmp dword [g_df_n_gpus],8
     jne .down_unfused
     cmp qword [g_df_lamp_inboxes],0
@@ -5379,7 +5379,7 @@ df_draft_block:
     cmp qword [g_df_kern_va + DF_KID_LAMPORT_AR_1HOP_W8G * 8],0
     je .down_unfused
     imul esi,r14d,6
-    add esi,52                  ; bar=0 wait on k_df_swiglu_gu_bf16 (B * 16 waves)!
+    add esi,52                  ; bar=0 wait on k_df_swiglu_gu_bf16 (B * 16 waves)
     mov edx,[rsp+16]
     shl edx,4
     mov edi,ebx
@@ -5474,7 +5474,7 @@ df_draft_block:
     call df_st_get_layer
     mov r12,rax
 
-    ; Super-fused mlp_conv(side=1) + res + next_layer.input_layernorm (il<4) / final_norm (il==4)!
+    ; Super-fused mlp_conv(side=1) + res + next_layer.input_layernorm (il<4) / final_norm (il==4)
     cmp qword [g_df_kern_va + DF_KID_DYN_CONV_RES_RMSNORM * 8],0
     je .mlp_res_unfused
     lea eax,[r14d + 1]
@@ -5496,12 +5496,12 @@ df_draft_block:
     push rdx
     push r11
     lea esi,[r14d*2 + 33]
-    mov edx,[rsp+32]            ; [rsp+16] shifted by 2 pushes (+16) = B!
+    mov edx,[rsp+32]            ; [rsp+16] shifted by 2 pushes (+16) = B
     shl edx,5                   ; B * 32 waves (256 at B=8, 512 at B=16)
     mov edi,ebx
     call df_pipe_set_wait
     imul esi,r14d,6
-    add esi,53                  ; signal stage (53 + il*6) for next attn_conv / lm_head!
+    add esi,53                  ; signal stage (53 + il*6) for next attn_conv / lm_head
     mov edi,ebx
     call df_pipe_set_sig
     pop r11
@@ -5552,7 +5552,7 @@ df_draft_block:
     call df_r_get_ws
     mov rbp,[rax + DfGpuWs.ws_base]
 
-    ; Fused final_norm: skip if layer 4's .mlp_res_gpu already fused final_norm!
+    ; Fused final_norm: skip if layer 4's .mlp_res_gpu already fused final_norm
     cmp qword [g_df_kern_va + DF_KID_DYN_CONV_RES_RMSNORM * 8],0
     jne .lm_head_gemm
     mov edi,ebx
@@ -5580,7 +5580,7 @@ df_draft_block:
     mov r15,rax
 
     mov edi,ebx
-    mov esi,77                  ; bar=0 wait on layer 4's mlp_conv_res_rmsnorm (stage 48+4*6+5 = 77)!
+    mov esi,77                  ; bar=0 wait on layer 4's mlp_conv_res_rmsnorm (stage 48+4*6+5 = 77)
     mov edx,[rsp+16]
     shl edx,3                   ; B * 8 waves
     call df_pipe_set_wait
@@ -5603,7 +5603,7 @@ df_draft_block:
     mov [g_df_fp8_scale_a_ptr],rax
 .lm_w_ok:
     mov edi,ebx
-    mov rsi,r13                 ; C_out = ws.sk_partials (reduced inside k_df_lmhead_argmax_w8g!)
+    mov rsi,r13                 ; C_out = ws.sk_partials (reduced inside k_df_lmhead_argmax_w8g)
     lea rdx,[rbp + DF_WS_NORM_BF16]
     mov r8d,[g_df_vocab_pg]
     mov r9d,DF_HIDDEN
@@ -5643,7 +5643,7 @@ df_draft_block:
     mov [rax + 0x1C],edx
     mov edx,[rsp+16]
     mov [rax + 0x20],edx
-    mov dword [rax + 0x24],2    ; fused split_k = 2!
+    mov dword [rax + 0x24],2    ; fused split_k = 2
     mov r8,[g_df_wait_ptr]
     mov [rax + 0x28],r8
     mov r8d,[g_df_wait_cnt]

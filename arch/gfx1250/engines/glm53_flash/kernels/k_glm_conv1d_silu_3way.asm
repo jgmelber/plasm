@@ -1,8 +1,8 @@
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_conv1d_silu_3way.asm - gfx1250-strict
-;   Fused 3-Way Causal Conv1d + SiLU (q, k, v in 1 dispatch!)
+;   Fused 3-Way Causal Conv1d + SiLU (q, k, v in 1 dispatch)
 ;
-; Eliminates 68 dispatches & barriers per token!
+; Eliminates 68 dispatches & barriers per token
 ;
 ; Kernarg (80B):
 ;   +0x00: u64 x0       +0x08: u64 st0      +0x10: u64 w0

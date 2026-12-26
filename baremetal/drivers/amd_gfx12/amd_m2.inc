@@ -102,7 +102,7 @@
 %define M2_VRAM_CODE_OFF            0x01060000  ; 4 KiB k_smoke shader code
 %define M2_VRAM_KERNARG_OFF         0x01061000  ; 4 KiB k_smoke kernarg
 %define M2_VRAM_OUT_OFF             0x01062000  ; 4 KiB k_smoke output
-%define M2_VRAM_PTB_POOL_OFF        0x01100000  ; 768 x 4 KiB PTBs (3 MiB -> maps 1.5 GiB VRAM!)
+%define M2_VRAM_PTB_POOL_OFF        0x01100000  ; 768 x 4 KiB PTBs (3 MiB -> maps 1.5 GiB VRAM)
 
 %define M2_RING_SIZE                262144      ; 256 KiB = 65,536 dwords (QUEUE_SIZE = 15)
 %define M2_RING_DWORDS              (M2_RING_SIZE / 4)
@@ -118,7 +118,7 @@
 %define M2_VA_CODE                  0x0000200000000000
 %define M2_VA_KERNARG               0x0000200000001000
 %define M2_VA_OUT                   0x0000200000002000
-%define M3_AMD_VRAM_VA_START        0x0000200002000000  ; 2 GiB flat huge-page VRAM arena!
+%define M3_AMD_VRAM_VA_START        0x0000200002000000  ; 2 GiB flat huge-page VRAM arena
 
 ; PM4 SH_REG offsets relative to PACKET3_SET_SH_REG_START (0x2C00, GC base0 = 0x1260)
 %define SH_COMPUTE_START_X          0x0204
@@ -667,7 +667,7 @@ amd_m2_queue_dispatch:
 
 ; amd_m2_fence_kick_wait(edi = timeout_ms) -> eax (1=ok, 0=timeout, or the fence was not queued:
 ; amd_m2_ring_append refused it. Then there is no fence to wait for, and the batch has failed)
-; Increments amd_m2_fence_seq, appends RELEASE_MEM, kicks ring, polls fence!
+; Increments amd_m2_fence_seq, appends RELEASE_MEM, kicks ring, polls fence
 amd_m2_fence_kick_wait:
     push rbx
     push r12
@@ -1088,7 +1088,7 @@ amd_m2_activate_hqd:
 ; amd_m2_setup_compute_gpuvm() - 4-Level GFXHUB GPUVM with 2 GiB VRAM Huge Pages
 ;   - VA 0x2000_0000_0000..+0x2FFF: 4 KiB leaves for k_smoke (PTB[0..2])
 ;   - VA 0x2000_0200_0000..0x2000_7FFF_FFFF: 1,008 x 2 MiB VRAM huge pages
-;     mapping 0-based VRAM offsets 0x0200_0000 .. 0x7FFF_FFFF directly!
+;     mapping 0-based VRAM offsets 0x0200_0000 .. 0x7FFF_FFFF directly
 ; ----------------------------------------------------------------------------
 amd_m2_setup_compute_gpuvm:
     push rbx
@@ -1219,7 +1219,7 @@ amd_m2_setup_compute_gpuvm:
     mov [r12 + M2_VRAM_PDB0_0_OFF + 0*8],rax
 
     ; Map 1.5 GiB of flat VRAM (0x0200_0000 .. 0x61FF_FFFF = 768 x 2 MiB) via
-    ; 768 x 4 KiB PTB pages at M2_VRAM_PTB_POOL_OFF (100%-proven 4 KiB GFX12 PTEs!)
+    ; 768 x 4 KiB PTB pages at M2_VRAM_PTB_POOL_OFF (100%-proven 4 KiB GFX12 PTEs)
     ;   - 496 PTBs under PDB0_0[16..511] (992 MiB: 0x0200_0000 .. 0x3FFF_FFFF)
     ;   - 272 PTBs under PDB0_1[0..271]  (544 MiB: 0x4000_0000 .. 0x61FF_FFFF)
     push rdx
@@ -1452,10 +1452,10 @@ amd_m2_init:
     ; Queue and GPUVM are up: run the live kernel hot-swap test (amd_hotswap.inc)
     call amd_hotswap_run
 %elifdef HAVE_QWEN4
-    ; Proceed directly into Bare-Metal Qwen4-35B-A3B Inference if GGUF shards loaded!
+    ; Proceed directly into Bare-Metal Qwen4-35B-A3B Inference if GGUF shards loaded
     call amd_qwen4_run
 %else
-    ; Proceed directly into M3-AMD Bare-Metal Qwen3-0.6B Inference if MODEL.DAT loaded!
+    ; Proceed directly into M3-AMD Bare-Metal Qwen3-0.6B Inference if MODEL.DAT loaded
     call amd_m3_run
 %endif
     jmp .done

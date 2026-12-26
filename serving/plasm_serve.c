@@ -221,9 +221,9 @@ typedef struct __attribute__((packed)) {
 
 /* --- JSON Object FSM Grammar (Deterministic Byte-Level DFA) ---
  * Produces strictly valid JSON objects: {"ok":1,"engine":"plasm"}
- * Every step builds a real u32[SERVE_V_WORDS] bitmask where ONLY the
+ * Every step builds a real u32[SERVE_V_WORDS] bitmask where only the
  * grammatically valid next ASCII tokens have bit=1, and k_lmhead_reduce_softcap_argmax_fsm
- * selects the top-scoring allowed token in hardware!
+ * selects the top-scoring allowed token in hardware
  */
 typedef enum {
     FSM_NONE = 0,

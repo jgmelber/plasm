@@ -1,6 +1,6 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_iq4xs.asm - RDNA4 (gfx1201) DP4A Batched 8-Expert IQ4_XS
-; Uses hardware V_DOT4_I32_I8 (IQ4_XS x Q8_1) with 2 passes/super-block!
+; Uses hardware V_DOT4_I32_I8 (IQ4_XS x Q8_1) with 2 passes/super-block
 ; GGML IQ4_XS super-block (256 elems, 136 bytes):
 ;   +0: fp16 d, +2: u16 scales_h, +4: u8 scales_l[4], +8: u8 qs[128]
 ; ============================================================================
@@ -10,7 +10,7 @@ bits 64
 RDNA4_KERNEL_DESC 256, 56, 0, 32, 0, 0x80
 times (256 - 64) db 0
 
-; Process 4 sub-blocks (half 0 = sub 0..3, half 1 = sub 4..7) in 1 pass!
+; Process 4 sub-blocks (half 0 = sub 0..3, half 1 = sub 4..7) in 1 pass
 ;   v15 = byte LUT (kvalues_iq4nl[lane] & 0xFF) in lanes 0..15
 ;   v21 = sb*16 + (l&3)*4        (qs4 offset within half's 64 bytes)
 ;   v22 = (l >> 2) * 4           (nibble shift: 0 for l=0..3, 4 for l=4..7)
@@ -28,7 +28,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   7, 23, 8, _xoff            ; v7 = dx (f32)
     R4_GLOBAL_LOAD_B32   8, 24, 8, _xoff            ; v8 = qx (i8x4)
 
-    ; Compute dl = d * (ls - 32) while VMEM loads are in flight!
+    ; Compute dl = d * (ls - 32) while VMEM loads are in flight
     %if _h == 0
         R4_V_MOV_B32_E32 9, 21                      ; scales_l
         R4_V_MOV_B32_E32 10, 20                     ; scales_h
@@ -50,7 +50,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_LOADCNT    0
 
-    ; Shift to low or high nibbles, then 4x ds_bpermute_b32 byte LUT lookup!
+    ; Shift to low or high nibbles, then 4x ds_bpermute_b32 byte LUT lookup
     R4_V_LSHRREV_B32_E32 6, R_VSRC(22), 6
     R4_V_AND_B32_E32     10, R_IMM(15), 6
     R4_V_LSHLREV_B32_E32 10, R_IMM(2), 10
@@ -70,7 +70,7 @@ times (256 - 64) db 0
 
     R4_S_WAIT_DSCNT      0
 
-    ; Pack 4 signed bytes into v11 (i8x4) and execute DP4A!
+    ; Pack 4 signed bytes into v11 (i8x4) and execute DP4A
     R4_V_LSHLREV_B32_E32 12, R_IMM(8), 12
     R4_V_OR_B32_E32      11, R_VSRC(11), 12
     R4_V_LSHLREV_B32_E32 13, R_IMM(16), 13
@@ -90,7 +90,7 @@ times (256 - 64) db 0
     R4_S_LOAD_B64        32, 0, 48
     R4_S_WAIT_KMCNT      0
 
-    ; Build 16-entry uint8 (signed int8 bit-pattern) kvalues_iq4nl LUT in v15!
+    ; Build 16-entry uint8 (signed int8 bit-pattern) kvalues_iq4nl LUT in v15
     R4_S_MOV_B32_LIT     24, 0xBFAD9881
     R4_S_MOV_B32_LIT     25, 0xF6EADDCF
     R4_S_MOV_B32_LIT     26, 0x26190D01
@@ -108,7 +108,7 @@ times (256 - 64) db 0
     R4_V_CNDMASK_B32_E32 15, R_VSRC(15), 13
     R4_V_AND_B32_E32     14, R_IMM(3), 0
     R4_V_LSHLREV_B32_E32 14, R_IMM(3), 14
-    R4_V_BFE_U32         15, R_VSRC(15), R_VSRC(14), R_IMM(8) ; low 8 bits (unsigned 0..255 = raw i8 byte!)
+    R4_V_BFE_U32         15, R_VSRC(15), R_VSRC(14), R_IMM(8) ; low 8 bits (unsigned 0..255 = raw i8 byte)
 
     R4_S_MOV_B32         40, 6
     R4_S_MOV_B32         41, 7

@@ -161,7 +161,7 @@ times (256 - 64) db 0
 %else
     R4_S_CMP_EQ_U32      24, 22
 %endif
-    ; Prefetch post_ffn_w (v[64..79]) + x_hidden (v[80..111]) + res_gate_w (v[112..127]) behind AG load/poll!
+    ; Prefetch post_ffn_w (v[64..79]) + x_hidden (v[80..111]) + res_gate_w (v[112..127]) behind AG load/poll
     %assign _pc 0
     %rep 4
     R4_GLOBAL_LOAD_B128  (64 + _pc * 4),      2, 12, (_pc * 512)
@@ -251,7 +251,7 @@ times (256 - 64) db 0
     %assign _d _d - 1
     %endrep
 
-    ; Multiply by (1 + post_ffn_w) and compute sum_sq_post into v4 (post_ffn_w prefetched in v[64..79]!)
+    ; Multiply by (1 + post_ffn_w) and compute sum_sq_post into v4 (post_ffn_w prefetched in v[64..79])
     R4_V_MOV_B32_E32     4, R_IMM(0)
     %assign _c 0
     %rep 4
@@ -278,7 +278,7 @@ times (256 - 64) db 0
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
     ; --- Phase 2: ffn_res_gate + store x_hidden + sum_sq_next ---
-    ; (x_hidden in v[80..111] and res_gate_w in v[112..127] already prefetched behind AG poll!)
+    ; (x_hidden in v[80..111] and res_gate_w in v[112..127] already prefetched behind AG poll)
     R4_V_MOV_B32_E32     4, R_IMM(0)
 
     %assign _c 0

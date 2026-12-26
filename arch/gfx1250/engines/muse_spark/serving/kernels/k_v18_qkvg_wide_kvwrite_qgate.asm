@@ -262,7 +262,7 @@ d3_entry:
     R4_S_MOV_B32 S_EXEC_LO,25
     R4_S_WAIT_DSCNT 0
     R4_S_BARRIER
-    ; No further s_barrier anywhere after this point: waves s3 >= M exit safely!
+    ; No further s_barrier anywhere after this point: waves s3 >= M exit safely
     R4_S_CMP_GE_U32 3,10
     R4_S_CBRANCH_SCC1 .exit
     R4_V_CMP_GT_U32_E32 R_IMM(16),0
@@ -279,8 +279,8 @@ d3_entry:
     R4_V_ADD_NC_U32_E32 7,23,7                      ; v7 = (tok*4608 + tile*16 + col16)*4
     ; ========================================================================
     ; PART 2: FUSED EPILOGUE (v16[0..15] = exact final FP32 for row tok=s3)
-    ;   - tile >= 160 -> DIRECT GATE EPILOGUE (0 staging, 0 atomics!)
-    ;   - tile <  160 -> Q/K/V PUBLISH + ZERO-SPIN LAST-ARRIVER KV WRITER
+    ;   - tile >= 160 -> DIRECT GATE EPILOGUE (0 staging, 0 atomics)
+    ;   - tile <  160 -> Q/K/V PUBLISH + zero-spin last-ARRIVER KV WRITER
     ; ========================================================================
     R4_S_MOV_B32_LIT     27, 160
     R4_S_CMP_GE_U32      2, 27
@@ -334,8 +334,8 @@ d3_entry:
     R4_S_ENDPGM
 
     ; ------------------------------------------------------------------------
-    ; PATH B: Q/K/V PUBLISH + ZERO-SPIN LAST-ARRIVER (tiles 0..159, heads 0..39)
-    ;   Exact d1_ck77_batched.asm:394-421 release/acquire protocol!
+    ; PATH B: Q/K/V PUBLISH + zero-spin last-ARRIVER (tiles 0..159, heads 0..39)
+    ;   Exact d1_ck77_batched.asm:394-421 release/acquire protocol
     ; ------------------------------------------------------------------------
 .qkv_publish:
     R4_S_LOAD_B128       28, 0, 0x30                ; s[28:29]=head_done, s30=max_pages_req, s31=qk_scale
@@ -358,7 +358,7 @@ d3_entry:
     ; Lane 0 atomic arrival on head_done[tok * 40 + head]
     R4_V_MOV_B32_E32     6, 27                      ; v6 = counter byte offset
     R4_V_MOV_B32_E32     7, R_IMM(3)                ; v7 = limit 3, fourth arrival resets to zero
-    R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)        ; Lane 0 ONLY
+    R4_S_MOV_B32         S_EXEC_LO, R_IMM(1)        ; Lane 0 only
     G1250_GLOBAL_ATOMIC_INC_U32_RTN_DEV 8, 6, 7, 28, 0
     R4_S_WAIT_LOADCNT    0
     R4_S_MOV_B32         S_EXEC_LO, 25              ; Restore full 32-lane EXEC (0xFFFFFFFF)
@@ -366,7 +366,7 @@ d3_entry:
 
     R4_S_CMP_EQ_U32      27, R_IMM(3)
     R4_S_CBRANCH_SCC1    .last_arriver
-    R4_S_ENDPGM                                     ; Non-last tiles exit immediately (ZERO SPIN!)
+    R4_S_ENDPGM                                     ; Non-last tiles exit immediately (zero spin)
 
 .last_arriver:
     ; Counter reset by atomic_inc(limit=3).
@@ -426,7 +426,7 @@ d3_entry:
     R4_S_WAIT_KMCNT      0                          ; s56 = seq_pos, s57 = req_slot ready
     R4_S_WAIT_LOADCNT    0                          ; v2, v3 ready
 
-    ; V heads (head 36..39) skip QK-RMSNorm and RoPE!
+    ; V heads (head 36..39) skip QK-RMSNorm and RoPE
     R4_S_CMP_GE_U32      26, R_IMM(36)
     R4_S_CBRANCH_SCC1    .do_v_head
 
@@ -568,7 +568,7 @@ d3_entry:
     R4_S_ADD_CO_CI_U32   51, 51, R_IMM(0)
     R4_S_LOAD_B32        70, 50, 0                  ; s64 = phys256
 .skip_phys256:
-    ; Overlap amax reduction on (v2, v3) while phys16 load is in flight!
+    ; Overlap amax reduction on (v2, v3) while phys16 load is in flight
     R4_S_MOV_B32_LIT     67, 0x7FFFFFFF             ; abs mask
     R4_S_MOV_B32_LIT     68, 0x43DC0000             ; 440.0f (safe OCP E4M3 max)
     R4_S_MOV_B32_LIT     69, 0x3B14F209             ; 1.0f / 440.0f
@@ -603,7 +603,7 @@ d3_entry:
     G1250_V_CVT_PK_FP8_F32_LO 4, 12, 13
 
     ; Canonical decode of just-packed Plasm FP8 * exact stored F32 scale into v[2:3]:
-    ; guarantees 100% bit-identical ATOM KV bytes with k_v16_qkvg_rope_paged_kv_fp8_atom!
+    ; guarantees 100% bit-identical ATOM KV bytes with k_v16_qkvg_rope_paged_kv_fp8_atom
     G1250_V_CVT_PK_F32_FP8_LO 2, 4
     R4_V_MUL_F32_E32     2, R_VSRC(5), 2
     R4_V_MUL_F32_E32     3, R_VSRC(5), 3

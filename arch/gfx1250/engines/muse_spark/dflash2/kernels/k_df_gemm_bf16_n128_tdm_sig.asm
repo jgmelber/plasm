@@ -1,7 +1,7 @@
 ; ============================================================================
 ; muse_spark/kernels/k_gemm_bf16_wmma_n128_tdm.asm
 ; GFX1250 TDM Async DMA Wide-Tile (N_TILE=128, K_TILE=64 BF16) Split-K
-; BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM Ring in LDS, ZERO Barriers!)
+; BF16 Dense WMMA Kernel (4-Wave/WG, 3-Stage TDM Ring in LDS, zero Barriers)
 ;
 ; Computes dense BF16 projections with optional Split-K:
 ; partials[k_slice, M, N] = A_bf16[M, K_slice] * B_bf16[N, K_slice]^T
@@ -17,13 +17,13 @@
 ; - 4 Wave32s/WG (block_x = 128), N_TILE = 128 (32 cols/wave = 2x 16x16
 ; N-subtiles/wave), K_TILE = 64 BF16 (128 B/row = 2x K=32 BF16 WMMAs/stage).
 ; - Per-wave independent 3-stage GFX1250 TDM (tensor_load_to_lds) async DMA
-; pipeline for B_bf16 into gfx1250 320 KiB LDS with ZERO workgroup barriers
-; in the entire kernel! Each stage issues 1 TDM op per wave:
+; pipeline for B_bf16 into gfx1250 320 KiB LDS with zero workgroup barriers
+; in the entire kernel. Each stage issues 1 TDM op per wave:
 ; B tile: rem_n (<=32) rows x 128 B with HW 16B/128B LDS pad (144 B/row)
-; for bank-conflict-free R4_DS_LOAD_B128!
+; for bank-conflict-free R4_DS_LOAD_B128
 ; - Double-buffered L1 A_bf16 loads (v[8:15] and v[48:55], 64 VGPRs/wave):
 ; A[kh=0] loads in parallel with s_wait_tensorcnt, and A[kh=1] loads in
-; parallel with kh=0 WMMAs — zero A-load stalls!
+; parallel with kh=0 WMMAs — zero A-load stalls
 ; - Arbitrary N support (e.g. lm_head N=25256): OOB waves (n_base >= N) exit
 ; immediately (barrier-free); partial boundary wave clamps TDM tensor_dim1
 ; and tile_dim1 to (N - n_base) so zero OOB global reads occur, and stores
@@ -127,7 +127,7 @@ bits 64
     R4_S_ADD_CO_CI_U32   7,  7, R_IMM(0)
 %endmacro
 
-; Consume 1 K_TILE=64 BF16 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0!)
+; Consume 1 K_TILE=64 BF16 stage %1 from LDS (A[kh=0] already in flight in A-Bank 0)
 ; Double-buffers A[kh=1] into A-Bank 1 (v[48:55]) during kh=0 WMMAs.
 ; Accumulators: sub0 = v[32:39], sub1 = v[40:47].
 ; Guarantees R4_S_WAIT_DSCNT 0 before returning so LDS stage %1 is safe to overwrite.
@@ -138,7 +138,7 @@ bits 64
     R4_DS_LOAD_B128      16, 6, 0
     R4_DS_LOAD_B128      20, 6, 16
 
-    ; Issue A[kh=1] into A-Bank 1 (v[48:55]) in parallel with kh=0 WMMAs!
+    ; Issue A[kh=1] into A-Bank 1 (v[48:55]) in parallel with kh=0 WMMAs
     R4_GLOBAL_LOAD_B128  48, 3, 6, 0
     R4_GLOBAL_LOAD_B128  52, 3, 6, 16
     R4_S_ADD_CO_U32      6,  6, R_IMM(64)
@@ -170,7 +170,7 @@ bits 64
     R4_S_WAIT_DSCNT      2
     G1250_V_WMMA_F32_16X16X32_BF16 32, 48, 16, 32
 
-    ; Wait for B[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free!)
+    ; Wait for B[sub=1, kh=1] (0 DS loads left -> stage LDS now 100% free)
     R4_S_WAIT_DSCNT      0
     G1250_V_WMMA_F32_16X16X32_BF16 40, 48, 24, 40
 %endmacro
@@ -232,7 +232,7 @@ times (256 - 64) db 0
     R4_V_LSHRREV_B32_E32 2, R_IMM(4), 2             ; v2 = lane_half = (tid & 31) >> 4 (0..1)
 
     ; Per-wave column base: n_base = wg_n * 128 + wave_id * 32
-    ; Barrier-free kernel -> OOB waves exit immediately!
+    ; Barrier-free kernel -> OOB waves exit immediately
     R4_S_LSHL_B32        18, 29, R_IMM(WAVE_ROW_SHIFT) ; s18 = wave_id * 32
     R4_S_ADD_CO_U32      18, 20, 18                 ; s18 = n_base
     R4_S_CMP_LT_U32      18, 11
@@ -240,7 +240,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .sig_and_exit
 .nbase_ok:
 
-    ; rem_n = min(32, N - n_base) in s30 (1..32, guarantees zero OOB B reads for arbitrary N!)
+    ; rem_n = min(32, N - n_base) in s30 (1..32, guarantees zero OOB B reads for arbitrary N)
     R4_S_SUB_CO_U32      30, 11, 18                 ; s30 = N - n_base
     R4_S_CMP_LT_U32      30, R_IMM(ROWS_PER_WAVE)
     R4_S_CBRANCH_SCC1    .remn_ok

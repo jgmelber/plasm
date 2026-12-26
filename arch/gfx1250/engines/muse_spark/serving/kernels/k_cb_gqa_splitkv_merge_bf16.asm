@@ -1,17 +1,17 @@
 ; ============================================================================
 ; serving/kernels/k_cb_gqa_splitkv_merge_bf16.asm
 ; Parallel-Burst FlashDecoding LSE Merge + Per-Head RMSNorm + Sigmoid Gate + RNE BF16
-; Pairs with k_cb_gqa_mixed_splitkv_{bf16,fp8}.asm (1 Wave32 = 1 (tok, qh), 64 dims!)
+; Pairs with k_cb_gqa_mixed_splitkv_{bf16,fp8}.asm (1 Wave32 = 1 (tok, qh), 64 dims)
 ;
 ; Wait-optimized 33-wide single-pass & 32-wide multi-pass parallel bursts:
 ; - n_splits == 1:       single-load direct norm + gate (K2 V1 D1 B0 T1)
-; - 2 <= n_splits <= 33: 1 scalar burst into s[32..97] (retained in SGPRs, zero reload!)
+; - 2 <= n_splits <= 33: 1 scalar burst into s[32..97] (retained in SGPRs, zero reload)
 ;                        + 1 parallel vector burst into v[16..79] & v[10:11] (for split 33,
 ;                          skipped cleanly when l==0) with Pass-1 m_max hidden under VMEM
-;                          latency! (S16/S22/S32/S33 -> K2 V1 D1 B0 T1)
+;                          latency (S16/S22/S32/S33 -> K2 V1 D1 B0 T1)
 ; - n_splits >= 34:      32-wide parallel scalar & vector bursts into s[32..95] & v[16..79]
 ;                        with single 1..31 burst tail (S34..S64 -> K5 V2 D1 B0 T1)
-; Zero LDS, zero barriers, 80 VGPRs (max_v = v79), max_s = s97 <= s105!
+; Zero LDS, zero barriers, 80 VGPRs (max_v = v79), max_s = s97 <= s105
 ;
 ; Kernarg (48B):
 ; +0x00: u64 out_bf16 (bf16[M, q_heads_pg, 64])
@@ -65,7 +65,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 1, R_IMM(3), 0             ; v1 = lane * 8 (F32 B64 off)
     R4_V_LSHLREV_B32_E32 2, R_IMM(2), 0             ; v2 = lane * 4 (BF16 B32 off)
 
-    ; Preload attn_gate immediately so it hides behind split-KV loads!
+    ; Preload attn_gate immediately so it hides behind split-KV loads
     R4_GLOBAL_LOAD_B64   8, 1, 10, 0                ; v[8:9] = attn_gate
 
     ; Fast path: n_splits == 1
@@ -85,8 +85,8 @@ times (256 - 64) db 0
     R4_S_MOV_B32         20, R_IMM(0)               ; s20 = s
 
     ; Fast path for 2 <= n_splits <= 33:
-    ; 1 scalar burst into s[32..97] (retained across Pass 1 & Pass 2, zero reload!)
-    ; + 1 parallel vector burst into v[16..79] & v[10:11] (split 33)!
+    ; 1 scalar burst into s[32..97] (retained across Pass 1 & Pass 2, zero reload)
+    ; + 1 parallel vector burst into v[16..79] & v[10:11] (split 33)
     R4_S_CMP_GE_U32      13, R_IMM(34)
     R4_S_CBRANCH_SCC1    .p1_lp32
 
@@ -114,7 +114,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0                          ; K2
 
     ; Pass 2A (hoisted ahead of Pass 1 m_max):
-    ; Issue ALL non-empty O_part[k] B64 loads IN PARALLEL into v[16..79] and v[10:11]!
+    ; Issue ALL non-empty O_part[k] B64 loads IN PARALLEL into v[16..79] and v[10:11]
     ; Empty splits (l_k == 0, including empty tail split 33 on SWA) are skipped cleanly.
     %assign _k 0
     %rep 32
@@ -138,7 +138,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   10, 1, 16, 0
 .sm_iss_done:
 
-    ; Pass 1 (m_max): purely from cached SGPRs s[32..97], hidden behind in-flight VMEM!
+    ; Pass 1 (m_max): purely from cached SGPRs s[32..97], hidden behind in-flight VMEM
     R4_V_MAX_NUM_F32_E32 3, 32, 3
     R4_V_MAX_NUM_F32_E32 3, 34, 3
     %assign _k 2
@@ -150,7 +150,7 @@ times (256 - 64) db 0
     %endrep
 .sm_p1_done:
 
-    ; Single wait for ALL O_part loads (and attn_gate!)
+    ; Single wait for ALL O_part loads (and attn_gate)
     R4_S_WAIT_LOADCNT    0                          ; V1
 
     ; Pass 2B: Pure register accumulation in exact ascending order k = 0..n_splits-1
@@ -183,7 +183,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .do_norm
 
     ; ========================================================================
-    ; Large n_splits (>= 34, e.g. S64): 32-wide parallel scalar & vector bursts!
+    ; Large n_splits (>= 34, e.g. S64): 32-wide parallel scalar & vector bursts
     ; S64: Pass 1 = 2x32-wide (K2, K3), Pass 2 = 2x32-wide (K4, K5; V1, V2)
     ; ========================================================================
 .p1_lp32:
@@ -233,7 +233,7 @@ times (256 - 64) db 0
     %endrep
 .p1_done:
 
-    ; Pass 2 (large n_splits): 32-wide parallel O_part loads into v[16..79]!
+    ; Pass 2 (large n_splits): 32-wide parallel O_part loads into v[16..79]
     R4_V_MOV_B32_E32     4, R_IMM(0)
     R4_V_MOV_B32_E32     5, R_IMM(0)
     R4_V_MOV_B32_E32     7, R_IMM(0)
@@ -256,7 +256,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      20, 20, R_IMM(32)
     R4_S_WAIT_KMCNT      0
 
-    ; Issue all non-empty O_part loads in this 32-split block IN PARALLEL!
+    ; Issue all non-empty O_part loads in this 32-split block IN PARALLEL
     %assign _k 0
     %rep 32
     R4_S_CMP_EQ_U32      (33 + _k * 2), R_IMM(0)
@@ -269,7 +269,7 @@ times (256 - 64) db 0
     %endrep
     R4_S_WAIT_LOADCNT    0
 
-    ; Accumulate all 32 splits in exact ascending order!
+    ; Accumulate all 32 splits in exact ascending order
     %assign _k 0
     %rep 32
     R4_S_CMP_EQ_U32      (33 + _k * 2), R_IMM(0)
@@ -356,7 +356,7 @@ times (256 - 64) db 0
     R4_V_MUL_F32_E32     4, R_VSRC(4), 12
     R4_V_MUL_F32_E32     5, R_VSRC(5), 12
 
-    ; Sigmoid(attn_gate) multiplication (v[8:9] already drained by Pass 2 s_wait_loadcnt 0!)
+    ; Sigmoid(attn_gate) multiplication (v[8:9] already drained by Pass 2 s_wait_loadcnt 0)
     R4_S_MOV_B32_LIT     25, 0xBFB8AA3B             ; -log2(e)
     R4_V_MUL_F32_E32     8, 25, 8
     R4_V_EXP_F32_E32     8, R_VSRC(8)

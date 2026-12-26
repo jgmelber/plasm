@@ -1,9 +1,9 @@
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_q4k_r4.asm - RDNA4 (gfx1201) R=4 MoE Gate+Up+SwiGLU Q4_K
-; High-throughput B=4 (up to B=6) kernel (ZERO TCP amplification!):
+; High-throughput B=4 (up to B=6) kernel (zero TCP amplification):
 ;   - R=4 rows/WG, 8 lanes/SB (4 SBs = 1024 elems per Wave32)
-;   - Headers loaded via s_load_b128 (Scalar L0 K-cache -> 0 Vector TCP traffic!)
-;   - Weights qs loaded via global_load_b128 (1.0x coalesced, ZERO duplication!)
+;   - Headers loaded via s_load_b128 (Scalar L0 K-cache -> 0 Vector TCP traffic)
+;   - Weights qs loaded via global_load_b128 (1.0x coalesced, zero duplication)
 ;   - x_q8 preloaded ONCE per 4-SB group into VGPRs, reused across 8 weight rows
 ;   - Double-buffered staggered s_wait_loadcnt 1 across G0,U0,G1,U1,G2,U2,G3,U3
 ;   - 40 VGPRs (16 waves/SIMD max occupancy, 0 LDS)
@@ -247,8 +247,8 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      30, 28, 13
     R4_S_ADD_CO_CI_U32   31, 29, R_IMM(0)
 
-    ; Zero 8 accumulators in v32..v39 -> wait: v32..v35 are scratch! Put accs in v36..v39? No, 8 accs -> use 48 VGPRs (v40..v47)!
-    ; Wait: let's check VGPRs: v0..7 static, v8..19 x_q8, v20..23 hdr tmp, v24..27 qsA, v28..31 qsB, v32..35 scratch, v40..47 accs -> 48 VGPRs!
+    ; Zero 8 accumulators in v32..v39 -> wait: v32..v35 are scratch. Put accs in v36..v39? No, 8 accs -> use 48 VGPRs (v40..v47)
+    ; Wait: let's check VGPRs: v0..7 static, v8..19 x_q8, v20..23 hdr tmp, v24..27 qsA, v28..31 qsB, v32..35 scratch, v40..47 accs -> 48 VGPRs
 %assign _v 40
 %rep 8
     R4_V_MOV_B32_E32     _v, R_IMM(0)
@@ -264,19 +264,19 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   10, 3, 10, 40
     R4_GLOBAL_LOAD_B128  16, 4, 10, 40
 
-    ; 2. Double-buffered pipeline: s_load_b128 for hdrs (A=s64..79, B=s80..95), global_load_b128 for qs (A=v24..27, B=v28..31)!
+    ; 2. Double-buffered pipeline: s_load_b128 for hdrs (A=s64..79, B=s80..95), global_load_b128 for qs (A=v24..27, B=v28..31)
     LOAD_4HDR            64, 16                     ; G0 hdr -> s64..79
     R4_GLOBAL_LOAD_B128  24, 2, 16, 0               ; G0 qs  -> v24..27
     LOAD_4HDR            80, 24                     ; U0 hdr -> s80..95
     R4_GLOBAL_LOAD_B128  28, 2, 24, 0               ; U0 qs  -> v28..31
-    R4_S_WAIT_KMCNT      4                          ; G0 hdr ready!
-    R4_S_WAIT_LOADCNT    1                          ; x + G0 qs ready!
+    R4_S_WAIT_KMCNT      4                          ; G0 hdr ready
+    R4_S_WAIT_LOADCNT    1                          ; x + G0 qs ready
     Q4K_R4_COMPUTE_SLD   64, 24, 40                 ; G0
 
     LOAD_4HDR            64, 18                     ; G1 -> A
     R4_GLOBAL_LOAD_B128  24, 2, 18, 0
-    R4_S_WAIT_KMCNT      4                          ; U0 hdr ready!
-    R4_S_WAIT_LOADCNT    1                          ; U0 qs ready!
+    R4_S_WAIT_KMCNT      4                          ; U0 hdr ready
+    R4_S_WAIT_LOADCNT    1                          ; U0 qs ready
     Q4K_R4_COMPUTE_SLD   80, 28, 44                 ; U0
 
     LOAD_4HDR            80, 26                     ; U1 -> B

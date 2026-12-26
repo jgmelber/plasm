@@ -2,9 +2,9 @@
 ; qwen4/kernels/k_gemv_q8_b4_k8192.asm - RDNA4 (gfx1201) 8-Wave b128 K=8192 B=4 Q8_0
 ;
 ; Specialized for hc_dn (M=256/260, K=8192 = 256 Q8_0 blocks/row, 81 calls/step):
-;   - block_x = 256 (8 Wave32s): 256 lanes x 1 Q8_0 block (32 elems) = ALL 8192 elems!
-;   - ZERO K-loop! 256/260 WGs x 8 waves = 2,048/2,080 waves (~32 waves/CU!)
-;   - 2x global_load_b128 for weights & Q8_1 activations, 48 VGPRs!
+;   - block_x = 256 (8 Wave32s): 256 lanes x 1 Q8_0 block (32 elems) = ALL 8192 elems
+;   - zero K-loop 256/260 WGs x 8 waves = 2,048/2,080 waves (~32 waves/CU)
+;   - 2x global_load_b128 for weights & Q8_1 activations, 48 VGPRs
 ;   - 128 B LDS (1 barrier + 8-lane Wave0 DPP reduction across the 8 waves)
 ;
 ; Kernarg (48B, identical to k_gemv_q8_b4.asm):
@@ -58,7 +58,7 @@ times (256 - 64) db 0
     R4_V_MUL_LO_U32      10, R_VSRC(0), R_IMM(40)   ; v10 = tid * 40
     R4_V_MUL_LO_U32      12, R_VSRC(0), R_IMM(34)   ; v12 = tid * 34
 
-    ; Load W + Token 0 + Token 1 (ALL 8192 elems in 1 pass!)
+    ; Load W + Token 0 + Token 1 (ALL 8192 elems in 1 pass)
     R4_GLOBAL_LOAD_U16   14, 12, 6, 0               ; d_w
     R4_GLOBAL_LOAD_B128  16, 12, 6, 2               ; qw_lo[0..3]
     R4_GLOBAL_LOAD_B128  20, 12, 6, 18              ; qw_hi[0..3]
@@ -131,7 +131,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 14
     R4_S_BARRIER
 
-    ; Wave 0 lanes 0..7 (tid < 8) load all 8 waves' sums, DPP-reduce, lane 0 stores!
+    ; Wave 0 lanes 0..7 (tid < 8) load all 8 waves' sums, DPP-reduce, lane 0 stores
     R4_V_CMP_GT_U32_E32  R_IMM(8), 0                ; vcc = (8 > v0) => tid < 8
     R4_S_AND_SAVEEXEC_B32 14, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done

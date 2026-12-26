@@ -1,5 +1,5 @@
 ; ============================================================================
-; qwen4/kernels/k_scale_silu.asm - RDNA4 (gfx1201) silu(x*0.25) -> Q8_1!
+; qwen4/kernels/k_scale_silu.asm - RDNA4 (gfx1201) silu(x*0.25) -> Q8_1
 ; Kernarg (24B): { u64 out_q8_1, u64 in_f32, u32 N } (N=256)
 ; Launch: block_x = 256, grid_x = 256 (8 Wave32s = 8 Q8_1 blocks)
 ; ============================================================================
@@ -33,6 +33,6 @@ times (256 - 64) db 0
     R4_V_RCP_F32_E32     3, R_VSRC(3)
     R4_V_MUL_F32_E32     2, R_VSRC(2), 3
 
-    ; Quantize Wave32 directly to out_q8_1! (gid = v0, val = v2)
+    ; Quantize Wave32 directly to out_q8_1 (gid = v0, val = v2)
     WAVE32_QUANT_Q8_1    2, 0, 4, 4, 10
     R4_S_ENDPGM

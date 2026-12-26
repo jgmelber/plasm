@@ -5,7 +5,7 @@
 ;
 ; Fuses router Split-K reduce + demux + FusedMuseSparkRouting (scaled sigmoid +
 ; optional bias + Top-8 + EP8 local filter + renorm) + B<=16 dedup compaction
-; into a SINGLE 1-WG kernel with all inter-stage state in 1024B LDS!
+; into a SINGLE 1-WG kernel with all inter-stage state in 1024B LDS
 ;
 ; Architecture (1 WG = 256 threads = 8 Wave32s, 2x8 virtual halves for B <= 16):
 ; Phases 1-2 (2-iteration loop over half = 0, 1; b = wave_id + half * 8):
@@ -273,7 +273,7 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     ; ========================================================================
-    ; Phase 3: Wave 0 ONLY runs B<=16 Dedup + Branchless Wave32 Prefix Compaction
+    ; Phase 3: Wave 0 only runs B<=16 Dedup + Branchless Wave32 Prefix Compaction
     ; ========================================================================
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC1    .dedup_wave0

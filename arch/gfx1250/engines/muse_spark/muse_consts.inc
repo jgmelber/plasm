@@ -16,7 +16,7 @@
 %ifdef MS_SPX_TP4
 %define MS_TP_SIZE              4
 %define MS_EP_SIZE              4
-%define MS_VOCAB_PER_GPU        50512           ; 202048 / 4 (TP4 exact!)
+%define MS_VOCAB_PER_GPU        50512           ; 202048 / 4 (TP4 exact)
 %define MS_Q_PER_GPU            32              ; 128 / 4
 %define MS_KV_PER_GPU           4               ; 16 / 4
 %define MS_Q_DIM_PER_GPU        2048            ; 32 * 64
@@ -30,7 +30,7 @@
 %else
 %define MS_TP_SIZE              8
 %define MS_EP_SIZE              8
-%define MS_VOCAB_PER_GPU        25256           ; 202048 / 8 (TP8 exact!)
+%define MS_VOCAB_PER_GPU        25256           ; 202048 / 8 (TP8 exact)
 %define MS_Q_PER_GPU            16              ; 128 / 8
 %define MS_KV_PER_GPU           2               ; 16 / 8
 %define MS_Q_DIM_PER_GPU        1024            ; 16 * 64

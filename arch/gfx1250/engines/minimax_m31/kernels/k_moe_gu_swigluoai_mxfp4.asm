@@ -4,7 +4,7 @@
 ;
 ; For each slot s in 0..3 and row m in 0..3071 (tgid = s * 4096 + m):
 ;   - If m >= 3072: exit immediately.
-;   - Reads e = local_ids[s]. If e >= MM_EXPERTS_PER_GPU (unsigned, rejects -1): exit immediately!
+;   - Reads e = local_ids[s]. If e >= MM_EXPERTS_PER_GPU (unsigned, rejects -1): exit immediately
 ;   - Computes g = dot(dequant_mxfp4(W_gate[e, m]), x)
 ;              u = dot(dequant_mxfp4(W_up[e, m]),   x)
 ;   - Stores h_out[s, m] = swigluoai(g, u) (alpha=1.702, limit=7.0).

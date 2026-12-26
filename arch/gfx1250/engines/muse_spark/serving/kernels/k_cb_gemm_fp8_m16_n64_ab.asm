@@ -2,7 +2,7 @@
 ; serving/kernels/k_cb_gemm_fp8_m16_n64_ab.asm
 ; Small-M (M <= 16) High-Occupancy Triple-Buffered TDM A+B FP8 GEMM
 ; One Wave32 owns a 16 x 64 tile, with three wave-private 11.25 KiB LDS stages
-; (34,560 B LDS, 96 VGPRs -> 2-4x higher CU occupancy than M64_N64_AB!).
+; (34,560 B LDS, 96 VGPRs -> 2-4x higher CU occupancy than M64_N64_AB).
 ; Same 64-byte ABI as k_cb_gemm_fp8_m64_n64_ab.
 ; Launch ceil(M / 16) * ceil(N / 64) * split_k workgroups of 32 threads, 34560 B LDS.
 ; K must be divisible by 128 * split_k; split_k power of 2.

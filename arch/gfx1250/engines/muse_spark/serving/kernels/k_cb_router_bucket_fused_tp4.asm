@@ -1,16 +1,16 @@
 ; ============================================================================
 ; serving/kernels/k_cb_router_bucket_fused_tp4.asm
 ; Single-WG (8 Wave32s, 4096 B LDS, 32 VGPRs) Fused Top-8 MoE Router + EP4 Remap
-; + Deterministic In-LDS M16 Bucketing for M <= 64 (TP4)!
+; + Deterministic In-LDS M16 Bucketing for M <= 64 (TP4)
 ;
 ; Launched `nobar` in parallel with k_cb_split_ag_preexp_norm_q4_tp4.asm:
 ; - Phase 1 (8 waves in parallel): computes Top-8 router + EP4 remap for tokens
 ;   m = wave_id, wave_id+8, ... < M; writes global topk_ids & topk_weights AND
 ;   stashes local_ids[m, 0..7] in LDS[2048 + m*32].
-; - Intra-WG s_barrier (~10 ns, ZERO global memory traffic for topk_ids!).
+; - Intra-WG s_barrier (~10 ns, zero global memory traffic for topk_ids).
 ; - Phase 2 (8 waves in parallel): counts all 64 local experts from LDS, prefix-
 ;   sums tile offsets, writes meta_out & tile_local_e (with optional pack_valid),
-;   and scatters tile_tok_ids & tok_tile_slot in exact deterministic order!
+;   and scatters tile_tok_ids & tok_tile_slot in exact deterministic order
 ;
 ; Kernarg (112B, 16B-aligned):
 ; +0x00: u64 rp_in          (f32[M, 1280], ws.rtr_preexp_out)
@@ -30,7 +30,7 @@
 ; +0x5C: u32 pack_valid     (0 = plain e, 1 = e | (valid << 8))
 ; +0x60..+0x6F: u64 _pad[2]
 ;
-; Launch: block_x = 256, grid_x = 256 (1 WG!), lds_bytes = 4096, vgprs = 32
+; Launch: block_x = 256, grid_x = 256 (1 WG), lds_bytes = 4096, vgprs = 32
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
@@ -56,12 +56,12 @@ bits 64
 GFX1250_KERNEL_DESC 256, 112, 4096, 32, 0, 0x80
 times (256 - 64) db 0
 
-    ; Save wave_id (s64 = 0..7) and lane (v0 = 0..31; keep original tid in v29? No, rebuild tid = wave*32 + lane!)
+    ; Save wave_id (s64 = 0..7) and lane (v0 = 0..31; keep original tid in v29? No, rebuild tid = wave*32 + lane)
     R4_V_LSHRREV_B32_E32 1, R_IMM(5), 0
     R4_V_READFIRSTLANE_B32 64, 1                    ; s64 = wave_id (0..7)
     R4_V_AND_B32_E32     0, R_IMM(31), 0            ; v0 = lane (0..31)
 
-    ; Load Phase 1 kernargs (strictly aligned!)
+    ; Load Phase 1 kernargs (strictly aligned)
     R4_S_LOAD_B256       32, 0, 0                   ; s[32:33]=rp_in, s[34:35]=ids, s[36:37]=weights, s[38:39]=bias
     R4_S_LOAD_B64        28, 0, 32                  ; s[28:29]=ep_remap
     R4_S_LOAD_B128       40, 0, 72                  ; s40=rank, s41=M, s42=out_mult, s43=epg
@@ -269,7 +269,7 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     ; ========================================================================
-    ; Phase 2: In-LDS Deterministic 64-Expert M16 Bucketing (0 global reads!)
+    ; Phase 2: In-LDS Deterministic 64-Expert M16 Bucketing (0 global reads)
     ; ========================================================================
     R4_S_LOAD_B64        6,  0, 40                  ; s[6:7]=tile_local_e
     R4_S_LOAD_B128       8,  0, 48                  ; s[8:9]=tile_tok_ids, s[10:11]=tok_tile_slot
@@ -288,7 +288,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        22, 16, R_IMM(5)
     R4_V_ADD_NC_U32_E32  0, 22, 12                  ; v0 = tid (0..255)
 
-    ; Contiguous eighth [m_start..m_end) per wave (matches k_cb_moe_bucket_fast.asm!)
+    ; Contiguous eighth [m_start..m_end) per wave (matches k_cb_moe_bucket_fast.asm)
     R4_S_ADD_CO_U32      17, 14, R_IMM(7)
     R4_S_LSHR_B32        17, 17, R_IMM(3)           ; chunk = (M+7)>>3
     R4_S_MUL_I32         18, 16, 17                 ; m_start

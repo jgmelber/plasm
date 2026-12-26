@@ -4,14 +4,14 @@
 ;
 ; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel).
 ; Ping-pongs between Weight Buffer A (v12..15, v16..19, v9, v10) and
-; Weight Buffer B (v40..43, v44..47, v26, v27) at <= 48 VGPRs!
+; Weight Buffer B (v40..43, v44..47, v26, v27) at <= 48 VGPRs
 ;
 ; For each unique expert u:
 ;   1. Issue u's first active token x[t0] loads (L1/L2 hit) + topk_w[t0]
 ;   2. Issue u+1's 4 GDDR6 weight loads into the OTHER buffer
 ;   3. Unpack u's Q6_K weights (~65 VALU ops) while u+1 weights are in flight
-;   4. s_wait_loadcnt 4 (waits ONLY for u's x[t0]; u+1 weights stay in flight!)
-;   5. Compute u's DP4A + topk_w FMA while u+1 weights are STILL in flight!
+;   4. s_wait_loadcnt 4 (waits only for u's x[t0]; u+1 weights stay in flight)
+;   5. Compute u's DP4A + topk_w FMA while u+1 weights are STILL in flight
 ;   6. Handle any additional active tokens (rare), then wait & swap A <-> B.
 ;
 ; Same 64-byte kernarg ABI as k_moe_dn_q6k_b8.asm.
@@ -149,11 +149,11 @@ times (256 - 64) db 0
 ; One half of the 2x unrolled ping-pong pipeline:
 ;   Compute current expert in (c_ql, c_qh, c_sc, c_d) while prefetching next expert (s42) into (n_ql, n_qh, n_sc, n_d)
 %macro PIPE_PHASE 8                                 ; c_ql, c_qh, c_sc, c_d, n_ql, n_qh, n_sc, n_d
-    ; 1. Find first active token t0 -> s45 and issue its x + topk_w loads FIRST!
+    ; 1. Find first active token t0 -> s45 and issue its x + topk_w loads FIRST
     FIND_FIRST_TOK
     ISSUE_TOK_X_LOAD
 
-    ; 2. If next expert exists (s42 != -1), issue its 4 GDDR6 weight loads into NEXT buffer!
+    ; 2. If next expert exists (s42 != -1), issue its 4 GDDR6 weight loads into NEXT buffer
     R4_S_CMP_EQ_U32      42, R_NEG(1)
     R4_S_CBRANCH_SCC1    %%no_pf
     R4_S_MUL_I32         14, 42, 34
@@ -167,10 +167,10 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_U16   %8, 4, 6, 0                ; next d
 %%no_pf:
 
-    ; 3. Unpack CURRENT buffer (~65 VALU ops) while x[t0] AND next weights are in flight!
+    ; 3. Unpack CURRENT buffer (~65 VALU ops) while x[t0] AND next weights are in flight
     Q6K_UNPACK           %1, %2, %3, %4
 
-    ; 4. Wait ONLY for x[t0] (keep next expert's 4 weight loads in flight!)
+    ; 4. Wait only for x[t0] (keep next expert's 4 weight loads in flight)
     R4_S_WAIT_KMCNT      0
     R4_S_CMP_EQ_U32      42, R_NEG(1)
     R4_S_CBRANCH_SCC1    %%wait0
@@ -180,7 +180,7 @@ times (256 - 64) db 0
     R4_S_WAIT_LOADCNT    0
 %%x_ready:
 
-    ; 5. Compute t0's DP4A + FMAC while next expert's weights are STILL in flight!
+    ; 5. Compute t0's DP4A + FMAC while next expert's weights are STILL in flight
     Q6K_DOT_AND_ACC      %1, %3
 
     ; Clear bit t0 from s36; check if any remaining active tokens (rare ~20%)
@@ -201,7 +201,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    %%rem_loop
 
 %%toks_done:
-    ; If no next expert, we are done!
+    ; If no next expert, we are done
     R4_S_CMP_EQ_U32      42, R_NEG(1)
     R4_S_CBRANCH_SCC1    .done_u
 
@@ -315,7 +315,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_I8    9,  3, 6, 0                ; Buf A sc
     R4_GLOBAL_LOAD_U16   10, 4, 6, 0                ; Buf A d
 
-    ; Prefetch u=1 metadata while Buf A weights load!
+    ; Prefetch u=1 metadata while Buf A weights load
     R4_S_MOV_B32         38, R_IMM(1)
     R4_S_LOAD_B32        42, 28, 4                  ; uniq_ids[1]
     R4_S_LOAD_B32        43, 30, 4                  ; uniq_mask[1]

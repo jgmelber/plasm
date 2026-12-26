@@ -24,10 +24,10 @@
 ; spin-wait own inbox slot twin for owned half, F32-reduce owned_half += twin.
 ; Step 2 (Inter-package 4-way XGMI, rotated p1=(r+2)&7, p2=(r+4)&7, p3=(r+6)&7):
 ; push reduced owned half to p1,p2,p3 slot r, spin-wait own inbox slots p1,p2,p3,
-; F32-reduce owned_half += p1 + p2 + p3 (4x less inter-package XGMI traffic!).
+; F32-reduce owned_half += p1 + p2 + p3 (4x less inter-package XGMI traffic).
 ; Step 3 (Intra-package DPX broadcast, twin = r ^ 1): push fully-reduced owned half
 ; to inbox[twin] slot twin, spin-wait own inbox slot r for twin's fully-reduced
-; non-owned half. All 5 used slots {twin, p1, p2, p3, r} are 100% disjoint!
+; non-owned half. All 5 used slots {twin, p1, p2, p3, r} are 100% disjoint
 ; Phase 3 (post_attn_norm -> res_gate_attn -> pre_ffn_norm -> Clear 5 Half-Slots):
 ; 3a) Weightless RMSNorm on v[32:63] (eps_post, 32B LDS 8-wave sum_sq).
 ; 3b) res_gate_attn: beta = sigmoid(bf16(res_gate_w) * inv_temp),
@@ -35,7 +35,7 @@
 ; writes x_new to x_hidden[b, :] in-place and accumulates sum_sq_pre.
 ; 3c) Zero-centered pre_ffn_norm (eps_pre, eff_w = pre_ffn_w + 1.0f):
 ; writes out_bf16[b, :] (BF16) and optional out_f32[b, :] (if non-null).
-; 3d) Resets ONLY the 5 used half-slots in own inbox's clr_slot ((c + 2) % 3)
+; 3d) Resets only the 5 used half-slots in own inbox's clr_slot ((c + 2) % 3)
 ; back to {0x80008000 x 4} , waits storecnt 0, exits.
 ;
 ; Kernarg (144B, 16B-aligned):
@@ -162,7 +162,7 @@ bits 64
 %endmacro
 
 %if LAMP_INTER_FP8
-; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS!).
+; 5-step register-only Wave32 max_abs butterfly reduction via ds_bpermute (0 LDS).
 ; Result wave_max is broadcast to all 32 lanes in %1.
 %macro G1250_WAVE32_MAX_F32 4           ; v_val, v_lane, v_t0, v_t1
     %assign _xor 1
@@ -319,7 +319,7 @@ bits 64
 
     ; --- Step 2: Inter-package 4-way XGMI AllReduce on owned half (rotated p1,p2,p3) ---
 %if LAMP_INTER_FP8
-    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction!)
+    ; Per-Wave32 dynamic E8M0 scale + OCP FP8 E4M3FN (2x inter-package byte reduction)
     ; 1) Local max_abs across owned 16 F32s -> v2, then 5-step Wave32 ds_bpermute max
     R4_V_AND_B32_E32     2, 56, (%2 + 0)
     %assign _j 1
@@ -331,19 +331,19 @@ bits 64
     G1250_WAVE32_MAX_F32 2, 13, 4, 5
 
     ; 2) Scalar E8M0 power-of-2 scale: e8m0 = clamp((exp(wave_max) - 7), 1, 248)
-    ; inv_S = (254 - e8m0) << 23 (wave_max * inv_S < 256.0f < 448.0f, zero overflow!)
+    ; inv_S = (254 - e8m0) << 23 (wave_max * inv_S < 256.0f < 448.0f, zero overflow)
     R4_V_READFIRSTLANE_B32 68, 2
     R4_S_LSHR_B32        68, 68, R_IMM(23)          ; s68 = exp (0..255)
     R4_S_CMP_LT_U32      68, R_IMM(8)
     R4_S_CBRANCH_SCC0    .s2_exp_ok_%1
     R4_S_MOV_B32         68, R_IMM(8)
 .s2_exp_ok_%1:
-    R4_S_SUB_CO_U32      68, 68, R_IMM(7)           ; s68 = e8m0 (1..248, never 0x80008000!)
+    R4_S_SUB_CO_U32      68, 68, R_IMM(7)           ; s68 = e8m0 (1..248, never 0x80008000)
     R4_S_MOV_B32_LIT     69, 254
     R4_S_SUB_CO_U32      69, 69, 68
     R4_S_LSHL_B32        69, 69, R_IMM(23)          ; s69 = inv_S = 2^(127 - e8m0)
 
-    ; 3) Non-destructively pack 16 F32s -> 4 sanitized FP8 dwords in v[24:27] (16B = 1x B128_SYS!)
+    ; 3) Non-destructively pack 16 F32s -> 4 sanitized FP8 dwords in v[24:27] (16B = 1x B128_SYS)
     %assign _p 0
     %rep 4
     G1250_PACK_4F32_TO_FP8_RO (24 + _p), (%2 + _p * 4), (%2 + _p * 4 + 1), (%2 + _p * 4 + 2), (%2 + _p * 4 + 3)
@@ -356,11 +356,11 @@ bits 64
     G1250_GLOBAL_STORE_B128_SYS 3, 24, 36, (%4)
     G1250_GLOBAL_STORE_B128_SYS 3, 24, 38, (%4)
 
-    R4_V_MOV_B32_E32     28, 68                     ; v28 = {e8m0, 0, 0, 0} (reserved until Step 3!)
+    R4_V_MOV_B32_E32     28, 68                     ; v28 = {e8m0, 0, 0, 0} (reserved until Step 3)
     R4_S_MUL_I32         24, 17, 50                 ; s24 = my_rank * msg_bytes
     R4_S_ADD_CO_U32      24, 18, 24                 ; s24 = cur_slot_bytes + my_rank * msg_bytes
     R4_S_ADD_CO_U32      24, 24, 70                 ; s24 += b * 16384
-    R4_V_ADD_NC_U32_E32  29, 24, 12                 ; v29 = scale push off (+ wave_id*4, reserved!)
+    R4_V_ADD_NC_U32_E32  29, 24, 12                 ; v29 = scale push off (+ wave_id*4, reserved)
 
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 13               ; lane 0 only
     R4_S_AND_SAVEEXEC_B32 24, S_VCC_LO
@@ -758,7 +758,7 @@ times (256 - 64) db 0
 .sk_done:
 
     ; ========================================================================
-    ; Phase 1-2: 2-Level DPX+XGMI Split-Half Lamport AllReduce (ZERO divergence!)
+    ; Phase 1-2: 2-Level DPX+XGMI Split-Half Lamport AllReduce (zero divergence)
     ; ========================================================================
     R4_S_AND_B32         24, 17, R_IMM(1)           ; s24 = my_rank & 1
     R4_S_CMP_EQ_U32      24, R_IMM(0)
@@ -932,7 +932,7 @@ times (256 - 64) db 0
     G1250_GLOBAL_STORE_B128 11, 76, 8, 12288
 
     ; ========================================================================
-    ; Phase 3d: Reset ONLY the 5 used half-slots in clr_slot ((c + 2) % 3)
+    ; Phase 3d: Reset only the 5 used half-slots in clr_slot ((c + 2) % 3)
     ; - Slots {twin, p1, p2, p3} at own_off (+0/+4096 if even, +8192/+12288 if odd)
     ; - Slot {my_rank} at non_off (+8192/+12288 if even, +0/+4096 if odd)
     ; ========================================================================

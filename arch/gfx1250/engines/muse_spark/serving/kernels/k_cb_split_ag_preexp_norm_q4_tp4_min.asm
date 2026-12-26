@@ -5,9 +5,9 @@
 ; + Mode 0: OCP MXFP4 Quant -> moe_pre_q4[M, 2048] + moe_pre_sc[M, 128]
 ; + Mode 1: RNE BF16 Pack -> moe_pre_bf16[M, 4096]
 ;
-; Paired with k_cb_router_bucket_fused_tp4.asm (launched nobar in parallel!),
+; Paired with k_cb_router_bucket_fused_tp4.asm (launched nobar in parallel),
 ; replaces B5+B6 -> bar -> B7 || B8 with (B5+B8) || (B6+B7):
-; eliminates cb_p2p_a traffic, eliminates 62 launches & 62 AQL barriers/step!
+; eliminates cb_p2p_a traffic, eliminates 62 launches & 62 AQL barriers/step
 ;
 ; Kernarg (128B, 16B-aligned):
 ; +0x00..+0x1F: u64 ag_inbox[0..3]
@@ -126,7 +126,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; Local waves (peer == my_rank, half = 0 or 1):
     ; Load rp_in[m, 256 + half*512 .. +511], pack -> sanitized BF16 v[40..47],
-    ; push to 3 remote peers' ag_inbox, unpack v[40..47] -> F32 v[16..31]!
+    ; push to 3 remote peers' ag_inbox, unpack v[40..47] -> F32 v[16..31]
     ; ========================================================================
     ; rp_in += m * 5120 + 1024 + half * 2048
     R4_S_LSHL_B32        25, 2,  R_IMM(10)          ; m * 1024
@@ -175,7 +175,7 @@ times (256 - 64) db 0
     %assign _p _p + 1
     %endrep
 
-    ; Unpack v[40..47] -> F32 v[16..31] (bit-exact with 2-kernel BF16 round-trip!)
+    ; Unpack v[40..47] -> F32 v[16..31] (bit-exact with 2-kernel BF16 round-trip)
     %assign _d 0
     %rep 8
     R4_V_LSHLREV_B32_E32 (16 + _d*2 + 0), R_IMM(16), (40 + _d)
@@ -309,7 +309,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     5, 13, 5                   ; + eps (s13)
     R4_V_RSQ_F32_E32     5, R_VSRC(5)
 
-    ; Drain in-flight push / inbox-clear stores before reusing v[40..47]!
+    ; Drain in-flight push / inbox-clear stores before reusing v[40..47]
     R4_S_WAIT_STORECNT   0
 
     %assign _j 0

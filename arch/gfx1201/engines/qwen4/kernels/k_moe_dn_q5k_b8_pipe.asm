@@ -5,7 +5,7 @@
 ; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel).
 ; Reuses raw weight registers (v11..v14 hdr, v20..v21 qs, v22..v23 qh)
 ; IMMEDIATELY after unpacking expert u into (v16..v19 scales, v24..v27 q5)
-; to prefetch expert u+1's 3 GDDR6 weight loads at <= 48 VGPRs!
+; to prefetch expert u+1's 3 GDDR6 weight loads at <= 48 VGPRs
 ;
 ; Same 64-byte kernarg ABI as k_moe_dn_q5k_b8.asm.
 ; Launch: block_x = 32, grid_x = 2048 * 32, lds_bytes = 0
@@ -258,8 +258,8 @@ times (256 - 64) db 0
 %assign _j (_j + 1)
 %endrep
 
-    ; 2. v11..v14 and v20..v23 are NOW FREE!
-    ;    Issue first active token x[t0] loads FIRST, then prefetch u+1 weights into v11..v14, v20..v23!
+    ; 2. v11..v14 and v20..v23 are NOW FREE
+    ;    Issue first active token x[t0] loads FIRST, then prefetch u+1 weights into v11..v14, v20..v23
     FIND_FIRST_TOK
     ISSUE_TOK_X_LOAD
 
@@ -275,7 +275,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   22, 3, 6, 0                ; next qh
 
     R4_S_WAIT_KMCNT      0
-    R4_S_WAIT_LOADCNT    3                          ; wait ONLY for x[t0], keep 3 next-weight loads in flight!
+    R4_S_WAIT_LOADCNT    3                          ; wait only for x[t0], keep 3 next-weight loads in flight
     R4_S_BRANCH          .x_ready
 .no_pf:
     R4_S_WAIT_KMCNT      0

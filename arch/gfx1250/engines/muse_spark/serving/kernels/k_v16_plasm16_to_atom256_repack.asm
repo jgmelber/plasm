@@ -12,7 +12,7 @@
 ;   Every 16-token Plasm page (t = 16*m .. 16*m+15) maps to a strictly disjoint:
 ;     - 16-byte-aligned K slice (4 d-quarters x 16 tokens x 16 B)
 ;     - 8-byte-aligned  V slice (both hv=0 [kk=0..7] and hv=1 [kk=0..7] complete)
-;   Zero read-modify-write hazard with partial Radix hits or tail prefill!
+;   Zero read-modify-write hazard with partial Radix hits or tail prefill
 ;
 ; Kernarg (64 B, 16B aligned):
 ; +0x00: u64 cb_kv_full_base       (Plasm 16-full-layer contiguous FP8 KV region base)
@@ -135,7 +135,7 @@ times (256 - 64) db 0
 
     ; --- Compute global page index inside contiguous 16-FULL-layer region ---
     ; global_page = (2 * fl + is_v) * kv_pool_pages + phys16
-    ; Bounded by 32 * 1,048,575 < 2^25 -> exact u32 with zero overflow!
+    ; Bounded by 32 * 1,048,575 < 2^25 -> exact u32 with zero overflow
     R4_S_LSHL_B32        28, 22, R_IMM(1)           ; 2 * fl (0..30)
     R4_S_ADD_CO_U32      28, 28, 30                 ; 2 * fl + is_v (0..31)
     R4_S_MUL_I32         28, 28, 17                 ; * kv_pool_pages
@@ -159,9 +159,9 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      36, 36, 38
     R4_S_ADD_CO_CI_U32   37, 37, R_IMM(0)
     R4_S_ADD_CO_U32      34, 6, 36
-    R4_S_ADD_CO_CI_U32   35, 7, 37                  ; s[34:35] = src_sc (16 F32s contiguous!)
+    R4_S_ADD_CO_CI_U32   35, 7, 37                  ; s[34:35] = src_sc (16 F32s contiguous)
 
-    ; Issue all 16 F32 scale loads into s[48..63] immediately!
+    ; Issue all 16 F32 scale loads into s[48..63] immediately
     R4_S_LOAD_B256       48, 34, 0                  ; s[48..55] = scale[0..7]
     R4_S_LOAD_B256       56, 34, 32                 ; s[56..63] = scale[8..15]
 
@@ -198,7 +198,7 @@ times (256 - 64) db 0
     ; ========================================================================
     ; K WAVES (w = 0..3): 16 tokens x 64 dims
     ;   dst_kv += tt * 1024; token lt (0..15) stored at offset lt * 16
-    ;   Lanes 0..15 each load 4 FP8 bytes (d=4*l..4*l+3), scale, repack, store!
+    ;   Lanes 0..15 each load 4 FP8 bytes (d=4*l..4*l+3), scale, repack, store
     ; ========================================================================
     R4_S_LSHL_B32        36, 38, R_IMM(10)          ; tt * 1024
     R4_S_ADD_CO_U32      40, 40, 36
@@ -217,7 +217,7 @@ times (256 - 64) db 0
     R4_S_AND_SAVEEXEC_B32 42, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .k_done
 
-    ; Burst-load all 16 tokens into v[8..23] behind ONE s_wait_loadcnt 0!
+    ; Burst-load all 16 tokens into v[8..23] behind ONE s_wait_loadcnt 0
     %assign _lt 0
     %rep 16
     R4_GLOBAL_LOAD_B32   (8 + _lt), 1, 32, (_lt * 256)
@@ -225,7 +225,7 @@ times (256 - 64) db 0
     %endrep
     R4_S_WAIT_LOADCNT    0
 
-    ; Dequantize -> scale[lt] -> unit-scale OCP FP8 -> T3b-i K store!
+    ; Dequantize -> scale[lt] -> unit-scale OCP FP8 -> T3b-i K store
     %assign _lt 0
     %rep 16
     G1250_V_CVT_PK_F32_FP8_LO 4, (8 + _lt)          ; v4=f32(b0), v5=f32(b1)
@@ -246,10 +246,10 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
     ; ========================================================================
-    ; V WAVES (w = 4..7): 16 tokens x 64 dims -> 4 coalesced GLOBAL_STORE_B64!
+    ; V WAVES (w = 4..7): 16 tokens x 64 dims -> 4 coalesced GLOBAL_STORE_B64
     ;   dst_kv += c2 * 512 + (ch & 1) * 8
     ;   Lanes 0..31 each load 2 FP8 bytes (d0=2*l, d1=2*l+1), pack 8 consecutive
-    ;   tokens (kk=0..7) into 64-bit words v[8:9] (d0) & v[10:11] (d1), store B64!
+    ;   tokens (kk=0..7) into 64-bit words v[8:9] (d0) & v[10:11] (d1), store B64
     ; ========================================================================
 .repack_v:
     R4_S_LSHR_B32        36, 38, R_IMM(1)           ; c2 = ch >> 1 (0..1)
@@ -261,7 +261,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   41, 41, R_IMM(0)
 
     ; v1 = lane * 2 (src byte offset for u16 load)
-    ; v2 = ((lane >> 3) << 10) + ((lane & 7) << 5) (dst V swizzle for d0=2*l; d1=d0+1 is +16!)
+    ; v2 = ((lane >> 3) << 10) + ((lane & 7) << 5) (dst V swizzle for d0=2*l; d1=d0+1 is +16)
     R4_V_LSHLREV_B32_E32 1, R_IMM(1), 0
     R4_V_LSHRREV_B32_E32 2, R_IMM(3), 0
     R4_V_LSHLREV_B32_E32 2, R_IMM(10), 2
@@ -269,7 +269,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 3, R_IMM(5), 3
     R4_V_ADD_NC_U32_E32  2, R_VSRC(2), 3
 
-    ; Burst-load all 16 tokens' u16 pairs into v[12..27] behind ONE s_wait_loadcnt 0!
+    ; Burst-load all 16 tokens' u16 pairs into v[12..27] behind ONE s_wait_loadcnt 0
     %assign _lt 0
     %rep 16
     R4_GLOBAL_LOAD_U16   (12 + _lt), 1, 32, (_lt * 256)

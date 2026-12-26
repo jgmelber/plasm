@@ -6,7 +6,7 @@
 ;   +0x10: u64 x_base
 ;   +0x18: u32 M
 ;   +0x1C: u32 K              (multiple of 128)
-;   +0x20: u32 y_stride_bytes (0 => B=1 mode; >0 => B=4 mode reading W ONCE!)
+;   +0x20: u32 y_stride_bytes (0 => B=1 mode; >0 => B=4 mode reading W ONCE)
 ;   +0x24: u32 x_stride_bytes
 ; Launch: block_x = 32, grid_x = M * 32
 ; ============================================================================
@@ -71,7 +71,7 @@ times (256 - 64) db 0
     R4_GLOBAL_STORE_B32  2, 1, 4, 0
     R4_S_ENDPGM
 
-    ; === B = 4/5/6 Mode (reads W_f32 ONCE for all n_tok tokens!) ===
+    ; === B = 4/5/6 Mode (reads W_f32 ONCE for all n_tok tokens) ===
 .b4_mode:
     R4_S_ADD_CO_U32      18, 8, 25
     R4_S_ADD_CO_CI_U32   19, 9, R_IMM(0)
@@ -89,7 +89,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     7, R_IMM(0)
 
 .lp4:
-    R4_GLOBAL_LOAD_B128  8, 3, 6, 0                 ; v[8:11]  = W[4] (ONCE!)
+    R4_GLOBAL_LOAD_B128  8, 3, 6, 0                 ; v[8:11]  = W[4] (ONCE)
     R4_GLOBAL_LOAD_B128  12, 3, 8, 0                ; v[12:15] = x0[4]
     R4_GLOBAL_LOAD_B128  16, 3, 18, 0               ; v[16:19] = x1[4]
     R4_GLOBAL_LOAD_B128  20, 3, 20, 0               ; v[20:23] = x2[4]

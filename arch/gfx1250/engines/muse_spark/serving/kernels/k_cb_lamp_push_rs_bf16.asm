@@ -1,9 +1,9 @@
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_push_rs_bf16.asm
-; Non-Blocking Parallel 7-Peer Lamport BF16 Reduce-Scatter Push (ZERO Barriers!)
+; Non-Blocking Parallel 7-Peer Lamport BF16 Reduce-Scatter Push (zero Barriers)
 ;
 ; Issues ALL 7 remote peer B128 loads in parallel -> single WAIT_LOADCNT 0 ->
-; sanitizes -0.0 -> +0.0 -> fires ALL 7 remote B128_SYS pushes in parallel!
+; sanitizes -0.0 -> +0.0 -> fires ALL 7 remote B128_SYS pushes in parallel
 ;
 ; Kernarg (96B):
 ; +0x00..+0x3F: u64 rs_inbox[0..7] (48 MiB/GPU P2P Lamport RS inbox)
@@ -110,7 +110,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 1, R_IMM(4), 0             ; v1 = tid * 16
     R4_V_ADD_NC_U32_E32  32, 50, 1                  ; v32 = dst_off
 
-    ; Issue ALL 3 local B128 loads in parallel into v[4..15]!
+    ; Issue ALL 3 local B128 loads in parallel into v[4..15]
     %assign _k 0
     %rep 3
     R4_S_MUL_I32         46, (56 + _k), 51
@@ -124,7 +124,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
     R4_S_WAIT_LOADCNT    0
 
-    ; Sanitize & fire ALL 3 remote B128_SYS stores in parallel!
+    ; Sanitize & fire ALL 3 remote B128_SYS stores in parallel
     %assign _k 0
     %rep 3
     SANITIZE_B128_BF16   (4 + _k * 4)
@@ -184,7 +184,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 1, R_IMM(4), 0             ; v1 = tid * 16
     R4_V_ADD_NC_U32_E32  32, 50, 1                  ; v32 = dst_off
 
-    ; Issue ALL 7 local B128 loads in parallel into v[4..31]!
+    ; Issue ALL 7 local B128 loads in parallel into v[4..31]
     %assign _k 0
     %rep 7
     R4_S_MUL_I32         46, (56 + _k), 51
@@ -198,7 +198,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
     R4_S_WAIT_LOADCNT    0
 
-    ; Sanitize & fire ALL 7 remote B128_SYS stores in parallel!
+    ; Sanitize & fire ALL 7 remote B128_SYS stores in parallel
     %assign _k 0
     %rep 7
     SANITIZE_B128_BF16   (4 + _k * 4)

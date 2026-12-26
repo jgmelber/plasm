@@ -10,7 +10,7 @@
 ; + k_moe_dedup_compact_b8 (B=8 dedup + 5-step Wave32 prefix compaction)
 ;
 ; Eliminates HBM4 round-trips for ws.router_logits, ws.topk_ids, and
-; ws.topk_weights completely — all inter-stage communication stays in 512B LDS!
+; ws.topk_weights completely — all inter-stage communication stays in 512B LDS
 ;
 ; Architecture (1 WG = 256 threads = 8 Wave32s, 1 Wave32 per token b = 0..7):
 ; Phase 1 (Split-K Reduce, waves b < B):
@@ -281,7 +281,7 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     ; ========================================================================
-    ; Phase 3: Wave 0 ONLY runs B=8 Dedup + Branchless Wave32 Prefix Compaction
+    ; Phase 3: Wave 0 only runs B=8 Dedup + Branchless Wave32 Prefix Compaction
     ; ========================================================================
     R4_S_CMP_EQ_U32      20, R_IMM(0)
     R4_S_CBRANCH_SCC1    .dedup_wave0

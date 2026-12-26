@@ -176,7 +176,7 @@ def main():
         base_raw = f.read()
     base_ids = list(struct.unpack(f"<{len(base_raw) // 4}I", base_raw))
 
-    # Build a 2500-token prompt (> 2048 SWA window!) by repeating base_ids + tail
+    # Build a 2500-token prompt (> 2048 SWA window) by repeating base_ids + tail
     long_ids = (base_ids * 16)[:2500]
     with tempfile.NamedTemporaryFile(suffix=".u32", delete=False) as tf:
         tf.write(struct.pack(f"<{len(long_ids)}I", *long_ids))
@@ -229,13 +229,13 @@ def main():
             assert len(r_min[201]) == 1 and len(r_min[202]) == 2 and r_min[201][0] == r_min[202][0]
             print("  2b PASS: n_prompt=1, max_new=1 & 2 exact!")
 
-            # 2c. Bad frames & 32-bit overflow clamp (server MUST NOT crash!)
+            # 2c. Bad frames & 32-bit overflow clamp (server must not crash)
             cb.add(301, [], 10)  # n_prompt == 0 -> D:301:0
             cb.add(302, base_ids[:8], 0)  # max_new == 0 -> D:302:0
             cb.add(303, [1] * (cb.max_ctx + 5), 4)  # n_prompt > max_ctx -> drain & D:303:0
             cb.wait_done([301, 302, 303], timeout=30)
             assert cb.done[301] == 0 and cb.done[302] == 0 and cb.done[303] == 0
-            # Verify 32-bit overflow max_new=0xFFFFFFFF clamps cleanly (then cancel immediately after 1 token!)
+            # Verify 32-bit overflow max_new=0xFFFFFFFF clamps cleanly (then cancel immediately after 1 token)
             cb.add(304, base_ids[:16], 0xFFFFFFFF)
             with cb.cv:
                 cb.cv.wait_for(lambda: len(cb.toks.get(304, [])) >= 1 or 304 in cb.done, timeout=30)
@@ -243,7 +243,7 @@ def main():
             cb.wait_done([304], timeout=30)
             print(f"  2c PASS: bad frames rejected cleanly & 0xFFFFFFFF clamped + canceled (emitted={cb.done[304]})!")
 
-            # 2d. Fill ALL 16/16 slots with long generation and immediately CANCEL slot 405 & 412!
+            # 2d. Fill ALL 16/16 slots with long generation and immediately CANCEL slot 405 & 412
             rids16 = list(range(400, 416))
             for r in rids16:
                 cb.add(r, base_ids[:32], 512)
@@ -360,7 +360,7 @@ def main():
                 f"Content-Type: application/json\r\nContent-Length: {len(payload_dc)}\r\n\r\n"
             ).encode() + payload_dc
             s.sendall(req_raw)
-            _ = s.recv(256)  # read headers + first SSE chunk, then abruptly kill TCP socket!
+            _ = s.recv(256)  # read headers + first SSE chunk, then abruptly kill TCP socket
             s.close()
             time.sleep(0.3)
 
@@ -378,7 +378,7 @@ def main():
             assert code == 200, f"Tool role failed: {code} {body}"
             print("  3d/3e PASS: abrupt disconnect recovered cleanly & multi-turn tool role returned 200!")
 
-            # 3f. N=20 concurrent requests (> 16 max_slots -> proves clean semaphore queueing!)
+            # 3f. N=20 concurrent requests (> 16 max_slots -> proves clean semaphore queueing)
             p_q = {
                 "messages": [{"role": "user", "content": "What is 17 * 23? Answer briefly."}],
                 "max_tokens": 48,

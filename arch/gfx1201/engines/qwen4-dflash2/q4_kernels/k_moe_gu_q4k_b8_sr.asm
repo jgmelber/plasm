@@ -3,10 +3,10 @@
 ; TRUE Single-Read B=8 MoE Gate+Up+SwiGLU Q4_K (48 VGPRs, 0 B LDS)
 ;
 ; Flips .grp_loop OUTSIDE and active tokens (0..7) INSIDE:
-;   - Loads Gate and Up Q4_K super-blocks ONCE from GDDR6 per expert!
-;   - Unpacks scales and 4-bit nibbles ONCE per super-block (zero per-token unpack!)
-;   - Dots against all active tokens in uniq_mask (x_q8 is 20 KiB -> 100% L1/L2 hit!)
-;   - Keeps acc_g[0..7] (v32..v39) + acc_u[0..7] (v40..v47) in VGPRs -> 48 VGPRs!
+;   - Loads Gate and Up Q4_K super-blocks ONCE from GDDR6 per expert
+;   - Unpacks scales and 4-bit nibbles ONCE per super-block (zero per-token unpack)
+;   - Dots against all active tokens in uniq_mask (x_q8 is 20 KiB -> 100% L1/L2 hit)
+;   - Keeps acc_g[0..7] (v32..v39) + acc_u[0..7] (v40..v47) in VGPRs -> 48 VGPRs
 ;
 ; Same 64-byte kernarg ABI as k_moe_gu_q4k_b128.asm.
 ; Launch: block_x = 32, grid_x = 64 * 512 * 32, lds_bytes = 0

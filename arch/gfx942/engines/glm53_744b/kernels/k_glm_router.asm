@@ -3,7 +3,7 @@
 ;
 ; Exact GLM-5.3 router (scoring_func=sigmoid, noaux_tc + e_score_correction_bias,
 ; norm_topk_prob=true, routed_scaling_factor=2.5f).
-; 1 Wave64 (64 lanes x 4 experts/lane = 256 experts), ZERO LDS!
+; 1 Wave64 (64 lanes x 4 experts/lane = 256 experts), zero LDS
 ;
 ; Kernarg (40B):
 ;   +0x00: u64 ids_out      (i32[8])

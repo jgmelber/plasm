@@ -9,7 +9,7 @@
 ;       * 34 KDA Linear Attention layers (conv1d+SiLU, forget gate, 128x128 state)
 ;       * 11 MLA NoPE Full Attention layers (FP8 128x128 + BF16 weight absorption)
 ;       * L0..L2 FP8 128x128 Dense MLP + L3..L44 Quark MXFP4 MoE (288E top-8 + 1 shared)
-;       * 2-GPU EP2 zero-host-sync P2P Lamport AllReduce (1 single sync per token!)
+;       * 2-GPU EP2 zero-host-sync P2P Lamport AllReduce (1 single sync per token)
 ;   - CLI: --model <dir> --prompt <csv_ids> --tokens <N> --repeat <R>
 ; ============================================================================
 bits 64
@@ -597,7 +597,7 @@ enq_rmsnorm_ex:
 
 ; enq_gemv_bf16(edi=gpu, rsi=y, rdx=x, rcx=W, r8d=N, r9d=K)
 ; Automatically selects 8-wave K-split for small N <= 288 && K >= 2048,
-; else 4-row/wave B128 GEMV!
+; else 4-row/wave B128 GEMV
 enq_gemv_bf16:
     xor     r10d, r10d
     jmp     enq_gemv_bf16_ex
@@ -701,7 +701,7 @@ enq_gemv_fp8_ex:
     mov     ecx, r9d
     shl     ecx, 3                                  ; (N / 4) * 32
     mov     r8d, 32
-    xor     r9d, r9d                                ; lds_bytes = 0!
+    xor     r9d, r9d                                ; lds_bytes = 0
     test    r11d, r11d
     jnz     .nb
     call    kfd_mgpu_enqueue_norel
@@ -718,7 +718,7 @@ enq_gemv_fp8_ex:
 
 ; enq_hc_pre_norm(edi=gpu, rsi=fn, rdx=base, rcx=scale, r8=norm_w)
 ; Runs unweighted RMSNorm(streams[16384]) -> fn @ hc_norm -> Sinkhorn
-;   -> Fused Collapse+RMSNorm -> x_norm[4096]!
+;   -> Fused Collapse+RMSNorm -> x_norm[4096]
 enq_hc_pre_norm:
     push    rbx
     push    r12
@@ -808,7 +808,7 @@ enq_hc_pre_norm:
 
 ; enq_lamport_ar2_hc(edi=gpu, rsi=shared_in_or_0, edx=slot)
 ; Reduces moe_local[4096] across GPUs 0 & 1 (+ optional shared_in) AND
-; applies fused mHC Post-Mix directly into streams[4, 4096] in-place!
+; applies fused mHC Post-Mix directly into streams[4, 4096] in-place
 enq_lamport_ar2:
     push    rbx
     push    r12
@@ -828,7 +828,7 @@ enq_lamport_ar2:
     mov     esi, 64
     call    alloc_karg
     pop     r10
-    mov     rcx, [rbx + Glm53GpuState.streams]      ; out_ptr = streams (fused mHC!)
+    mov     rcx, [rbx + Glm53GpuState.streams]      ; out_ptr = streams (fused mHC)
     mov     [rax],      rcx
     mov     rcx, [rbx + Glm53GpuState.moe_local]
     mov     [rax + 8],  rcx
@@ -970,7 +970,7 @@ run_token_step:
     cmp     dword [r13 + Glm53Layer.is_mla], 0
     jne     .do_mla
 
-    ; === KDA Linear Attention (TP2: 32 heads / 4096 dim per GPU, FUSED!) ===
+    ; === KDA Linear Attention (TP2: 32 heads / 4096 dim per GPU, FUSED) ===
     ; 1. Fused 3-way q_proj + k_proj + v_proj [4096, 4096]
     mov     edi, r12d
     mov     esi, 80
@@ -1132,7 +1132,7 @@ run_token_step:
     mov     r9d, 1600
     call    kfd_mgpu_enqueue_norel
 
-    ; TP2 partial o_proj [4096, 4096] -> moe_local, then 1-hop Lamport AR -> blk_out!
+    ; TP2 partial o_proj [4096, 4096] -> moe_local, then 1-hop Lamport AR -> blk_out
     mov     edi, r12d
     mov     rsi, [rbx + Glm53GpuState.moe_local]
     mov     rdx, [rbx + Glm53GpuState.kda_y]
@@ -1258,7 +1258,7 @@ run_token_step:
     xor     r9d, r9d
     call    kfd_mgpu_enqueue
 
-    ; TP2 partial o_proj (FP8 [4096, 8192]) -> moe_local, then 1-hop Lamport AR -> blk_out!
+    ; TP2 partial o_proj (FP8 [4096, 8192]) -> moe_local, then 1-hop Lamport AR -> blk_out
     push    qword GLM_MLA_Q_DIM_LOCAL
     mov     edi, r12d
     mov     rsi, [rbx + Glm53GpuState.moe_local]
@@ -1275,7 +1275,7 @@ run_token_step:
     call    enq_lamport_ar2
 
 .after_attn:
-    ; --- C. (mHC Attention Post already fused into Attention Lamport AR!)
+    ; --- C. (mHC Attention Post already fused into Attention Lamport AR)
     ;        mHC FFN Pre + fused post_attention_layernorm ---
     mov     edi, r12d
     mov     rsi, [r13 + Glm53Layer.hc_ffn_fn]
@@ -1352,7 +1352,7 @@ run_token_step:
 
 .do_moe:
     ; === Sparse MoE (288E top-8 EP2 + 1 Shared Expert, Quark MXFP4) ===
-    ; Group 1 (concurrent, both read x_norm!): Router GEMV [288, 4096] + Shared Gate+Up+SwiGLU
+    ; Group 1 (concurrent, both read x_norm): Router GEMV [288, 4096] + Shared Gate+Up+SwiGLU
     mov     edi, r12d
     mov     rsi, [rbx + Glm53GpuState.router_logits]
     mov     rdx, [rbx + Glm53GpuState.x_norm]
@@ -1389,7 +1389,7 @@ run_token_step:
     mov     r9d, 64
     call    kfd_mgpu_enqueue
 
-    ; Group 2 (concurrent!): Top-8 Router + Shared Expert Down -> sh_out
+    ; Group 2 (concurrent): Top-8 Router + Shared Expert Down -> sh_out
     mov     edi, r12d
     mov     esi, 48
     call    alloc_karg
@@ -1508,7 +1508,7 @@ run_token_step:
     call    enq_lamport_ar2
 
 .after_mlp:
-    ; --- E. (mHC FFN Post already fused into MLP Lamport AR!) ---
+    ; --- E. (mHC FFN Post already fused into MLP Lamport AR) ---
 
     inc     r12d
     cmp     r12d, GLM_EP_SIZE
@@ -1584,7 +1584,7 @@ run_token_step:
     mov     r9d, 64
     call    kfd_mgpu_enqueue_sys
 
-    ; Kick & sync ONCE for the entire token!
+    ; Kick & sync ONCE for the entire token
     call    kfd_mgpu_kick_all
     call    kfd_mgpu_sync_all
     test    rax, rax

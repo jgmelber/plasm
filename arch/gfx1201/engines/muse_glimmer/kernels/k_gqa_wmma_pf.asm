@@ -1,19 +1,19 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_wmma_pf.asm
 ; Pure-NASM RDNA4 (gfx1201) 4-Wave Cooperative FP16-WMMA Flash-GQA Prefill SDPA
-; (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV!)
-; + SWA-2048 Ring / Global Full Causal + Sigmoid Output Gate + inline Q8_1!
+; (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV)
+; + SWA-2048 Ring / Global Full Causal + Sigmoid Output Gate + inline Q8_1
 ;
 ; V3 Shape-Optimized 4-Wave Cooperative Design (block_x = 128, 8,192 B LDS, 128 VGPRs):
 ;   - 4 consecutive Q tokens (4 Wave32s) share ONE KV head & cooperatively load
 ;     K[16, 128] (4 KiB LDS) + V[16, 128] (4 KiB LDS) in 100% coalesced 128B bursts:
-;       * 4x KV VRAM/L2 bandwidth reuse (huge win at 16K..128K context!)
-;       * 16x fewer memory transactions (8 threads/pos -> 2 b128/thread for K + 2 for V!)
-;       * 3x higher occupancy (24 waves/CU vs 8 waves/CU in 64 KiB LDS!)
-;       * V global loads 100% overlapped with S=K@Q^T WMMAs + softmax + O*=alpha!
-;       * Only 2 workgroup barriers per 16-pos KV tile (0 barriers in epilogue!).
+;       * 4x KV VRAM/L2 bandwidth reuse (huge win at 16K..128K context)
+;       * 16x fewer memory transactions (8 threads/pos -> 2 b128/thread for K + 2 for V)
+;       * 3x higher occupancy (24 waves/CU vs 8 waves/CU in 64 KiB LDS)
+;       * V global loads 100% overlapped with S=K@Q^T WMMAs + softmax + O*=alpha
+;       * Only 2 workgroup barriers per 16-pos KV tile (0 barriers in epilogue).
 ;   - Automatic barrier-free fallback path (using private 2 KiB LDS/wave) for the
-;     <=1% tail/slot-straddling WGs -> 100% bit-identical for ANY B=1..256 & multi-slot CB!
+;     <=1% tail/slot-straddling WGs -> 100% bit-identical for ANY B=1..256 & multi-slot CB
 ;
 ; Kernarg (56B):
 ;   +0x00: u64 out_q8       (Q8_1[B, 128], stride 5120 B)
@@ -36,7 +36,7 @@ bits 64
     dd (0x18000000 | (((%4) & 0x1FF) << 18) | (((%3) & 0x1FF) << 9) | ((%2) & 0x1FF))
 %endmacro
 
-%macro R4_V_CVT_F16_F32_E32 2               ; vdst, src0 (RNE!)
+%macro R4_V_CVT_F16_F32_E32 2               ; vdst, src0 (RNE)
     dd (0x7E001400 | (((%1) & 0xFF) << 17) | ((%2) & 0x1FF))
 %endmacro
 
@@ -129,7 +129,7 @@ bits 64
     R4_V_WMMA_F32_16X16X16_F16 (8 + (%2) * 8), R_VSRC(116), R_VSRC(72), R_VSRC(8 + (%2) * 8)
 %endmacro
 
-; Online softmax + P_f16 pack + VOPD O *= alpha (shared by coop & fallback!)
+; Online softmax + P_f16 pack + VOPD O *= alpha (shared by coop & fallback)
 %macro ONLINE_SOFTMAX_RESCALE 1             ; skip_label
     R4_V_MAX_NUM_F32_E32 112, R_VSRC(72), 73
     R4_V_MAX_NUM_F32_E32 113, R_VSRC(74), 75
@@ -198,7 +198,7 @@ times (256 - 64) db 0
     R4_S_WAIT_KMCNT      0
 
     R4_S_LSHR_B32        39, 2, R_IMM(1)            ; row_blk = tgid >> 1
-    R4_S_LSHL_B32        39, 39, R_IMM(3)           ; s39 = r0 = row_blk * 8 (BQ=8!)
+    R4_S_LSHL_B32        39, 39, R_IMM(3)           ; s39 = r0 = row_blk * 8 (BQ=8)
     R4_S_AND_B32         18, 2, R_IMM(1)            ; s18 = kvh (0 or 1)
 
     ; wave_id = tid >> 5 -> s17 (0..7); row = r0 + wave_id -> s16
@@ -252,7 +252,7 @@ times (256 - 64) db 0
     R4_S_CMP_LT_U32      19, R_IMM(16)              ; p7 - p0 <= 15?
     R4_S_CBRANCH_SCC0    .not_coop
 
-    ; Cooperative! Save s28 = p7 (pos_max_wg), s24 = p0 (temp), s40 = 1
+    ; Cooperative. Save s28 = p7 (pos_max_wg), s24 = p0 (temp), s40 = 1
     R4_S_MOV_B32         28, 54                     ; s28 = pos_max_wg = p7
     R4_S_MOV_B32         24, 40                     ; s24 = p0
     R4_S_MOV_B32         40, R_IMM(1)               ; s40 = is_coop = 1
@@ -261,7 +261,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         40, R_IMM(0)
 .coop_chk_done:
 
-    ; If fallback (is_coop == 0) and row >= B, exit immediately!
+    ; If fallback (is_coop == 0) and row >= B, exit immediately
     R4_S_CMP_LT_U32      16, 38
     R4_S_CBRANCH_SCC1    .row_in_bounds
     R4_S_ENDPGM
@@ -309,7 +309,7 @@ times (256 - 64) db 0
     R4_V_XOR_B32_E32     4, R_IMM(16), 112
     R4_V_LSHLREV_B32_E32 4, R_IMM(2), 4
 
-    ; Load Q [16 Q heads, 128 F32] ONCE -> pack RNE FP16 into v[80:111] (NO pre-scale!)
+    ; Load Q [16 Q heads, 128 F32] ONCE -> pack RNE FP16 into v[80:111] (NO pre-scale)
     R4_V_LSHLREV_B32_E32 72, R_IMM(9), 1            ; col * 512
     R4_V_LSHLREV_B32_E32 75, R_IMM(5), 74           ; half * 32
     R4_V_ADD_NC_U32_E32  72, R_VSRC(72), 75
@@ -354,9 +354,9 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .fallback_path
 
     ; =========================================================================
-    ; FAST 4-WAVE COOPERATIVE PATH (4 Q tokens share K[16,128] & V[16,128] in 8 KiB LDS!)
+    ; FAST 4-WAVE COOPERATIVE PATH (4 Q tokens share K[16,128] & V[16,128] in 8 KiB LDS)
     ; =========================================================================
-    ; Compute t_blk = t_start(p0) -> s24 (currently s24 holds p0!)
+    ; Compute t_blk = t_start(p0) -> s24 (currently s24 holds p0)
     R4_S_CMP_EQ_U32      14, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wg_ts_zero
     R4_S_MOV_B32_LIT     19, 2048
@@ -364,7 +364,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .wg_ts_zero
     R4_S_MOV_B32_LIT     19, 2047
     R4_S_SUB_CO_U32      24, 24, 19
-    ; Align t_wg_start to fixed 16-pos tile grid -> 100% batch/slot/chunk phase invariance!
+    ; Align t_wg_start to fixed 16-pos tile grid -> 100% batch/slot/chunk phase invariance
     R4_S_LSHR_B32        24, 24, R_IMM(4)
     R4_S_LSHL_B32        24, 24, R_IMM(4)
     R4_S_BRANCH          .wg_ts_done
@@ -372,8 +372,8 @@ times (256 - 64) db 0
     R4_S_MOV_B32         24, R_IMM(0)
 .wg_ts_done:
 
-    ; Cooperative BQ=8 LDS addressing (ZERO 8-way K bank conflicts via XOR swizzle!):
-    ;   v2, v124, v125, v126 = m*256 + (((db*2 + half) ^ (m & 7)) * 16) for db=0..3 (+128 for db=4..7!)
+    ; Cooperative BQ=8 LDS addressing (zero 8-way K bank conflicts via XOR swizzle):
+    ;   v2, v124, v125, v126 = m*256 + (((db*2 + half) ^ (m & 7)) * 16) for db=0..3 (+128 for db=4..7)
     ;   v3   = v_lds_v_rd = 4096 + half * 2048 + m * 2 (reads V^T from LDS 4096..8191)
     ;   v7   = v_lds_k_st = pos_t*256 + ((col_t ^ (pos_t & 7)) * 16) (writes swizzled K @ 0..4095)
     ;   v127 = v_lds_v_st = 4096 + pos_t*256 + col_t*16 (writes linear V @ 4096..8191)
@@ -415,14 +415,14 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 115, R_IMM(4), 114         ; col_t * 16
     R4_V_ADD_NC_U32_E32  127, R_VSRC(7), 115
     R4_V_MOV_B32_LIT     115, 4096
-    R4_V_ADD_NC_U32_E32  127, R_VSRC(127), 115      ; v127 = v_lds_v_st (linear V!)
+    R4_V_ADD_NC_U32_E32  127, R_VSRC(127), 115      ; v127 = v_lds_v_st (linear V)
     R4_V_AND_B32_E32     113, R_IMM(7), 113         ; pos_t & 7
     R4_V_XOR_B32_E32     114, R_VSRC(114), 113      ; swz_col = col_t ^ (pos_t & 7)
     R4_V_LSHLREV_B32_E32 114, R_IMM(4), 114
-    R4_V_ADD_NC_U32_E32  7, R_VSRC(7), 114          ; v7 = v_lds_k_st (XOR-swizzled K!)
+    R4_V_ADD_NC_U32_E32  7, R_VSRC(7), 114          ; v7 = v_lds_k_st (XOR-swizzled K)
 
 .coop_loop:
-    ; 1. ALL 256 threads issue 1 coalesced K b128 + 1 coalesced V b128 (256B burst/pos!)
+    ; 1. ALL 256 threads issue 1 coalesced K b128 + 1 coalesced V b128 (256B burst/pos)
     R4_V_LSHRREV_B32_E32 112, R_IMM(4), 0           ; pos_t (0..15)
     R4_V_ADD_NC_U32_E32  112, 24, 112               ; t_abs = t_blk + pos_t
     R4_V_CMP_GE_U32_E32  28, 112                    ; vcc = (pos_max_wg >= t_abs)
@@ -435,15 +435,15 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 112, R_IMM(9), 112         ; cache_slot * 512
     R4_V_AND_B32_E32     113, R_IMM(15), 0
     R4_V_LSHLREV_B32_E32 113, R_IMM(4), 113         ; col_t * 16
-    R4_V_ADD_NC_U32_E32  116, R_VSRC(112), 113      ; v116 = coalesced byte offset (disjoint!)
+    R4_V_ADD_NC_U32_E32  116, R_VSRC(112), 113      ; v116 = coalesced byte offset (disjoint)
 
-    ; Check if full WG tile (t_blk + 15 <= pos_max_wg) -> zero divergence!
+    ; Check if full WG tile (t_blk + 15 <= pos_max_wg) -> zero divergence
     R4_S_ADD_CO_U32      19, 24, R_IMM(15)
     R4_S_CMP_GE_U32      28, 19                     ; pos_max_wg >= t_blk + 15?
     R4_S_CBRANCH_SCC0    .coop_load_part
 
-    R4_GLOBAL_LOAD_B128  112, 116, 8,  0            ; K (1 load/thread!)
-    R4_GLOBAL_LOAD_B128  120, 116, 10, 0            ; V (1 load/thread, overlapped!)
+    R4_GLOBAL_LOAD_B128  112, 116, 8,  0            ; K (1 load/thread)
+    R4_GLOBAL_LOAD_B128  120, 116, 10, 0            ; V (1 load/thread, overlapped)
     R4_S_BRANCH          .coop_k_store
 
 .coop_load_part:
@@ -461,20 +461,20 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 32
 
 .coop_k_store:
-    ; Wait for K (1 V load remains in flight!) -> store swizzled K to LDS 0..4095
+    ; Wait for K (1 V load remains in flight) -> store swizzled K to LDS 0..4095
     R4_S_WAIT_LOADCNT    1
     R4_DS_STORE_B128     7, 112, 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; 2. If this wave has 0 valid positions in [t_blk..t_blk+15], skip S & softmax!
+    ; 2. If this wave has 0 valid positions in [t_blk..t_blk+15], skip S & softmax
     R4_S_CMP_GE_U32      20, 24                     ; cur_pos >= t_blk?
     R4_S_CBRANCH_SCC0    .coop_v_store
     R4_S_ADD_CO_U32      19, 24, R_IMM(15)
     R4_S_CMP_GE_U32      19, 26                     ; t_blk + 15 >= t_start_own?
     R4_S_CBRANCH_SCC0    .coop_v_store
 
-    ; 3. S = K @ Q^T reading XOR-swizzled K from LDS 0..4095 (ZERO bank conflicts!)
+    ; 3. S = K @ Q^T reading XOR-swizzled K from LDS 0..4095 (zero bank conflicts)
     R4_DS_LOAD_B128      112, 2,   0
     R4_DS_LOAD_B128      116, 124, 0
     R4_S_WAIT_DSCNT      1
@@ -503,7 +503,7 @@ times (256 - 64) db 0
     R4_S_WAIT_DSCNT      0
     R4_V_WMMA_F32_16X16X16_F16 72, R_VSRC(116), R_VSRC(108), R_VSRC(72)
 
-    ; Fast interior check: if (t_blk >= t_start_own) && (cur_pos >= t_blk + 15) -> skip masking!
+    ; Fast interior check: if (t_blk >= t_start_own) && (cur_pos >= t_blk + 15) -> skip masking
     R4_S_CMP_GE_U32      24, 26
     R4_S_CBRANCH_SCC0    .coop_mask
     R4_S_ADD_CO_U32      19, 24, R_IMM(15)
@@ -533,13 +533,13 @@ times (256 - 64) db 0
     ONLINE_SOFTMAX_RESCALE .coop_skip_resc
 
 .coop_v_store:
-    ; 4. ALL 256 threads store prefetched V -> LDS 4096..8191 + barrier!
+    ; 4. ALL 256 threads store prefetched V -> LDS 4096..8191 + barrier
     R4_S_WAIT_LOADCNT    0
     R4_DS_STORE_B128     127, 120, 0
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; 5. O += V^T @ P^T (skip if 0 valid positions in [t_blk..t_blk+15]!)
+    ; 5. O += V^T @ P^T (skip if 0 valid positions in [t_blk..t_blk+15])
     R4_S_CMP_GE_U32      20, 24
     R4_S_CBRANCH_SCC0    .coop_next_blk
     R4_S_ADD_CO_U32      19, 24, R_IMM(15)
@@ -556,19 +556,19 @@ times (256 - 64) db 0
     R4_S_CMP_GE_U32      28, 24                     ; pos_max_wg >= t_blk?
     R4_S_CBRANCH_SCC1    .coop_loop
 
-    ; One final barrier before waves repurpose LDS as 4 x 2 KiB private epilogue buffers!
+    ; One final barrier before waves repurpose LDS as 4 x 2 KiB private epilogue buffers
     R4_S_BARRIER
     R4_S_BRANCH          .epilogue
 
     ; =========================================================================
-    ; BARRIER-FREE FALLBACK PATH (<=1% tail or multi-slot boundary WGs!)
-    ; Each active wave uses ONLY its private 2 KiB LDS slice (wave_id * 2048)!
+    ; BARRIER-FREE FALLBACK PATH (<=1% tail or multi-slot boundary WGs)
+    ; Each active wave uses only its private 2 KiB LDS slice (wave_id * 2048)
     ; =========================================================================
 .fallback_path:
-    ; Align t_blk to fixed 16-pos tile grid (matches .coop_loop bit-for-bit!)
+    ; Align t_blk to fixed 16-pos tile grid (matches .coop_loop bit-for-bit)
     R4_S_LSHR_B32        24, 26, R_IMM(4)
     R4_S_LSHL_B32        24, 24, R_IMM(4)
-    R4_S_LSHL_B32        32, 17, R_IMM(11)          ; s32 = wave_id * 2048 (private LDS base!)
+    R4_S_LSHL_B32        32, 17, R_IMM(11)          ; s32 = wave_id * 2048 (private LDS base)
     R4_V_AND_B32_E32     112, R_IMM(16), 0
     R4_V_LSHRREV_B32_E32 112, R_IMM(4), 112         ; half (0 or 1)
 
@@ -684,25 +684,25 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .fb_loop
 
     ; =========================================================================
-    ; PARALLEL 4-WAVE EPILOGUE (ZERO BARRIERS! Each wave uses wave_id * 2048 B LDS!)
-    ; Processes 4 chunks of 32 dims (= 2 d_blks = 16 Q heads * 32 F32 = 2,048 B)!
+    ; PARALLEL 4-WAVE EPILOGUE (zero barriers. Each wave uses wave_id * 2048 B LDS)
+    ; Processes 4 chunks of 32 dims (= 2 d_blks = 16 Q heads * 32 F32 = 2,048 B)
     ; =========================================================================
 .epilogue:
     R4_V_RCP_F32_E32     116, R_VSRC(6)             ; 1/l_run (bank 0)
     R4_V_MOV_B32_E32     117, R_VSRC(116)           ; 1/l_run (bank 1)
 
-    R4_S_LSHL_B32        28, 17, R_IMM(11)          ; s28 = wave_id * 2048 (private LDS base!)
+    R4_S_LSHL_B32        28, 17, R_IMM(11)          ; s28 = wave_id * 2048 (private LDS base)
     R4_V_AND_B32_E32     112, R_IMM(31), 0          ; lane (0..31)
     R4_V_LSHLREV_B32_E32 2, R_IMM(2), 112           ; v2 = lane * 4 (for Gate & LDS read)
     R4_V_LSHRREV_B32_E32 113, R_IMM(4), 112         ; half (0 or 1)
 
-    ; v118 = wave_id*2048 + col*128 + half*32 (stores 2 d_blks = 32 F32 per Q head!)
+    ; v118 = wave_id*2048 + col*128 + half*32 (stores 2 d_blks = 32 F32 per Q head)
     R4_V_LSHLREV_B32_E32 118, R_IMM(7), 1           ; col * 128
     R4_V_LSHLREV_B32_E32 119, R_IMM(5), 113         ; half * 32
     R4_V_ADD_NC_U32_E32  118, R_VSRC(118), 119
     R4_V_ADD_NC_U32_E32  118, 28, 118
 
-    ; Normalize all 64 O regs in-place ONCE via VOPD!
+    ; Normalize all 64 O regs in-place ONCE via VOPD
 %assign _r 8
 %rep 32
     R4_V_DUAL_MUL_F32    _r, R_VSRC(116), _r, (_r + 1), R_VSRC(117), (_r + 1)
@@ -715,14 +715,14 @@ times (256 - 64) db 0
 %macro EPILOGUE_CHUNK 1                     ; ch = 0..3 (dims ch*32 .. ch*32+31)
     %assign _ob0 (8 + (%1) * 16)
     %assign _ob1 (_ob0 + 8)
-    ; Store O[ch*2] & O[ch*2+1] (2048 B) into private wave LDS slice!
+    ; Store O[ch*2] & O[ch*2+1] (2048 B) into private wave LDS slice
     R4_DS_STORE_B128     118, (_ob0 + 0), 0
     R4_DS_STORE_B128     118, (_ob0 + 4), 16
     R4_DS_STORE_B128     118, (_ob1 + 0), 64
     R4_DS_STORE_B128     118, (_ob1 + 4), 80
     R4_S_WAIT_DSCNT      0
 
-    ; Loop h_local = 0..15: read O[h, ch*32 + lane], Gate[h, ch*32 + lane], quant Q8_1!
+    ; Loop h_local = 0..15: read O[h, ch*32 + lane], Gate[h, ch*32 + lane], quant Q8_1
     R4_V_ADD_NC_U32_E32  7, 28, 2                   ; v7 = wave_id*2048 + lane*4
     R4_S_MOV_B32         24, 22                     ; Gate_ptr copy
     R4_S_MOV_B32         25, 23
@@ -749,7 +749,7 @@ times (256 - 64) db 0
     R4_V_AND_B32_E32     6, R_IMM(31), 0
     R4_V_ADD_NC_U32_E32  6, 27, 6
 
-    ; WAVE32_QUANT_Q8_1 uses v[80..91] (Q is dead!) & s[32..37]
+    ; WAVE32_QUANT_Q8_1 uses v[80..91] (Q is dead) & s[32..37]
     WAVE32_QUANT_Q8_1    114, 6, 4, 80, 32
 
     R4_V_ADD_NC_U32_E32  7, 29, 7                   ; LDS += 128

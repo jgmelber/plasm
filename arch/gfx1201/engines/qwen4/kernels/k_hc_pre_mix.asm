@@ -1,7 +1,7 @@
 ; ============================================================================
 ; qwen4/kernels/k_hc_pre_mix.asm - RDNA4 (gfx1201) HC Pre-Mix + Fused Q8_1
 ; cur[i] = 0.25 * sum_{c=0..3} xn[c*2048 + i] * sigmoid(gate[c*2048 + i])
-; Writes BOTH cur (f32) AND cur_q8 (Q8_1) in one pass!
+; Writes BOTH cur (f32) AND cur_q8 (Q8_1) in one pass
 ; Kernarg (32B): { u64 cur, u64 xn, u64 gate, u64 cur_q8 }
 ; Launch: block_x = 256, grid_x = 2048 (8 workgroups of 256)
 ; ============================================================================

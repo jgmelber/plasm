@@ -3,8 +3,8 @@
 ; Candidate Chunk Verifier (1 WG per hot chunk, 128 exact Q4_0 rows/WG)
 ;
 ; Grid: (B * H) WGs, block_x = 64 (2 Wave32s), 32 VGPRs, 1024 B LDS:
-;   - ZERO barriers in the 128-row loop!
-;   - Loads token t's Q8_1 block ONCE into v18..v27 (ZERO activation reloads!)
+;   - zero barriers in the 128-row loop
+;   - Loads token t's Q8_1 block ONCE into v18..v27 (zero activation reloads)
 ;   - Each wave writes row r's Wave32 sum to lds[wave*512 + r*4]
 ;   - Single barrier after 128 rows -> 64-lane parallel argmax -> lane 0 writes
 ;     verify_val[tgid] and verify_idx[tgid]
@@ -69,7 +69,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 2,  R_IMM(9), 2            ; v2 = wave * 512
     R4_V_MOV_B32_LIT     17, 0xC1000000             ; v17 = -8.0f
 
-    ; Load token t's Q8_1 block ONCE into v18..v27!
+    ; Load token t's Q8_1 block ONCE into v18..v27
     R4_GLOBAL_LOAD_B64   18, 16, 10, 0
     R4_GLOBAL_LOAD_B128  20, 16, 10, 8
     R4_GLOBAL_LOAD_B128  24, 16, 10, 24
@@ -79,7 +79,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  4, 1, 8, 2
     R4_S_WAIT_LOADCNT    0
 
-    ; Precompute v19 = -8.0f * sx ONCE!
+    ; Precompute v19 = -8.0f * sx ONCE
     R4_V_MUL_F32_E32     19, R_VSRC(17), 19
 
     R4_S_MOV_B32_LIT     26, 0x0F0F0F0F
@@ -114,7 +114,7 @@ times (256 - 64) db 0
     R4_V_FMA_F32         12, R_VSRC(12), R_VSRC(18), R_VSRC(19)
     R4_V_MUL_F32_E32     12, R_VSRC(3),  12
 
-    ; Prefetch row r+1 BEFORE Wave32 reduction!
+    ; Prefetch row r+1 BEFORE Wave32 reduction
     R4_S_ADD_CO_U32      27, 27, R_IMM(1)
     R4_S_CMP_LT_U32      27, 22
     R4_S_CBRANCH_SCC0    .no_pf
@@ -145,7 +145,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 3, R_IMM(2), 0             ; tid * 4
     R4_V_MOV_B32_LIT     20, 0xF1000000             ; -2^99
     R4_V_ADD_NC_U32_E32  21, R_IMM(64), 0           ; r1 = tid + 64
-    R4_V_ADD_NC_U32_E32  22, 21, 0                  ; row_base + tid (WAIT: s21 is row_base!)
+    R4_V_ADD_NC_U32_E32  22, 21, 0                  ; row_base + tid (WAIT: s21 is row_base)
     R4_V_ADD_NC_U32_E32  23, 21, 21                 ; row_base + r1
 
     R4_DS_LOAD_B32       4, 3, 0                    ; wave0[r0]

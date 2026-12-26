@@ -8,7 +8,7 @@
 ;      + Type 5 LAPIC base override, up to 96 enabled Local APIC IDs, skips BSP)
 ;   2. 16-bit Real Mode -> 32-bit Protected Mode -> 64-bit Long Mode AP
 ;      trampoline copied to 0x8000 (< 1 MiB) with 3-page low-RAM bootstrap PT
-;      (safe even when BSP's rt_pml4_pa is loaded above 4 GiB by OVMF!)
+;      (safe even when BSP's rt_pml4_pa is loaded above 4 GiB by OVMF)
 ;   3. Full AP initialization: BSP CR3, GDTR, IDTR, SSE + AVX + AVX-512
 ;      (XCR0 = 0xE7 when supported, else 0x07), IA32_PAT, per-AP 16 KiB stack,
 ;      per-CPU GS_BASE worker_id, atomic smp_online_cnt, zero-jitter spin loop
@@ -192,7 +192,7 @@ smp_detect_bsp_apic:
 
 .mode_xapic:
     mov dword [smp_x2apic],0
-    ; Read BSP APIC ID from CPUID.1:EBX[31:24] (safe before UC MMIO mapping!)
+    ; Read BSP APIC ID from CPUID.1:EBX[31:24] (safe before UC MMIO mapping)
     mov eax,1
     cpuid
     shr ebx,24
@@ -321,7 +321,7 @@ smp_madt_discover:
 .walk_madt:
     lea r12,[rdi+44]                ; current sub-record ptr
     lea r13,[rdi+rax]               ; end ptr
-    lea r14,[smp_apic_ids]          ; output array (PIC!)
+    lea r14,[smp_apic_ids]          ; output array (PIC)
     mov r15d,[smp_bsp_apic_id]
 
 .rec_lp:
@@ -597,7 +597,7 @@ smp_init:
 smp_ap_entry64:
     cli
 
-    ; 1. Atomically claim unique worker_id (1 .. SMP_MAX_WORKERS-1) BEFORE using stack!
+    ; 1. Atomically claim unique worker_id (1 .. SMP_MAX_WORKERS-1) BEFORE using stack
     mov eax,1
     lock xadd [smp_ap_alloc_idx],eax
     cmp eax,SMP_MAX_WORKERS
@@ -739,7 +739,7 @@ smp_barrier_id:
     jbe .done
 
     ; Target monotonic barrier generation = smp_bar_gen + 1
-    ; (Comparing == target_gen is safe even when n_workers changes across dispatches!)
+    ; (Comparing == target_gen is safe even when n_workers changes across dispatches)
     mov r9d,[smp_bar_gen]
     inc r9d                         ; r9d = target_gen
 
@@ -933,7 +933,7 @@ smp_tramp_pm32:
     or eax,(1 << 5) | (1 << 7)
     mov cr4,eax
 
-    ; Load low-RAM 3-page bootstrap PML4 at 0x9000 (always < 4 GiB!)
+    ; Load low-RAM 3-page bootstrap PML4 at 0x9000 (always < 4 GiB)
     mov eax,SMP_BOOT_PML4_PA
     mov cr3,eax
 
@@ -955,7 +955,7 @@ smp_tramp_pm32:
 
 bits 64
 smp_tramp_lm64:
-    ; Switch to BSP's full 64-bit identity CR3 (safe even if rt_pml4_pa >= 4 GiB!)
+    ; Switch to BSP's full 64-bit identity CR3 (safe even if rt_pml4_pa >= 4 GiB)
     mov eax,SMP_MB_CR3
     mov rax,[rax]
     mov cr3,rax

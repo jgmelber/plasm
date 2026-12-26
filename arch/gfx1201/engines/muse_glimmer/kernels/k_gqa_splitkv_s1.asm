@@ -1,12 +1,12 @@
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_splitkv_s1.asm
 ; Pure-NASM RDNA4 (gfx1201) 8-Wave Cooperative BQ=8 Split-KV Flash-GQA Stage 1
-; (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV, XOR-swizzle K LDS!)
+; (32 Q / 2 KV = 16 Q heads per KV head, HD=128, F16 KV, XOR-swizzle K LDS)
 ;
 ; Accelerates BOTH:
 ;   1. Single-slot B=16 DFlash-2 verify (n_splits=16 -> 64 WGs, 100% CU saturation,
-;      8x KV DRAM reuse instead of 16x unshared scalar reads -> ~2x 16K-128K decode!)
-;   2. 16K-128K Global Prefill (n_splits=4 -> 512 WGs @ PF_C=512, 3 WGs/CU + 0 stragglers!)
+;      8x KV DRAM reuse instead of 16x unshared scalar reads -> ~2x 16K-128K decode)
+;   2. 16K-128K Global Prefill (n_splits=4 -> 512 WGs @ PF_C=512, 3 WGs/CU + 0 stragglers)
 ;
 ; Kernarg (64B):
 ;   +0x00: u64 O_part       (float[n_splits, B, 32, 128], split_stride = B * 16384 B)
@@ -207,7 +207,7 @@ times (256 - 64) db 0
 
 %if MG_LNKV == 2
     R4_S_LSHR_B32        39, 2, R_IMM(1)
-    R4_S_LSHL_B32        39, 39, R_IMM(3)           ; s39 = r0 = row_blk * 8 (BQ=8!)
+    R4_S_LSHL_B32        39, 39, R_IMM(3)           ; s39 = r0 = row_blk * 8 (BQ=8)
     R4_S_AND_B32         18, 2, R_IMM(1)            ; s18 = kvh (0 or 1)
 %else
     R4_S_LSHL_B32        39, 2, R_IMM(3)            ; s39 = r0 = row_blk * 8 (one local KV head)
@@ -298,7 +298,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      58, 58, 32
     R4_S_ADD_CO_CI_U32   59, 59, R_IMM(0)
 
-    ; Fast empty-split exit for fallback splits with split_id > 0!
+    ; Fast empty-split exit for fallback splits with split_id > 0
     R4_S_CMP_EQ_U32      40, R_IMM(0)
     R4_S_CBRANCH_SCC0    .chk_coop_split
 %ifdef MG_TP
@@ -325,7 +325,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         24, R_IMM(0)
 .wg_ts_done:
 
-    ; Compute 16-pos tile range for this split (100% uniform across all 8 waves!):
+    ; Compute 16-pos tile range for this split (100% uniform across all 8 waves):
     ;   n_tiles = ((pos_max_wg - t_wg_start) >> 4) + 1 -> s62
     ;   tps     = (n_tiles + n_splits - 1) >> log2_splits -> s63
     ;   tile_lo = split_id * tps -> s64
@@ -338,7 +338,7 @@ times (256 - 64) db 0
     R4_S_LSHR_B32        63, 63, 57                 ; tps
     R4_S_MUL_I32         64, 61, 63                 ; tile_lo
     R4_S_CMP_LT_U32      64, 62                     ; tile_lo < n_tiles?
-    R4_S_CBRANCH_SCC0    .store_empty_ml            ; uniform empty split -> fast exit!
+    R4_S_CBRANCH_SCC0    .store_empty_ml            ; uniform empty split -> fast exit
     R4_S_ADD_CO_U32      65, 64, 63                 ; tile_hi = tile_lo + tps
     R4_S_CMP_LT_U32      65, 62
     R4_S_CBRANCH_SCC1    .thi_ok
@@ -355,7 +355,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .tend_ok
     R4_S_MOV_B32         28, 65
 .tend_ok:
-    R4_S_MOV_B32         24, 64                     ; s24 = t_blk_start!
+    R4_S_MOV_B32         24, 64                     ; s24 = t_blk_start
 
 .need_compute:
     ; Load own {cur_pos (s20), slot_id (s21)}
@@ -427,7 +427,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     6, R_IMM(0)
     R4_S_MOV_B32_LIT     27, 4095
     R4_S_MOV_B32_LIT     29, 0xF1000000
-    R4_S_MOV_B32         30, R_IMM(1)               ; first_tile = 1 (stays 1 iff 0 tiles processed!)
+    R4_S_MOV_B32         30, R_IMM(1)               ; first_tile = 1 (stays 1 iff 0 tiles processed)
 
     R4_S_CMP_EQ_U32      40, R_IMM(0)
     R4_S_CBRANCH_SCC1    .fallback_path
@@ -610,7 +610,7 @@ times (256 - 64) db 0
     ; BARRIER-FREE FALLBACK PATH (split_id == 0 only, private 2 KiB LDS/wave)
     ; =========================================================================
 .fallback_path:
-    ; Align t_blk to fixed 16-pos grid (same phase as coop path!)
+    ; Align t_blk to fixed 16-pos grid (same phase as coop path)
     R4_S_LSHR_B32        24, 26, R_IMM(4)
     R4_S_LSHL_B32        24, 24, R_IMM(4)
 %ifdef MG_TP
@@ -767,7 +767,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .fb_loop
 
     ; =========================================================================
-    ; SPLIT-KV EPILOGUE: store (m, l) to ml_part + unnormalized O to O_part!
+    ; SPLIT-KV EPILOGUE: store (m, l) to ml_part + unnormalized O to O_part
     ; =========================================================================
 .split_epilogue:
     R4_V_AND_B32_E32     112, R_IMM(31), 0          ; lane (0..31)
@@ -778,7 +778,7 @@ times (256 - 64) db 0
     R4_GLOBAL_STORE_B32  113, 6, 58, 4              ; l_part[h]
     R4_S_MOV_B32         S_EXEC_LO, 32
 
-    ; If s30 != 0 (0 tiles processed => l_part == 0.0), skip O_part stores!
+    ; If s30 != 0 (0 tiles processed => l_part == 0.0), skip O_part stores
     R4_S_CMP_EQ_U32      30, R_IMM(0)
     R4_S_CBRANCH_SCC1    .store_o_part
     R4_S_ENDPGM
@@ -823,7 +823,7 @@ times (256 - 64) db 0
 %%och_lp:
     R4_DS_LOAD_B32       114, 7, 0
     R4_S_WAIT_DSCNT      0
-    R4_GLOBAL_STORE_B32  2, 114, 24, ((%1) * 128)   ; 128B coalesced store!
+    R4_GLOBAL_STORE_B32  2, 114, 24, ((%1) * 128)   ; 128B coalesced store
     R4_V_ADD_NC_U32_E32  7, 29, 7
     R4_S_ADD_CO_U32      24, 24, 30                 ; O_part += 512 (next Q head)
     R4_S_ADD_CO_CI_U32   25, 25, R_IMM(0)

@@ -70,7 +70,7 @@ bits 64
     R4_DS_LOAD_B32       113, 5, (6144 + 64)
     R4_S_WAIT_DSCNT      0
 
-    ; Unpack 16 FP8 -> 16 BF16 per lane (lanes L and L+16 share column L's scale!)
+    ; Unpack 16 FP8 -> 16 BF16 per lane (lanes L and L+16 share column L's scale)
     UNPACK8_FP8          88,  104, 112
     UNPACK8_FP8          92,  106, 112
     UNPACK8_FP8          96,  108, 113

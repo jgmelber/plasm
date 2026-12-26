@@ -1,10 +1,10 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_fwht_q8_b8.asm - RDNA4 (gfx1201) Batched Pre-Transform
-;   FWHT128(x_f32 * suh_fp16) -> INT8 WMMA A-fragment Layout + FP32 amax!
+;   FWHT128(x_f32 * suh_fp16) -> INT8 WMMA A-fragment Layout + FP32 amax
 ;
-; Supports 1, 2, or 3 suh projections sharing the same x_f32[8, K] in ONE dispatch!
+; Supports 1, 2, or 3 suh projections sharing the same x_f32[8, K] in ONE dispatch
 ; Eliminates 16x-64x redundant FWHT128 + amax + INT8 quantization across dense
-; EXL3-INT8 K=4/K=6 workgroups AND eliminates all inner-loop s_barriers!
+; EXL3-INT8 K=4/K=6 workgroups AND eliminates all inner-loop s_barriers
 ;
 ; Output layout (L2-resident, 16-48 KiB total):
 ;   out_q8   + tgid * 1024 + (lane>>2)*128 + wave*16 + (lane&3)*4  (packed i8x4)
@@ -95,7 +95,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B128  24, 3, 4, 0
     R4_GLOBAL_LOAD_B64   28, 4, 6, 0
 
-    ; Precompute constants & output addresses while loads are in flight!
+    ; Precompute constants & output addresses while loads are in flight
     R4_S_MOV_B32_LIT     24, 0x80000000             ; FP32 sign bit
     R4_S_MOV_B32_LIT     25, 0x7FFFFFFF             ; abs mask
     R4_S_MOV_B32_LIT     26, 0x42FDFF7D             ; 126.999f

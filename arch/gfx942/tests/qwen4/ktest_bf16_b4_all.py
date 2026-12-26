@@ -49,7 +49,7 @@ def compile_all(out_dir: Path):
     bins["bfx_b4"] = (nasm_build(KDIR / "k_gemv_bf16x.asm", out_dir / "bfx_b4.bin"), 256, 4 * 8192)
     bins["bfx_cc2"] = (nasm_build(KDIR / "k_gemv_bf16x.asm", out_dir / "bfx_cc2.bin", ["-DCC2"]), 256, 4 * 8192)
 
-    # 1. k_gemv_bf16_b4_m2.asm (PIPE=3 v_dot2c, 4096 B LDS!)
+    # 1. k_gemv_bf16_b4_m2.asm (PIPE=3 v_dot2c, 4096 B LDS)
     for tag, xbf, m2r, xbal in [
         ("m2_bf16_r1_xb1", 1, 1, 1),
         ("m2_bf16_r2_xb1", 1, 2, 1),
@@ -63,7 +63,7 @@ def compile_all(out_dir: Path):
         )
         bins[tag] = (b, 256, 4096)
 
-    # 2. k_qkv_iqk_b4_mfma.asm (PIPE=3 v_dot2c, 3200 B LDS!)
+    # 2. k_qkv_iqk_b4_mfma.asm (PIPE=3 v_dot2c, 3200 B LDS)
     for tag, xbf, xbal in [
         ("qkv_bf16_xb1", 1, 1),
         ("qkv_bf16_xb0", 1, 0),
@@ -76,7 +76,7 @@ def compile_all(out_dir: Path):
         )
         bins[tag] = (b, 256, 3200)
 
-    # 3. k_gemv_bf16_b4_m3.asm (PIPE=3 v_dot2c, 1280 B LDS!)
+    # 3. k_gemv_bf16_b4_m3.asm (PIPE=3 v_dot2c, 1280 B LDS)
     for tag, xbf, sk2, pa in [
         ("m3_sk2_bf16_pa0", 1, 1, 0),
         ("m3_sk2_bf16_pa1", 1, 1, 1),
@@ -273,15 +273,15 @@ def build_acc(out_dir: Path, bins):
         ref1 = Yadd + (Xref @ bf16_u16_to_f32(W1).astype(np.float64).T)
         m3_meta.append((name, n_tok, M1, bY1, ref1))
 
-    # ---- LM head accuracy (logits + cmax!) ----
+    # ---- LM head accuracy (logits + cmax) ----
     lm_meta = []
     lm_cases = [
         ("lm_f32_p2_b4", "lm_f32_p2", 8192, 2048, 4, 64, False),
         ("lm_f32_p3_b4", "lm_f32_p3", 8192, 2048, 4, 64, False),
         ("lm_bf16_p2_b4", "lm_bf16_p2", 8192, 2048, 4, 64, True),
-        ("lm_f32_p2_prs", "lm_f32_p2", 1024, 2048, 4, 3, False),  # persistent multi-tile!
-        ("lm_f32_p3_odd", "lm_f32_p3", 503, 2048, 3, 4, False),  # odd M + B=3 + cmax tail!
-        ("lm_f32_p2_odd1", "lm_f32_p2", 503, 2048, 1, 2, False),  # odd M + B=1 + persistent!
+        ("lm_f32_p2_prs", "lm_f32_p2", 1024, 2048, 4, 3, False),  # persistent multi-tile
+        ("lm_f32_p3_odd", "lm_f32_p3", 503, 2048, 3, 4, False),  # odd M + B=3 + cmax tail
+        ("lm_f32_p2_odd1", "lm_f32_p2", 503, 2048, 1, 2, False),  # odd M + B=1 + persistent
     ]
     for name, tag, M, K, n_tok, n_wg, x_bf16 in lm_cases:
         bpath, blk, lds = bins[tag]
@@ -386,7 +386,7 @@ def check_acc(out_dir: Path):
 def build_time(out_dir: Path, bins):
     POOL_BYTES = 768 * 1024 * 1024
 
-    # Helper for BFX baseline launches (exact main.asm FP8 B=4 configs!)
+    # Helper for BFX baseline launches (exact main.asm FP8 B=4 configs)
     def bfx_ka(y1, w1, x1, M, K, ystr, xs1, mode, gpw, w2=0, y2=0, hidx=0, n_chunks=0, w3=0, y3=0, m3=0, y3str=0):
         l2k = int(np.log2(K))
         return (
@@ -635,7 +635,7 @@ def build_time(out_dir: Path, bins):
         j.write(out_dir / f"t_{tag}.bin")
 
     # --- Baseline 4: LM head B=4 (BFX_B4 mode 3, gpw=32, 248320 x 2048) ---
-    # 1.017 GB per weight slot; 2 slots = 2.03 GB >> 256 MiB LLC -> 100% cold HBM every launch!
+    # 1.017 GB per weight slot; 2 slots = 2.03 GB >> 256 MiB LLC -> 100% cold HBM every launch
     MLM, KLM = 248320, 2048
     wsz_lm = MLM * KLM * 2
     nslots_lm = 2
@@ -648,7 +648,7 @@ def build_time(out_dir: Path, bins):
     YI = j.scratch(4 * 1940 * 4)
     for r in range(16):
         w = Wpool + (r % nslots_lm) * wsz_lm
-        # G = 248320/4 = 62080, gpw=32 -> ceil(62080 / 128) = 485 WGs x 256!
+        # G = 248320/4 = 62080, gpw=32 -> ceil(62080 / 128) = 485 WGs x 256
         j.launch(
             kb_b4,
             bfx_ka(Y, w, X, MLM, KLM, MLM * 4, KLM * 4, 3, 32, y2=YV, hidx=YI, n_chunks=1940),
@@ -660,7 +660,7 @@ def build_time(out_dir: Path, bins):
         )
     j.write(out_dir / "t_base_lm_bfx.bin")
 
-    # --- New 4: k_gemv_bf16_b4_lm variants (1940 WGs & 512 persistent WGs!) ---
+    # --- New 4: k_gemv_bf16_b4_lm variants (1940 WGs & 512 persistent WGs) ---
     for tag, x_bf16, n_wg in [
         ("lm_f32_p2", False, 1940),
         ("lm_f32_p3", False, 1940),

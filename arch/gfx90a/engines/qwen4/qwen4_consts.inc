@@ -151,7 +151,7 @@ endstruc
 %define ACT_SHEXP_GATE      (ACT_BASE + 0x0320000)  ; float[6 * 4]
 %define ACT_SHEXP_G         (ACT_BASE + 0x0324000)  ; float[6 * 512]     (12 KiB)
 %define ACT_SHEXP_U         (ACT_BASE + 0x0328000)  ; float[6 * 512]     (12 KiB)
-; Q8_1 quantized activation scratch buffers (40 bytes / 32 elements, sized for B=6!)
+; Q8_1 quantized activation scratch buffers (40 bytes / 32 elements, sized for B=6)
 %define ACT_XN_Q8           (ACT_BASE + 0x0330000)  ; Q8_1[6 * 8192]     (60 KiB)
 %define ACT_LO_Q8           (ACT_BASE + 0x0340000)  ; Q8_1[6 * 256]      (1.92 KiB)
 %define ACT_CUR_Q8          (ACT_BASE + 0x0344000)  ; Q8_1[6 * 2048]     (15 KiB)
@@ -159,16 +159,16 @@ endstruc
 %define ACT_SHEXP_G_Q8      (ACT_BASE + 0x0350000)  ; Q8_1[6 * 512]      (3.84 KiB)
 %define ACT_EXP_G_Q8        (ACT_BASE + 0x0354000)  ; Q8_1[6 * 8 * 512]  (30 KiB)
 ; MTP hidden-state & scratch buffers
-%define ACT_H_TRUNK         (ACT_BASE + 0x0360000)  ; float[6 * 8192]   (192 KiB: saved post-L39 res_hc for B=6!)
+%define ACT_H_TRUNK         (ACT_BASE + 0x0360000)  ; float[6 * 8192]   (192 KiB: saved post-L39 res_hc for B=6)
 %define ACT_H_MTP           (ACT_BASE + 0x0390000)  ; float[8192]       (32 KiB: current MTP h_prev/h_next)
 %define ACT_MTP_E_Q8        (ACT_BASE + 0x0398000)  ; Q8_1[2048]        (2560 B)
 %define ACT_MTP_H_Q8        (ACT_BASE + 0x0399000)  ; Q8_1[8192]        (10240 B)
 %define ACT_MTP_EH_Q8       (ACT_BASE + 0x039C000)  ; Q8_1[4 * 4096]    (20480 B)
 %define ACT_HC_RES_NEW      (ACT_BASE + 0x03A4000)  ; float[4 * 8192]   (128 KiB: B=4 combined res_hc from k_hc_dn_b4)
 %define ACT_HC_PART         (ACT_BASE + 0x03C4000)  ; float[4 c][4 t][512] (32 KiB: B=4 split-K hc down partials)
-; Logits & Argmax (sized for B=6 tokens = 6 * 1 MiB = 6 MiB!)
+; Logits & Argmax (sized for B=6 tokens = 6 * 1 MiB = 6 MiB)
 %define ACT_LOGITS          (ACT_BASE + 0x0400000)  ; float[6 * 248320] (~6 MiB)
-%define ACT_ARGMAX_VAL      (ACT_BASE + 0x0A00000)  ; float[6 * 2048] (48 KiB: holds 4x1940 R=128 LM head partials!)
+%define ACT_ARGMAX_VAL      (ACT_BASE + 0x0A00000)  ; float[6 * 2048] (48 KiB: holds 4x1940 R=128 LM head partials)
 %define ACT_ARGMAX_IDX      (ACT_BASE + 0x0A10000)  ; u32[6 * 2048]   (48 KiB)
 %define ACT_ARGMAX_OUT      (ACT_BASE + 0x0A20000)  ; u32[6]
 %define ACT_GQA_WS          (ACT_BASE + 0x0B00000)  ; GQA split-K workspace (0x308000 B; counters at +0 zeroed at init)
@@ -237,8 +237,8 @@ endstruc
 %define KSLOT_MOE_GU_Q5K    0x26400     ; 7 KiB
 %define KSLOT_MOE_GU_IQ4XS  0x5B000     ; 8 KiB
 %define KSLOT_GEMV_Q4_0_B4  0x1F000     ; 4 KiB
-%define KSLOT_MOE_DEDUP_B4  0x16800     ; 2 KiB (shares 0x16000..0x17000 with 60B k_zero_f32!)
-%define KSLOT_MOE_DN_Q5K    0x17400     ; 3 KiB (shares 0x17000..0x18000 with 128B k_init_hc!)
+%define KSLOT_MOE_DEDUP_B4  0x16800     ; 2 KiB (shares 0x16000..0x17000 with 60B k_zero_f32)
+%define KSLOT_MOE_DN_Q5K    0x17400     ; 3 KiB (shares 0x17000..0x18000 with 128B k_init_hc)
 %define KSLOT_MOE_DN_Q6K    0x18400     ; 4 KiB (shares 0x18000..0x19400 with k_quant_q8_1)
 %define KSLOT_GEMV_Q4_0_B6  0x28000     ; 4 KiB (40 VGPRs, B=4/5/6)
 %define KSLOT_GEMV_Q8_B6    0x29000     ; 4 KiB (40 VGPRs, B=4/5/6)

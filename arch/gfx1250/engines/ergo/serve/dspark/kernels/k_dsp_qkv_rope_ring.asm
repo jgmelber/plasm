@@ -1,15 +1,15 @@
 ; ============================================================================
 ; serving/kernels/k_cb_df_qkv_rope_ring.asm
-; Batched DFlash2 Per-Head RMSNorm (d=128) + NeoX RoPE + V Copy!
+; Batched DFlash2 Per-Head RMSNorm (d=128) + NeoX RoPE + V Copy
 ; Supports BOTH:
 ; - Mode 0 (n_q == 0): Context KV scatter into per-request K/V rings
 ; using tok_meta[tok] = {lo32=seq_pos, hi32=req_slot}!
-; k_rings_base[req_slot, seq_pos & 2047, 0..127] (1 MiB/req/layer TP8!)
+; k_rings_base[req_slot, seq_pos & 2047, 0..127] (1 MiB/req/layer TP8)
 ; - Mode 1 (n_q == 8): Block QKV for M_df = c_active * 8 tokens
-; using req_base_pos[tok >> 3] + (tok & 7)!
+; using req_base_pos[tok >> 3] + (tok & 7)
 ; Target: gfx1250, Wave32, TP8: n_q=8, n_kv=1, d=128
 ;
-; 1 Wave32 (block_x=32) per (tok, h_local). Zero LDS, zero barriers!
+; 1 Wave32 (block_x=32) per (tok, h_local). Zero LDS, zero barriers
 ;
 ; Kernarg (80B):
 ; +0x00: u64 out_q (f32[M, n_q, 128], NULL if mode 0)
@@ -237,7 +237,7 @@ times (256 - 64) db 0
 .do_store:
 %ifdef MS_SPX_TP4
     ; Under MS_SPX_TP4: Q (h_local < n_q) stored as F32 (512B/head);
-    ; K and V (both Mode 0 rings & Mode 1 K_blk/V_blk) stored as RNE BF16 (256B/head, 2x less HBM4!)
+    ; K and V (both Mode 0 rings & Mode 1 K_blk/V_blk) stored as RNE BF16 (256B/head, 2x less HBM4)
     R4_S_CMP_LT_U32      25, 19
     R4_S_CBRANCH_SCC1    .st_q_f32
 

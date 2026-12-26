@@ -1,42 +1,42 @@
 ; ============================================================================
 ; qwen4/kernels/k_gdn_conv_delta_b8_lazy_v2.asm - CDNA4 (gfx950) [BF16OUT]
 ; High-speed Deferred-Commit 1-State B=8 fused GDN (v2):
-;   100% BIT-EXACT (0 ULP) drop-in ABI replacement for k_gdn_conv_delta_b8_lazy.asm!
+;   100% BIT-EXACT (0 ULP) drop-in ABI replacement for k_gdn_conv_delta_b8_lazy.asm
 ;
 ; Key v2 Microarchitectural Breakthroughs (from 10-ns S_MEMREALTIME X-ray on MI355X):
 ;   1. True XCC-Local Swizzle (matches MI355X SPX round-robin wg % 8 == XCC_ID):
-;        xcc      = wg & 7          (0..7 = exact physical XCD!)
-;        local_id = wg >> 3         (0..31 = 32 WGs on the SAME physical XCD!)
+;        xcc      = wg & 7          (0..7 = exact physical XCD)
+;        local_id = wg >> 3         (0..31 = 32 WGs on the SAME physical XCD)
 ;        hk       = (xcc << 1) | ((local_id >> 4) & 1)       (2 hk per XCD)
 ;        hv       = hk | (((local_id >> 3) & 1) << 4)        (4 hv per XCD)
-;        tile     = local_id & 7                             (all 8 tiles on SAME XCD!)
-;      -> 16x XCD-L2 reuse for Q[hk], K[hk], conv_w, conv_src, k_prev[hk]!
+;        tile     = local_id & 7                             (all 8 tiles on SAME XCD)
+;      -> 16x XCD-L2 reuse for Q[hk], K[hk], conv_w, conv_src, k_prev[hk]
 ;      -> All 8 tiles of head hv run on the SAME XCD -> XCD-L2 local CPOL_SC0
 ;         coherence (EP_SC0=1 default; EP_SC0=0 for device-wide CPOL_SC1 fallback).
-;   2. Zero Cross-XCD False Sharing on gdn_ctr (<= 1024 B, exact drop-in!):
+;   2. Zero Cross-XCD False Sharing on gdn_ctr (<= 1024 B, exact drop-in):
 ;        offset = xcc * 128 + local_head * 16 + ep * 4
 ;      Each XCD owns its own exclusive 128-byte cache line.
 ;   3. Latency-Hidden Epilogue + Packed Conv4 + Early S_base Store:
 ;      - Data waves 0..3 skip ALL gate loads & ALU; packed CONV_COMPUTE8_INT;
 ;        LATE_D_LD=1 issues u_prev+k_prev AFTER DS_WRITE L_QK; direct SGPR
-;        PF_V_PK_MUL_F32 for g_prev; early S_base store before State MFMAs!
+;        PF_V_PK_MUL_F32 for g_prev; early S_base store before State MFMAs
 ;      - Epilogue waves 4..5 issue all 19 gate/ctr scalar loads + ssm_norm + 4x z
 ;        before Bar 1, compute gates + V_GCUM while V conv global loads are in
 ;        flight, then execute L_V read + 11x L_CV write + packed w_z[0..3]
-;        between Bar 1 and Bar 2 (100% hidden under Data waves' MFMAs!).
+;        between Bar 1 and Bar 2 (100% hidden under Data waves' MFMAs).
 ;   4. Compact XCD-Local qkv_conv + Packed V_PK_FMA_F32 WY:
 ;      - COMPACT_VO=1 packs pre-norm V_O scratch contiguously in first 128 KiB
-;        of qkv_conv (16 KiB/XCD, 2 KiB/half, zero +0x2A000000 page jump!).
-;      - PK_WY=1 uses PF_V_PK_FMA_F32 for V_U & V_O dot products (0-ULP bit-exact!).
-;      - Wave 4/5 skip unused S_RQ/S_RK V_READLANE_B32; D_out.{g, u} off critical path!
+;        of qkv_conv (16 KiB/XCD, 2 KiB/half, zero +0x2A000000 page jump).
+;      - PK_WY=1 uses PF_V_PK_FMA_F32 for V_U & V_O dot products (0-ULP bit-exact).
+;      - Wave 4/5 skip unused S_RQ/S_RK V_READLANE_B32; D_out.{g, u} off critical path
 ;
-; D_buf layout (548 KiB = 0x89000 bytes per layer, IDENTICAL to v1!):
+; D_buf layout (548 KiB = 0x89000 bytes per layer, IDENTICAL to v1):
 ;   +0x00000  conv_hist  f32[11][8192]              (352 KiB, row stride 0x8000)
 ;   +0x58000  k_raw      f32[16][4][8][4][8]        ( 64 KiB, [hk][w][t][v7][j])
 ;   +0x68000  u          f32[32][8][16][8]          (128 KiB, [hv][tile][v3][t])
 ;   +0x88000  g          f32[32][8]                 (  1 KiB, [hv][t])
 ;
-; Kernarg (112 B, 100% IDENTICAL to k_gdn_conv_delta_b8_lazy.asm!):
+; Kernarg (112 B, 100% IDENTICAL to k_gdn_conv_delta_b8_lazy.asm):
 ;   +0x00 u64 out_bf16       ([8][4096] packed BF16, ldx=8192B, half 1 at +0x2A000000)
 ;   +0x08 u64 qkv_conv       (192 KiB pre-norm scratch; COMPACT_VO uses first 128 KiB)
 ;   +0x10 u64 z              (= qkvz + 32768; half 1 at +0x2A000000)
@@ -49,7 +49,7 @@
 ;   +0x48 u64 D_out          (548 KiB deferred-commit record for step N, WO)
 ;   +0x50 u64 n_commit_ptr   (uint32_t * GPU word in {0..8})
 ;   +0x58 u64 conv_w         (float[8192][4])
-;   +0x60 u64 gdn_ctr        (1024 B <= 1280 B zeroed; XCC-partitioned!)
+;   +0x60 u64 gdn_ctr        (1024 B <= 1280 B zeroed; XCC-partitioned)
 ;
 ; Launch: grid_x = 256 * 384 (98304), block_x = 384, lds_bytes = 17856.
 ; ============================================================================
@@ -110,7 +110,7 @@ bits 64
 %define STORE_S_EARLY 1
 %endif
 %ifndef EP_SC0
-%define EP_SC0 1            ; 1: XCD-L2 coherent CPOL_SC0 (safe via XCC-local swizzle!); 0: device CPOL_SC1
+%define EP_SC0 1            ; 1: XCD-L2 coherent CPOL_SC0 (safe via XCC-local swizzle); 0: device CPOL_SC1
 %endif
 %ifndef LATE_D_LD
 %define LATE_D_LD 1         ; 1: issue u_prev+k_prev AFTER DS_WRITE L_QK
@@ -119,13 +119,13 @@ bits 64
 %define EP_DEFER_ALL 0      ; 0: optimal (gates computed under V conv latency before Bar 1; L_V/L_CV/w_z after Bar 1)
 %endif
 %ifndef COMPACT_VO
-%define COMPACT_VO 1        ; 1: 128 KiB contiguous XCD-local qkv_conv scratch (0 +0x2A000000 page jump!)
+%define COMPACT_VO 1        ; 1: 128 KiB contiguous XCD-local qkv_conv scratch (0 +0x2A000000 page jump)
 %endif
 %ifndef PK_WY
-%define PK_WY 1             ; 1: PF_V_PK_FMA_F32 in WY V_U & V_O dot products (0-ULP bit-exact!)
+%define PK_WY 1             ; 1: PF_V_PK_FMA_F32 in WY V_U & V_O dot products (0-ULP bit-exact)
 %endif
 %ifndef PK_CONV
-%define PK_CONV 1           ; 1: packed FP32 in CONV_COMPUTE8_INT (0-ULP bit-exact!)
+%define PK_CONV 1           ; 1: packed FP32 in CONV_COMPUTE8_INT (0-ULP bit-exact)
 %endif
 %ifndef EP_PRIO
 %define EP_PRIO 2
@@ -154,14 +154,14 @@ bits 64
 %define LDS_SZ  17856
 
 ; VGPR map (192 VGPRs total -> 100% co-resident 6 waves/WG across 256 CUs)
-%define V_G     10          ; 10..17 (Epilog only!)
-%define V_B     18          ; 18..25 (Epilog only!)
+%define V_G     10          ; 10..17 (Epilog only)
+%define V_B     18          ; 18..25 (Epilog only)
 %define C_CH    26
 %define V_KOFF  27          ; v7 * 32 (Data waves)
 %define V_S     28          ; Data: S[0..7] (28..35); Epilog: w_z[0..3] (28..35)
 %define V_X     36          ; Data: QK[0..7] (36..43); Epilog: v36=lane*8, v37=lane*4, v38..39=ssm_norm
-%define C_ALL   44          ; 44..54 (Data: 11 conv history/input; Epilog: held until L_CV write in p1_ep_work!)
-%define V_GCUM  56          ; 56..63 (Epilog only: precomputed cumprod of V_G[0..7]!)
+%define C_ALL   44          ; 44..54 (Data: 11 conv history/input; Epilog: held until L_CV write in p1_ep_work)
+%define V_GCUM  56          ; 56..63 (Epilog only: precomputed cumprod of V_G[0..7])
 
 %define C_LO    66
 %define C_AD    67
@@ -173,12 +173,12 @@ bits 64
 %define V_GR    68          ; 68..71
 %define V_P     72          ; 72..75
 %define V_PV    88          ; 88..99 (Epilogue only)
-%define V_VV    104         ; 104..111 (Epilogue only: pre-loaded in Phase 1!)
+%define V_VV    104         ; 104..111 (Epilogue only: pre-loaded in Phase 1)
 %define V_U     112         ; 112..119 (Epilogue only)
-%define V_UPREV 112         ; 112..119 (Data Phase 0..1 only — disjoint from Epilogue!)
+%define V_UPREV 112         ; 112..119 (Data Phase 0..1 only — disjoint from Epilogue)
 %define V_UOFF  120         ; v3 * 32 (Data Phase 0)
 %define V_DU    120         ; 120..127 (Epilogue only)
-%define V_KPREV 128         ; 128..191 (Data Phase 0..1 only!)
+%define V_KPREV 128         ; 128..191 (Data Phase 0..1 only)
 %define V_TMP   144         ; 144..191 (Epilogue only)
 
 ; SGPR map (100 SGPRs)
@@ -315,7 +315,7 @@ bits 64
 %if COMPACT_VO
     C4_S_LSHL_B32        80, 40, R_IMM(2)
     C4_S_OR_B32          80, 80, 42                 ; head_idx = xcc*4 + local_head (0..31)
-    C4_S_LSHL_B32        80, 80, R_IMM(12)          ; head_idx * 4096 (contiguous 16 KiB per XCD!)
+    C4_S_LSHL_B32        80, 80, R_IMM(12)          ; head_idx * 4096 (contiguous 16 KiB per XCD)
     C4_S_LSHL_B32        85, 45, R_IMM(11)          ; ep * 2048
     C4_S_ADD_U32         80, 80, 85
     C4_S_ADD_U32         6, 6, 80
@@ -357,7 +357,7 @@ bits 64
 
 %macro COMPUTE_GATES_GCUM 0
     C4_S_MOV_B32_LIT     96, 0x41A00000
-    C4_S_MOV_B32_LIT     98, 0x3FB8AA3B             ; s97 already holds -log2(e)!
+    C4_S_MOV_B32_LIT     98, 0x3FB8AA3B             ; s97 already holds -log2(e)
     C4_S_MOV_B32_LIT     99, 0x3F317218
 %assign _t 0
 %rep 8
@@ -485,14 +485,14 @@ bits 64
 CDNA4_KERNEL_DESC 256, 112, LDS_SZ, 192, 100, 0x80
 times (256 - 64) db 0
 
-    ; True XCC-Local Swizzle for MI355X SPX round-robin (wg % 8 == physical XCD!):
+    ; True XCC-Local Swizzle for MI355X SPX round-robin (wg % 8 == physical XCD):
     C4_S_AND_B32         40, 2, R_IMM(7)            ; s40 = xcc (0..7)
     C4_S_LSHR_B32        41, 2, R_IMM(3)            ; s41 = local_id (0..31)
     C4_S_AND_B32         2, 41, R_IMM(7)            ; s2  = tile (0..7)
     C4_S_LSHR_B32        42, 41, R_IMM(3)           ; s42 = local_head (0..3)
     C4_S_LSHL_B32        43, 40, R_IMM(7)           ; xcc * 128
     C4_S_LSHL_B32        44, 42, R_IMM(4)           ; local_head * 16
-    C4_S_OR_B32          43, 43, 44                 ; s43 = ctr_base (0..1008, exclusive per XCD!)
+    C4_S_OR_B32          43, 43, 44                 ; s43 = ctr_base (0..1008, exclusive per XCD)
     C4_S_LSHR_B32        59, 41, R_IMM(4)           ; (local_id >> 4) & 1
     C4_S_LSHL_B32        44, 40, R_IMM(1)           ; xcc * 2
     C4_S_OR_B32          59, 44, 59                 ; s59 = hk (0..15)
@@ -540,7 +540,7 @@ times (256 - 64) db 0
 
     C4_S_WAITCNT_LGKMCNT 0
 
-    ; Issue n_commit load FIRST so it hides 100% behind ptr arithmetic + conv_w + qkvz[0..7]!
+    ; Issue n_commit load FIRST so it hides 100% behind ptr arithmetic + conv_w + qkvz[0..7]
     C4_S_LOAD_DWORD      58, 56, 0                  ; s58 = n_commit (0..8)
 
     C4_S_ADD_U32         12, 12, 20                 ; s[12:13] = S_base + wave off
@@ -560,7 +560,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; Phase 0 Part A: Issue conv_w + qkvz[0..7] BEFORE waiting for n_commit!
+    ; Phase 0 Part A: Issue conv_w + qkvz[0..7] BEFORE waiting for n_commit
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .p0_ep_addr
     C4_S_LSHR_B32        47, 45, R_IMM(1)
@@ -591,7 +591,7 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; n_commit (s58) ready (0 stall!); issue conv_src[0..2]!
+    ; n_commit (s58) ready (0 stall); issue conv_src[0..2]
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_LSHL_B32        49, 58, R_IMM(15)
     C4_S_ADD_U32         60, 52, 49
@@ -605,13 +605,13 @@ times (256 - 64) db 0
     C4_GLOBAL_LOAD_DWORD (C_ALL + 2), C_CH, 68, 0, D_LD_CPOL
     C4_S_MOV_B64         S_EXEC, 94
 
-    ; Shared -log2(e) for CONV_COMPUTE8_INT / gates / w_z across ALL 6 waves!
+    ; Shared -log2(e) for CONV_COMPUTE8_INT / gates / w_z across ALL 6 waves
     C4_S_MOV_B32_LIT     97, 0xBFB8AA3B
 
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .p0_ep_pre_b1
 
-    ; ================= DATA WAVES 0..3 PHASE 0: ZERO GATES! Straight to S_base -> conv4 -> Bar 1! =================
+    ; ================= DATA WAVES 0..3 PHASE 0: zero gates. Straight to S_base -> conv4 -> Bar 1 =================
     C4_GLOBAL_LOAD_DWORD (V_S + 0), 1, 12, 0,    S_LD_CPOL
     C4_GLOBAL_LOAD_DWORD (V_S + 1), 1, 12, 2048, S_LD_CPOL
     C4_GLOBAL_LOAD_DWORD (V_S + 2), 4, 12, 0,    S_LD_CPOL
@@ -627,7 +627,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32_LIT     49, 49, D_OFF_G
     C4_S_ADD_U32         68, 52, 49
     C4_S_ADDC_U32        69, 53, R_IMM(0)
-    C4_S_LOAD_DWORDX8    72, 68, 0                  ; s[72:79] = g_prev[0..7] (waited at Bar 1 for FREE!)
+    C4_S_LOAD_DWORDX8    72, 68, 0                  ; s[72:79] = g_prev[0..7] (waited at Bar 1 for FREE)
     C4_S_LSHL_B32        49, 59, R_IMM(12)
     C4_S_LSHL_B32        96, 45, R_IMM(10)
     C4_S_ADD_U32         49, 49, 96
@@ -641,7 +641,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         70, 52, 49
     C4_S_ADDC_U32        71, 53, R_IMM(0)
 .dw_wait_conv:
-    C4_S_WAITCNT_VMCNT   8                          ; CONV_LOADS8 done; 8 S_base loads still in flight!
+    C4_S_WAITCNT_VMCNT   8                          ; CONV_LOADS8 done; 8 S_base loads still in flight
 %if LATE_D_LD == 0
     ISSUE_DIN_LOADS      .p0_conv_alu
 %endif
@@ -652,8 +652,8 @@ times (256 - 64) db 0
 %if EP_DEFER_ALL == 1
     C4_S_WAITCNT_VMCNT   0
 %elif EP_DEFER_ALL == 2
-    ; HYBRID: issue ONLY ssm_norm + 4x z (VMEM, NOT waited at Bar 1 LGKMCNT!) before Bar 1;
-    ; defer all 19x S_LOAD_DWORD + COMPUTE_GATES_GCUM past Bar 1 -> 0 skew at BOTH Bar 1 & Bar 2!
+    ; HYBRID: issue only ssm_norm + 4x z (VMEM, NOT waited at Bar 1 LGKMCNT) before Bar 1;
+    ; defer all 19x S_LOAD_DWORD + COMPUTE_GATES_GCUM past Bar 1 -> 0 skew at BOTH Bar 1 & Bar 2
     ISSUE_EP_Z_LOADS
     C4_S_WAITCNT_VMCNT   5
 %else
@@ -664,7 +664,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_VMCNT   5
 %endif
 
-    ; Shared CONV_COMPUTE8_INT across all 6 waves!
+    ; Shared CONV_COMPUTE8_INT across all 6 waves
 .p0_conv_alu:
     CONV_COMPUTE8_INT    C_ALL, C_Y, C_W, C_T8
     C4_S_CMP_GE_U32      48, R_IMM(4)
@@ -689,7 +689,7 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ================= Phase 1: Data = Gram + Commit + State MFMAs; Epilog = Setup + Gates + L_V/L_CV + w_z! =================
+    ; ================= Phase 1: Data = Gram + Commit + State MFMAs; Epilog = Setup + Gates + L_V/L_CV + w_z =================
     C4_S_CMP_GE_U32      48, R_IMM(4)
     C4_S_CBRANCH_SCC1    .p1_ep_work
 
@@ -710,7 +710,7 @@ times (256 - 64) db 0
 %assign _j (_j + 1)
 %endrep
 
-    C4_S_WAITCNT_VMCNT   0                          ; S_base + V_UPREV + V_KPREV all ready!
+    C4_S_WAITCNT_VMCNT   0                          ; S_base + V_UPREV + V_KPREV all ready
     C4_S_CMP_EQ_U32      58, R_IMM(0)
     C4_S_CBRANCH_SCC1    .p1_state_mfma
 %assign _t 0
@@ -789,11 +789,11 @@ times (256 - 64) db 0
 %endrep
     C4_S_MOV_B64         S_EXEC, 94
 %if EP_DEFER_ALL > 0
-    C4_S_WAITCNT_LGKMCNT 0                          ; L_V + L_CV + scalar ba/dt_bias/ssm_a/gdn_ctr ready!
-    COMPUTE_GATES_GCUM                              ; hides 100% under Data waves' MFMAs!
+    C4_S_WAITCNT_LGKMCNT 0                          ; L_V + L_CV + scalar ba/dt_bias/ssm_a/gdn_ctr ready
+    COMPUTE_GATES_GCUM                              ; hides 100% under Data waves' MFMAs
 %endif
 
-    ; Precompute w_z[0..3] (packed FP32, 100% hidden under Data waves' MFMAs!)
+    ; Precompute w_z[0..3] (packed FP32, 100% hidden under Data waves' MFMAs)
     C4_S_WAITCNT_VMCNT   0
 %assign _p 0
 %rep 4
@@ -830,7 +830,7 @@ times (256 - 64) db 0
     C4_S_CBRANCH_SCC0    .data_finish
     C4_S_SETPRIO         EP_PRIO
 
-    ; ================= WAVES 4..5 ONLY: Overlapped L_GR/L_PQ + Packed WY + XCD-L2 Sync =================
+    ; ================= WAVES 4..5 only: Overlapped L_GR/L_PQ + Packed WY + XCD-L2 Sync =================
     C4_V_LSHLREV_B32     76, R_IMM(4), 9
     C4_DS_READ_B128      (V_GR + 0),  76, (L_GR + 0)
     C4_DS_READ_B128      (V_P  + 0),  76, (L_GR + 1024)
@@ -885,7 +885,7 @@ times (256 - 64) db 0
     C4_HAZ_TRANS
     C4_V_MUL_F32_LIT     81, 0x3DB504F3, 80
     C4_HAZ_READLANE
-    ; Read only the S_RK / S_RQ lanes each wave actually uses!
+    ; Read only the S_RK / S_RQ lanes each wave actually uses
 %assign _t 0
 %rep 4
     C4_V_READLANE_B32    (S_RK + _t), 80, R_IMM(16 * (_t >> 2) + _t)

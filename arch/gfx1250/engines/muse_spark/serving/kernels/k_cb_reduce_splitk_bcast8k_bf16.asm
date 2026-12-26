@@ -1,7 +1,7 @@
 ; ============================================================================
 ; serving/kernels/k_cb_reduce_splitk_bcast8k_bf16.asm
 ; Fused Split-K Reduction (F32[split_k, M, 8192] -> BF16) + Local Write +
-; Direct 1-Hop 4-GPU Lamport 8K Broadcast Push (B128_SYS, ZERO Barriers!)
+; Direct 1-Hop 4-GPU Lamport 8K Broadcast Push (B128_SYS, zero Barriers)
 ;
 ; Eliminates separate k_cb_reduce_splitk + k_cb_lamp_bcast8k_bf16 launches
 ; on small-M o_proj and DFlash2 o_proj/down_proj (M <= 64).
@@ -153,7 +153,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      46, 46, 47
 
     ; Advance local_out += bf16_chunk_off and write local B128 with SCOPE_DEV
-    ; (required because caller launches with kfd_mgpu_enqueue_norel / release=NONE!)
+    ; (required because caller launches with kfd_mgpu_enqueue_norel / release=NONE)
     R4_S_ADD_CO_U32      16, 16, 46
     R4_S_ADD_CO_CI_U32   17, 17, R_IMM(0)
     G1250_GLOBAL_STORE_B128_DEV 2, 4, 16, 0
@@ -164,7 +164,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      50, 50, 46
     R4_V_ADD_NC_U32_E32  3, 50, 2                   ; v3 = dst_off
 
-    ; Sanitize -0.0 -> +0.0 ONCE and fire all 3 remote P2P stores in parallel!
+    ; Sanitize -0.0 -> +0.0 ONCE and fire all 3 remote P2P stores in parallel
     R4_S_MOV_B32_LIT     28, 0x0000FFFF
     R4_S_MOV_B32_LIT     29, 0xFFFF0000
     R4_S_MOV_B32_LIT     30, 0x00008000

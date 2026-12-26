@@ -1,11 +1,11 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_moe_fwht_q8_b8.asm - RDNA4 (gfx1201) 512-WG
 ;   Double-Buffered Pre-Transform FWHT128(x_f32 * exp_suh) -> INT8 + FP32 amax
-;   for Deduplicated MoE Gate & Up!
+;   for Deduplicated MoE Gate & Up
 ;
 ; Launch: block_x = 256, grid_x = 512 * 256, lds_bytes = 0
 ;   tgid = (u << 3) | (pass << 2) | kb_grp  (u=0..63, pass=0..1, kb_grp=0..3)
-;   Each WG processes 4 kb blocks (kb = kb_grp*4 .. kb_grp*4+3) with prefetched loads!
+;   Each WG processes 4 kb blocks (kb = kb_grp*4 .. kb_grp*4+3) with prefetched loads
 ; VGPRs: 44 (v0..v43)
 ; ============================================================================
 bits 64
@@ -146,7 +146,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     28, R_VSRC(42)
     R4_V_MOV_B32_E32     29, R_VSRC(43)
 
-    ; Prefetch next kb while doing FWHT128 + quantize!
+    ; Prefetch next kb while doing FWHT128 + quantize
     R4_S_CMP_EQ_U32      22, R_IMM(1)
     R4_S_CBRANCH_SCC1    .no_pf
     R4_GLOBAL_LOAD_B128  38, 3, 4, 0

@@ -4,12 +4,12 @@
 //
 // Shape-optimized BM=64 x BN=128 prefill tile (block_x=256, 2M x 4N = 8 waves/WG):
 //   - Exact ABI & bit-identical numerical match to k_q4k_wmma_pf.asm (gfx1201)
-//     and k_q4k_wmma_b16.s (gfx1151)!
+//     and k_q4k_wmma_b16.s (gfx1151)
 //   - 2M x 4N wave grid: my = wave_id >> 2 (32 tok), nx = wave_id & 3 (32 rows)
-//   - 2x L1$ W_q4k sharing inside EVERY WG + 2x fewer L2/MALL W fetches!
-//   - 21,504 B LDS/WG + 126 VGPRs -> 3 WGs/CU x 8 waves = 24 waves/CU (12 w/SIMD)!
-//   - XOR-swizzled q_x + 160 B/sb padded dx/sx (zero q_x LDS bank conflicts!)
-//   - Next-superblock W0/W1 headers + group-0 qs prefetched behind sb8=7 WMMAs!
+//   - 2x L1$ W_q4k sharing inside EVERY WG + 2x fewer L2/MALL W fetches
+//   - 21,504 B LDS/WG + 126 VGPRs -> 3 WGs/CU x 8 waves = 24 waves/CU (12 w/SIMD)
+//   - XOR-swizzled q_x + 160 B/sb padded dx/sx (zero q_x LDS bank conflicts)
+//   - Next-superblock W0/W1 headers + group-0 qs prefetched behind sb8=7 WMMAs
 //
 // Launch: block_x = 256, grid_x = (M / 128) * ceil(B / 64) * 256 (= M * 2 * n_btiles),
 //         lds_bytes = 21504
@@ -48,7 +48,7 @@
     v_dual_fmac_f32 \a1_2, v121, v61 :: v_dual_fmac_f32 \a0_3, v120, v63
 .endm
 
-// One 16-token M-subtile (m_sub = 0 or 1) across BOTH N-subtiles (n0 & n1)!
+// One 16-token M-subtile (m_sub = 0 or 1) across BOTH N-subtiles (n0 & n1)
 // Slab stride = 5376 B (4096 B XOR-swizzled q_x + 1280 B padded dx/sx @ 160B/sb)
 .macro WMMA_Q4K_MSUB_2N sb8, m_sub, va_lo, va_hi, a0_0, a0_1, a0_2, a0_3, a0_4, a0_5, a0_6, a0_7, a1_0, a1_1, a1_2, a1_3, a1_4, a1_5, a1_6, a1_7
     s_waitcnt lgkmcnt(0)
@@ -100,7 +100,7 @@
     v_dual_mul_f32 v120, v18, v120 :: v_dual_mul_f32 v121, v97, v121
 
     .if \sb8 == 7
-        // Prefetch NEXT superblock's W0/W1 headers + group-0 qs behind sb8=7 WMMAs!
+        // Prefetch NEXT superblock's W0/W1 headers + group-0 qs behind sb8=7 WMMAs
         s_add_u32 s28, s18, 1
         s_cmp_lt_u32 s28, s17
         s_cbranch_scc0 .Lno_next_w_\@
@@ -293,7 +293,7 @@ k_q4k_wmma_pf:
     s_mov_b32 s15, 32
 .Lwave_ntok_ok:
 
-    // row_base = wg_m * 128 + nx * 32 -> s22 (guard row_base < M for M=202048 LM head!)
+    // row_base = wg_m * 128 + nx * 32 -> s22 (guard row_base < M for M=202048 LM head)
     s_lshl_b32 s22, s2, 7
     s_lshl_b32 s28, s21, 5
     s_add_u32 s22, s22, s28
@@ -338,7 +338,7 @@ k_q4k_wmma_pf:
     s_mov_b32 s26, 0x0F0F0F0F
     s_mov_b32 s27, 0x30303030
 
-    // Per-lane addressing (0-bank-conflict XOR-swizzled A!):
+    // Per-lane addressing (0-bank-conflict XOR-swizzled A):
     // my_lds_base = my * 2 * 5376 = my * 10752 -> s28
     s_mul_i32 s28, s23, 10752
 
@@ -371,7 +371,7 @@ k_q4k_wmma_pf:
 
     v_mul_lo_u32 v4, v55, s16
 
-    // 1-burst Cooperative BM=64 X load addressing (256 threads -> 64 tokens = 21,504 B!)
+    // 1-burst Cooperative BM=64 X load addressing (256 threads -> 64 tokens = 21,504 B)
     v_lshrrev_b32_e32 v54, 2, v0          // tok64 (0..63)
     v_and_b32_e32     v18, 3, v0          // th (0..3)
     v_lshrrev_b32_e32 v55, 4, v54         // slab (0..3)
@@ -418,7 +418,7 @@ k_q4k_wmma_pf:
         v_mov_b32_e32 \reg, 0
     .endr
 
-    // Prologue: prefetch superblock 0's W0/W1 headers + group-0 qs (only if wave active!)
+    // Prologue: prefetch superblock 0's W0/W1 headers + group-0 qs (only if wave active)
     s_cmp_eq_u32 s15, 0
     s_cbranch_scc1 .Lsb_loop
     global_load_b128 v[20:23],  v4, s[6:7]   offset:0
@@ -536,7 +536,7 @@ k_q4k_wmma_pf:
     s_cmp_lt_u32 s18, s17
     s_cbranch_scc1 .Lsb_loop
 
-    // Epilogue: tok = m_sub*16 + half + 2*r (interleaved!), guarded by tok < wave_n_tok
+    // Epilogue: tok = m_sub*16 + half + 2*r (interleaved), guarded by tok < wave_n_tok
     s_cmp_eq_u32 s15, 0
     s_cbranch_scc1 .Lepilogue_done
 

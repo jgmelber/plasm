@@ -1,16 +1,16 @@
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_dyn_conv.asm - GFX1250 Small-Grid (B WGs)
-; Dynamic 2-Tap Grouped Conv + Vectorized B128 LDS-Cached Split-K Reduce!
+; Dynamic 2-Tap Grouped Conv + Vectorized B128 LDS-Cached Split-K Reduce
 ;
 ; 1 WG = 512 threads (16 Wave32s) = 1 token t = tgid (0..B-1).
 ; When side_flags & 4 (save_dyn_to_res, used for side=0 with split_k >= 4):
 ; - Phase 0 (ONCE per WG): All 512 threads collaboratively 4-way-tree-reduce
-; all 2048 dyn[t, 2, 2, 512] floats via coalesced GLOBAL_LOAD_B128 (4 floats/thread!):
-; * tid < 256 (side=0, 4 KiB) -> stored to 4 KiB LDS (ZERO global store!)
-; * tid >= 256 (side=1, 4 KiB) -> stored to DF_WS_CONV_DYN (res ptr) via B128!
-; Eliminates ALL 10 k_df_reduce_splitk_w8g dispatches + 10 barriers/draft!
-; - Phase 1 (8 iters): reads side=0 dyn from 4 KiB LDS (ZERO global dyn loads!).
-; 100% BIT-EXACT with k_df_reduce_splitk_w8g + k_df_dyn_conv!
+; all 2048 dyn[t, 2, 2, 512] floats via coalesced GLOBAL_LOAD_B128 (4 floats/thread):
+; * tid < 256 (side=0, 4 KiB) -> stored to 4 KiB LDS (zero global store)
+; * tid >= 256 (side=1, 4 KiB) -> stored to DF_WS_CONV_DYN (res ptr) via B128
+; Eliminates ALL 10 k_df_reduce_splitk_w8g dispatches + 10 barriers/draft
+; - Phase 1 (8 iters): reads side=0 dyn from 4 KiB LDS (zero global dyn loads).
+; 100% BIT-EXACT with k_df_reduce_splitk_w8g + k_df_dyn_conv
 ;
 ; Kernarg (48B, unchanged):
 ; +0x00: u64 out (float[B, 8192] if !(side_flags & 2), else bf16[B, 8192])
@@ -78,7 +78,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         16, S_TTMP9                ; s16 = t = tgid (0..B-1)
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=out, s[6:7]=x, s[8:9]=dyn, s[10:11]=base_bf16
     R4_S_LOAD_B128       12, 0, 32                  ; s[12:13]=res, s14=side_flags, s15=B
-    R4_S_LOAD_B128       48, 0, 48                  ; s[48:49]=done_flag_ptr, s50=target_cnt, s51=pad (4-aligned!)
+    R4_S_LOAD_B128       48, 0, 48                  ; s[48:49]=done_flag_ptr, s50=target_cnt, s51=pad (4-aligned)
     R4_S_WAIT_KMCNT      0
 
     R4_S_CMP_LT_U32      16, 15
@@ -144,7 +144,7 @@ times (256 - 64) db 0
 .prep_out:
     R4_S_CMP_EQ_U32      46, R_IMM(0)
     R4_S_CBRANCH_SCC1    .chk_out_bf16
-    R4_S_LSHR_B32        19, 18, R_IMM(2)           ; t * 8192 (FP8 row bytes!)
+    R4_S_LSHR_B32        19, 18, R_IMM(2)           ; t * 8192 (FP8 row bytes)
     R4_S_ADD_CO_U32      4, 4, 19
     R4_S_ADD_CO_CI_U32   5, 5, R_IMM(0)
     R4_S_BRANCH          .phase0_chk
@@ -161,8 +161,8 @@ times (256 - 64) db 0
 
     ; ========================================================================
     ; Phase 0 (when save_dyn_to_res != 0): Vectorized B128 4-way Tree Split-K
-    ; 512 threads x 4 floats = all 2048 dyn[t, :] floats in 1 single pass!
-    ; tid < 256 (side=0) -> LDS[0..4095], tid >= 256 (side=1) -> DF_WS_CONV_DYN!
+    ; 512 threads x 4 floats = all 2048 dyn[t, :] floats in 1 single pass
+    ; tid < 256 (side=0) -> LDS[0..4095], tid >= 256 (side=1) -> DF_WS_CONV_DYN
     ; ========================================================================
 .phase0_chk:
     R4_S_CMP_EQ_U32      38, R_IMM(0)
@@ -242,7 +242,7 @@ times (256 - 64) db 0
     R4_S_BRANCH          .p0_lp4
 
 .p0_store:
-    ; tid < 256 (v1 < 4096): store side=0 -> LDS[v1]; tid >= 256: store side=1 -> DF_WS_CONV_DYN!
+    ; tid < 256 (v1 < 4096): store side=0 -> LDS[v1]; tid >= 256: store side=1 -> DF_WS_CONV_DYN
     R4_V_CMP_GT_U32_E32  35, 1                      ; vcc = (4096 > v1) -> tid < 256
     R4_S_AND_SAVEEXEC_B32 39, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .p0_st_s1
@@ -268,7 +268,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     47, 1024                   ; s47 = FP8 iter byte stride
     R4_S_MOV_B32_LIT     52, 0x7FFFFFFF             ; s52 = F32 abs mask
 
-    ; Fast unrolled 8-iter path with fused per-row dynamic FP8 quantization when s46 != 0!
+    ; Fast unrolled 8-iter path with fused per-row dynamic FP8 quantization when s46 != 0
     R4_S_CMP_EQ_U32      46, R_IMM(0)
     R4_S_CBRANCH_SCC1    .bf16_loop_start
 
@@ -323,7 +323,7 @@ times (256 - 64) db 0
     %assign _it _it + 1
     %endrep
 
-    ; Barrier before reusing LDS[0..63] for 16-wave amax reduction!
+    ; Barrier before reusing LDS[0..63] for 16-wave amax reduction
     R4_S_BARRIER
     R4_V_AND_B32_E32     6, R_IMM(31), 0            ; v6 = lane
     R4_V_LSHRREV_B32_E32 7, R_IMM(5), 0             ; v7 = wave_id (0..15)
@@ -347,7 +347,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 39
     R4_S_BARRIER
 
-    ; All waves reduce 16 wave maxes from LDS[0..60] in 2 pipelined batches of 8!
+    ; All waves reduce 16 wave maxes from LDS[0..60] in 2 pipelined batches of 8
     R4_V_MOV_B32_E32     8, R_IMM(0)
     R4_DS_LOAD_B32       34, 8, 0
     R4_DS_LOAD_B32       9,  8, 4
@@ -414,7 +414,7 @@ times (256 - 64) db 0
 .dc_skip_sc:
     R4_S_MOV_B32         S_EXEC_LO, 39
 
-    ; Scale & pack all 8 pairs (16 floats in v[18:33]) -> FP8!
+    ; Scale & pack all 8 pairs (16 floats in v[18:33]) -> FP8
     %assign _it 0
     %rep 8
     R4_V_MUL_F32_E32     6, 53, (18 + _it*2 + 0)
@@ -445,7 +445,7 @@ times (256 - 64) db 0
 .load_dyn:
     R4_S_CMP_EQ_U32      38, R_IMM(0)
     R4_S_CBRANCH_SCC1    .dyn_global
-    ; Fast LDS path (Phase 0 already reduced side=0 into LDS!)
+    ; Fast LDS path (Phase 0 already reduced side=0 into LDS)
     R4_DS_LOAD_B32       9, 4, 0
     R4_S_CMP_EQ_U32      16, R_IMM(0)
     R4_S_CBRANCH_SCC1    .wait_lds
@@ -531,7 +531,7 @@ times (256 - 64) db 0
 
 .all_stores_done:
     R4_S_WAIT_STORECNT   0
-    ; Optional wave completion signal at kernarg+0x40 (for bar=0 pipelined QKV / gate_up GEMMs!)
+    ; Optional wave completion signal at kernarg+0x40 (for bar=0 pipelined QKV / gate_up GEMMs)
     R4_S_LOAD_B64        4, 0, 64
     R4_S_WAIT_KMCNT      0
     R4_S_OR_B32          6, 4, 5

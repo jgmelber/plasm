@@ -7,7 +7,7 @@
 extern void dflash2_asm_start(void) __attribute__((noreturn));
 
 int main(int argc, char **argv) {
-    // Place [argc, argv[0..n-1], NULL] near the TOP of a 256 KiB downward-growing stack!
+    // Place [argc, argv[0..n-1], NULL] near the TOP of a 256 KiB downward-growing stack
     static uint64_t raw_stack[32768] __attribute__((aligned(16)));
     uint64_t *sp = &raw_stack[32768 - 64]; // 16B aligned, ~255.5 KiB headroom below
     int n = (argc > 60) ? 60 : argc;

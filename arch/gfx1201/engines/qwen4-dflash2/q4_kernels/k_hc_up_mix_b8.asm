@@ -1,16 +1,16 @@
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_hc_up_mix_b8.asm - RDNA4 (gfx1201) Fused Scale-SiLU
-;   + HC Up (8192x256 Q8_0) + HC Pre-Mix + Parallel 8-Wave Inline Q8_1 (B=8!)
+;   + HC Up (8192x256 Q8_0) + HC Pre-Mix + Parallel 8-Wave Inline Q8_1 (B=8)
 ;
-; Eliminates 81x KSLOT_SCALE_SILU + 81x KSLOT_HC_PRE_MIX = 162 dispatches + 162 barriers/step!
-; 64 workgroups of 1024 threads (32 Wave32s/WG = 32 cols = 1 Q8_1 block!):
+; Eliminates 81x KSLOT_SCALE_SILU + 81x KSLOT_HC_PRE_MIX = 162 dispatches + 162 barriers/step
+; 64 workgroups of 1024 threads (32 Wave32s/WG = 32 cols = 1 Q8_1 block):
 ;   - Phase 0: 32 waves quantize all 64 blocks (8 toks x 8 blks) of silu(hc_lo_inj*0.25)
-;              directly into LDS[0..2303] (36B/blk: f32 d + 32x i8 qs, no s needed!).
-;   - Phase 1: Each Wave32 owns 1 col = tgid*32 + wave_id across ALL 4 streams & ALL 8 tokens!
-;              Reads W_up ONCE (b128) and lo_q8 from LDS (0 global loads for lo_q8!).
+;              directly into LDS[0..2303] (36B/blk: f32 d + 32x i8 qs, no s needed).
+;   - Phase 1: Each Wave32 owns 1 col = tgid*32 + wave_id across ALL 4 streams & ALL 8 tokens
+;              Reads W_up ONCE (b128) and lo_q8 from LDS (0 global loads for lo_q8).
 ;              3-step DPP -> sigmoid*xn -> sum 4 streams -> stores cur[0..7] to global + LDS[2304..3327].
-;   - Phase 2: Waves 0..7 quantize ALL 8 tokens IN PARALLEL -> ACT_CUR_Q8!
-;   - 48 VGPRs (max occupancy!), 3328 bytes LDS (2 barriers total).
+;   - Phase 2: Waves 0..7 quantize ALL 8 tokens IN PARALLEL -> ACT_CUR_Q8
+;   - 48 VGPRs (max occupancy), 3328 bytes LDS (2 barriers total).
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 cur, +0x08: u64 cur_q8, +0x10: u64 W_up_q8_0, +0x18: u64 hc_lo_inj, +0x20: u64 xn
@@ -24,7 +24,7 @@ RDNA4_KERNEL_DESC 256, 48, 3328, 48, 0, 0x80
 times (256 - 64) db 0
 
 ; Quantize 1 Wave32 of silu(val_v * 0.25f) into LDS at (s_lds_base + off_imm):
-;   Stores f32 d at +0 and 8x u32 packed int8 qs at +4..+32 (36 bytes total!).
+;   Stores f32 d at +0 and 8x u32 packed int8 qs at +4..+32 (36 bytes total).
 ;   Uses v3 (lane 0..31), temp VGPRs v20..v31, temp SGPRs s20..s23.
 %macro QUANT_SILU_TO_LDS 3          ; val_v, s_lds_base, off_imm
     ; silu(val * 0.25f)
@@ -154,9 +154,9 @@ times (256 - 64) db 0
     R4_V_READFIRSTLANE_B32 14, 1                    ; s14 = wave_id (0..31)
     R4_V_AND_B32_E32     3, R_IMM(31), 0            ; v3  = lane (0..31)
 
-    ; === PHASE 0: Fused scale_silu + Q8_1 into LDS[0..2303] (32 waves x 2 blocks = 64 blocks!) ===
+    ; === PHASE 0: Fused scale_silu + Q8_1 into LDS[0..2303] (32 waves x 2 blocks = 64 blocks) ===
     ; tok = wave_id >> 2 (0..7), pair = wave_id & 3 (0..3)
-    ; in_off = tok * 2048 + pair * 256; lds_base = wave_id * 72 (2 blocks x 36B!)
+    ; in_off = tok * 2048 + pair * 256; lds_base = wave_id * 72 (2 blocks x 36B)
     R4_S_LSHR_B32        16, 14, R_IMM(2)           ; tok (0..7)
     R4_S_AND_B32         17, 14, R_IMM(3)           ; pair (0..3)
     R4_S_LSHL_B32        16, 16, R_IMM(11)          ; tok * 2048
@@ -169,7 +169,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B32   1, 10, 10, 0               ; blk0 = pair*2
     R4_GLOBAL_LOAD_B32   2, 10, 10, 128             ; blk1 = pair*2 + 1
 
-    ; While hc_lo_inj loads, compute W_up & xn addresses and PREFETCH W_up!
+    ; While hc_lo_inj loads, compute W_up & xn addresses and PREFETCH W_up
     R4_S_LSHL_B32        15, 2, R_IMM(5)            ; blk * 32
     R4_S_ADD_CO_U32      15, 15, 14                 ; s15 = col (0..2047)
     R4_S_MOV_B32_LIT     16, 272
@@ -188,7 +188,7 @@ times (256 - 64) db 0
     R4_V_MUL_LO_U32      15, R_VSRC(11), R_IMM(34)
     R4_V_ADD_NC_U32_E32  12, R_VSRC(12), 15
 
-    ; Prefetch d_w + qw_lo while hc_lo_inj loads (doesn't touch v20..v31 used by Phase 0!)
+    ; Prefetch d_w + qw_lo while hc_lo_inj loads (doesn't touch v20..v31 used by Phase 0)
     R4_GLOBAL_LOAD_U16   14, 12, 8, 0               ; d_w
     R4_GLOBAL_LOAD_B128  16, 12, 8, 2               ; qw_lo
     R4_S_WAIT_LOADCNT    0
@@ -202,7 +202,7 @@ times (256 - 64) db 0
 
     ; === PHASE 1: HC Up GEMV reading W_up (b128) + lo_q8 from LDS[0..2303] ===
     R4_V_MUL_LO_U32      10, R_VSRC(11), R_IMM(36)  ; v10 = blk_k * 36 (LDS offset within tok)
-    R4_GLOBAL_LOAD_B128  20, 12, 8, 18              ; qw_hi (already L0/L1 cached from prefetch!)
+    R4_GLOBAL_LOAD_B128  20, 12, 8, 18              ; qw_hi (already L0/L1 cached from prefetch)
     LOAD_LDS_LO_TOK      24, 26, 30, 0              ; tok 0 from LDS
     LOAD_LDS_LO_TOK      34, 36, 40, 288            ; tok 1 from LDS
     R4_S_WAIT_LOADCNT_DSCNT 0
@@ -230,7 +230,7 @@ times (256 - 64) db 0
     Q8_B128_1PASS_TOK    8, 24, 26, 30
     Q8_B128_1PASS_TOK    9, 34, 36, 40
 
-    ; Prefetch xn[0..7, c, col] in parallel with 3-step DPP!
+    ; Prefetch xn[0..7, c, col] in parallel with 3-step DPP
     R4_V_LSHLREV_B32_E32 10, R_IMM(13), 13          ; v10 = c * 8192
     R4_GLOBAL_LOAD_B32   20, 10, 12, 0
     R4_GLOBAL_LOAD_B32   21, 10, 12, 32768
@@ -312,7 +312,7 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     30, R_VSRC(30), 31
     R4_V_ADD_F32_E32     9, R_VSRC(9), 30
 
-    ; Lane 0 stores 0.25*cur[0..7, col] to ACT_CUR AND LDS[2304 + t*128 + wave_id*4]!
+    ; Lane 0 stores 0.25*cur[0..7, col] to ACT_CUR AND LDS[2304 + t*128 + wave_id*4]
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 3
     R4_S_AND_SAVEEXEC_B32 18, S_VCC_LO
     R4_V_MUL_F32_LIT     1, 0x3E800000, 1
@@ -351,7 +351,7 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 18
     R4_S_BARRIER
 
-    ; === PHASE 2: Waves 0..7 quantize ALL 8 tokens IN PARALLEL -> ACT_CUR_Q8! ===
+    ; === PHASE 2: Waves 0..7 quantize ALL 8 tokens IN PARALLEL -> ACT_CUR_Q8 ===
     R4_S_CMP_LT_U32      14, R_IMM(8)
     R4_S_CBRANCH_SCC0    .done
 

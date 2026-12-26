@@ -1,23 +1,23 @@
 ; ============================================================================
 ; qwen4/kernels/k_df_topk16_1disp.asm - CDNA3 (gfx942) Single-Dispatch Fast
-; Exact Top-16 for DFlash2 (replaces k_df_topk16 + k_df_topk16_merge: 2->1 disp!)
+; Exact Top-16 for DFlash2 (replaces k_df_topk16 + k_df_topk16_merge: 2->1 disp)
 ;
-; Algorithm (100% mathematically bit-exact on ALL inputs, zero overflow possible!):
-;   - Launch: 7 rows x 32 WGs/row = 224 WGs (1 wave on 256 CUs!), block_x=256.
+; Algorithm (100% mathematically bit-exact on ALL inputs, zero overflow possible):
+;   - Launch: 7 rows x 32 WGs/row = 224 WGs (1 wave on 256 CUs), block_x=256.
 ;   - Stage 1a: 8 x coalesced dwordx4 load (32 regs/thread) + 31 x v_max_f32
 ;     -> per-thread tmax written to LDS[0..1023] (1024 B).
 ;   - Stage 1b: Wave 0 reads all 256 tmax (4/lane) and finds exact 16th-largest
-;     tmax (`thresh`) in 16 rounds of single-op C4_WAVE64_MAX_F32 (0 barriers!).
+;     tmax (`thresh`) in 16 rounds of single-op C4_WAVE64_MAX_F32 (0 barriers).
 ;     THEOREM: Every true top-16 element has val >= thresh, and AT MOST 15
 ;     threads have tmax > thresh -> AT MOST 15*32 = 480 <= 512 elements have
-;     val > thresh (mathematically ZERO overflow in 512-entry LDS buffer!).
+;     val > thresh (mathematically zero overflow in 512-entry LDS buffer).
 ;   - Stage 1c: Threads with tmax > thresh append all val > thresh to LDS_CV/CI
-;     via ds_add_rtn_u32. Wave 0 extracts exact top-min(16, cnt) in 0 barriers!
+;     via ds_add_rtn_u32. Wave 0 extracts exact top-min(16, cnt) in 0 barriers
 ;     If cnt < 16 (ties at thresh), remaining 16-cnt slots are filled via
 ;     exact 4-wave C4_WAVE64_MIN_U32 over val == thresh elements.
 ;   - Stage 2: Monotonic per-row atomic row_ctr ((old & 31) == 31, never needs
-;     resetting!) -> 32nd WG's Wave 0 merges the 32 sorted lists from PV/PI
-;     (CPOL_SC1) using LDS head-pointer indexing (2 ds_reads vs 32 v_movs!).
+;     resetting) -> 32nd WG's Wave 0 merges the 32 sorted lists from PV/PI
+;     (CPOL_SC1) using LDS head-pointer indexing (2 ds_reads vs 32 v_movs).
 ;
 ; Kernarg (64 B):
 ;   +0x00 u64 out_val     f32 [rows][out_stride] (DF_ST_TV)
@@ -64,7 +64,7 @@ times (256 - 64) db 0
 %define L_CV     1536
 %define L_CI     3584
 
-; VGPR map (68 <= 72, v0 = tid_x, all dwordx4 bases even!)
+; VGPR map (68 <= 72, v0 = tid_x, all dwordx4 bases even)
 %define V_CV    2
 %define V_CI    3
 %define V_T     4                       ; 4..5
@@ -78,7 +78,7 @@ times (256 - 64) db 0
 %define V_LDSR  13
 %define V_OADR  14
 %define V_SLEND 15
-%define V_VAL   16                      ; 16..47: 32 floats (8 x dwordx4, even!)
+%define V_VAL   16                      ; 16..47: 32 floats (8 x dwordx4, even)
 %define V_M0    48                      ; 48..55: scratch / wave0 4 tmax / 8 cand / merge head
 %define V_M1    56                      ; 56..63: scratch / wave0 8 cand idx
 
@@ -204,7 +204,7 @@ times (256 - 64) db 0
 
     C4_S_WAITCNT_VMCNT   0
 
-    ; Fast 31-op tree max across V_VAL[0..31] -> V_TMAX (NO idx tracking!)
+    ; Fast 31-op tree max across V_VAL[0..31] -> V_TMAX (NO idx tracking)
     C4_V_MAX_F32         V_M0 + 0, R_VSRC(V_VAL + 0),  V_VAL + 1
     C4_V_MAX_F32         V_M0 + 1, R_VSRC(V_VAL + 2),  V_VAL + 3
     C4_V_MAX_F32         V_M0 + 2, R_VSRC(V_VAL + 4),  V_VAL + 5
@@ -243,9 +243,9 @@ times (256 - 64) db 0
     C4_S_WAITCNT_LGKMCNT 0
     C4_S_BARRIER
 
-    ; ---- STAGE 1b: Wave 0 finds 17th-largest tmax (`thresh`) in 0 barriers! ----
-    ; Using 17th-largest guarantees cnt_gt >= 16 whenever 16th != 17th (skips ties!),
-    ; and <= 16 threads have tmax > thresh -> <= 16*32 = 512 <= 512 (still ZERO overflow!).
+    ; ---- STAGE 1b: Wave 0 finds 17th-largest tmax (`thresh`) in 0 barriers ----
+    ; Using 17th-largest guarantees cnt_gt >= 16 whenever 16th != 17th (skips ties),
+    ; and <= 16 threads have tmax > thresh -> <= 16*32 = 512 <= 512 (still zero overflow).
     C4_S_CMP_EQ_U32      29, R_IMM(0)
     C4_S_CBRANCH_SCC0    .thr_bar
     C4_DS_READ_B32       V_M0 + 0, V_LDSW, 0
@@ -272,7 +272,7 @@ times (256 - 64) db 0
     C4_S_ADDC_U32        33, 33, R_IMM(0)
     C4_S_AND_B64         30, 30, 32
     C4_S_AND_SAVEEXEC_B64 36, 30
-    ; Clear FIRST of V_M0[0..3] equal to V_CV to -inf (using 1-shot flag in V_T+1!)
+    ; Clear FIRST of V_M0[0..3] equal to V_CV to -inf (using 1-shot flag in V_T+1)
     C4_V_MOV_B32         V_T + 1, R_IMM(0)          ; cleared = 0
 %assign _q 0
 %rep 4
@@ -300,7 +300,7 @@ times (256 - 64) db 0
 .thr_bar:
     C4_S_BARRIER
 
-    ; ---- STAGE 1c: Extract ALL val > thresh into LDS_CV/CI (<= 480 <= 512!) ----
+    ; ---- STAGE 1c: Extract ALL val > thresh into LDS_CV/CI (<= 480 <= 512) ----
     C4_V_MOV_B32         V_T, R_IMM(0)
     C4_DS_READ_B32       V_THR, V_T, L_THRESH
     C4_S_WAITCNT_LGKMCNT 0
@@ -309,7 +309,7 @@ times (256 - 64) db 0
     C4_S_AND_SAVEEXEC_B64 36, 30
     C4_S_CBRANCH_EXECZ   .ext_done
 
-    ; Active threads (<= 15 in entire WG!) append all V_VAL[j] > V_THR to LDS_CV/CI!
+    ; Active threads (<= 15 in entire WG) append all V_VAL[j] > V_THR to LDS_CV/CI
     C4_V_MOV_B32         V_M0 + 0, R_IMM(0)         ; addr 0 (+ offset L_CNT)
     C4_V_MOV_B32         V_M0 + 1, R_IMM(1)         ; inc = 1
     C4_V_MOV_B32         V_POS, R_VSRC(V_P0)
@@ -352,13 +352,13 @@ times (256 - 64) db 0
     C4_S_MIN_U32         53, 52, R_IMM(16)
     C4_V_MOV_B32         V_OADR, R_IMM(0)
 
-    ; ---- STAGE 1d: Wave 0 extracts K_gt winners from LDS_CV/CI in 0 barriers! ----
+    ; ---- STAGE 1d: Wave 0 extracts K_gt winners from LDS_CV/CI in 0 barriers ----
     C4_S_CMP_EQ_U32      29, R_IMM(0)
     C4_S_CBRANCH_SCC0    .check_ties
     C4_S_CMP_EQ_U32      53, R_IMM(0)
     C4_S_CBRANCH_SCC1    .check_ties
 
-    ; Fast path: cnt_gt <= 64 (1 pair per lane, 0 LDS reads in loop!)
+    ; Fast path: cnt_gt <= 64 (1 pair per lane, 0 LDS reads in loop)
     C4_S_CMP_LE_U32      52, R_IMM(64)
     C4_S_CBRANCH_SCC0    .gt_general
 
@@ -373,7 +373,7 @@ times (256 - 64) db 0
 
     C4_S_MOV_B32         28, R_IMM(0)
 .gt64_loop:
-    ; Ultra-fast 6-op MAX_F32 winner find (exact tie-break ONLY if >1 lane ties!)
+    ; Ultra-fast 6-op MAX_F32 winner find (exact tie-break only if >1 lane ties)
     C4_V_MOV_B32         V_CV, R_VSRC(V_M0 + 0)
     C4_WAVE64_MAX_F32    V_CV, V_T
     C4_V_CMP_E64         OP_CMP_EQ_F32, 30, R_VSRC(V_M0 + 0), R_VSRC(V_CV)
@@ -387,7 +387,7 @@ times (256 - 64) db 0
     C4_WAVE64_RED        C4_RED_MIN_U32, V_CI, V_T
     C4_V_CMP_E64         C4_OP_CMP_EQ_U32, 30, R_VSRC(V_M1 + 0), R_VSRC(V_CI)
 .gt64_store:
-    ; s[30:31] has EXACTLY 1 bit set (unique winner)! Store & clear in 1 exec block!
+    ; s[30:31] has exactly 1 bit set (unique winner). Store & clear in 1 exec block
     C4_S_AND_SAVEEXEC_B64 36, 30
     C4_GLOBAL_STORE_DWORD V_OADR, V_M0 + 0, 40, 0, CPOL_SC1
     C4_GLOBAL_STORE_DWORD V_OADR, V_M1 + 0, 42, 0, CPOL_SC1
@@ -456,12 +456,12 @@ times (256 - 64) db 0
     C4_S_CMP_LT_U32      28, 53
     C4_S_CBRANCH_SCC1    .gt480_loop
 
-    ; ---- STAGE 1e: Ties at thresh (ONLY if cnt_gt < 16!) ----
+    ; ---- STAGE 1e: Ties at thresh (only if cnt_gt < 16) ----
 .check_ties:
     C4_S_CMP_LT_U32      53, R_IMM(16)
     C4_S_CBRANCH_SCC0    .stage1_done
 
-    ; ALL 256 threads participate in (16 - s53) rounds of fast C4_WAVE64_MIN_U32!
+    ; ALL 256 threads participate in (16 - s53) rounds of fast C4_WAVE64_MIN_U32
     ; Find each thread's smallest pos(j) with V_VAL[j] == V_THR -> V_M0+0
     C4_V_MOV_B32         V_M0 + 0, R_VSRC(V_NIDX)
     C4_V_CMP_E64         OP_CMP_GE_F32, 30, R_VSRC(V_TMAX), R_VSRC(V_THR)
@@ -522,7 +522,7 @@ times (256 - 64) db 0
     C4_S_CMP_LT_U32      28, R_IMM(16)
     C4_S_CBRANCH_SCC0    .stage1_done
 
-    ; ONLY the single winning thread advances V_M0+0 to its next tie!
+    ; only the single winning thread advances V_M0+0 to its next tie
     C4_V_CMP_E64         C4_OP_CMP_EQ_U32, 30, R_VSRC(V_M0 + 0), R_VSRC(V_CI)
     C4_S_AND_SAVEEXEC_B64 36, 30
     C4_S_CBRANCH_EXECZ   .tie_adv_done
@@ -553,7 +553,7 @@ times (256 - 64) db 0
     C4_S_BRANCH          .tie_round
 
 ; ============================================================================
-; STAGE 2: Per-Row Monotonic Atomic -> 32nd WG Merges 32 Lists in Wave 0!
+; STAGE 2: Per-Row Monotonic Atomic -> 32nd WG Merges 32 Lists in Wave 0
 ; ============================================================================
 .stage1_done:
     C4_S_CMP_EQ_U32      29, R_IMM(0)
@@ -589,7 +589,7 @@ times (256 - 64) db 0
     C4_S_ADD_U32         6, 6, 26
     C4_S_ADDC_U32        7, 7, R_IMM(0)
 
-    ; Lanes 0..31 load their 16-element sorted list via 4 x dwordx4 (CPOL_SC1) -> LDS[0..4095]!
+    ; Lanes 0..31 load their 16-element sorted list via 4 x dwordx4 (CPOL_SC1) -> LDS[0..4095]
     C4_V_CMP_E64         C4_OP_CMP_LT_U32, 48, R_VSRC(0), R_IMM(32)
     C4_V_LSHLREV_B32     V_POS, R_IMM(6), 0         ; lane * 64 bytes
     C4_S_AND_SAVEEXEC_B64 36, 48
@@ -600,7 +600,7 @@ times (256 - 64) db 0
 %assign _k _k + 1
 %endrep
     C4_S_WAITCNT_VMCNT   0
-    ; Write list 1..15 to LDS (V at 0..2047, I at 2048..4095); keep head 0 in V_M0+0 / V_M1+0!
+    ; Write list 1..15 to LDS (V at 0..2047, I at 2048..4095); keep head 0 in V_M0+0 / V_M1+0
 %assign _k 0
 %rep 4
     C4_DS_WRITE_B128     V_POS, V_VAL + 4 * _k,      16 * _k
@@ -616,14 +616,14 @@ times (256 - 64) db 0
     C4_V_CNDMASK_B32_E64 V_M1 + 0, R_VSRC(V_M1 + 0), R_VSRC(V_VAL + 16), 48
     C4_V_MOV_B32         V_M0 + 1, R_IMM(0)         ; head_off = 0..60 (bytes)
 
-    ; 16-round half-wave merge using ultra-fast 5-op HALF32_MAX_F32 + LDS head!
+    ; 16-round half-wave merge using ultra-fast 5-op HALF32_MAX_F32 + LDS head
     C4_V_MOV_B32         V_OADR, R_IMM(0)
     C4_S_MOV_B32         28, R_IMM(0)
 .mround:
     C4_V_MOV_B32         V_CV, R_VSRC(V_M0 + 0)
     C4_HALF32_RED        C4_RED_MAX_F32, V_CV, V_T
     C4_V_CMP_E64         OP_CMP_EQ_F32, 30, R_VSRC(V_M0 + 0), R_VSRC(V_CV)
-    C4_S_AND_B64         30, 30, 48                 ; lanes 0..31 only!
+    C4_S_AND_B64         30, 30, 48                 ; lanes 0..31 only
     C4_S_SUB_U32         32, 30, R_IMM(1)
     C4_S_SUBB_U32        33, 31, R_IMM(0)
     C4_S_AND_B64         32, 30, 32
@@ -635,7 +635,7 @@ times (256 - 64) db 0
     C4_V_CMP_E64         C4_OP_CMP_EQ_U32, 30, R_VSRC(V_M1 + 0), R_VSRC(V_CI)
     C4_S_AND_B64         30, 30, 48
 .m_win:
-    ; Unique winning lane stores (val, idx) AND advances its LDS head!
+    ; Unique winning lane stores (val, idx) AND advances its LDS head
     C4_S_AND_SAVEEXEC_B64 36, 30
     C4_GLOBAL_STORE_DWORD V_OADR, V_M0 + 0, 4, 0, 0
     C4_GLOBAL_STORE_DWORD V_OADR, V_M1 + 0, 6, 0, 0

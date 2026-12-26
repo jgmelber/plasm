@@ -1,20 +1,20 @@
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_screen_2bit_b16_wmma.asm - RDNA4 (gfx1201)
-; Hardware INT8 WMMA 2-Bit Lloyd-Max LM Head Screen (B=16 tokens, SINGLE PASS!)
+; Hardware INT8 WMMA 2-Bit Lloyd-Max LM Head Screen (B=16 tokens, SINGLE PASS)
 ;
 ; Evaluates ALL 16 tokens in a SINGLE pass over W_2bit (135.1 MB) using
 ; hardware v_wmma_i32_16x16x16_iu8 (ALL 16 M-rows live: lanes 0..15 hold
-; tokens 0..7, lanes 16..31 hold tokens 8..15 -> ZERO extra accumulator VGPRs!):
+; tokens 0..7, lanes 16..31 hold tokens 8..15 -> zero extra accumulator VGPRs):
 ;   - Exact same 48B kernarg, exact same W_2bit layout (69,632 B/chunk),
-;     exact same launch (block_x = 128, grid_x = n_chunks * 128, lds = 2048)!
+;     exact same launch (block_x = 128, grid_x = n_chunks * 128, lds = 2048)
 ;   - Writes partials_val[16 * n_chunks] / partials_idx[16 * n_chunks]
 ;     (stride n_chunks * 4 bytes between tokens).
 ;   - Processes each 128-elem group as two 64-elem half-groups (codes_lo,
-;     codes_hi) so 16-token LDS stays <= 1,216 B (fits in 2,048 B!).
+;     codes_hi) so 16-token LDS stays <= 1,216 B (fits in 2,048 B).
 ;   - Half-group factored S_half[tok] = -1.5f * (s_x[tok,0] + s_x[tok,1])
-;     computed via 1 single DPP xor-1 add in Wave 2 and folded ONCE per half!
+;     computed via 1 single DPP xor-1 add in Wave 2 and folded ONCE per half
 ;   - Epilogue reduces ALL 16 tokens in parallel across lanes 0..15 (tok 0..7)
-;     and lanes 16..31 (tok 8..15) in the exact same 8 iterations + 1 barrier!
+;     and lanes 16..31 (tok 8..15) in the exact same 8 iterations + 1 barrier
 ;
 ; Kernarg (48B):
 ;   +0x00: u64 partials_val  (f32[16 * n_chunks], stride n_chunks*4)
@@ -43,7 +43,7 @@ RDNA4_KERNEL_DESC 256, 48, 2048, 48, 0, 0x80
 times (256 - 64) db 0
 
 ; ----------------------------------------------------------------------------
-; One 32-elem block (2 x K=16 WMMA) for one 16-row tile (ALL 16 tokens live!)
+; One 32-elem block (2 x K=16 WMMA) for one 16-row tile (ALL 16 tokens live)
 ;   %1 = hb (0 or 1 within current 64-elem half-group)
 ;   %2 = v_w_lo (16 elems 0..15), %3 = v_w_hi (16 elems 16..31)
 ;   %4 = v_scale (FP32), %5 = v_acc_base (8 or 16)
@@ -154,7 +154,7 @@ times (256 - 64) db 0
     R4_V_LSHLREV_B32_E32 1, R_IMM(2), 47
     R4_V_ADD_NC_U32_E32  2, R_IMM(2), 1
 
-    ; v3 = v_lds_ld_a = (lane & 15) * 16 + k_half * 8 (ALL 16 tokens live!)
+    ; v3 = v_lds_ld_a = (lane & 15) * 16 + k_half * 8 (ALL 16 tokens live)
     R4_V_LSHLREV_B32_E32 3, R_IMM(4), 46
     R4_V_LSHLREV_B32_E32 44, R_IMM(3), 47
     R4_V_ADD_NC_U32_E32  3, R_VSRC(3), 44
@@ -239,7 +239,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   44, 4, 10, 0               ; (d_x, s_x) (8B)
 .h0_xld_done:
 
-    ; Prefetch W scales + codes_lo (4 loads stay in flight during X store + barrier!)
+    ; Prefetch W scales + codes_lo (4 loads stay in flight during X store + barrier)
     R4_GLOBAL_LOAD_U16   24, 6, 8, 0                ; Tile 0 scale (f16)
     R4_GLOBAL_LOAD_U16   25, 6, 8, 32               ; Tile 1 scale (f16)
     R4_GLOBAL_LOAD_B128  28, 7, 8, 256              ; Tile 0 codes_lo
@@ -262,8 +262,8 @@ times (256 - 64) db 0
     R4_S_BARRIER
 
     R4_S_WAIT_LOADCNT    0
-    R4_V_CVT_F32_F16_E32 24, R_VSRC(24)             ; scale0 -> f32 (kept for Half-Group 1!)
-    R4_V_CVT_F32_F16_E32 25, R_VSRC(25)             ; scale1 -> f32 (kept for Half-Group 1!)
+    R4_V_CVT_F32_F16_E32 24, R_VSRC(24)             ; scale0 -> f32 (kept for Half-Group 1)
+    R4_V_CVT_F32_F16_E32 25, R_VSRC(25)             ; scale1 -> f32 (kept for Half-Group 1)
     FOLD_S_HALF_B16
 
     WMMA_2BIT_TILE_B16   0, 28, 29, 24, 8
@@ -276,7 +276,7 @@ times (256 - 64) db 0
     R4_S_ADD_CO_CI_U32   11, 11, R_IMM(0)
     R4_S_BARRIER
 
-    ; --- Half-Group 1 (elems 64..127, codes_hi; reuses v24, v25 FP32 scales!) ---
+    ; --- Half-Group 1 (elems 64..127, codes_hi; reuses v24, v25 FP32 scales) ---
     R4_S_CMP_LT_U32      15, R_IMM(2)
     R4_S_CBRANCH_SCC0    .h1_xld_w2
     R4_GLOBAL_LOAD_B128  44, 4, 10, 0               ; q_x (16B)
@@ -287,7 +287,7 @@ times (256 - 64) db 0
     R4_GLOBAL_LOAD_B64   44, 4, 10, 0               ; (d_x, s_x) (8B)
 .h1_xld_done:
 
-    ; Prefetch W codes_hi (2 loads stay in flight during X store + barrier!)
+    ; Prefetch W codes_hi (2 loads stay in flight during X store + barrier)
     R4_GLOBAL_LOAD_B128  28, 7, 8, 2304             ; Tile 0 codes_hi
     R4_GLOBAL_LOAD_B128  32, 7, 8, 2560             ; Tile 1 codes_hi
 
@@ -326,9 +326,9 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .g_loop
 
     ; ========================================================================
-    ; Epilogue: 1-Barrier Parallel 16-Token Argmax!
+    ; Epilogue: 1-Barrier Parallel 16-Token Argmax
     ;   Lanes 0..15 reduce tokens 0..7 -> lane 0;
-    ;   Lanes 16..31 reduce tokens 8..15 -> lane 16 (IN PARALLEL!).
+    ;   Lanes 16..31 reduce tokens 8..15 -> lane 16 (IN PARALLEL).
     ;   LDS layout (512B):
     ;     val[tok * 4 + wave] at tok*16 + wave*4 (0..255)
     ;     idx[tok * 4 + wave] at 256 + tok*16 + wave*4 (256..511)
@@ -363,7 +363,7 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  3, 22, 3
 
     ; Precompute 4 ds_bpermute lane-xor addresses (xor 8, 4, 2, 1) in v32..v35
-    ; Note: xor 8/4/2/1 keeps lanes 0..15 inside 0..15 and lanes 16..31 inside 16..31!
+    ; Note: xor 8/4/2/1 keeps lanes 0..15 inside 0..15 and lanes 16..31 inside 16..31
     R4_V_XOR_B32_E32     32, R_IMM(8), 1
     R4_V_LSHLREV_B32_E32 32, R_IMM(2), 32
     R4_V_XOR_B32_E32     33, R_IMM(4), 1
@@ -399,11 +399,11 @@ times (256 - 64) db 0
 %assign _t (_t + 1)
 %endrep
 
-    ; SINGLE barrier across all 4 waves for ALL 16 tokens!
+    ; SINGLE barrier across all 4 waves for ALL 16 tokens
     R4_S_WAIT_DSCNT      0
     R4_S_BARRIER
 
-    ; Lanes 0..15 (1 lane per token for ALL 16 tokens!) reduce the 4 wave winners & store!
+    ; Lanes 0..15 (1 lane per token for ALL 16 tokens) reduce the 4 wave winners & store
     R4_V_CMP_GT_U32_E32  R_IMM(16), 0
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_S_CBRANCH_EXECZ   .done
