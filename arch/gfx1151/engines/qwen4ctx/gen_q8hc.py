@@ -29,7 +29,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_pf import K, check_vopd
+from gen_pf import LICENSE_HEADER, K, check_vopd
 
 R8192 = 1  # k8192: rows per 256-thread workgroup (1: the translated grid)
 
@@ -175,7 +175,7 @@ def main():
         if bad:
             sys.exit("VOPD parity violations: %s" % bad[:3])
         with open(os.path.join(out, name + ".s"), "w") as f:
-            f.write(txt)
+            f.write(LICENSE_HEADER + txt)
         print("%-16s %4d lines  VGPRs %d  LDS %d  rows %s" % (name, len(k.lines), nv, lds, rows))
 
 

@@ -36,6 +36,8 @@ interlocked (translate/isa-map.tsv hz_data_dep); no VOPD is used.
 import os
 import sys
 
+LICENSE_HEADER = "// Copyright (C) 2026 Advanced Micro Devices, Inc.\n// SPDX-License-Identifier: MIT\n\n"
+
 NLOG2E = "0xbfb8aa3b"
 SEL0, SEL1 = 38, 39  # s38/s39: v_permlanex16 identity selects (lane l <- lane l ^ 16)
 
@@ -509,7 +511,7 @@ def main():
     for name, fn in GEN.items():
         txt = fn()
         with open(os.path.join(out, name + ".s"), "w") as f:
-            f.write(txt)
+            f.write(LICENSE_HEADER + txt)
         n = sum(1 for l in txt.split("\n") if l.startswith("    ") and not l.strip().startswith(("//", ".")))
         print("%-20s %5d instructions" % (name, n))
 

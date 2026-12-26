@@ -29,8 +29,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gen_dec import LICENSE_HEADER, add64, prologue_ids, quant_q8_1, sum256, va
 from gen_dec import K as DecK
-from gen_dec import add64, prologue_ids, quant_q8_1, sum256, va
 
 
 class K(DecK):
@@ -249,7 +249,7 @@ def main():
     for name, fn in GEN.items():
         txt = fn()
         with open(os.path.join(out, name + ".s"), "w") as f:
-            f.write(txt)
+            f.write(LICENSE_HEADER + txt)
         n = sum(1 for l in txt.split("\n") if l.startswith("    ") and not l.strip().startswith(("//", ".")))
         print("%-20s %5d instructions" % (name, n))
 

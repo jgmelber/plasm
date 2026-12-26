@@ -51,6 +51,8 @@ in a build)
 import os
 import sys
 
+LICENSE_HEADER = "// Copyright (C) 2026 Advanced Micro Devices, Inc.\n// SPDX-License-Identifier: MIT\n\n"
+
 NR, NWV = 2, 4  # rows per workgroup, waves per workgroup
 
 # ---- LDS map (bytes)
@@ -878,4 +880,4 @@ if __name__ == "__main__":
     if bad:
         sys.exit("VOPD parity rule violated:\n" + "\n".join(bad[:8]))
     with open(args[0], "w") as f:
-        f.write(text)
+        f.write(LICENSE_HEADER + text)

@@ -26,7 +26,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_pf import K, check_vopd
+from gen_pf import LICENSE_HEADER, K, check_vopd
 
 BLOCKS = {
     "q5k": {
@@ -480,7 +480,7 @@ def main():
         if bad:
             sys.exit("VOPD parity violations: %s" % bad[:3])
         with open(os.path.join(out, "dec_moe_dn_%s_b128.s" % t), "w") as f:
-            f.write(txt)
+            f.write(LICENSE_HEADER + txt)
         print("dec_moe_dn_%s_b128 %d lines" % (t, len(k.lines)))
 
 

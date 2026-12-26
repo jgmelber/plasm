@@ -24,6 +24,8 @@ Grid = 4 * (N / 128) workgroups of 128 threads; M <= 448, N % 1024 == 0, K % 128
 import sys
 from pathlib import Path
 
+LICENSE_HEADER = "; Copyright (C) 2026 Advanced Micro Devices, Inc.\n; SPDX-License-Identifier: MIT\n\n"
+
 NAME = sys.argv[1] if len(sys.argv) > 1 else "ergo_asm_kslice"
 BM, BN, BK = 112, 128, 32
 MI, NJ = BM // 16, BN // 16
@@ -315,10 +317,11 @@ e("    R4_S_ENDPGM")
 # code + 20 KB when krun's allocation (image + 4 KB, page rounded) ended there; pad like s_code_end does
 e("    times 4096 dd 0xBF800000   ; s_nop padding (the verifier rejects s_code_end)")
 OUT = Path(__file__).resolve().parent
-(OUT / f"{NAME}.asm").write_text("\n".join(out) + "\n")
+(OUT / f"{NAME}.asm").write_text(LICENSE_HEADER + "\n".join(out) + "\n")
 U = NAME.upper()
 (OUT / f"{NAME}.inc").write_text(
-    f"%define {U}_BLOCK_X 128\n%define {U}_LDS {LDS}\n%define {U}_KARG_SIZE 40\n%define {U}_VGPRS 1024\n"
+    LICENSE_HEADER
+    + f"%define {U}_BLOCK_X 128\n%define {U}_LDS {LDS}\n%define {U}_KARG_SIZE 40\n%define {U}_VGPRS 1024\n"
     f"%define {U}_KA_Y 0\n%define {U}_KA_X 8\n%define {U}_KA_W 16\n%define {U}_KA_M 24\n%define {U}_KA_N 28\n"
     f"%define {U}_KA_K 32\n"
 )

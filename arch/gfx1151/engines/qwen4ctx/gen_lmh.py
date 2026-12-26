@@ -63,6 +63,8 @@ k_lmh_pick: exact Q4_0 scores of the candidates. Kernarg (64 B):
 import sys
 from pathlib import Path
 
+LICENSE_HEADER = "// Copyright (C) 2026 Advanced Micro Devices, Inc.\n// SPDX-License-Identifier: MIT\n\n"
+
 CHUNK_BYTES = 4608
 XSTRIDE = 2560
 
@@ -546,7 +548,7 @@ def pick():
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
     for fname, lines in (("lmh_screen_b1.s", screen(1)), ("lmh_pick.s", pick())):
-        (out / fname).write_text("\n".join(lines) + "\n")
+        (out / fname).write_text(LICENSE_HEADER + "\n".join(lines) + "\n")
         print("wrote", out / fname)
 
 

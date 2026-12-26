@@ -23,7 +23,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_pf import K, add64, check_vopd
+from gen_pf import LICENSE_HEADER, K, add64, check_vopd
 
 LOG2E = "0x3fb8aa3b"
 NEG1 = "-1.0"
@@ -357,7 +357,7 @@ def main():
         if bad:
             sys.exit("%s: VOPD parity violations: %s" % (name, bad[:3]))
         with open(os.path.join(out, name + ".s"), "w") as f:
-            f.write(txt)
+            f.write(LICENSE_HEADER + txt)
         n = sum(1 for l in txt.split("\n") if l.startswith("    ") and not l.strip().startswith(("//", ".")))
         print("%-20s %5d instructions" % (name, n))
 
