@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Multi-WG Split-K epilogue for d3_opt.asm.
 ; Producer ABI: s2 tile, s3 global split, s27 local_split (when D3_KG>1),
 ; s4:5 output, s10 M (1..8), s11 N, s18 nbase, s60:61 sk_partials & s62:63 tile_done

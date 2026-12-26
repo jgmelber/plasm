@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/exl3_loader.asm - Pure Zero-Libc EXL3 Flat Binary + Engram Loader
 ;

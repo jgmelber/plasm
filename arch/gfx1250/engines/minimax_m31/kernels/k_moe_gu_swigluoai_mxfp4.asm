@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_moe_gu_swigluoai_mxfp4.asm
 ; gfx1250 GPU-Indirect EP4/EP8 Routed Experts Gate + Up + SwiGLU-OAI (OCP MXFP4)

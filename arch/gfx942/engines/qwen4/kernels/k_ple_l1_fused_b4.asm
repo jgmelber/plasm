@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ple_l1_fused_b4.asm - CDNA3 (gfx942) Zero-Atomic Single-
 ; Dispatch Fused Layer-1 PLE (B = 4, MTP_K = 3 FP8 verify):

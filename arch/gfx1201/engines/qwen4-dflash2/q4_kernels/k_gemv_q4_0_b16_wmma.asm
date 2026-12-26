@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q4_0_b16_wmma.asm
 ; Pure-NASM RDNA4 (gfx1201) Wave32 B=16 Q4_0 x Q8_1 Dense Matvec via WMMA

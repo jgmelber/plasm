@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_128_wmma_splitkv.asm
 ; Split-KV WMMA 16x16x32 BF16 FlashAttention for Batched DFlash2 GQA (d=128)

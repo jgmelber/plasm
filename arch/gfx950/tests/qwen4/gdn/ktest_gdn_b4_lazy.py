@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_gdn_b4_lazy.py - 10-step bit-exactness / accuracy verification (BF16OUT & F32OUT,
 both EP_SC0=1 and EP_SC0=0) vs exact FP64 & k_gdn_conv_delta_b4_f32 baseline, plus
 30-layer & cold-VRAM benchmark harness for k_gdn_conv_delta_b4_lazy.asm on MI355X (gfx950).

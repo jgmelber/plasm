@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/tests/smoke/k_smoke.asm - Hand-Assembled gfx1250-strict Smoke Kernel
 ;

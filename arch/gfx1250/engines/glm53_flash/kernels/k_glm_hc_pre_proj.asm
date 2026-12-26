@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_hc_pre_proj.asm - gfx1250-strict
 ;   Fused Unweighted RMSNorm(streams[16384]) + BF16 GEMV hc_proj[24]

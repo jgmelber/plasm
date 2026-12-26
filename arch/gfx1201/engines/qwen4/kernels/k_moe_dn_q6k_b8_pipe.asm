@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_dn_q6k_b8_pipe.asm - RDNA4 (gfx1201)
 ; 2x Double-Buffered Pipelined B=8 MoE Down Q6_K (48 VGPRs, 0 B LDS)

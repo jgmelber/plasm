@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_topk16_s2_r128.asm - RDNA4 (gfx1201) Exact Top-16
 ; Stage 2 Reduction for R=128 LM Head Partials (1-dispatch, 8x Load-Batched)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_index_score_wmma.asm - 8-Wave Zero-Serial-Loop BF16 WMMA Indexer Score
 ;

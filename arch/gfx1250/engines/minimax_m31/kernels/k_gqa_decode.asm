@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_gqa_decode.asm - gfx1250 GQA Online-Softmax (head_dim=128)
 ;

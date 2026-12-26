@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_lmhead_mtp_b1.asm - CDNA4 (gfx950) Single-Dispatch Fused
 ; Coalesced Q4_0 x Q8_1 B=1 Draft LM Head + Atomic-Last Argmax (K = 2048).

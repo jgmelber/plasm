@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lmhead_screen_rescore_argmax.asm
 ; Screened FP8 LM Head Top-16 + Exact BF16 Rescore + Softcap Argmax (split_k=1)

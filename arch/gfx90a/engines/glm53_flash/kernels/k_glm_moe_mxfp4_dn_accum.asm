@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_moe_mxfp4_dn_accum.asm - CDNA2 Quark MXFP4
 ;   GPU-Indirect Down-Proj + Weighted Accumulation

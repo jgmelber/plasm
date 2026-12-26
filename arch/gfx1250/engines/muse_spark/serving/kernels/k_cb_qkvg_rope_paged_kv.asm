@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_qkvg_rope_paged_kv.asm
 ; Single-Dispatch Ragged Continuous-Batching QKVG Split + Per-Head QK-Norm

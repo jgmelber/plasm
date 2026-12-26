@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash step planner (E3, Plasm, own source; freestanding C, no libc).
  *
  * Builds the per-rank launch list of one target decode/verify step at TP4 for

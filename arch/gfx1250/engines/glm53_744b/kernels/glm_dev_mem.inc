@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_744b/kernels/glm_dev_mem.inc
 ; GFX1250 Device-Scope (3-XCC coherent, scope:SCOPE_DEV = 0x00080000)

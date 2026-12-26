@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ffn_fp8_b1.asm - CDNA3 (gfx942) Single-Dispatch 256-WG
 ; Mega-Fused B = 1 FP8 MoE + Shared-Expert FFN for Native MTP-3 Drafts

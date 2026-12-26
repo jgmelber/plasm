@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_router_dedup_b16.asm - RDNA4 (gfx1201) Fused B=1..16
 ;   MoE Router (Softmax + Top-8) + Vectorized 32-Wide VGPR Deduplicator

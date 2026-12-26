@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_lmhead_argmax.asm - Ergo Raw FP32 Local Argmax (No Softcap)
 ;

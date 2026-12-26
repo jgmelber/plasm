@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/glm53_flash/glm53_main.asm
 ; Zero-libc Static ELF64 2x gfx1250 DPX EP2 Runner for GLM-5.3-Flash

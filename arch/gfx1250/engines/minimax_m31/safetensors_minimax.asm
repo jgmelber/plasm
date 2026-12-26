@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/minimax_m31/safetensors_minimax.asm
 ; Zero-libc x86-64 NASM Multi-Shard HuggingFace Safetensors Loader

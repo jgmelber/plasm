@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_gemm_fp8_m16_n64_ab_sk.asm
 ; Single-Pass Self-Reducing Atomic Split-K Small-M FP8 GEMM (gfx1250)

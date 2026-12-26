@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_oproj_lamport_ar_mega_b8.asm
 ; True Single-Kernel Dense BF16 GEMM (#5 o_proj) + 2-Level DPX+UALINK

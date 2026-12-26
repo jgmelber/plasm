@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_argmax_partials.asm
 ; Multi-Token Argmax Partials Reduction (1 Wave32 per token b = 0..B-1).

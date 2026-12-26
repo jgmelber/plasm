@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // R9700 (Navi 48 / gfx1201) FP4 (E2M1) -> FP8 (E4M3) WMMA vs SIMT Benchmark
 // + Coherent Pinned Host Memory Round-Trip Latency (R9700 <-> 9995WX)
 //

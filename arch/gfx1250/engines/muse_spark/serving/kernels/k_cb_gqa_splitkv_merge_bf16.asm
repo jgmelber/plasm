@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_gqa_splitkv_merge_bf16.asm
 ; Parallel-Burst FlashDecoding LSE Merge + Per-Head RMSNorm + Sigmoid Gate + RNE BF16

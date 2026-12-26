@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_idx_select_b8_v2.asm - CDNA4 (gfx950) Adaptive Multi-WG x
 ; 8-Wave True-B8 QSA Indexer Top-512 Block Selection

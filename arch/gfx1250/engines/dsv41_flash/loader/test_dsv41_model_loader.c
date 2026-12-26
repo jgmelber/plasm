@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/loader/test_dsv41_model_loader.c
  * CPU-Only Verification Suite for E0 TP4 Full Model Loader

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_gqa_decode.asm - CDNA4 Wave64 GQA Decode (head_dim=128)
 ;

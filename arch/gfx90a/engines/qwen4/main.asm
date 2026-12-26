@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/qwen4/main.asm - Zero-Libc Qwen4-35B-A3B CDNA2 (/dev/kfd) Engine
 ;

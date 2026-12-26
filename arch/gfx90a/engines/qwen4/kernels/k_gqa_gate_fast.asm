@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gqa_gate_fast.asm - CDNA2 (gfx90a)
 ; Split-K (flash-decoding) GQA decode + sigmoid output gate, MFMA f32 4x4x1.

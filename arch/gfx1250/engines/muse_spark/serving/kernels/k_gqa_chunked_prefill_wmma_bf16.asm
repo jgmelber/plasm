@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/kernels/k_gqa_chunked_prefill_wmma_bf16.asm
 ; Zero-Barrier FlashAttention-Style Causal Chunked Prefill Kernel (Paged KV)

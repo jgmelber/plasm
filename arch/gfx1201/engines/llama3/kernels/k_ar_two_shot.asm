@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; llama3/kernels/k_ar_two_shot.asm - gfx1201 PCIe reduce-scatter + all-gather
 ;

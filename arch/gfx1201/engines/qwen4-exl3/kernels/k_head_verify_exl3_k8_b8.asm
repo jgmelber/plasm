@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_verify_exl3_k8_b8.asm - RDNA4 (gfx1201) Parallel
 ; Exact EXL3 K=8 Candidate-Chunk Verifier for lm_head (K=2048, N=248320)

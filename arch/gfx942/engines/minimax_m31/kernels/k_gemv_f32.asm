@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_gemv_f32.asm - CDNA4 Wave64 F32 GEMV
 ; Native Wave64: 64 lanes x 2 F32s (DWORDX2) = 128 K-elems/iter

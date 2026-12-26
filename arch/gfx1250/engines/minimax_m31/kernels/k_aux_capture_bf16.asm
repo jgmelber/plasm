@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_aux_capture_bf16.asm - gfx1250 FP32->BF16 Aux Tap Capture
 ;

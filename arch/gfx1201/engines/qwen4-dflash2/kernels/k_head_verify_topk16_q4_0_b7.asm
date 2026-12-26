@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_head_verify_topk16_q4_0_b7.asm - RDNA4 (gfx1201)
 ; Exact Q4_0 Candidate Row Verifier + Exact Top-16 Extractor (B=7 draft slots)

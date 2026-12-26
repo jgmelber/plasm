@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Check the MI300X FNUZ draft head against sorted logits, split top-k and BF16.
 
 Build the comparison binaries in engines/qwen4 with:

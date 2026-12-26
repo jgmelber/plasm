@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """
 build_ep_remap.py — Profile-Guided EP8 Expert Load Balancing Table Generator (pure stdlib)
 Reads per-layer expert activation dumps from calibration runs

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_up_mix_b4.asm - RDNA4 (gfx1201) 100% Coalesced Fused
 ;   HC Up (8192x256 Q8_0) + Pre-Mix + Inline Wave32 Q8_1

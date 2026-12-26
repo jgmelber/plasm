@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_wmma_pf.asm
 ; Pure-NASM RDNA4 (gfx1201) 4-Wave Cooperative FP16-WMMA Flash-GQA Prefill SDPA

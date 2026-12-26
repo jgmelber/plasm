@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lmhead_reduce_softcap_argmax.asm
 ; Fused Split-K Reduce + Softcap (20.0) + Local Argmax (8 Wave32s/WG)

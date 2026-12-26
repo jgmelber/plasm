@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_qkv_rope_ring.asm
 ; Batched DFlash2 Per-Head RMSNorm (d=128) + NeoX RoPE + V Copy

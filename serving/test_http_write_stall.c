@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_http_write_stall.c
  * plasm_http_write_all must not spin forever on a client that stops reading: it waits in

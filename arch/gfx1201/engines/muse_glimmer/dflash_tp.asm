@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/dflash_tp.asm
 ; DFlash-2 drafter for the tensor-parallel engine. dflash_inject_taps and

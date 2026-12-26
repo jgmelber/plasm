@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_causal_gqa.asm - RDNA4 (gfx1201) Split-KV (S=8) Wave32
 ; Zero-Barrier Causal Sliding-Window GQA (16 Q heads, 2 KV heads, D=128, W=2048)

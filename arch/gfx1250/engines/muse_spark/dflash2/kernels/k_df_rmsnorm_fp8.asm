@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_rmsnorm_fp8.asm
 ; GFX1250 8-Wave/WG Fused RMSNorm (D=8192) -> Per-Row Dynamic FP8 E4M3 + scale_A

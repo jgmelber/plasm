@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_ag_postffn_tail_1hop_fast_b8.asm
 ; Optimized 1-Hop Direct 7-Peer Lamport 5-in-1 Post-Expert Tail (Prototype)

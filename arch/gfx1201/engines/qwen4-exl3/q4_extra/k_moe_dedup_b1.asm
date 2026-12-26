@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/q4_extra/k_moe_dedup_b1.asm - RDNA4 (gfx1201) B=1 MoE Dedup (1 Wave32)
 ;

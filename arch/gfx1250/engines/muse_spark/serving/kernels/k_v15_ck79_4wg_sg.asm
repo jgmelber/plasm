@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ck79_4wg_sg.asm — Original 4-WG/Token (4*M WGs) Fused 1-Hop TP4 Post-FFN Tail
 ;   with Static Precomputed FP32 Residual Gate Table (4 coalesced B128 loads

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/http_epoll.asm
 ; Serving RFC Phase 5: Zero-Libc x86-64 Raw Linux Syscall TCP + epoll Layer

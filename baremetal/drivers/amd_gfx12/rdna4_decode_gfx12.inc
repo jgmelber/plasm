@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; drivers/amd_gfx12/rdna4_decode_gfx12.inc - Tuned Bare-Metal RDNA4 Decode
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_ag_8gpu.asm
 ; 8-GPU XGMI P2P AllGather (F32, 128 threads/WG)

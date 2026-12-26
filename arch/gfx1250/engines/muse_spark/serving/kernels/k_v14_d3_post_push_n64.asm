@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; d3_post_push_n64.asm — A2 Arm 2 Producer: N64 (128B-aligned) D3_POST Direct-Push
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_hc_up_mix_b8.asm - RDNA4 (gfx1201) Fused Scale-SiLU
 ;   + HC Up (8192x256 Q8_0) + HC Pre-Mix + Parallel 8-Wave Inline Q8_1 (B=8)

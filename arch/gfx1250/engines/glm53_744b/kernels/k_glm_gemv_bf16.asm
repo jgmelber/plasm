@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_744b/kernels/k_glm_gemv_bf16.asm - gfx1250-strict High-BW 2-Row BF16 GEMV
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_gather.asm
 ; Gathers moe_pre rows (MXFP4 + E8M0 scales, OR BF16 for L0/L61) into

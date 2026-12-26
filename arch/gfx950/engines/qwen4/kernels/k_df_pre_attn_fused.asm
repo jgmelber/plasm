@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_pre_attn_fused.asm - CDNA4 (gfx950) Single-Dispatch Fused
 ; DFlash2 Pre-Attention: DYN (512x2048) + 0-Barrier CONV0 + QKV (2560x2048)

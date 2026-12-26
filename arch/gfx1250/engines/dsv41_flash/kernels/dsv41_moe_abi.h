@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* ============================================================================
  * arch/gfx1250/engines/dsv41_flash/kernels/dsv41_moe_abi.h
  * DeepSeek-V4.1-Flash TP4 Routed MoE W4A8 Small-M Kernel ABI (C99)

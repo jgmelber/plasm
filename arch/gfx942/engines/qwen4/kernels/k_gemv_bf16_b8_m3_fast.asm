@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16_b8_m3_fast.asm - CDNA3 (gfx942) BF16-X + 2-Way
 ; Inter-WG Split-K (SK2) 1024B-Contiguous-Row BF16 MFMA GEMV, B = 1..8.

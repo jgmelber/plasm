@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_gate_q8.asm
 ; Continuous-Batching Multi-Slot GQA SDPA (32 Q / 2 KV, HD=128, F16 KV)

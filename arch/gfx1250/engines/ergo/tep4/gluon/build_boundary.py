@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo combine and boundary kernels for gfx1250."""
 
 import sys

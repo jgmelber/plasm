@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_q5k_b128.asm - RDNA4 (gfx1201) R=1 b128 MoE Q5_K GU
 ; Pattern from k_moe_gu_q4k_b128.asm: 8 lanes/SB, 4 SBs/iter (2 iters for K=2048),

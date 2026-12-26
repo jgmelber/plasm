@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_attn_b4_all.py - FP32-oracle & baseline-exact accuracy + cold-VRAM timing on GPU 65 for:
   1. k_qk_gqa_dense_b4.asm (1-dispatch zero-barrier fused QK-norm+RoPE+KV+IDX+Dense GQA)
   2. k_idx_select_b4_v2.asm (adaptive 8-wave QSA indexer top-512 block selection)

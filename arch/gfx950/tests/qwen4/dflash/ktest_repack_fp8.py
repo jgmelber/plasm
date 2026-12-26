@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Verify correctness and full-248K boot timing of k_repack_bf16_to_fp8.asm."""
 
 import pickle

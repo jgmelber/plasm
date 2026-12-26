@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo dense BF16 GEMMs for gfx1250.
 
 python3 build_dense.py [filter...]          (production images, see CASES)

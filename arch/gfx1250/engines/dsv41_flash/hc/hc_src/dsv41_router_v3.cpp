@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 MoE unified 32-row-tile router kernel v3 (dsv41_router_v3, M = 1..2048):
 //   - Unified across M <= 96 (decode) and M > 96 (prefill, up to 2048):

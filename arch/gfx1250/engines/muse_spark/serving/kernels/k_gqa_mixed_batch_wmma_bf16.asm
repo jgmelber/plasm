@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/kernels/k_gqa_mixed_batch_wmma_bf16.asm
 ; Single-Dispatch Mixed-Batch Ragged Paged FlashAttention GQA (Prefill + Decode)

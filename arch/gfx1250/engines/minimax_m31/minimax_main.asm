@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/minimax_m31/minimax_main.asm
 ; Zero-libc Static ELF64 TP4/EP4 or TP8/EP8 Inference Engine for MiniMax M3.1 Flash

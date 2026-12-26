@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; Requires W1 and W3 in the tile layout from layout.py, incompatible with row-major weights.
 ; k_dsv41_moe_gu_w4a8_big.asm

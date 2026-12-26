@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo attention QKV projection for gfx1250 (Gluon): the dense BF16 GEMM of dense_gemm.py with the
 attention prologue math fused into its epilogue. One 128-column tile is one head of this rank's
 [16 q | 2 k | 2 v] x 128 output (TP4 shard of wqkv's 64 q, 8 k, 8 v heads, in that order).

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/muse_batch_consts.inc
 ; Shared ABI structs & capacity constants for True Continuous Batching

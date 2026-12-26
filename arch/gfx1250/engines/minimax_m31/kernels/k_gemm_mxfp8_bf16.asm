@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_gemm_mxfp8_bf16.asm - Large-Chunk (M=1..1024) OCP MXFP8 W8A16 GEMM
 ;

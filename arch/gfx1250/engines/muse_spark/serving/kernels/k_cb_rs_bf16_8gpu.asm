@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_rs_bf16_8gpu.asm
 ; Row-Strided 8-GPU XGMI P2P BF16 Reduce-Scatter (64 threads/WG = 512 BF16s)

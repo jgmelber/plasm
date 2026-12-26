@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_iq4xs.asm - RDNA4 (gfx1201) Deduplicated B=4 IQ4_XS
 ; Same 64-byte kernarg ABI as k_moe_gu_q4k.asm.

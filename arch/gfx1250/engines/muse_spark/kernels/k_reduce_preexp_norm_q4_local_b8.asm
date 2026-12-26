@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_preexp_norm_q4_local_b8.asm
 ; Pure-Local 8-WG Split-K Reduce + Pre-Expert Norm + MXFP4/BF16 Tail

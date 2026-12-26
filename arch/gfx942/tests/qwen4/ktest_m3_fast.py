@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_m3_fast.py - Accuracy & true cold-HBM (768 MiB pool, B8_HALVES 0x2A000000)
 benchmarks on gfx942 for:
   1. k_gemv_bf16_b8_m3_fast.asm (X_BF16=0/1, SK2=0/1, PAR_ATOM=0/1, plus M2/Q BF16-X bonus)

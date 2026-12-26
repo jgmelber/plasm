@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gqa_128_w8g.asm
 ; GFX1250 64-WG (1 head/WG x 32 splits/head, block_x=1024) Fused Split-KV GQA (d=128)

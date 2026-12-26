@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_ergo_tstamp.asm - GPU realtime timestamp for sampled per-kernel timing
 ;

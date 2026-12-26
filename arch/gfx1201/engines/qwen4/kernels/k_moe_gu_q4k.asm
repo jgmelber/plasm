@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_q4k.asm - RDNA4 (gfx1201) Deduplicated B=4 MoE Q4_K
 ; Reads W_gate[e,row] & W_up[e,row] ONCE for all tokens t in uniq_mask[u]

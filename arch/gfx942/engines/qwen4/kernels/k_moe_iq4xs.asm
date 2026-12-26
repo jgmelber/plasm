@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_iq4xs.asm - CDNA4 (gfx950) DP4A Batched 8-Expert IQ4_XS
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_moe_iq4xs.asm (wave32) to native wave64.

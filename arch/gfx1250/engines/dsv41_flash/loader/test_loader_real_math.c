@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/loader/test_loader_real_math.c
  * Independent Real-Checkpoint Numerical Weight-Packing & TP4-Sharding Verifier

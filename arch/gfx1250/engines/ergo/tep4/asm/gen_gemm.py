@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Hand-written gfx1250 BF16 decode GEMM, emitted as plasm assembly (first-principles design).
 
 C_part[ks, m, n] = sum_{k in slice ks} X[m, k] * W[n, k]      (fp32 partials; phase 1 epilogue)
@@ -38,6 +41,8 @@ Kernargs: +0 C (fp32 [split, M, N]), +8 X (bf16 [M, K]), +16 W (bf16 [N, K]), +2
 
 import sys
 from pathlib import Path
+
+LICENSE_HEADER = "; Copyright (C) 2026 Advanced Micro Devices, Inc.\n; SPDX-License-Identifier: MIT\n\n"
 
 MT_M = int(sys.argv[1]) if len(sys.argv) > 1 else 448
 NAME = sys.argv[2] if len(sys.argv) > 2 else f"ergo_asm_gemm_m{MT_M}"
@@ -583,7 +588,7 @@ e("    R4_S_ENDPGM")
 e("    times 4096 dd 0xBF800000   ; s_nop padding (the verifier rejects s_code_end)")
 src = "\n".join(out) + "\n"
 OUT = Path(__file__).resolve().parent
-(OUT / f"{NAME}.asm").write_text(src)
+(OUT / f"{NAME}.asm").write_text(LICENSE_HEADER + src)
 (OUT / f"{NAME}.inc").write_text(
     f"%define {NAME.upper()}_BLOCK_X 128\n%define {NAME.upper()}_LDS {LDS}\n%define {NAME.upper()}_KARG_SIZE {56 if COOP else 40}\n"
     f"%define {NAME.upper()}_VGPRS 1024\n%define {NAME.upper()}_KA_C 0\n%define {NAME.upper()}_KA_X 8\n"

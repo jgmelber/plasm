@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 #ifndef DSV41_INDEX_STEP_H
 #define DSV41_INDEX_STEP_H
 #include "dsv41_kargs.h"

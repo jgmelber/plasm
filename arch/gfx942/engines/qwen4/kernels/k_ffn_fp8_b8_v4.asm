@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ffn_fp8_b8_v4.asm - CDNA3 (gfx942) Ultra-Low-Latency 1-Dispatch
 ; 256-WG Mega-Fused True-B8 FP8 MoE + Shared-Expert FFN (B = 8, U <= 64).

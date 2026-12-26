@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/dsv41_flash/dsv41_consts.inc
 ; DeepSeek-V4.1-Flash Constants, Layer Masks, KV Geometry & Weight ABI

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_moe_fwht_q8_b8.asm - RDNA4 (gfx1201) 512-WG
 ;   Double-Buffered Pre-Transform FWHT128(x_f32 * exp_suh) -> INT8 + FP32 amax

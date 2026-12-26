@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // DSv4.1 medium-M (M = 33..96) 8-wave (2M x 4K) in-LDS split-K MXFP8 GEMM for gfx1250
 // (Plasm, own source).
 //

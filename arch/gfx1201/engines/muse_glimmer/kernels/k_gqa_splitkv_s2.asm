@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_splitkv_s2.asm
 ; Split-KV Flash-GQA Stage 2: Online-Softmax Merge + Sigmoid Gate + Q8_1

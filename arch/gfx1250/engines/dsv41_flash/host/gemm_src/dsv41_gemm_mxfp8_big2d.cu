@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // DSv4.1 prefill / large-M 2D wave-tiled MXFP8 GEMM v3 for gfx1250 (Plasm, own source).
 //
 //   y[g][m][n] = sum_k x[g][m][k] * w[g][n][k]    (f32 accumulate, f32/bf16 or fused epi out)

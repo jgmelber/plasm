@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; S4 Bucket 1 Unconditional (B1-1 through B1-9) — 100% IEEE-754 BIT-EXACT vs late.bin
 ; TP4 B8 multi-tile full attention, gfx1250. Same 112-byte arguments,
 ; split ranges and unnormalized FP32 O / (log2 max, sum) layout as CK96 (late.bin).

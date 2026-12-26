@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1100/runtime/kfd.asm - Plasm host runtime for RDNA3 dGPUs (gfx1100, gfx1101, gfx1102).
 ;

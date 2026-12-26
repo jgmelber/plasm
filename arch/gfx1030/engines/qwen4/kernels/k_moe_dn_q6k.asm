@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q6k.asm - RDNA4 (gfx1201) Deduplicated B=4 MoE Down Q6_K
 ; Same 64-byte kernarg ABI as k_moe_dn_q5k.asm (K=512 = 2 super-blocks).

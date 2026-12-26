@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Engine smoke (E3-X): layer-0 attention through the real planner, kernarg builders and step executor,
  * on one GPU playing the 4 TP ranks, against the golden fixture of kernels/smoke (cases/l0_attn.bin).
  *

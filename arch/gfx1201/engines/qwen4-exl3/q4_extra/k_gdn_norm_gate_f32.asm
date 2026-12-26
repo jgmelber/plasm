@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/q4_extra/k_gdn_norm_gate_f32.asm - RDNA4 (gfx1201) 256-WG F32 Epilogue
 ;

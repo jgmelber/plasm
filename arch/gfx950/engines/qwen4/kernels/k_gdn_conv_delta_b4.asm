@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gdn_conv_delta_b4.asm - CDNA4 (gfx950)
 ; Fused B=4 verify GDN: Conv1d(k=4)+SiLU (k_conv4_silu_b4) + gated delta rule

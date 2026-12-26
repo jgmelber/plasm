@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/efi/pci_acpi.inc - UEFI PCIe BAR Discovery & ACPI FADT/MCFG Parser
 ;

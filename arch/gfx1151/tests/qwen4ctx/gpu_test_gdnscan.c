@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_gdnscan.c - A/B GPU test of pf_gdn_scan (engines/qwen4ctx/gen_pf.py) on a
  * Halo. <old_scan.bin>: an earlier pf_gdn_scan blob (88-byte kernarg: k/q broadcast by DPP from LDS). <new_scan.bin>: the
  * pf_gdn_scan of this tree (96-byte kernarg: + the q/k scratch it reads with scalar loads). Both convolve the QKVZ rows

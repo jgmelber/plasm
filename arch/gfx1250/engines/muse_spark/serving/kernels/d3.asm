@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; D3 TP4 BF16 projection for 1..8 rows. One N16 tile per workgroup.
 ; D3_MODE: pre+router=0, QKVG=1, O=2, post=3. FP32 output only.
 ; D3_WIDE: 0=K64 TDM strips (144 B LDS stride), 1=K128 wide TDM strips (272 B LDS stride).

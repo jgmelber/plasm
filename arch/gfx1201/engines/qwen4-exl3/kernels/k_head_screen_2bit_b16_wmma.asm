@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_screen_2bit_b16_wmma.asm - RDNA4 (gfx1201)
 ; Hardware INT8 WMMA 2-Bit Lloyd-Max LM Head Screen (B=16 tokens, SINGLE PASS)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_bucket_m64.asm  [Agent C item 3: M_TILE=64 tiles for the prefill MoE path; derived from bucket_m32]
 ;   32-WG Parallel (1 WG per local expert e=0..31) 8-Wave32 MoE Token Bucketing

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_qk_rope_kv_bf16.asm - Muse Spark RoPE + QK Scale + BF16 KV Store
 ;

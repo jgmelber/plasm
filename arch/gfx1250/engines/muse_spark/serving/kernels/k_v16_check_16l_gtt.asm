@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_v16_check_16l_gtt.asm
 ; Ultra-Lean Single-Wave32 (1 WG, block_x=32, lds=0, 0 WMMA) HBM4 -> Coherent GTT

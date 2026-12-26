@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_gu_iq4xs_b8_sr_q8.asm - RDNA4 (gfx1201)
 ; TRUE Single-Read B=8 MoE Gate+Up+SwiGLU + Inline Q8_1 Quant (IQ4_XS)

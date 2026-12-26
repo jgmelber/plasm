@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; df_fp8_arena.asm  FP8 drafter arena: the 31 P4 FP8 drafter slabs in one 2 MiB-aligned BO (bit-exact)
 ; %included at the end of dflash2_runner.asm. Init code only: df_quant_all_weights calls df_arena_begin /

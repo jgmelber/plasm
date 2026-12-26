@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_allreduce_8gpu_res.asm - gfx1250 4/8-GPU AllReduce + Residual Add
 ;

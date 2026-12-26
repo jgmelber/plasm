@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_qk_norm_rope_128.asm
 ; GFX1250 Small-Grid Zero-LDS Zero-Barrier Per-Head RMSNorm (d=128) + NeoX RoPE

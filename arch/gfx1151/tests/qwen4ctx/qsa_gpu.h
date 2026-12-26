@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/qsa_gpu.h - shared helpers for the QSA kernel GPU tests (Halo only).
  * A test generates inputs with the seeded generator below, runs one kernel blob through the shim
  * (kfd.asm via kfd_c.asm), and writes inputs and outputs to a dump file that the float64 Python

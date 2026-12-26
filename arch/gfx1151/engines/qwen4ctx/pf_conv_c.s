@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_conv_c - Qwen4 GDN causal conv1d (k = 4) + SiLU over n tokens, with the conv-state carry.
 //
 // mode 0 (rows): thread (t, channel group cg of 4 channels) computes, per channel c (Plasm k_conv4_silu

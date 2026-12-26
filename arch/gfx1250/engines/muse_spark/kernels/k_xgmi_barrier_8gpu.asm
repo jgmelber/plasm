@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_xgmi_barrier_8gpu.asm - Device-Side 8-GPU XGMI Barrier
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16x.asm - CDNA4 (gfx950) BF16 dense GEMV for the FP8
 ; build (make FP8=1): y[t] = W (M x K, BF16 row-major [out][in]) . bf16(x[t]).

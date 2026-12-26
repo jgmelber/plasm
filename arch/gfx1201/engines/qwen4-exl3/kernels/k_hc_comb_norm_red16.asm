@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_hc_comb_norm_red16.asm - RDNA4 (gfx1201) Fused
 ;   16-Split FP32 Reduction + HC Combine + Next Grouped RMSNorm + Q8_1 Quant

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_attn_v3.py - Accuracy (10-iter multi-input stress) & cold-VRAM benchmark
 harness for k_df_attn_v3 and k_gqa_idx_b8_v3 on MI355X (gfx950)."""
 

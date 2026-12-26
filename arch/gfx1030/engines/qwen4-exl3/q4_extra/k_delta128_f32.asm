@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/q4_extra/k_delta128_f32.asm - RDNA4 (gfx1201) GDN 128x128 (F32 Out)
 ; Identical to k_delta128.asm except stores FP32 float[4096] to gdn_out (s[4:5])

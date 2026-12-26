@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_o_ffn_v3.asm - CDNA4 (gfx950) Zero-LDS MFMA_Q8_128
 ; Cross-Sublayer Fused O_PROJ (2048x2048) + NORM1 + DYN (512x2048) + CONV0 +

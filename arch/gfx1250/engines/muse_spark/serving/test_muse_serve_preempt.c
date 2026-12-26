@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * arch/gfx1250/engines/muse_spark/serving/test_muse_serve_preempt.c
  *

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_allreduce_4gpu.asm - Zero-RCCL 4-GPU F32 AllReduce
 ;

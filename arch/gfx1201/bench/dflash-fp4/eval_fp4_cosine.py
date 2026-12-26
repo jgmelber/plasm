@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Evaluate E2M1 FP4 (g=16, g=32, MXFP4 UE8M0) vs Q4_0 vs Q8_0 cosine similarity
 on actual RadixArk/Qwen4-35B-A3B-Dflash2 weights (model.safetensors).
 """

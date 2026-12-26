@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ck79_recv_1wg.asm — A2 Arm 2 Consumer: 1-WG/Token CK79 Receiver (zero L2 Barriers)
 ;

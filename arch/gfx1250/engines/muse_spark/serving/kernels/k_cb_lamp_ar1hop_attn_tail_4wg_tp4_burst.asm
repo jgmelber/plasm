@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ar1hop_attn_tail_4wg_tp4.asm
 ; 4-WG/Token (4*M WGs) Fused 1-Hop 4-GPU TP4 Attention Tail:

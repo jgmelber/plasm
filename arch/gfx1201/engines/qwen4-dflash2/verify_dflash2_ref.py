@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """
 Reference DFlash2 forward pass (BF16 vs packed Q4_0 / Q8_0) for RadixArk/Qwen4-35B-A3B-Dflash2.
 Verifies:

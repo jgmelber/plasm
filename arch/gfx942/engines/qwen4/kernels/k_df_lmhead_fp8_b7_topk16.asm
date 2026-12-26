@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_lmhead_fp8_b7_topk16.asm - CDNA3 (gfx942)
 ; Ultra-Fast 248K FP8 E4M3FNUZ DFlash2 Draft-Only LM Head (M=248320, K=2048, B=7)

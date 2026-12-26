@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_misc_mtp_pack - MTP eh_proj input rows: eh[t*4 + c] = [e_q8(t) (2560 B) | h_q8(t, c) (2560 B)].
 //
 // Kernarg (24 B): { u64 eh (5120 B per (t, c) row), u64 e_q8 (2560 B per token),

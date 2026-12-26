@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_gu_q4k_b8_sr.asm - RDNA4 (gfx1201)
 ; TRUE Single-Read B=8 MoE Gate+Up+SwiGLU Q4_K (48 VGPRs, 0 B LDS)

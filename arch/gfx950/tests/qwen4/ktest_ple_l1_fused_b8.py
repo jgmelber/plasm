@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_ple_l1_fused_b8.py - Verify & cold-VRAM benchmark k_ple_l1_fused_b8 vs 3-dispatch v15 Layer-1 PLE on MI355X."""
 
 import sys

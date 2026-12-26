@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gemm_fp8_wmma_n128_tdm_sig.asm
 ; GFX1250 Native Hardware FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) + 3-Stage

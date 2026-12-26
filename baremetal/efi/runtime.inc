@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/efi/runtime.inc - UEFI ABI Thunk, Post-EBS GDT/IDT/Paging/PAT/AVX
 ;

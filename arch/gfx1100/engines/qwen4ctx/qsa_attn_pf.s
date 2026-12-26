@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/qsa_attn_pf.s - Non-split-K KV-head-major QSA prefill attention (gfx1151/gfx1201, wave32).
 // Contract: arch/gfx1201/engines/qwen4/qwen4_ctx.inc (KA_APF_*, ACT_QSA_SEL[512], PFA_ATTN_OUT).
 //

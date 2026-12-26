@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; [T pf a+c] post-FFN tail, _pf + a+c build. Generated from k_cb_lamp_ag_postffn_tail_bf16_pf.asm by tailvar_pf/gen_pf.py (Agent T) and built with -DGATE_TAB -DFAST_POLL.
 ;   a = per-layer gate tables (g60/g61 f32[8192], built once per layer by k_cb_lamp_gate_tables_bf16) replace the per-element res-gate sigmoid/rsq chain;
 ;       the tables are loaded in 4-element groups (2 groups prefetched before the poll into v96..111, the rest two groups ahead into v96..111 / v8..15), pointers at

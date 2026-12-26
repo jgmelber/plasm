@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; pf_host.inc - run-ahead weight prefetch (kernels/pf_runahead.inc) and optional prefill dump.
 ; In the B = 4 verify pass, the host kernels listed below get extra WGs that stream

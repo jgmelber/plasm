@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_wmma_splitkv_bf16.asm
 ; Pass 1 of 2-Pass 96-192 WG Exact 2-Term BF16 WMMA Split-KV GQA

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_dn_mxfp4_persist_tk512.asm
 ; Fixed-K=4096 TP4 M16 Persistent Grouped MoE MXFP4 Down-Projection Kernel:

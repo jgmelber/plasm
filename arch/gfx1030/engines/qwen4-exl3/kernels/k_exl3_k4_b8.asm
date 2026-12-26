@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_k4_b8.asm - RDNA4 (gfx1201) EXL3 K=4 (4-bit)
 ; Dense Trellis Matvec (B = 1..8 via n_tok, native [K/16, N/16, 64] u16 layout,

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_dspark_attn_4096.asm - DSpark Non-Causal 4096-Window GQA Attention
 ;

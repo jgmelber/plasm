@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_iq4xs.asm - RDNA4 (gfx1201) DP4A Batched 8-Expert IQ4_XS
 ; Uses hardware V_DOT4_I32_I8 (IQ4_XS x Q8_1) with 2 passes/super-block

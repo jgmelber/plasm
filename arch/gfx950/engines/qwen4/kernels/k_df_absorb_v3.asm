@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_absorb_v3.asm - CDNA4 (gfx950) Zero-LDS MFMA_Q8_128
 ; Fused ON-THE-FLY TAPS_F32->LDS_Q8_1 + FC_PROJ (2048x10240) + NORM +

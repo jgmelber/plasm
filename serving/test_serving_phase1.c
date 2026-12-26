@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_serving_phase1.c
  * Exhaustive Unit & 100,000-Op Soak Test Suite for plasm-serve Phase 1:

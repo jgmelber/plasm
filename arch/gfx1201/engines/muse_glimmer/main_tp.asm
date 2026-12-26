@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/main_tp.asm
 ; Tensor-parallel Muse-Glimmer-1.5-30B engine: one process drives MG_TP GPUs

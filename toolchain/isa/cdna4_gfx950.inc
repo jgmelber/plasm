@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; toolchain/isa/cdna4_gfx950.inc - Pure NASM AMD CDNA4 (gfx950, MI350X/MI355X) ISA
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gqa_idx_b8_v3.asm - CDNA4 (gfx950) True-B8 Ultra-Fast GQA
 ; Rev 3: "256-WG 1-Burst Q+K+V_lo+V_hi Overlapped MFMA-HiLo"

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Generate attn_verify.py (git-ignored): aiter's gfx1250 unified_attention_3d with a work list.
 
 Patch: an optional WORK_LIST (int32 [n]) replaces the 3-D grid, and an optional L2_PF_DIST (off by default).

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16_b8_v2.asm - CDNA4 (gfx950) Register-Resident-X
 ; High-BW BF16 GEMV + Fused Dual-Matrix (qkvz+ssm_ba) + LM Head (B = 1..8).

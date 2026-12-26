@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_dn_q5k_b8.asm - RDNA4 (gfx1201) B=8 MoE Down Q5_K
 ; Zero-K-loop b128 (16 lanes/SB x 2 SBs = ALL K=512 in parallel), 48 VGPRs (<= 48 cliff).

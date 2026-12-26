@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_split_rtr_preexp_bf16.asm
 ; Split fused router_preexp_proj[M, 768] (F32) ->

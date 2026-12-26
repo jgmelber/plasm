@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/kernels/k_gemv_mxfp8.asm - CDNA2 Wave64 OCP MXFP8 GEMV
 ;

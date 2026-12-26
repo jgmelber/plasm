@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_dn_n256_tdm_v2.asm
 ; Parameterized High-BW Grouped MoE MXFP4 down_proj WMMA Kernel (GFX1250)

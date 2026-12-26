@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_dn_n256_tdm_pipe.asm
 ; Pipelined (Zero-S_BARRIER, Per-Slot Poll) GFX1250 TDM Async DMA Wide-Tile

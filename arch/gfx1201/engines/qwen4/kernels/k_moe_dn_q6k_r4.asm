@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q6k_r4.asm - RDNA4 (gfx1201) R=4 MoE Down Q6_K (B=4)
 ; High-throughput B=4 kernel (K=512 = 2 super-blocks):

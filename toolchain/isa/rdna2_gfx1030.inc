@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; toolchain/isa/rdna2_gfx1030.inc - Pure NASM AMD RDNA2 (gfx1030 / GFX10.3) ISA
 ;

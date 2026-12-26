@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_highbw_pipe.asm
 ; Pipelined (Zero-S_BARRIER, Per-Slot Atomic Signal) High-BW 8-WG/CU

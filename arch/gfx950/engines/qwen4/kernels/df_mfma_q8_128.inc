@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/df_mfma_q8_128.inc - Shared Zero-LDS MFMA_Q8_128 Macros +
 ; 2-Load Coalesced Standard-Q8_1 LDS + Packed FP32 + XCD-Balanced Stage 1

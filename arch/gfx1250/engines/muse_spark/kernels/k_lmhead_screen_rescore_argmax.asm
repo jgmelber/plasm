@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lmhead_screen_rescore_argmax.asm
 ; Screened FP8 LM Head Top-16 + Exact BF16 Rescore + Softcap Argmax

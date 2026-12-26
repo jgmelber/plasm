@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/ergo_main.asm
 ; Zero-libc 4x gfx1250 SPX TP4/EP4 Zero-Host-Sync Runner for Amazon Ergo (1.1T MXFP4)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; P7S DECODE KERNEL v2: k_cb_gqa_extend_fp8.asm (Agent T's P7X with VT + DPPB + PK, 7e2ce34) built
 ; with T=1 and without K64 — one 8-token tile per WG, 4 waves (2 q heads x 8 tokens each) share every 32-key K/V chunk
 ; (+ scales) through a double-buffered LDS tile. Agent T's VT (V^T built once per WG by the loader -> 2x ds_load_b128 per

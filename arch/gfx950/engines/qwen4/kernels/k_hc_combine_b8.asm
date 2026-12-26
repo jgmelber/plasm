@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_combine_b8.asm - CDNA4 (gfx950) True-B8 vectorized HC Combine
 ; One B=8 dispatch for the two B=4 k_hc_combine calls at Layer 0 post-FFN:

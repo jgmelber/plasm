@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_attn_v3.asm - CDNA4 (gfx950) Ultra-Fast Hybrid DFlash2 Attn
 ; Rev 4:

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_qk_norm_rope.asm - RDNA4 (gfx1201) Q/gate Split + QK RMSNorm + Partial RoPE + KV Store
 ;

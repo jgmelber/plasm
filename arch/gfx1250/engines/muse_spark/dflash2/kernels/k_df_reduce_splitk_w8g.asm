@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_reduce_splitk_w8g.asm
 ; GFX1250 Small-Grid (8 WGs) Split-K F32 Reduction

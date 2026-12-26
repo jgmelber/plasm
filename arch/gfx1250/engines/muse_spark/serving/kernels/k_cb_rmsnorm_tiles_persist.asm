@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_rmsnorm_tiles_persist.asm
 ; Active-Only Persistent (384 WGs) 1-Pass In-Register ZC_INSCALED RMSNorm

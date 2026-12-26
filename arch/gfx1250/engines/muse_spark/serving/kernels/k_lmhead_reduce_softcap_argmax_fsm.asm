@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/serving/kernels/k_lmhead_reduce_softcap_argmax_fsm.asm
 ; Serving RFC Phase 4: Fused Split-K Reduce + In-Kernel FSM Bitmasking +

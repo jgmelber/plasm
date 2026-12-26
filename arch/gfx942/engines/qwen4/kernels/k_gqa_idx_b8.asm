@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gqa_idx_b8.asm - CDNA4 (gfx950) True-B8 1-Wave Split-K GQA
 ; Decode + Sigmoid Output Gate + LONG (<= 8192) + QSA Sparse Block Gather.

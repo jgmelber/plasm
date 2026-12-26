@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_splitkv_bf16_b8.asm
 ; 8-Token Unrolled + Batch-4 Online Softmax 8Q-Packed BF16 Split-KV GQA

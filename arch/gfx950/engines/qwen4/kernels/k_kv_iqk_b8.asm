@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_kv_iqk_b8.asm - CDNA4 (gfx950) True-B8 Fused K + V + IQK
 ; Register-Resident-X BF16 GEMV for Full-Attention layers (B = 1..8, B8_HALVES).

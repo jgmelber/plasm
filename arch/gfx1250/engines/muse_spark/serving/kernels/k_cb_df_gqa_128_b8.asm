@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_128_b8.asm
 ; 8-Token-Per-Wave32 Double-Buffered Batched DFlash2 Non-Causal Block GQA (d=128)

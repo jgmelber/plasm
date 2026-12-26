@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_split_rtr_router_push_ag_bf16.asm
 ; MEGA-FUSED B5+B6:

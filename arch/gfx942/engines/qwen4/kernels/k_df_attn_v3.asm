@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_attn_v3.asm - CDNA3 (gfx942) hybrid DFlash2 attention
 ;   - Short ring (Lr <= 640): 128 active WGs, one-pass online SCORE4.

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_moe_gu_e1.asm
 ; Priority 1 (E1) Ablation Arms for Active v12 MoE GU Kernel

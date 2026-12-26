@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_ar_attn_tail_b8.asm
 ; Stage-8 4-in-1 Super-Fused Attention Tail:

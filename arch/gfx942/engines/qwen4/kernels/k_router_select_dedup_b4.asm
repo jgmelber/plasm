@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_router_select_dedup_b4.asm - CDNA3 (gfx942) fused verify-batch
 ; MoE router: softmax + top-8 + norm for B tokens + expert dedup, ONE dispatch.

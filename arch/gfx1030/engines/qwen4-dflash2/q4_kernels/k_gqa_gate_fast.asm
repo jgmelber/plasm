@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gqa_gate_fast.asm - RDNA4 (gfx1201)
 ; VGPR-Resident b128 GQA Decode + Sigmoid Output Gate (36 VGPRs, 0 B LDS)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/kernels/k_gqa_paged_wmma_bf16.asm
 ; 1-Pass Fused 8Q-per-WG Exact 2-Term BF16 WMMA Paged FlashAttention GQA

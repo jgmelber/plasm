@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_q8_b8_fast.asm - RDNA4 (gfx1201) 2-Wave b128 B=8 Q8_0
 ; block_x = 64 (2 Wave32s): 64 lanes x 1 Q8_0 block (32 elems) = 2048 elems/iter

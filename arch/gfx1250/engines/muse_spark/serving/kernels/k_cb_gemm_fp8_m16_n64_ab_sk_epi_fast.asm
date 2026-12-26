@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ck77_epi_fast.asm (Arm 1 — 100% BIT-EXACT vs gem9_fast.bin b7263232d3)
 ; Single-Pass Self-Reducing Atomic Split-K Small-M FP8 GEMM (gfx1250)

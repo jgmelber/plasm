@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_router_bucket_fused_tp4.asm
 ; Single-WG (8 Wave32s, 4096 B LDS, 32 VGPRs) Fused Top-8 MoE Router + EP4 Remap

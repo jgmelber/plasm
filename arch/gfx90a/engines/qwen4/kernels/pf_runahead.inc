@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; pf_runahead.inc - in-kernel run-ahead weight prefetch (gfx90a).
 ; The host adds extra WGs (tgid >= n_real) to a kernel. They skip

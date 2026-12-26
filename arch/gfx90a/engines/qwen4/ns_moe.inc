@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ns_moe.inc - N_SEQ grouped MoE (-DNS_GMOE, with -DNS_MOE4; notes/multiseq.md
 ; 10.3). Per layer, once for all rows (ns_mode 1):

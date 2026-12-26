@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_lamport_ag_norm_q4_32wg_b8.asm
 ; 32-WG (4 WGs/token) 1-Hop Direct 7-Peer Lamport 4-in-1 Pre-Expert Tail (#9):

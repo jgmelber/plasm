@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_swiglu_n128_tdm_q4.asm
 ; GFX1250 TDM Async DMA Wide-Tile (N_TILE=128, K_TILE=256) Grouped MoE

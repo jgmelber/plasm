@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_lamport_ar_8gpu_res.asm
 ; Zero-Barrier TP4/TP8 Lamport Push-Memory AllReduce (F32 Wire) + Residual Add

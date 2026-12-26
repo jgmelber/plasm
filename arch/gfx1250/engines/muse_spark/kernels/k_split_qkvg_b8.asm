@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_split_qkvg_b8.asm - Fused Q|K|V|AttnGate F32 Demuxer
 ;

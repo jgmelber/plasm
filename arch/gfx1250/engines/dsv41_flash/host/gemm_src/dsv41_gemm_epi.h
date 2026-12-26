@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 MXFP8 GEMM fused epilogues (Plasm, own source). Shared by the GPU
 // kernel (dsv41_gemm_mxfp8.cu) and the CPU test build (-DGEMM_EPI_CPU).

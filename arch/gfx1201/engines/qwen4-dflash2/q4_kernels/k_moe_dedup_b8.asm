@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_dedup_b8.asm - RDNA4 (gfx1201) Vectorized B=8 MoE Deduplicator
 ;

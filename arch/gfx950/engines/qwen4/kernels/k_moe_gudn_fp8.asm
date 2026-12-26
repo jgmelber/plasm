@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gudn_fp8.asm - CDNA4 (gfx950) single-dispatch fused
 ; FP8 MoE Gate+Up+SwiGLU + Down+WeightedSum for B = 4 verify (v2).

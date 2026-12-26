@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """
 pack_exl3.py - Offline Packer for Qwen4-35B-A3B-EXL3-4.36bpw-v3 -> qwen4_exl3_v3.bin
 

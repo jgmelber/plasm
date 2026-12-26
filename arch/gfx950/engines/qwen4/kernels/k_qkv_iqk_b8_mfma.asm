@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_qkv_iqk_b8_mfma.asm - CDNA4 (gfx950) XCD-Balanced 4-Chunk
 ; Overlapped 128-bit dwordx4 BF16 MFMA True-B8 Fused Q + K + V + IQK GEMV

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_splitkv_merge_bf16_w8g.asm
 ; Small-Grid (8 WGs at B=8 TP8, 16 WGs at B=16 TP8) FlashDecoding Split-KV

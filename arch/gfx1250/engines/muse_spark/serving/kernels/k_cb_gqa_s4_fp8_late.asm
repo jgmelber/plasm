@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; TP4 B8 multi-tile full attention, gfx1250. Same 112-byte arguments,
 ; split ranges and unnormalized FP32 O / (log2 max, sum) layout as CK64.
 ; Grid n_tiles * 4 * n_splits groups of 256. Each pair of waves visits 1/4 of

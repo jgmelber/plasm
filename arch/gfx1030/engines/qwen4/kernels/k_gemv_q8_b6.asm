@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q8_b6.asm - RDNA4 (gfx1201) B128 4/5/6-Token DP4A Q8_0xQ8_1
 ; Reads Q8_0 weights ONCE for all n_tok (4..6) tokens 3+3 overlapped x-loads

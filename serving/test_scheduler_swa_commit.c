@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_scheduler_swa_commit.c
  * Regression test for prefill RadixTree commit before SWA window eviction.

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/qwen4/qwen4_consts.inc - Qwen4-35B-A3B Engine Constants & ABI
 ; ============================================================================

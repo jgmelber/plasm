@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_highbw.asm
 ; High-BW 8-WG/CU (38 KiB LDS, 2-Stage TDM) Grouped MoE MXFP4 Gate+Up+SwiGLU

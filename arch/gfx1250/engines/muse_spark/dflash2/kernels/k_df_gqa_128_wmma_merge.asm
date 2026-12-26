@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gqa_128_wmma_merge.asm
 ;   Ultra-Fast Parallel FlashDecoding LSE Merge for c=1 DFlash2 WMMA Split-KV GQA

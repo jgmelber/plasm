@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/qsa_score.s - QSA indexer scoring of pooled blocks for 1..8 query rows (gfx1151).
 //
 // llama.cpp v1.1.1 (1579b025) ggml_lightning_indexer as qwen4exp's build_qsa_sel calls it, for rows

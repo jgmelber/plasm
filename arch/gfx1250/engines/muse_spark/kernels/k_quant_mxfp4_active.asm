@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_quant_mxfp4_active.asm - Active-Only Dynamic FP32 -> OCP MXFP4
 ;

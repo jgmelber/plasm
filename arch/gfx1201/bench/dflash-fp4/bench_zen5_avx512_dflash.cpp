@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // 96-core Zen 5 (Threadripper PRO 9995WX) L3-Resident AVX-512 DFlash2 Benchmark
 // Benchmarks FP4 (E2M1 -> BF16 via vpermw + vdpbf16ps) AND Q8_0 (INT8 via vpdpbusd)
 // on the exact RadixArk/Qwen4-35B-A3B-Dflash2 5-layer linear projection stack:

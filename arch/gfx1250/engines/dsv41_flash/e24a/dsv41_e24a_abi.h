@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/e24a/dsv41_e24a_abi.h
  * DeepSeek-V4.1-Flash E2-4a Kernel Argument ABI & Host Helpers

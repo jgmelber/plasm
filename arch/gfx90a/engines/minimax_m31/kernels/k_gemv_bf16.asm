@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/kernels/k_gemv_bf16.asm - CDNA2 Wave64 BF16 GEMV
 ; Native Wave64: 64 lanes x 2 BF16s (DWORD) = 128 K-elems/iter

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_sample_bv_v2.asm - CDNA3 (gfx942) 4-Wave/WG Fast GPU Sampling
 ; + Exact Lossless Block Verification (Sun et al., ICLR 2025, Algorithm 2).

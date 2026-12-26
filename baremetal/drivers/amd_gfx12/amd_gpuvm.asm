@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_gpuvm.asm - AMD GFX12 (RDNA4) 4-Level GPUVM & GART
 ;

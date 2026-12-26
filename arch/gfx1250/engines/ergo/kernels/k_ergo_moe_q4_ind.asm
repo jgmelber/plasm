@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_moe_q4_ind.asm - Fast 32-WG GPU-Indirect Dynamic MXFP4 Quant
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_quant_act_bf16_to_fp8.asm
 ; GFX1250 Fast 8-Wave/WG Per-Row Dynamic BF16 -> OCP FP8 E4M3 Activation Quantizer

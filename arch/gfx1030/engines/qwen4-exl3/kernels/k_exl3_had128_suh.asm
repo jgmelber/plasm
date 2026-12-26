@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_had128_suh.asm - RDNA4 (gfx1201) EXL3 Input
 ; Pre-Rotation: x_h[t, k] = fp16(H_128(x[t] * suh)[k]) with 1/sqrt(128) scale

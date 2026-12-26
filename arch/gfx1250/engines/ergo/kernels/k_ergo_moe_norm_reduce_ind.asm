@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_moe_norm_reduce_ind.asm
 ;   GPU-Indirect Per-Expert RMSNorm + Weighted Reduce Across All 8 Router Slots

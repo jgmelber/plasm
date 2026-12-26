@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_verify_rows_q4_0_b8.asm - RDNA4 (gfx1201) Exact Q4_0
 ; Candidate Row Verifier (1 WG per token, evaluates K arbitrary candidate rows)

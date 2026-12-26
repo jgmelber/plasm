@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_gemv_bf16_3way.asm - gfx1250-strict
 ;   Fused 2-Way / 3-Way High-BW 4-Row/Wave B128 BF16 GEMV

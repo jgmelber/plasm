@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_moe_mxfp4_dn_accum.asm - gfx1250-strict
 ;   High-BW B128 Quark MXFP4 Down-Proj + Weighted Accumulation

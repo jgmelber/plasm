@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0_b4_fast.asm - CDNA4 (gfx950) B=4 Q4_0 x Q8_1 GEMV,
 ; K = 2048 or 4096 (perf pass: 4 virtual rows per wave64, reduce-scatter).

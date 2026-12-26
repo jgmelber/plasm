@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/efi/smp.inc - Clean-Room Bare-Metal x86-64 SMP Bring-Up & Barrier
 ;

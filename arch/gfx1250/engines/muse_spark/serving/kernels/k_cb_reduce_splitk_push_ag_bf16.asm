@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_reduce_splitk_push_ag_bf16.asm
 ; Fused Split-K Reduction (F32 partials[split_k, M, 1024]) -> Local BF16

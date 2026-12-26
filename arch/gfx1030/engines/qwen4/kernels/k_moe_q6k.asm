@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_q6k.asm - RDNA4 (gfx1201) DP4A Batched 8-Expert Q6_K GEMV
 ; Uses hardware V_DOT4_I32_I8 (Q6_K x Q8_1) with branchless SWAR 6-bit->i8x4

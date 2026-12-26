@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_dn_n64_tdm3.asm
 ; GFX1250 TDM Async DMA 4-Wave N_TILE=64 3-Stage Ring Grouped MoE

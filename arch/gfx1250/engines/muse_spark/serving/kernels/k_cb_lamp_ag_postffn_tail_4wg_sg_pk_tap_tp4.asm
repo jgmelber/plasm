@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_lamp_ag_postffn_tail_4wg_sg_pk_tap_tp4.asm
 ;

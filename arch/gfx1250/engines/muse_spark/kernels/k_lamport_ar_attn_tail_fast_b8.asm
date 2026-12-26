@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_ar_attn_tail_fast_b8.asm
 ; Optimized 2-Level DPX+XGMI Super-Fused Attention Tail (Prototype)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_fused_1k_bf16.asm
 ; 1-Pass Fused 16-WG (8Q-per-WG) Exact 2-Term BF16 WMMA FlashAttention GQA

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Parallel decode (continuous batching) parity & scaling test for muse_glimmer_kfd_cb.
 
 Tests:

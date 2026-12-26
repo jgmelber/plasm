@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1250 TP4 full attention, 64-row prefill kernel.
 ; One 512-thread group owns 64 consecutive query rows and one KV head.
 ; Contract: one request per workgroup, prefix divisible by 64, 2/4/8/16 splits, FP8 KV,

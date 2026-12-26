@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16_b8_mfma.asm - CDNA3 (gfx942) 1024B-Contiguous-Row
 ; Zero-Barrier-X BF16 MFMA GEMV + Zero-Tail 2/4-Row Fused M2, B = 1..8.

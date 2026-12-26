@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_gemv_bf16.asm - Zero-LDS High-Occupancy BF16 2-Row GEMV
 ;

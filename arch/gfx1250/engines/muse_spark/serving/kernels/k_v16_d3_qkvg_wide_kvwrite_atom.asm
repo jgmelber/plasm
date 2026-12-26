@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_v16_d3_qkvg_wide_kvwrite_atom.asm
 ; Small Fusion Pair #3: D3 QKVG wide (TP4, M=1..8, N=4608, K=8192, SK=8)

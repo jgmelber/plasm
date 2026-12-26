@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_bf16_n64.asm
 ; 4-Wave N_TILE=64 Barrier-Free Grouped MoE BF16 WMMA Kernel (L0 & L61)
