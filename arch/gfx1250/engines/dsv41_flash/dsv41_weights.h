@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* ============================================================================
  * arch/gfx1250/engines/dsv41_flash/dsv41_weights.h
  * DeepSeek-V4.1-Flash Safetensors Index/Header Parser, TP4/EP4+DPA Shard Plan,

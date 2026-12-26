@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_rmsnorm_gemma.asm - CDNA4 Wave64 GemmaRMSNorm
 ; y[i] = x[i] * rsqrt(mean(x^2) + eps) * (1.0f + w_bf16[i])

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_conv4_silu_b4.asm - CDNA2 (gfx90a) 4-Token Batched Conv4+SiLU
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_conv4_silu_b4.asm (same kernarg/output).

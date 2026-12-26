@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_ag_preexp_norm_q4.asm
 ; Fused 8-GPU BF16 AllGather (preexp_local [M, 512]/GPU)

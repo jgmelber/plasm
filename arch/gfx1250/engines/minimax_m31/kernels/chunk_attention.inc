@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; Shared gfx1250 chunk attention ABI and addressing helpers
 ;

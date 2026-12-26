@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_misc_attn_dense - causal GQA over the dense f32 KV cache for n chunk rows + sigmoid output gate
 // (Plasm k_gqa_gate_fast math: online softmax in exp2 form, f32 throughout). Positions <= the dense
 // cache size only; the QSA chunk attention replaces this kernel for long context.

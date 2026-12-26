@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1151/runtime/kfd_kprof.inc - opt-in per-kernel GPU time for the gfx1151 PM4 runtime.
 ;

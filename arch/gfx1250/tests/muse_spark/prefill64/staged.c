@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Standalone one-case hardware fixture. Build separately. Never invoked by CPU checks.
 #define _POSIX_C_SOURCE 200809L
 #include <signal.h>

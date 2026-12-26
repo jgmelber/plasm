@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Baseline for the Ergo serving work: the unmodified Muse Spark TP4 engine behind serving/openai_proxy.py, driven by
 # the AgentX client (scripts/agentx_run.sh). Proves the serve -> proxy -> aiperf path on 4 real GPUs before the Ergo
 # fork replaces the model (docs/AGENTX_PLAN.md).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Unit module for the offline S3 candidate. No runtime entry point.
 // Caller supplies a host-writable public allocator and synchronous launch wrapper.
 // Stop on any error. The launcher must hold on device wait failure, without teardown.

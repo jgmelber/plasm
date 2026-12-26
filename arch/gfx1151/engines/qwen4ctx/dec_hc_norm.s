@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_hc_norm.s - k_hc_norm (Plasm qwen4) for dim = 2048, gfx1151, same results bit for bit.
 // out[g] = x[g] * rsqrt(sum(x[g]^2) * rcp(dim) + eps) * w[g & 3] and, if out_q8 != 0, its Q8_1; group g = workgroup.
 // Kernarg (40 B): +0x00 out f32[G][2048], +0x08 x f32[G][2048], +0x10 w f32[4][2048], +0x18 u32 dim (must be 2048),

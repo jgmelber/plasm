@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_gmoe.asm - CDNA4 (gfx950) N_SEQ grouped MoE expert GEMMs
 ; (-DNS_GMOE) with v_mfma_i32_16x16x32_i8, one source for:

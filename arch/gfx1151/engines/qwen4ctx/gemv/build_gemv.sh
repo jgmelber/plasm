@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh - generate (gen_*.py -> gemv_*.s, LLVM AMDGPU asm) and assemble
 # the gfx1151 dense GEMV kernels and pack each into a Plasm blob with arch/gfx1151/tools/mkblob.py. They keep the
 # kernarg ABI and launch of the Plasm kernels they replace (k_gemv_*.bin); build_qwen4.sh copies them over the

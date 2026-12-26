@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; DSv4.1 MoE unified 32-row-tile router v3 (k_dsv41_router_v3, M <= 2048):
 ; Low-LDS (51,460 B, 6 WGs/CU), <=96 VGPR, 32x32 BF16 WMMA score tiles, batched phase 7.
 ; Source: hc_src/dsv41_router_v3.cpp, ROCm clang -O3 --offload-arch=gfx1250.

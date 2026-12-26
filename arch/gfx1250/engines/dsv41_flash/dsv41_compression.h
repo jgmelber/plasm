@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #ifndef DSV41_COMPRESSION_H
 #define DSV41_COMPRESSION_H

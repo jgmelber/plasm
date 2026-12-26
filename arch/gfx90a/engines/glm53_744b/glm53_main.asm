@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_744b/glm53_main.asm
 ; Zero-libc Static ELF64 CDNA2 (gfx90a) Host Harness for GLM-5.3 744B

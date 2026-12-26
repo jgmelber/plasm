@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* ============================================================================
  * arch/gfx1250/engines/dsv41_flash/tests/test_dsv41_loader.c
  * CPU-Only Unit & Integration Test Suite for DeepSeek-V4.1-Flash Loader/Plan

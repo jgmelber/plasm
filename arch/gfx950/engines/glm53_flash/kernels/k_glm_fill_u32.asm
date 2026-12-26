@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_fill_u32.asm - CDNA4 U32 Buffer Fill
 ; Kernarg (16B): +00 dst, +08 count, +0C val

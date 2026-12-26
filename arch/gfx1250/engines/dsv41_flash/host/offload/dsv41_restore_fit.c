@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 #include "dsv41_restore_fit.h"
 
 /* H2D takes one descriptor per plane on *every* rank. A partially

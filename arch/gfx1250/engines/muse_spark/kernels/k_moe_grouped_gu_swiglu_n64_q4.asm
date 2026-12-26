@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_swiglu_n64_q4.asm
 ; 4-Wave N_TILE=64 Grouped MoE MXFP4 gate+up+SwiGLU + In-Epilogue

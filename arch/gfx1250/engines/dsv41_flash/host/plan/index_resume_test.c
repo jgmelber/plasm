@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #define main previous_cases
 #include "index_test.c"

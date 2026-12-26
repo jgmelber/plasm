@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 serving core <-> plasm KV offload. See dsv41_offload.h.
  */
 #define _POSIX_C_SOURCE 200809L   /* clock_gettime */

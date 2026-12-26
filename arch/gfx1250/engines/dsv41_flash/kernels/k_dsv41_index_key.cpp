@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Project up to eight completed compression groups into the index cache.
 #include "../dsv41_index_key.h"

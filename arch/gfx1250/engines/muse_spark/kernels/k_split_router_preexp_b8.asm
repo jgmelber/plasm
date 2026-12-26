@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_split_router_preexp_b8.asm - Fused Router|PreExp F32 Demuxer
 ;

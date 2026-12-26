@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gqa_128_wmma_splitkv.asm
 ;   Split-KV WMMA 16x16x32 BF16 FlashAttention for c=1 DFlash2 GQA (B=8, n_q=8, n_kv=1, d=128)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_lo_silu.asm - CDNA3 (gfx942) c = 1 prefill: HC lo input
 ; of the up GEMM, in place (the per-element ops of the BF16 hc_up_c8 lo phase):

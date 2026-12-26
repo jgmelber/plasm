@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_lmhead_argmax_w8g.asm
 ; GFX1250 Fast 16-Wave/WG (block_x=512, 8 WGs) Softcap + Local Argmax

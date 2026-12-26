@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # ktest_remote.sh <local_job_dir>
 # Runs build/ktest on <dir>/job.bin and writes <dir>/out.bin.
 # KTEST_HOST=<ssh host>: copies <dir>/job.bin and build/ktest to

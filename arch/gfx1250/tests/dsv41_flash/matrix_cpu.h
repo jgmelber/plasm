@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // CPU workgroup harness. Each workitem has a private stack, and yields at
 // WMMA, barrier and DPP operations. Only one host thread is used.

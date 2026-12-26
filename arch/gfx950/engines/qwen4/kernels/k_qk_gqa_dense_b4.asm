@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_qk_gqa_dense_b4.asm - CDNA4 (gfx950) Native B=4 ZERO-Grid-
 ; Barrier Fused QK-RMSNorm + NeoX-RoPE + KV-Cache Store + QSA Indexer + Dense GQA!

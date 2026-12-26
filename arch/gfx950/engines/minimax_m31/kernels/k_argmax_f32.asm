@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_argmax_f32.asm - CDNA4 Wave64 Local Vocab Argmax
 ; Kernarg (32B, identical to gfx1250):

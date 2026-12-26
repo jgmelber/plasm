@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """fp8_time.py - engine-like timing of the FP8 MoE kernels (outputs not checked).
 
   python3 fp8_time.py build <job_dir> <reps> [pool ...]   (pool = experts the 4

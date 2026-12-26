@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_bf16_dn_bf16_tdm.asm
 ; GFX1250 TDM Async DMA 4-Wave N_TILE=128 Barrier-Free Grouped MoE BF16

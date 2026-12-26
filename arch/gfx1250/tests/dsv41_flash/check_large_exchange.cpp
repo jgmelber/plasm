@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Drive the two compiled kernel bodies with a CPU workgroup simulator.
 // Interleave sends and receives with one rank trailing by a generation.

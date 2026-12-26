@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_misc_ple_gate - layer-1 PLE signed-sqrt gate for n rows (Plasm k_ple_gate math, per-row value).
 //
 // Workgroup g = t * 4 + c (256 threads): s = (key_n[t,c,:] . query_n[t,c,:]) / sqrt(2048);

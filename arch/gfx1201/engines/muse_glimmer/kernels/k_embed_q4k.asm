@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_embed_q4k.asm
 ; Pure-NASM GPU Q4_K Token Embedding Dequant + Optional Weightless RMSNorm

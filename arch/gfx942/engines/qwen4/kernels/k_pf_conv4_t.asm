@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_conv4_t.asm - CDNA4 (gfx950) c = 1 prefill: GDN causal
 ; conv1d (k = 4) + SiLU over T tokens, with the conv state update.

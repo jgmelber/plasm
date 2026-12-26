@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // CPU-only short-context oracle. No Plasm ISA, tensor sharding or GPU libraries.
 // Matrix-vector products over packed checkpoint bytes, one scale per 32 weights.
 #include <math.h>

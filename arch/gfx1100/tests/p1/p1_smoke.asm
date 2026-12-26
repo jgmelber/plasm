@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1100/tests/p1/p1_smoke.asm - P1 test of the RDNA3 dGPU runtime (zero libc, raw /dev/kfd).
 ;

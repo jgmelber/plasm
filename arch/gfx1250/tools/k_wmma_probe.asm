@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/tools/k_wmma_probe.asm - gfx1250-strict Native WMMA Encoding Probe
 ;

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # GPU check of the imported DSv4.1 H=16 attention kernel (needs the GPU window to run).
 PLASM ?= ../../../../../..
 NASM  ?= nasm

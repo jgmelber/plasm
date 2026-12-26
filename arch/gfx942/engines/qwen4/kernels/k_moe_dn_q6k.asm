@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q6k.asm - CDNA4 (gfx950) Deduplicated B=4..6 MoE Down Q6_K
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_moe_dn_q6k.asm (wave32) to native wave64.

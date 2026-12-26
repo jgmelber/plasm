@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU rocjitsu unit tests for all gfx942 (CDNA3) GLM-5.3-Flash kernels vs FP64."""
 
 import struct

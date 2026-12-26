@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_mtp3_part1.py - Verify & cold-VRAM benchmark k_sample_mtp3_v2 and k_ple_l1_fused_b4 on GPU 75."""
 
 import sys

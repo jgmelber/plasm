@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CLI runner for CPU-executable rocjitsu kernel unit tests (gfx950 & gfx1250).
 
 Examples:

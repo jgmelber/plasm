@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """sample_test.py - GPU test of k_sample (temperature / top-k / top-p + speculative
 rejection rule, vLLM semantics: scratch fp8/sampling.md) and of both layouts of
 the SMP LM head (k_lmhead_q4_0_b4_r128 -DSMP: also stores the logits).

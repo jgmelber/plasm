@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; pf_extra.inc - extra CDNA4 (gfx950) encoders for the c = 1 batched prefill
 ; kernels (k_pf_*). Bytes checked against llvm-mc -mcpu=gfx950.

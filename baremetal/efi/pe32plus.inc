@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/efi/pe32plus.inc - Clean-Room Minimal PE32+ EFI_APPLICATION Header
 ;

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 KV offload copy kernel (Plasm own source). ABI: dsv41_seg_copy.h.
 // Built for gfx1250 (hipcc -> co2plasm) or, with SEG_CPU, as a host function that runs the workgroups

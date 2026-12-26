@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/exl3_isa.inc - Extra RDNA4 (gfx1201) ISA Encodings for EXL3
 ; Verified directly against `/opt/rocm/llvm/bin/llvm-mc --mcpu=gfx1201`.

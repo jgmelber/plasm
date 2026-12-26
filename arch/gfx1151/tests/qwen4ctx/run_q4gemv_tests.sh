@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_q4gemv_tests.sh - GPU test of the gfx1151 decode Q4_0 GEMV (k_gemv_q4_0_b4_fast,
 # arch/gfx1151/engines/qwen4ctx/gen_q4gemv.py) on a Halo: builds it and gpu_test_q4gemv, then
 #   1. the engine's shapes plus partial-workgroup tails: every output bit-identical to the float32 emulation of the

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """k_gqa_gate_fast (split-K) correctness + timing jobs (gfx950).
 
     python3 gqa_split_test.py build check|time [old_bin]   (in the dev container)

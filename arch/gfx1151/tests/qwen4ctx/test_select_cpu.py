@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """test_select_cpu.py - CPU-only checks of the QSA selection references and of the kernels' algorithms.
 
 Runs anywhere (stdlib). Checks:

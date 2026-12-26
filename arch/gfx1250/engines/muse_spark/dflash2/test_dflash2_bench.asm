@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/dflash2/test_dflash2_bench.asm
 ; Zero-Libc Static ELF64 Standalone Benchmark for DFlash2 (B=8, BF16) Drafter

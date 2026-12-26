@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_comb_norm.asm - CDNA4 (gfx950) Fused HC Combine + next
 ;   grouped RMSNorm + inline Q8_1 quantizer (latency-optimized, perf pass).

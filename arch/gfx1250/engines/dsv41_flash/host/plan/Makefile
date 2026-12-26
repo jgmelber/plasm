@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # DSv4.1 step planner (E3) and kernarg builders (E3-K): CPU checks only.
 # With index3 (combined.patch): DSpark draft bind, index plan and compression tables from tree.
 CC ?= cc

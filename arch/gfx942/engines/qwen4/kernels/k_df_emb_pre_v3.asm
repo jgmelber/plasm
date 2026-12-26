@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_emb_pre_v3.asm - CDNA3 (gfx942) MFMA_Q8_128
 ; Fused ANCHOR_BF16_EMBED + EMB_NORM0 + DYN_L0 + CONV0_L0 + QKV_L0!

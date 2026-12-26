@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/engines/kimi_k3/kernels/k_gemv_mxfp4_k3.asm - CDNA4 (gfx950) Quark MXFP4 GEMV
 ;

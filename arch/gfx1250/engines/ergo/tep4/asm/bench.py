@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Correctness + timing of the hand-written asm GEMM (fp32 split-K partials) on one GPU via krun.
 
     python3 gen_gemm.py 448 && nasm -f bin -I ../../../../../../toolchain/isa ergo_asm_gemm_m448.asm \

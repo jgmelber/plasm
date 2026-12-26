@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* CPU test of sv_parse_request_json (ergo_serve.asm built with -DMUSE_SERVE_TEST_EXPORTS).
  * nasm -f elf64 -DMS_SPX_TP4 -DMUSE_SERVE_TEST_EXPORTS -I.. -I../.. -I<root>/toolchain/isa
  *      -I<root>/arch/gfx1250/runtime -I<root>/tools/prof -I<root>/serving ../ergo_serve.asm -o es.o

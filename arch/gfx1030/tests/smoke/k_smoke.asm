@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1030/tests/smoke/k_smoke.asm - Hand-Assembled RDNA2 (gfx1030) Smoke Kernel
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_ksum.asm - CDNA4 (gfx950) sum of split-K GEMM partials
 ;   Y[i] = P_0[i] + P_1[i] + ... + P_{S-1}[i]   (in this order), P_s = P + s ysplit

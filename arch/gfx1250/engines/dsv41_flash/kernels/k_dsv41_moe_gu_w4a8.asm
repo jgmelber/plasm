@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/dsv41_flash/kernels/k_dsv41_moe_gu_w4a8.asm
 ; DeepSeek-V4.1-Flash TP4 Routed MoE Stage-1 (W4A8 Small-M, M <= 96):

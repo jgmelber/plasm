@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Replicated 4096 x 1280 FP8 index query projection. One workgroup per
 // head and 32-value quantization group. Fold BF16 rounding, rotation and

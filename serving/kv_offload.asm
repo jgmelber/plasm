@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kv_offload.asm
 ; Zero-Libc KV Offload Engine: moves radix pages between HBM and the host

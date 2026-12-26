@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 #define _POSIX_C_SOURCE 200809L
 #include <inttypes.h>
 #include <math.h>

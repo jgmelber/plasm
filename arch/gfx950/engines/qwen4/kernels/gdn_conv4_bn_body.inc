@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/gdn_conv4_bn_body.inc - body of k_conv4_silu_b4 / _b6 (gfx950)
 ; Define CONV_B6 = 0 (b4: 4 tokens) or 1 (b6: n_tok from kernarg +0x50).

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_lmhead_q4_0_ns.asm - CDNA2 (gfx90a) N_SEQ LM head (-DNS_HEAD):
 ; Q4_0 W (M x 2048, M % 16 == 0) x Q8_1 x of 32 or 64 tokens, paired

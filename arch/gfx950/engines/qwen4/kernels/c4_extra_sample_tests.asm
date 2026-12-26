@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; c4_extra_sample_tests.asm - encoder tests for c4_extra_sample.inc (cdna4_verify.py format)
 C4_S_BCNT1_I32_B64 54, 36                       ;= s_bcnt1_i32_b64 s54, s[36:37]
 C4_S_FF1_I32_B64 62, 36                         ;= s_ff1_i32_b64 s62, s[36:37]

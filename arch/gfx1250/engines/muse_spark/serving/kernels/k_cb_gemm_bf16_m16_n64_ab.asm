@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_gemm_bf16_m16_n64_ab.asm
 ; Small-M (M <= 16) High-Occupancy Triple-Buffered TDM A+B BF16 GEMM

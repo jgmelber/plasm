@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_q4k_wmma_pf_gu.asm
 ; Pure-NASM RDNA4 (gfx1201) Fused FFN Gate+Up Q4_K x Q8_1 WMMA + SwiGLU + Q8_1

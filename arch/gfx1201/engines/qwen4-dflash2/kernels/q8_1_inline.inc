@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/q8_1_inline.inc - Inline Wave32 FP32 -> Q8_1 Quantizer
 ; Quantizes 32 contiguous floats in a Wave32 (val_v) into a 40-byte Q8_1 block

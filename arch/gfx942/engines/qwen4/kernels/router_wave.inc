@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ----------------------------------------------------------------------------
 ; ROUTER_WAVE: softmax + top-8 + normalize for one token in one wave64.
 ; In:  s[4:5] = topk_ids + tok*32, s[6:7] = topk_w + tok*32,

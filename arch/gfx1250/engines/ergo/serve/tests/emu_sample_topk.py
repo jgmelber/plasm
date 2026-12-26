@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU functional emulator for k_cb_lmhead_sample_topk_ergo (disassembly-driven).
 Interprets the llvm-objdump listing (32 Wave32s, exec masks, LDS, barriers) and
 compares against a numpy reference. Logic only: no timing, no hazards, exact

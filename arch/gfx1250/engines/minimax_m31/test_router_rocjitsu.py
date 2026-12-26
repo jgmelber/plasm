@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Check tied router selections across lanes and EP ranks in CPU ROCjitsu."""
 
 import os

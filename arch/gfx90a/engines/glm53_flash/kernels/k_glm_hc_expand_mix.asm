@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_hc_expand_mix.asm - CDNA2 mHC Post-Mix
 ; Kernarg (40B): +00 streams, +08 blk_out, +10 post, +18 comb, +20 dim

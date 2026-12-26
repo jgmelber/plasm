@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_moe.py - engine-realistic timing job for the b128 (B=4 verify) MoE kernels.
 
   python3 time_moe.py <job_dir> <reps> kind:fmt:bin [kind:fmt:bin ...]

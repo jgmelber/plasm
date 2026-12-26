@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """
 Pack RadixArk/Qwen4-35B-A3B-Dflash2 (model.safetensors) into a compact binary
 format for the zero-libc gfx1201 KFD engine (Q4_0 or Q8_0 linear weights + F32 norms/bases).

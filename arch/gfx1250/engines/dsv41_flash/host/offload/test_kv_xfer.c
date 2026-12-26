@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Test of the KV offload copy backend + copy kernel.
  * CPU build (fake kfd): the recorded seg-copy launches run through the CPU build of the same kernel
  * source, in queue order; 4 GPUs. GPU build (-DREAL_KFD, GPU window only): one GPU, 4 virtual ranks,

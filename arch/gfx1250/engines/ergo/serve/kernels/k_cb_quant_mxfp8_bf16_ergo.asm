@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; kernels/k_cb_quant_mxfp8_bf16_ergo.asm
 ; Ergo serve: MXFP8 quantization of the normed MoE input (A8W4 expert path).

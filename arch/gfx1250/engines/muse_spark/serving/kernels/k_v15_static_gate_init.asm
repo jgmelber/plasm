@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_static_gate_init.asm — Precompute 65,536 B Coalesced 16-Plane FP32 Gate Table
 ;

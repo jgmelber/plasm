@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 token-id HTTP front, the backend that plasm serving/openai_proxy.py talks to:
  *   POST /v1/completions {"prompt_token_ids":[...], "max_tokens":N, "ignore_eos":b, "stream":true}
  *   -> 200 text/event-stream, header X-Plasm-Radix-Hit-Tokens, then per iteration

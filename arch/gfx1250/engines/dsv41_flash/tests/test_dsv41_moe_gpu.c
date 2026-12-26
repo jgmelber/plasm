@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/tests/test_dsv41_moe_gpu.c
  * 1-GPU Validation & Microbenchmark Harness for DeepSeek-V4.1-Flash E2-1 TP4

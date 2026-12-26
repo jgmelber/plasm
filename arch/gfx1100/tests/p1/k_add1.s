@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1100/tests/p1/k_add1.s - P1 coherence kernel for gfx11.0 (wave32).
 // buf[wg*256 + tid] += 1. Kernarg (8 B): { u64 buf }. The build reserves user SGPRs
 // and inserts s_mov_b32 s2, s15 to put workgroup id X where this body expects it.

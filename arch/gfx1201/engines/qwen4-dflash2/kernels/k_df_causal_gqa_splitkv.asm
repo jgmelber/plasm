@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_causal_gqa_splitkv.asm
 ; RDNA4 (gfx1201) GQA-8 Grouped Split-KV Causal Sliding-Window Attention

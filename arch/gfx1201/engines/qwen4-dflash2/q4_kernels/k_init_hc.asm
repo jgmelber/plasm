@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_init_hc.asm - RDNA4 (gfx1201) Broadcast emb[2048] -> res_hc[4, 2048]
 ; Kernarg (16B): { u64 res_hc, u64 emb }

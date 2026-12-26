@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_router_dedup_b16.asm
 ; 3-in-1 Fused Router Split-K Reduction + Top-8 + B<=16 Dedup Compaction

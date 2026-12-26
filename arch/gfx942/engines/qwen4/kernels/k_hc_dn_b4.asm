@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_dn_b4.asm - CDNA3 (gfx942) fused HC combine + grouped
 ;   RMSNorm + Q8_1 + hc down/inject GEMV (Q8_0, K = 8192), B = 4, split-K by

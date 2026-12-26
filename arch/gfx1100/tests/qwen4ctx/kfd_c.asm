@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; arch/gfx1100/tests/qwen4ctx/kfd_c.asm - C ABI wrappers around the shim's kfd.asm for the QSA GPU tests.
 ; Each wrapper saves every SysV callee-saved register (rbx, rbp, r12..r15) around the call, so C code never
 ; depends on which registers a kfd_* routine happens to preserve.

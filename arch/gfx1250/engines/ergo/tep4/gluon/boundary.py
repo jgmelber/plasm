@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo TEP4 combine and sublayer-boundary kernels for gfx1250 (Gluon).
 
 Sequence-parallel boundaries: rank o owns rows [o * R, (o + 1) * R) of the S

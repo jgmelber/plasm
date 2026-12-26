@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_kv_offload.c
  * CPU tests for the KV offload engine (kv_offload.asm) on top of the host

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Exact fixtures for the index projection kernels. The default executable
 // links the host WMMA simulator. A separate adapter is for device testing.

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 TP all-reduce, producer side (Plasm, own source): sums this rank's
 // f32 sublayer partials (up to 2, e.g. routed + shared expert output) and

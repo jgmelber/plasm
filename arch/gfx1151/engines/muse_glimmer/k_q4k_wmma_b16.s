@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // ============================================================================
 // arch/gfx1151/engines/muse_glimmer/k_q4k_wmma_b16.s
 // Native RDNA3.5 (gfx1151) Wave32 Hardware WMMA Q4_K x Q8_1 GEMM (B = 1..16)

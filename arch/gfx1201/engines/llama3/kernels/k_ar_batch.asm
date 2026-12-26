@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; llama3/kernels/k_ar_batch.asm - strided prefill, one AR per projection
 ;

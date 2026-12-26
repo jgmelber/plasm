@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; pf_host.inc - run-ahead weight prefetch, host side (kernels/pf_runahead.inc).
 ; In the B = 4 verify pass, latency-bound host kernels get extra WGs that stream

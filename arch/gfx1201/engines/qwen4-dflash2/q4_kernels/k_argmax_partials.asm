@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_argmax_partials.asm - RDNA4 (gfx1201) Stage-2 Argmax
 ; Reduces n_chunks (e.g. 1940 or 512/515) (val, idx) partials per token ->

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest.py - build ktest jobs for MI250 / MI210 (gfx90a).
 
 Typical use (inside the build container for building, then the

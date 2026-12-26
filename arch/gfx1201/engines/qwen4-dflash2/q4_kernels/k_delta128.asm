@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_delta128.asm - RDNA4 (gfx1201) Gated DeltaNet 128x128 Step
 ;

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Hand-written gfx1250 BF16 decode GEMM, emitted as plasm assembly (first-principles design).
 
 C_part[ks, m, n] = sum_{k in slice ks} X[m, k] * W[n, k]      (fp32 partials; phase 1 epilogue)

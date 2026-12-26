@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """reasm_check.py <bin>... - disassemble each gfx90a kernel (skip 256-B desc)
 with llvm-objdump, re-assemble the text with llvm-mc -mcpu=gfx90a and compare
 the bytes. Catches operand rules the decoder accepts but the assembler

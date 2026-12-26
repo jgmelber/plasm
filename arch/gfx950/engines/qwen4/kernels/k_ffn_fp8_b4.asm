@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ffn_fp8_b4.asm - CDNA4 (gfx950) Ultra-Low-Latency 1-Dispatch
 ; 256-WG Mega-Fused Native B=4 FP8 MoE + Shared-Expert FFN (B = 4, U <= 32).

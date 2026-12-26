@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* gpu_test_ropebig.c - k_qsa_qk_rope at prefill sizes (Halo only): one launch over nrows rows (grid nrows*18
  * WGs, as prefill_qwen4.asm pf_qk_rope launches it) must give the same bits as launches of 8 rows (decode's size,
  * checked against float64 by gpu_test_rope + check_rope.py). Every Q/gate/K/V output word is compared, and outputs

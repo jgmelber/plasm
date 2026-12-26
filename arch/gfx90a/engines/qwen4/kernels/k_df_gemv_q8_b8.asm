@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_gemv_q8_b8.asm - CDNA2 (gfx90a) DFlash2 drafter GEMV:
 ; Q8_0 weights x Q8_1 activations for 1..8 tokens (DP4A), W read once.

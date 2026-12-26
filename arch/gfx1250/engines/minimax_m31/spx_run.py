@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Run one SPX binary with an advisory lock and CPU-only sysfs monitoring."""
 
 import argparse

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Combine online softmax states from k_gqa_decode. Same 56-byte arguments.
 ; One wave per Q head. Each lane tracks four output dimensions.
 bits 64

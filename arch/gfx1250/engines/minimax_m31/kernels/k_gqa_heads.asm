@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; SPX GQA. One wave evaluates all 16 query heads for one KV head
 ; and a causal split of at most 32 tokens. Use the chunk GQA arguments
 ; and the existing FP32 [row, split, head, 132] partial layout.

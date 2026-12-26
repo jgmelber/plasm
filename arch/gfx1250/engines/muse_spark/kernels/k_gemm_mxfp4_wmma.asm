@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gemm_mxfp4_wmma.asm - gfx1250-strict FP4 WMMA GEMM
 ;

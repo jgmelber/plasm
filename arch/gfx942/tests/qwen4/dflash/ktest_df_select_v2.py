@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_df_select_v2.py - Verify and benchmark k_df_select_smp_v2 vs k_df_select -DSMP_Q on MI300X."""
 
 import sys

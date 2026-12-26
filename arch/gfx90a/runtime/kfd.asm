@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/runtime/kfd.asm - Pure x86-64 NASM zero-libc /dev/kfd driver (gfx90a)
 ;

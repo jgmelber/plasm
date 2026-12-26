@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_df_qk_rope_kv.asm
 ; DFlash-2 QK-RMSNorm (eps=1e-5) + NORM RoPE (theta=500000) + Multi-Slot F16 KV Store

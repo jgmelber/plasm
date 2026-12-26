@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """hsaco2plasm.py - turn a compiled gfx1250 code object into a plasm flat kernel.
 
 Input : <tag>.hsaco and <tag>.json from compile_util.compile_kernel().

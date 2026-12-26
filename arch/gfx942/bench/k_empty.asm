@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_empty - does nothing (dispatch-overhead benchmark).
 bits 64
 %include "cdna3_gfx942.inc"

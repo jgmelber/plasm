@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_ar_8gpu_bf16.asm
 ; Zero-Barrier 8-GPU Lamport Data-as-Flag Push-Memory AllReduce (BF16 Wire)

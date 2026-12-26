@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/efi/entry_smp_test.asm - Standalone 64-Core Bare-Metal UEFI SMP Test
 ;

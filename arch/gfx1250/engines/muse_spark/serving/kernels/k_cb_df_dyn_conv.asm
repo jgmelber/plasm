@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_dyn_conv.asm
 ; Batched DFlash2 2-Tap Grouped Depthwise Conv (M_df = c_active * 8 tokens!)

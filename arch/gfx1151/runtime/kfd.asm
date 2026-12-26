@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1151/runtime/kfd.asm - host runtime of the gfx1151 (RDNA 3.5 APU) port of Plasm.
 ;

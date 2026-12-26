@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 #include "serve_scheduler.h"
 
 extern U perform(U*,U*,U*,U*,U,U);

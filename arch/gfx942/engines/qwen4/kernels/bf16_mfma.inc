@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx942 projection tiles: 16 rows x 512 BF16 per wave (8 rows for
 ; HALF_BLK), no row padding. Swap the low two 16-byte column bits by
 ; row mod 4 on both write and read, leaving the 64-byte step invariant.

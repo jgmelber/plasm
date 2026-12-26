@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * GPU check of k_dsv41_gemm_mxfp8_* against gen_gemm_case.py fixtures.
  *
  *   test_gemm_gpu BLOBDIR CASE.bin [CASE.bin ...] [--bench ITERS] [--dry]

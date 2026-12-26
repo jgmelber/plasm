@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_fused_bf16_b8_v4.asm - CDNA3 (gfx942) single-dispatch
 ; fused True-B8 BF16 HC v4:

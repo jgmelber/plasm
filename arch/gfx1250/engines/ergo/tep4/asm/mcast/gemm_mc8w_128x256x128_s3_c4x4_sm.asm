@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gemm_mc8w_128x256x128_s3_c4x4_sm.asm - 8-wave 512-VGPR BF16 GEMM (MT_M=128 MT_N=256 MT_K=128 NST=3 C=4x4 MC=11 NT_B=0)
 bits 64
 %include "gfx1250_ext.inc"

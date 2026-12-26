@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU test of KV offload in the DSv4.1 serving core (plasm kv_offload + kv_host_tier, fake copy queue):
  *  A. requests 0..6 run to completion on a small HBM pool (the low marks demote radix pages to the host
  *     while they run); then every cached page goes to the host. Request 7 shares request 2's first 160

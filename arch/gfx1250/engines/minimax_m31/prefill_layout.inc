@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Shared by the SPX host and prefill kernels. Each stride is in bytes.
 %ifdef MM_BATCH
     %ifndef MM_CHUNK_ROWS

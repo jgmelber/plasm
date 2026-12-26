@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/bench/dispatch_bench.asm - AQL dispatch overhead on MI250 / MI210 (gfx90a)
 ; For each (header, kernel, grid) in cfg: 200 warm-up dispatches + sync, then

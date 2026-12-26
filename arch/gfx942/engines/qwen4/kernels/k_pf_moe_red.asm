@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_moe_red.asm - CDNA4 (gfx950) c = 1 prefill: routed-MoE
 ; weighted sum per token of the k_moe_gdn_fp8 rows (y by pick id t * 8 + slot):

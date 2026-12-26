@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_postffn_tail_local_b8.asm
 ; Pure-Local 8-WG Split-K Reduce + Post-FFN Norm + ResGate + Next Inorm Tail

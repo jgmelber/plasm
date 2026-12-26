@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Select 15 completed blocks in descending score order, then the causal block.
 ; One 512-thread workgroup per row. A score tie goes to the lower block ID.
 ; Each of 32 half-waves finds its maximum. The 15th largest such maximum

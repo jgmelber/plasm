@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/p1/loop.sh N [mode] - run the P1 test (build/p1_smoke, from build.sh) N times to measure the
 # rate of the queue-start fault without loading a model: each run creates a queue, runs stages Q, A, B and C
 # (C allocates four 1 GiB BOs after the queue exists, then dispatches). Each run holds /tmp/qwen4-gpu.lock and is

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_up_mix_b4.asm - CDNA4 (gfx950) Fused HC scale-SiLU + Up
 ;   (8192x256 Q8_0) + Pre-Mix + inline Q8_1, B = 4 tokens.

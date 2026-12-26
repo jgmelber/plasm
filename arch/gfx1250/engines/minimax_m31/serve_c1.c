@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Single-request loopback backend for serving/openai_proxy.py. The engine owns
 // all KFD queues and keeps the previous sequence's actual KV entries resident.
 #include "plasm_serve.h"

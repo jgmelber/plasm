@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_moe_combine_m32_ns.inc - hand-written by agy (asm/elementwise/gen_moe_combine.py 0 256); same kernargs as the Gluon kernel it replaces
 %define ERGO_MOE_COMBINE_M32_NS_BLOCK_X 256
 %define ERGO_MOE_COMBINE_M32_NS_LDS 32

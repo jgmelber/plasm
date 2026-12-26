@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo dense BF16 GEMMs for gfx1250 (Gluon): QKV, wo, shared expert, layer-0 FFN, LM head.
 
 Y[M, N] = X[M, K] @ W[N, K]^T, both operands K-contiguous ("TN"), fp32 accumulate.

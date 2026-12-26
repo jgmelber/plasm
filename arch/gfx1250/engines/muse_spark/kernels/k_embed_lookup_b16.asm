@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_embed_lookup_b16.asm - gfx1250-strict BF16->F32 Embedding Lookup (B <= 16)
 ;

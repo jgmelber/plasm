@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_mtp_prep_b1.asm - CDNA4 (gfx950) Single-Dispatch Fused
 ; MTP-3 Draft Prep (B = 1):

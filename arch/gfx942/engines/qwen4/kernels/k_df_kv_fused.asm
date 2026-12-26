@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_kv_fused.asm - CDNA4 (gfx950) Single-Dispatch Fused
 ; DFlash2 Absorb KV GEMV (2560 x 2048, Q8_0 x Q8_1, B=8) + Tail KV_RING!

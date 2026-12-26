@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo router top-k (a workgroup a block of RB rows) and the expert-tile bucketing (one
 workgroup) for gfx1250."""
 

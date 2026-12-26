@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_red_test - checks the wave64 reduction macros and permlane swap semantics.
 ; Kernarg: +0 u64 out (float[N*8]), +8 u64 in (float[N]). N = grid size.
 ; out[gid*8 + k]: 0 row16 sum, 1 half32 sum, 2 wave64 sum, 3 wave64 max,

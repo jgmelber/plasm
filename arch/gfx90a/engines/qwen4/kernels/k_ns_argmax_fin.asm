@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_argmax_fin.asm - CDNA2 (gfx90a) N_SEQ argmax, stage 2 of
 ; k_lmhead_q4_0_ns: per token the best of G (value, index) partials -> u32 index.

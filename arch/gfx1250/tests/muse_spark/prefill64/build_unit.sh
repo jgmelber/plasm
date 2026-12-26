@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Build the standalone executable without running it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

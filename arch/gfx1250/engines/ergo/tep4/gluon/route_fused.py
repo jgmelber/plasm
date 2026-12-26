@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo router, one launch (gfx1250, Gluon): logits GEMM + top-k + expert-tile bucketing.
 
 Replaces ergo_dense_router -> ergo_route_topk -> ergo_route_bucket (3 launches, ~24 us at S = 448). Tiles of

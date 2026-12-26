@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_lmhead_q4_0_b4_r128.asm - CDNA3 (gfx942) Chunked R=128
 ; Q4_0 x Q8_1 LM Head (B=4 tokens, K=2048) + Fused Local Argmax

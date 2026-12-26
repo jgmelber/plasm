@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_swiglu_clamp.asm - CDNA4 Clamped SwiGLU
 ; Kernarg (32B): +00 out, +08 gate, +10 up, +18 N

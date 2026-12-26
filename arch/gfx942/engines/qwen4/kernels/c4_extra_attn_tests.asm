@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; c4_extra_attn_tests.asm - encoder tests for c4_extra_attn.inc (toolchain/verify/cdna4_verify.py)
 C4_V_MFMA_F32_4X4X1_F32 4, R_VSRC(1), R_VSRC(2), R_VSRC(4)    ;= v_mfma_f32_4x4x1_16b_f32 v[4:7], v1, v2, v[4:7]
 C4_V_MFMA_F32_4X4X1_F32 40, R_VSRC(129), R_VSRC(200), R_IMM(0) ;= v_mfma_f32_4x4x1_16b_f32 v[40:43], v129, v200, 0

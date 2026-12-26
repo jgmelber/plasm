@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1201 fp32 GQA decode, pass 2. Same 64B args and 528B records as
 ; k_l3_attn_split. Each wave merges four adjacent dimensions of one head.
 ; First fold chunks lane + 32*i using online softmax, then reduce across

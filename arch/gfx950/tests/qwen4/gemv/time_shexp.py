@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_shexp.py - VRAM timing job: shared-expert gate/up/SwiGLU chain vs the fused
 k_shexp_gu_swiglu_b4, and GQA K + V (2 x k_gemv_q4_0_b4_fast) vs k_gemv_q4_0_b4_dual,
 at engine shapes (M = 512, K = 2048, B = 4, x stride 2560, y stride 2048).

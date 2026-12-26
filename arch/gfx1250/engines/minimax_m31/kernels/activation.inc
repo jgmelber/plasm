@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 %ifndef MM_ACTIVATION_INC
 %define MM_ACTIVATION_INC 1
 ; act[] is packed BF16 with MM_BF16_ACT and FP32 otherwise.

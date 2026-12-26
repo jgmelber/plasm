@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """
 Pack RadixArk/Qwen4-35B-A3B-Dflash2 (model.safetensors) into FP4(g16) K64-tiled
 binary format (`dflash2_fp4_g16.bin`) for the pure-NASM gfx1201 WMMA kernel

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; toolchain/isa/cdna3_gfx942.inc - Pure NASM AMD CDNA3 (gfx942, MI300X) ISA
 ;

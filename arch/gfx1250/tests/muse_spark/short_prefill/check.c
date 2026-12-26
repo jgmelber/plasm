@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Match scheduler_consts.inc. Link both builds to the same host KV pools.
 #include <stdint.h>
 #include <assert.h>

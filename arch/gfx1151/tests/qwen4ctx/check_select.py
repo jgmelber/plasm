@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """check_select.py [--plant] <dump> - check a gpu_test_select dump against the float64 / exact references.
 
 1. Scores: every visible column within the worst-case f32 bound of the kernel's arithmetic (ref_select.score_ref:

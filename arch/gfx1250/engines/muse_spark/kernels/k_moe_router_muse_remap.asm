@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_router_muse_remap.asm
 ; Muse Spark 256-Expert Top-8 Router with Optional Profile-Guided EP8 Remap

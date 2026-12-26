@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; CDNA3-only extensions and emulations. Run with cdna4_verify.py --mcpu gfx942
 ; --tests toolchain/isa/tests/cdna3_gfx942_tests.asm (plus the shared suite).
 CDNA4_KERNEL_DESC 256, 16, 65536, 64, 16, 0x80, 64 ;~ vgpr=64 agpr=64 sgpr=16 kernarg=16 lds=65536 tgid=1

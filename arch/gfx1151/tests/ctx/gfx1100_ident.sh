@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/ctx/gfx1100_ident.sh [base-rev] - CPU-only check that the gfx1151 work leaves upstream's gfx1100
 # (RDNA3) qwen4 engine byte-identical. gfx1100 has no engine sources of its own: arch/gfx1100/tools/build_qwen4.sh
 # builds the shared arch/gfx1201/engines/qwen4 sources (main.asm, prefill_qwen4.asm, ...) with its runtime and

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/moe_common.inc - shared helpers for the gfx90a MoE kernels
 ; (k_moe_*.asm). No new encoders: only range-checked GLOBAL wrappers around

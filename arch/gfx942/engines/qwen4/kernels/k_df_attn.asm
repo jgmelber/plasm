@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_attn.asm - CDNA3 (gfx942) DFlash2 draft-block attention
 ; Causal GQA over the KV ring + the 8 block keys, with the q/k RMSNorm and

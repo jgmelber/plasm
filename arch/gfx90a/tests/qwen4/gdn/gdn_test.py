@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gdn group GPU tests (gfx90a ports of the qwen4 GDN / attention kernels).
 
     python3 gdn_test.py build a|d      (in the dev container) -> jobs/gdn_<x>/job.bin

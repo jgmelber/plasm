@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_moedn.c - GPU test of the gfx1151 decode MoE down-reduce kernels
  * (engines/qwen4ctx/gen_moedn.py: k_dec_moe_dn_q5k_b128 / k_dec_moe_dn_q6k_b128) against the translated gfx1201
  * k_moe_dn_q5k_b128 / k_moe_dn_q6k_b128 on a Halo: out[4][2048] must be identical bit for bit.

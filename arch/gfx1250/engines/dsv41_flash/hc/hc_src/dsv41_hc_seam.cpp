@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 hyper-connection seam kernel (see dsv41_hc_seam.h). Written as
 // phases between workgroup barriers so the same code runs on the GPU and in

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-executable rocjitsu unit tests for CDNA4 (gfx950 / MI355X) kernels.
 
 Run directly via:

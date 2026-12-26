@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_lamport_ar_2gpu.asm - gfx1250-strict
 ;   1-Hop Zero-Host-Sync 2-GPU FP32 Lamport AllReduce + Optional Shared Add

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_hc_bf16.py - VRAM timing of the HC pair, BF16 (FP8 build) vs Q8_0 (default):
 rows: dn_bf16, up_bf16, dn_q8, up_q8 (M = 260, combine + shexp; weights from a
 1.5 GB pool, a new region per launch).

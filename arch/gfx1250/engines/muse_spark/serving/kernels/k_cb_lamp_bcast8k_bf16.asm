@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_bcast8k_bf16.asm
 ; 1-Hop Direct 4-GPU Lamport BF16 8K Broadcast Push (M <= 64, ZERO Barriers!)

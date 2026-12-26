@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """accept_test.py - GPU test of k_step_accept (GPU decode loop, host fix 3).
 Reference = the old host decode loop (acceptance, emit / stop order, cap) and
 the patch rule (kind 0: u32 += K*stride, 1: u64 += K*stride, 2: u64 += k*stride).

@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 KV memory per rank. See dsv41_kvmem.h.
  */
 #include "dsv41_kvmem.h"

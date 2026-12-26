@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 static int draft_args(const Dsv41Plan *p, const Dsv41Arena *a, const Dsv41Bind *b,
                       Dsv41DraftDispatch *d, int seed) {
     const Dsv41DraftInputs *i = b->draft;

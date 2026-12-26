@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Force three empty batches with an owned waiting or half-prefilled request.
 // A release of independent pool pressure must not revive the detached slot.
 #include <assert.h>

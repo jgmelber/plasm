@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 #ifndef DSV41_TEXT_H
 #define DSV41_TEXT_H
 #include "dsv41_index_step.h"

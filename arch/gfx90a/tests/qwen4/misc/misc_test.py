@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """misc_test.py - GPU tests (ktest) of the gfx90a qwen4 "misc" kernel group.
 
     python3 misc_test.py build [group]   -> jobs/misc_<group>/job.bin

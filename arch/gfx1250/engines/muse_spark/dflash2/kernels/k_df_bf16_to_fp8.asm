@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_bf16_to_fp8.asm
 ; GFX1250 Fast In-Place / Out-of-Place BF16 -> OCP FP8 E4M3 Activation Converter

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1100/engines/qwen4ctx/build_prefill.sh - assemble the chunked-prefill kernels (pf_gdn_*, pf_conv_*, pf_misc_*)
 # for gfx11.0 and verify the Plasm blobs on gfx1100/1101/1102.
 # CPU only (llvm-mc, ld.lld, python3): any x86-64 Linux with LLVM >= 20. No GPU.

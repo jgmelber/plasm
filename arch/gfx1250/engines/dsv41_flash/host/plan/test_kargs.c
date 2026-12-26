@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * E3-K kernarg builder check (CPU only).
  *
  * For every flag set, M = 1..96 and each rank: build the plan's kernargs against a synthetic address

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_qk_norm_rope_kv.asm - gfx1250 QK GemmaRMSNorm + Partial RoPE + KV Store
 ;

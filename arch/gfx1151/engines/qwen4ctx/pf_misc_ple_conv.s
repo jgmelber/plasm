@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_misc_ple_conv - layer-1 PLE dilated causal conv1d (k = 4, dilation 3, 9-row history) + SiLU +
 // residual add over n tokens (Plasm k_ple_conv_add math and order), with the history carry.
 //

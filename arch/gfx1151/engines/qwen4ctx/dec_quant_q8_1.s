@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_quant_q8_1.s - k_quant_q8_1 (Plasm qwen4) for gfx1151, same results bit for bit.
 // FP32 -> Q8_1, one wave32 workgroup per 32-element block [f32 d, f32 s, int8 qs[32]].
 // Kernarg (24 B): +0x00 out_q8 Q8_1[K/32], +0x08 in f32[K], +0x10 u32 K (K % 32 == 0)

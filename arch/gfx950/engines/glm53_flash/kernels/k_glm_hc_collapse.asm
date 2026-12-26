@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_hc_collapse.asm - CDNA4 mHC Stream Collapse
 ; Kernarg (32B): +00 out, +08 streams, +10 w_f32[4], +18 dim

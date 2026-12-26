@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* pf_gpu_check.c - inputs, dispatch script and float64 checks for the GPU harness (pf_gpu_test).
  *
  *   pf_gpu_check gen <dir>      writes <dir>/in.bin: dispatch script + data region

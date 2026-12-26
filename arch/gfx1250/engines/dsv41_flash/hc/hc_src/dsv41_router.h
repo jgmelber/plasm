@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 MoE router (Plasm, own source), replicated on every TP rank:
 //   scores = sqrt(softplus((xn . W^T) / gate_temp))          xn bf16 [M][5120], W bf16 [E][5120]

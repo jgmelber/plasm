@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Co-dispatch the weight projection with index Q. Both read normalized
 // values, use disjoint destinations and depend on no other workgroup.

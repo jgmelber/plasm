@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/serving_consts.inc
 ; Shared Constants & NASM 2.16+ Structure Definitions for plasm-serve Phase 1:

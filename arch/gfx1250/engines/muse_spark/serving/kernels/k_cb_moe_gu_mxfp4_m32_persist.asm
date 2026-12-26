@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_gu_mxfp4_m32_persist.asm
 ; M_TILE=32 Persistent Active-Only High-BW Grouped MoE MXFP4

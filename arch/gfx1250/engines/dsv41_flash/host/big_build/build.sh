@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Build the large prefill and speculative decode variants. CHECK=1 also
 # compares each default variant to its counterpart from Head.mk.
 set -e

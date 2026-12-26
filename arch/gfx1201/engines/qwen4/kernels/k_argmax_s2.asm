@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_argmax_s2.asm - RDNA4 (gfx1201) 2-Stage Vocab Argmax Stage 2
 ; Reduces 256 (val, idx) pairs to final best_idx -> out_idx[0].

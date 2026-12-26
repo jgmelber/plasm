@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_halo_tests.sh - run every QSA kernel GPU test on a Halo and check it
 # against its float64 reference. Holds /tmp/qwen4-gpu.lock for the build and for each GPU run (short holds).
 # A GPU hang shows as a dispatch timeout (exit 4) or a kill by timeout: stop and report, never reboot (gpu_run.sh).

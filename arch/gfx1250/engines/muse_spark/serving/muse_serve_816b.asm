@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/muse_serve_816b.asm
 ; Live 816B-A42B + DFlash2 OpenAI HTTP/1.1 + SSE Serving Engine (`--serve <port>`)

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Run the exact selection code on one CPU thread. Workitems yield at each
 // barrier or lane shuffle. No runtime libraries or GPU headers are needed.

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_res_blend.asm - Ergo Spherical Residual Gate (FP32)
 ;

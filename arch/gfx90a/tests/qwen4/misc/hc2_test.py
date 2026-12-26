@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """hc2_test.py - GPU test of the fused B=4 HC chain (perf_hc2):
     new: k_hc_dn_b4 -> k_hc_up_mix2_b4 or k_hc_up_c8_b4
     old: k_hc_comb_norm | k_hc_norm -> k_gemv_q8_b4_k8192 -> k_hc_up_mix_b4

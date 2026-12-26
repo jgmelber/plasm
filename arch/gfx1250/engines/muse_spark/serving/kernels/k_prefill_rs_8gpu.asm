@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_rs_8gpu.asm
 ; 8-GPU XGMI P2P Reduce-Scatter (F32, 128 threads/WG = 512 F32s/WG)

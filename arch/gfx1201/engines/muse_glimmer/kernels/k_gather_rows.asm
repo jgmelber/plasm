@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gather_rows.asm
 ; Row gather: dst[g, :] = src[idx[g], :] for g = 0..n-1 (row_bytes multiple of 16).

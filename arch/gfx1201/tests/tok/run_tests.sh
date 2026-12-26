@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # CPU-only tokenizer test (any x86-64 Linux with nasm, gcc, python3). No GPU.
 # usage: run_tests.sh QWEN4_DIR HEAD_GGUF CORPUS_DIR EXPECT_DIR WORK_DIR
 #   QWEN4_DIR  arch/gfx1201/engines/qwen4    CORPUS_DIR  *.txt from gen_corpus.py

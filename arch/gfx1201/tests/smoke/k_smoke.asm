@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/tests/smoke/k_smoke.asm - Hand-Assembled RDNA4 (gfx1201) Smoke Kernel
 ;

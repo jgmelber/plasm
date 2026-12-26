@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/tests/p1/k_add1.s - P1 coherence kernel for gfx1151 (wave32).
 // buf[wg*256 + tid] += 1. Kernarg (8 B): { u64 buf }. Workgroup id X arrives in s2
 // (COMPUTE_PGM_RSRC2.TGID_X_EN, after the two kernarg user SGPRs).

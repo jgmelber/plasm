@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # build_pf.sh - generate, assemble and verify the qwen4 prefill kernels (pf_*) for gfx11.0.
 # CPU only (llvm-mc, ld.lld, llvm-objdump, python3); any x86-64 Linux with LLVM >= 20.
 # Usage: build_pf.sh [CMAX list, default 128,256,512]

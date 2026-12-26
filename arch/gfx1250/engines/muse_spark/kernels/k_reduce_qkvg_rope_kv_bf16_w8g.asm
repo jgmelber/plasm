@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_qkvg_rope_kv_bf16_w8g.asm
 ; Small-Grid (B WGs = 8 WGs at B=8, 16 WGs at B=16) Fused Split-K Reduction

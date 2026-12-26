@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """pfcheck.py - register, LDS, occupancy and launch checks for the built pf_* blobs (gfx11.0).
 
 Bound wave32 occupancy with gfx1102's 1024 VGPRs per SIMD lane, granule 16 (gfx1100/1101: 1536,

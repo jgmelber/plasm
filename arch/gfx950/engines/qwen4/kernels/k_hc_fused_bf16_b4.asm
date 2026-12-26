@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_fused_bf16_b4.asm - CDNA4 (gfx950) single-dispatch
 ; fused XCC-local B=4 & B=1 BF16 HC kernel (4-wave/WG = 256 threads!):

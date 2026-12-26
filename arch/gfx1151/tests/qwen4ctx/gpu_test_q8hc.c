@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_q8hc.c - GPU test of the gfx1151 decode HC-down low-rank GEMV
  * (engines/qwen4ctx/gen_q8hc.py: k_dec_q8hc_k8192) against the translated gfx1201 k_gemv_q8_b4_k8192 on a Halo:
  * y[4][M] must be identical bit for bit. Shapes: the engine's (260 and 256 x 8192: y_stride 2048, x_stride 10240)

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Python port of llama.cpp v1.1.1 (commit 1579b0254) tokenization for tokenizer.ggml.pre = "qwen4".
 
 PRE-CHECK ONLY. The reference is llama.cpp itself (llama_ids.sh). This file ports, line for line:

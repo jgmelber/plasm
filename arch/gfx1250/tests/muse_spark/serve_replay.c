@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Run one deterministic token stream with optional scheduler preemption.
 // Generated token i is 1000 + prompt_len + i. Replay predictions deliberately
 // disagree, so re-emitting or overwriting an earlier token is observable.

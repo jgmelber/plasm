@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; arch/gfx90a/engines/qwen4/kernels/c4_extra_moe_tests.asm - tests for c4_extra_moe.inc
 C4_S_SET_GPR_IDX_ON 4, (C4_GPR_IDX_SRC0 | C4_GPR_IDX_DST)   ;= s_set_gpr_idx_on s4, gpr_idx(SRC0,DST)
 C4_S_SET_GPR_IDX_ON 39, C4_GPR_IDX_SRC0         ;= s_set_gpr_idx_on s39, gpr_idx(SRC0)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/engines/kimi_k3/kernels/k_moe_router_k3.asm - CDNA4 Kimi K3 Top-16 Router
 ;

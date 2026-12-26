@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Fast router tail: one wave per token, consecutive experts per
 // lane, wave max + ballot (lowest lane = lowest id on ties), wave scan, and the

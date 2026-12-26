@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_embed_bf16.asm - CDNA4 Wave64 BF16 Embed -> F32
 ; Kernarg (24B): +0x00 out_f32, +0x08 embed_bf16, +0x10 token_id, +0x14 dim

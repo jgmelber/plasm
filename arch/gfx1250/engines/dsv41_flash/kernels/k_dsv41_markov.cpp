@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Five dependent rounds. For each round a group owns up to 128 vocab
 // rows, reuses W2 over up to 16 requests, and emits one max per request.

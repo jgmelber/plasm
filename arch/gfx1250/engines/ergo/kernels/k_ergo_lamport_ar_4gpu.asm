@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_lamport_ar_4gpu.asm
 ;   1-Hop Zero-Host-Sync 4-GPU FP32 Lamport AllReduce (gfx1250 SPX Full-Mesh XGMI)

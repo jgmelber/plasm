@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/ctx/starts.sh N [engine] - engine start reliability: N serve-engine starts, each under
 # /tmp/qwen4-gpu.lock (taken per start), each running one short request (start_once.py: the first 128 prompt ids,
 # 16 new tokens).

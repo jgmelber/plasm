@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/c4_extra_moe.inc - extra gfx950 encoders for the MoE kernels
 ; (perf pass 2026-12-11). Verified (cwd = arch/gfx950/engines/qwen4/kernels) with

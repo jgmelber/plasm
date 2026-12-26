@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/qwen4/tokenizer_qwen4.asm - Zero-Libc GGUF BPE Tokenizer
 ;

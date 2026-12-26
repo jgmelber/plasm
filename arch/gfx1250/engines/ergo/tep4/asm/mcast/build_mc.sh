@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # build_mc.sh [OUT]: agy's six cluster/multicast BF16 GEMMs (see README.md) -> OUT/*.bin (default tep4/build/mcast).
 # Three are regenerated here; the qkv, shup and sm kernels are committed asm (their generator settings were not recorded).
 set -euo pipefail

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """qsa_dump.py - read the dump files that the QSA GPU tests write (see qsa_gpu.h dump_sec)."""
 
 import struct

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_logit_sample.asm - RDNA4 (gfx1201) Exact Top-256..512
 ; Logit Candidate Extractor for Seeded Stochastic Sampling (100% atomic-free,

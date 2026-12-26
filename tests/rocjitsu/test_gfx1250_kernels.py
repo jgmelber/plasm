@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-executable rocjitsu unit tests for CDNA5 (gfx1250) kernels.
 
 Run directly via:

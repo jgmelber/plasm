@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_dspark_fc_bf16.asm - BF16xBF16 WMMA GEMM (DSpark fc & TP4 lm_head)
 ;

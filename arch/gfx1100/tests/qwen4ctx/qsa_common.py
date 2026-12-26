@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """qsa_common.py - float64 reference helpers shared by the QSA kernel checkers (stdlib only).
 
 Semantics follow llama.cpp v1.1.1 (1579b025), see arch/gfx1201/engines/qwen4/qwen4_ctx.inc section 1."""

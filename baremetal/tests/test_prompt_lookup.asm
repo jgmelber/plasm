@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/tests/test_prompt_lookup.asm - Standalone Linux x86-64 Unit Test
 ; for drivers/amd_gfx12/prompt_lookup.inc (pl_draft_tokens)

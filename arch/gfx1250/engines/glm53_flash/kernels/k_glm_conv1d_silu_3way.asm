@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_conv1d_silu_3way.asm - gfx1250-strict
 ;   Fused 3-Way Causal Conv1d + SiLU (q, k, v in 1 dispatch!)

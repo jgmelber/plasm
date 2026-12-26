@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_lamport_ag_norm_q4_1hop_b8.asm
 ; 1-Hop Direct 7-Peer Lamport 4-in-1 Super-Fused Pre-Expert Tail:

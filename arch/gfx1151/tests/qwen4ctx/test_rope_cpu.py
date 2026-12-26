@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """test_rope_cpu.py - CPU-side tests for k_qsa_qk_rope / k_qsa_iprep (no GPU; stdlib only).
 
 1. qsa_rope_tab.inc holds exactly the frequencies of qsa_common.FREQ (gen_rope_tab.py output).

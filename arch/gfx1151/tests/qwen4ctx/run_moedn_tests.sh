@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_moedn_tests.sh - run gpu_test_moedn on a Halo: the gfx1151 decode MoE down-reduce
 # kernels (engines/qwen4ctx/gen_moedn.py) against the translated k_moe_dn_q5k_b128 / k_moe_dn_q6k_b128 (bit-identical
 # out[4][2048] on 24 table cases each, then the planted scale byte must be caught). Needs the translated blobs

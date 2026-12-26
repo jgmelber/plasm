@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_fwht_q8_b8.asm - RDNA4 (gfx1201) Batched Pre-Transform
 ;   FWHT128(x_f32 * suh_fp16) -> INT8 WMMA A-fragment Layout + FP32 amax!

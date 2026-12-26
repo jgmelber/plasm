@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo DSpark verify sampling kernels (vocab-parallel rejection sampling) for gfx1250."""
 
 import paths  # sets sys.path for compile_util

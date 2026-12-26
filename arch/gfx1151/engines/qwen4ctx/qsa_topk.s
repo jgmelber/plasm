@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/qsa_topk.s - QSA top-512 block selection per query row (gfx1151), llama.cpp's set.
 //
 // One workgroup of 1024 threads (32 waves) per row b; row position r = pos0 + b, nv = (r + 1) >> 2 visible

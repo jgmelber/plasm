@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Shared paths for the Ergo TEP4 Gluon build scripts (import this before compile_util).
 
 ERGO_TEP4_BUILD  compile output directory (default: ../build/gluon, git-ignored)

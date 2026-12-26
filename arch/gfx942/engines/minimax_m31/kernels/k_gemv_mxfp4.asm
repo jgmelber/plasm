@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/minimax_m31/kernels/k_gemv_mxfp4.asm - CDNA4 Wave64 OCP MXFP4 GEMV
 ;

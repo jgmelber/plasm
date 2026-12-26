@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_extra_gpuloop.inc - extra gfx90a encoders for the GPU decode-loop kernels
 ; (k_tok_embed, k_ple_lookup: 64-bit SALU hash and long division).

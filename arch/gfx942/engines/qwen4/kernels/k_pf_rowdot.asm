@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_rowdot.asm - CDNA4 (gfx950) c = 1 prefill: one f32 dot
 ; per row (shared-expert gate): out[t * ostr] = sum_k x[t][k] * w[k], K = 2048.

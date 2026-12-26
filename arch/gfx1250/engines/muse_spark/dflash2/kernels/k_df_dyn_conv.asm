@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_dyn_conv.asm - GFX1250 Small-Grid (B WGs)
 ; Dynamic 2-Tap Grouped Conv + Vectorized B128 LDS-Cached Split-K Reduce!

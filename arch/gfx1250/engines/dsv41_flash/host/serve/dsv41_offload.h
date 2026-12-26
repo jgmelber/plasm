@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 serving core <-> plasm KV offload (serving/kv_offload.asm + kv_host_tier.asm).
  *
  * Demote: before each scheduler batch, when a pool's free pages drop below its low mark, radix LRU pages

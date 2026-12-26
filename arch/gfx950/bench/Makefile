@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx950/bench/Makefile - dispatch-overhead benchmark (gfx950)
 ROOT := ../../..
 NASM_INC := -I$(ROOT)/toolchain/isa/ -I$(ROOT)/arch/gfx950/runtime/ -I$(ROOT)/tools/prof/ -I$(ROOT)/serving/

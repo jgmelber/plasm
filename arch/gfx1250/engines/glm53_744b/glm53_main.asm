@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/glm53_744b/glm53_main.asm
 ; Zero-libc 8x gfx1250 DPX TP8/EP8 High-BW B=1 Inference Engine for GLM-5.3 744B

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1201: RMSNorm to 40-byte Q8_1 blocks, including d * sum(q).
 ; Kernarg (32B): { u64 out_q8_1, u64 x_f32, u64 weight_f32, u32 dim, f32 eps }
 ; Launch: grid_x = block_x = 1024, lds_bytes = 1024. dim = 4096 or 8192.

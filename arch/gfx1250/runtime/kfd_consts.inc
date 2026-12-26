@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/runtime/kfd_consts.inc - Linux AMDKFD ioctl ABI & GFX1250 PM4 Layout
 ;

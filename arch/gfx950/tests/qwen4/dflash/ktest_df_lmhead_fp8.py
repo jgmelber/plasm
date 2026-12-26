@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Full Accuracy (2-round bit-exact + BF16 comparison) + Cold-VRAM 248K Benchmark
 for k_df_lmhead_fp8_b7_topk16.asm on MI355X."""
 

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_splitkv_bf16.asm
 ; Stage-9 Pass 1: FlashDecoding Split-KV + 4-Token Unrolled 8Q-Packed BF16 GQA

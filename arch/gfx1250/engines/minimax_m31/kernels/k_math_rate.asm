@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Register-resident per-rank compute calibration. Each wave issues 64 ops
 ; per iteration on four independent accumulators. All inputs are +1.
 bits 64

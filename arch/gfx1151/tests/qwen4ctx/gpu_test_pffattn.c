@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_pffattn.c - GPU test of pf_qsa_fattn (the fused prefill QSA attention on
  * WMMA, engines/qwen4ctx/gen_pf_qsa_fattn.py) on a Halo.
  * Usage: gpu_test_pffattn <qsa_blob_dir> <pf_blob_dir> [--plant] [--time N] [r0:nrows ...]

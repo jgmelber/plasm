@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_row_nll.asm
 ; Per-row log-sum-exp and target logit (teacher-forced NLL = lse - logit[target]).

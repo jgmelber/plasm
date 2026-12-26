@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_embed.asm
 ; Batched BF16 Embedding Lookup -> F32 x_hidden[M, 8192] (gfx1250, zero barrier)

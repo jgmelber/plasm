@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/hc_up_c8.inc - phase body: k_hc_up_mix2_b4 re-split to
 ; 8 columns per 256-thread workgroup (256 vWGs, one pass, no serial passes).

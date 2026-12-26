@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gemm_bf16_wmma_n64_tdm3.asm
 ; GFX1250 TDM Async DMA Wave-Saturated (N_TILE=64, K_TILE=64 BF16) Split-K

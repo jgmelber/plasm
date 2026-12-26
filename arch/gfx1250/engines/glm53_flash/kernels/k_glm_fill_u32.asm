@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_fill_u32.asm - gfx1250-strict U32 Buffer Fill
 ;

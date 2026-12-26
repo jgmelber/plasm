@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; q8_sc1.inc - WAVE64_QUANT_Q8_1 (q8_1_wave64_misc.inc) with CPOL_SC1 (glc)
 ; stores for the last-arriver quantizer of k_hc_up_c8_b4 and k_hc_up_c8_b8.
 %macro WAVE64_QUANT_Q8_1_SC1 5

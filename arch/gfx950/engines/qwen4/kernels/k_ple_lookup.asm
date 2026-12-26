@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ple_lookup.asm - CDNA4 (gfx950) Engram PLE lookup from a
 ; DEVICE token history (GPU decode loop, host fix 2). Bit-identical to the

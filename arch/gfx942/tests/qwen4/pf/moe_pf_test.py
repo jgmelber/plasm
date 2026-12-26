@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """moe_pf_test.py - ktest check / timing of the prefill MoE helpers: k_pf_moe_sort,
 k_pf_moe_xq, k_pf_moe_red.
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Makefile.misc - gfx90a qwen4 "misc" kernel group (HC / PLE / MTP / router / dedup / elementwise)
 # make -f Makefile.misc [all|verify|clean]   (run in the dev container)
 ROOT := ../../../../..

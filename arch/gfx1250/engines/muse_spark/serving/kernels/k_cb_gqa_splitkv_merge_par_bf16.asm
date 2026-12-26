@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; P7M: parallel split-KV LSE merge + RMSNorm + sigmoid gate -> BF16. Standalone copy of
 ; serving/p7r/k_p7m.asm (p7r_isa.inc inlined). Same ABI and bits as k_cb_gqa_splitkv_merge_bf16 (t0a: EXACT 9/9);
 ; faster when n_splits is large (c4 64K s48: 22.3 -> 3.9 us), slower at n_splits <= 6 -> used only for P7S.

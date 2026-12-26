@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/e24a/dsv41_e24a_host.c
  * Host RoPE Table Generator & Exact CPU Reference Implementations for E2-4a

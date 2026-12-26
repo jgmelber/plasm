@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/dense/k_embed.asm - RDNA4 (gfx1201) Q8_0 Embedding Lookup
 ;

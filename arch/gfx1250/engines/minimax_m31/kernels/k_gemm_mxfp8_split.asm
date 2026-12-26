@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; SPX dense MXFP8, BF16 input/output, FP32 accumulation.
 ; Reuse the scalar linear and gate+up arguments for all three streams.
 ; Eight waves partition K in 128-element blocks and reduce in LDS.

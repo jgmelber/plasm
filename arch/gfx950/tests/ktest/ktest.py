@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest.py - build ktest job files and run them on an MI355X (gfx950).
 
 Typical use (inside the build container for building, then the

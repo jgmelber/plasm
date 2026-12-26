@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; QWEN_RS_ADD_F32 stride, base, pairs, lane, tmp
 ; Reduce-scatter 2*pairs consecutive partials on a full wave. A and B
 ; are the lower and upper register banks; lane L keeps A if !(L & stride),

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_ag_consume_mx.asm - hand-written gfx1250 ergo_ag_consume_mx (CH=2048 BLOCK=256 NVEC=1)
 bits 64
 %include "gfx1250_ext.inc"

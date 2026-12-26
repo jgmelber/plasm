@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_pfhc_tests.sh - GPU test of the fused prefill HC chain (engines/qwen4ctx/gen_pf_hc.py
 # pf_hc_cn / pf_hc_silu, pf_gemm_hc_upmix) on a Halo: every output must be bit-identical to the kernel chain it
 # replaces (pf_gemm_moe_combine, k_hc_combine, k_dec_hc_norm, pf_gemm_hc_dn, pf_misc_rowcopy, k_dec_scale_silu, pf_gemm_hc_up,

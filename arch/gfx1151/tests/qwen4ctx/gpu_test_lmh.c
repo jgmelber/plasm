@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_lmh.c - GPU test of the LM-head screen (k_lmh_screen_b{4,1} + k_lmh_pick),
  * against the Q4_0 LM head it replaces (k_lmhead_q4_0_b{4,1}_r128 + k_argmax_partials, the translated gfx1201
  * kernels) and against check_lmh.py's references (Halo only).

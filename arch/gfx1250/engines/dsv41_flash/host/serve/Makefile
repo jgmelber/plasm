@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # DSv4.1 serving core (plasm scheduler + text + step executor). `test` is CPU only (fake kfd).
 CC ?= cc
 NASM ?= nasm

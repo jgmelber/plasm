@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_conv4_silu.asm - RDNA4 (gfx1201) GDN Causal Conv1d (k=4) + SiLU
 ; Kernarg (32B): { u64 out, u64 qkv, u64 state, u64 w_f32 }

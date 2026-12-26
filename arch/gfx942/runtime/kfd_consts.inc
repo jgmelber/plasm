@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/runtime/kfd_consts.inc - AMDKFD ioctl ABI & HSA AQL layout (gfx942)
 ;

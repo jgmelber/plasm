@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_q4k_b128.asm - CDNA3 (gfx942) MoE Gate+Up+SwiGLU Q4_K,
 ; B=4 verify batch, deduplicated experts, with fused Q8_1 output for MoE down.

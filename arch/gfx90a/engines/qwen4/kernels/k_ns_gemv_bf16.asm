@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_gemv_bf16.asm - CDNA2 (gfx90a) N_SEQ BF16 GEMV (-DNS_HEAD):
 ; y[t] = W (M x 2048 BF16) x[t] (f32) for 32 or 64 tokens, W read once.

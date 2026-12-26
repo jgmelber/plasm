@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Routed W4A16 experts. Four waves split K for a 16-column panel,
 ; except in the TP down projection where each of two waves computes
 ; two adjacent panels with no reduction. The loader packs each

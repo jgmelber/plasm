@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_744b/kernels/k_glm_lamport_ar_res.asm
 ; Zero-Host-Sync 1-Hop 8-GPU Lamport AllReduce (Exact F32 Wire) + Fused ResAdd

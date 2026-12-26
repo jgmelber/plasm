@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU checks of the DSv4.1 step planner: plan every M in 1..96, replay checks, kernel table vs blob
  * headers, launch histogram; mutations of the plan must be rejected.
  *   test_plan [blob_dir ...]

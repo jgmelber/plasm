@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # DSv4.1 step executor (E3-X). `test` and `dry` are CPU only (fake kfd); `gpu` is for the GPU window.
 CC ?= cc
 PLAN = ../plan

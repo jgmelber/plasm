@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_scale_silu.s - k_scale_silu (Plasm qwen4) for gfx1151, same results bit for bit.
 // out_q8 = Q8_1(silu(0.25 * in[i])), i = 0..255, per token (workgroup).
 // Kernarg (24 B): +0x00 out_q8 (tok*320 B), +0x08 in f32 (tok*2048 B), +0x10 u32 N (= 256)

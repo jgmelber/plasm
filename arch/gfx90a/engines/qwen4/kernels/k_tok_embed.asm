@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_tok_embed.asm - CDNA2 (gfx90a) token embedding from a DEVICE
 ; token id (GPU decode loop, host fix 2). Bit-identical to the host

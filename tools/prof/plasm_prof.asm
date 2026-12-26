@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; tools/prof/plasm_prof.asm - Plasm per-dispatch GPU profiler, portable core
 ;

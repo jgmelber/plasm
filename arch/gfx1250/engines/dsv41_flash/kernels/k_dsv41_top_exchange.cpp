@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Greedy TP4 top-1 exchange. There is one writer per aligned qword.
 // Reaching generation g+1 includes completion of the local clears in g.

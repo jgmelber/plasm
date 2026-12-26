@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_mla_q_absorb.asm - CDNA4 MLA Q Absorption
 ; Kernarg (24B): +00 q_abs, +08 q_in, +10 kvb_bf16

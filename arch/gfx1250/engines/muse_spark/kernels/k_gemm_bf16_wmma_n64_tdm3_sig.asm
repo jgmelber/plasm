@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gemm_bf16_wmma_n64_tdm3_sig.asm
 ; Signaling variant of k_gemm_bf16_wmma_n64_tdm3.asm for bar=0 pipelining!

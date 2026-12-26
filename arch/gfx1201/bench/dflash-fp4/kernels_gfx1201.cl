@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Pure OpenCL C device kernels for Navi 48 (gfx1201) -> .hsaco
 // Compile: /opt/rocm/core-10.0/lib/llvm/bin/clang -x cl -target amdgcn-amd-amdhsa -mcpu=gfx1201 -O3 -cl-std=CL2.0 kernels_gfx1201.cl -o kernels_gfx1201.hsaco
 

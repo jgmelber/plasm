@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_extra_bf16.inc - extra gfx942 encoders for the BF16 dense kernels (FP8 build)
 ; (k_gemv_bf16x, k_hc_dn_b4 -DBF16, k_hc_up_c8_b4 -DBF16).

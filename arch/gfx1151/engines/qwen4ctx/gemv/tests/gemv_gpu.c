@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // gemv_gpu.c - GPU harness for the gfx1151 dense GEMV kernels of the qwen4 decode (arch/gfx1151/engines/qwen4ctx/gemv).
 //
 // For every engine call shape: random inputs in Plasm's in-memory formats, run Plasm's translated kernel

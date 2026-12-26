@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/minimax_m31/minimax_host_gfx950.asm
 ; Zero-libc Static ELF64 CDNA4 (gfx950) Host Engine for MiniMax M3.1 Flash

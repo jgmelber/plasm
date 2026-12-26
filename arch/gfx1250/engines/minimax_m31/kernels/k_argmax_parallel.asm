@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; One group per row. Each wave takes a contiguous run of 32-logit
 ; stripes, so merging in wave order preserves the first maximum per lane.
 ; Args: FP32 max[rows], u32 index[rows], FP32 logits[rows,N], u32 N, u32 offset.

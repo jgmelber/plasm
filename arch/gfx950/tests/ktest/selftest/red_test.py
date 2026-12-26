@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Build (mode 'build') or check (mode 'check') the reduction self-test job."""
 
 import sys

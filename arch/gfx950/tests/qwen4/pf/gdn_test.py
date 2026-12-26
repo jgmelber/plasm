@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gdn_test.py - ktest check of the c = 1 prefill GDN kernels against T decode steps.
 
     python3 -I gdn_test.py build <job> [check|time]

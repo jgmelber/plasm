@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gridbar.py build|check <job_dir> - grid-barrier cost on gfx950 (k_gridbar).
 
     make build/k_gridbar.bin

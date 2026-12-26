@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_sample_mtp3_v2.asm - CDNA4 (gfx950) 4-Wave/WG Fast GPU
 ; Sampling (temperature, top-k, top-p) + Exact MTP-3 Speculative Rejection

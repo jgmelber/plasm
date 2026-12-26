@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_wmma_fp4_b8.asm
 ; Pure-NASM RDNA4 (gfx1201) Wave32 FP4(g16) -> FP8 E4M3 WMMA GEMM Kernel

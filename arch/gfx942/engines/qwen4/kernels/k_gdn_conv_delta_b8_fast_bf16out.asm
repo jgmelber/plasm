@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gdn_conv_delta_b8_fast_bf16out.asm - CDNA3 (gfx942) [BF16OUT]
 ; True single-pass B=8 fused GDN: Conv1d(k=4)+SiLU + 8-token chunked WY gated

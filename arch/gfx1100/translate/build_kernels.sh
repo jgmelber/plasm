@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Build Plasm kernels for gfx1100, gfx1101 and gfx1102 from gfx1201 sources or native LLVM asm.
 #
 # usage: build_kernels.sh [-k] [-o OUT] LIST...

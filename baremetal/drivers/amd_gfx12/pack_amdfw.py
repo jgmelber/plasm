@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Pack Navi 48 (gfx1201) AMD firmware blobs from /lib/firmware/amdgpu/ into a
 single indexed AMDFW.DAT bundle for bare-metal UEFI loading (M1-AMD).
 

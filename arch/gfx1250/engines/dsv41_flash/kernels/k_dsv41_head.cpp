@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // LM head shared by target and draft. A wave reads 20 of the 160 K
 // fragments. Cooperating waves reduce partial dots in a fixed order.

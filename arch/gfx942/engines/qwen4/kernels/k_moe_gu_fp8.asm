@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_fp8.asm - CDNA3 (gfx942) MoE gate + up + SwiGLU,
 ; FP8 e4m3fnuz experts with 128x128 F32 block scales (make FP8=1), B = 1 (draft /

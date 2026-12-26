@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ISA census of Plasm kernels from nasm_lite.py traces (offline, no LLVM).
 
 usage: python3 -I census_src.py <trace_dir> <isa-census.tsv> <isa-map.tsv> LIST...

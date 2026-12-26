@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Host-memory stand-in for kfd_mgpu (CPU tests of the engine only): allocations come from the heap,
  * enqueues are recorded. Nothing runs.
  */

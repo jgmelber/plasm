@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile L2-prefetch variants of the Ergo verify attention (see make_attn_fork.py, L2_PF_DIST).
 
 usage: python3 build_attn_pf.py PAGE DIST [DIST ...]   -> <build>/ergo_attn_verify_fp8kv_p<PAGE>_pf<DIST>.{hsaco,json}

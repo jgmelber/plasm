@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/kimi_k3/kernels/k_gemv_fp8_k3.asm - CDNA2 (gfx90a) AttnFP8 GEMV
 ;

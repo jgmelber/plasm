@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Wave32 argmax. Resolve equal logits by minimum global id, including
 ; ties across grid strides, lanes and first-pass workgroups.
 ; +0 u64 out (f32 value, u32 id per wave), +8 u64 input, +16 u32 count

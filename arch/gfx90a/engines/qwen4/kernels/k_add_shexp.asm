@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_add_shexp.asm - CDNA2 (gfx90a) moe_out += sigmoid(gate[0]) * shexp
 ; Kernarg (24B, same as gfx1201): { u64 moe_out, u64 shexp_out, u64 gate_scalar_ptr }

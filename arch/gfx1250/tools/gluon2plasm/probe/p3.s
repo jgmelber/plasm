@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 v_dual_mov_b32 v1, v2 :: v_dual_mov_b32 v2, v3
 v_dual_mov_b32 v1, v2 :: v_dual_mov_b32 v4, v3
 v_dual_max_num_f32 v1, v2, v3 :: v_dual_mov_b32 v2, 0x12345

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_g4.asm - N_SEQ: copy between a sequence and its group of 4
 ; One kernarg per group of four (ns_mode = 2). Grid Y selects the group;

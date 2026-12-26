@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ple_conv_add.asm - RDNA4 (gfx1201) PLE Dilated Conv1d + Add
 ; Dilated causal depthwise conv1d (k=4, dil=3, hist=9, F16 weights):

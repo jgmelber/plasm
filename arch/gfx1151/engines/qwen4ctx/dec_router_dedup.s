@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_router_dedup.s - decode MoE router for n_tok tokens (softmax, top-8,
 // renormalize) and, optionally, the expert deduplication of all n_tok * 8 picks, in ONE dispatch.
 //

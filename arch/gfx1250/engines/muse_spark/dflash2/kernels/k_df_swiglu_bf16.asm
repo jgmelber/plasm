@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_swiglu_bf16.asm
 ; GFX1250 Small-Grid (8 WGs) Fused Split-K Reduce (Gate + Up) + SwiGLU + RNE BF16 Pack

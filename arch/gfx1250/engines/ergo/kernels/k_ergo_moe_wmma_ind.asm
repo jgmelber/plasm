@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_moe_wmma_ind.asm
 ;   High-Occupancy GPU-Indirect Hardware OCP MXFP4 WMMA (M=1, exact waitcnt 0)

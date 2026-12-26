@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_gdn_prep.asm - CDNA4 (gfx950) c = 1 prefill: GDN per-token
 ; inputs of the delta-rule loop (k_pf_gdn_delta), all T tokens in parallel.

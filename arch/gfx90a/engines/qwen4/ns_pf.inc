@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ns_pf.inc - N_SEQ multi-position prefill (-DNS_PF=T, with NS_MF + NS_GMOE).
 ; A PF step runs T prompt positions of every sequence (rows (s, t), N_SEQ x T

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_dec_tests.sh - run the native decode small-kernel GPU tests (dec_*.s) on a Halo:
 # each case runs the native kernel and the translated Plasm kernel it replaces on the same inputs, then
 # check_dec.py requires bit-identical outputs and checks them against a float64 / exact reference; a planted

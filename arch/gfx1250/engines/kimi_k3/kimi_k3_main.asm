@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/kimi_k3/kimi_k3_main.asm
 ; Zero-libc, Zero-ROCm Static ELF64 Host Engine for Kimi K3 + RadixArk DSpark

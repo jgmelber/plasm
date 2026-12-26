@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_scheduler_evict.c
  * Regression test for sched_ensure_pages -> radix_evict_lru target semantics.

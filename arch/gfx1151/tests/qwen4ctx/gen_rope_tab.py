@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_rope_tab.py - write qsa_rope_tab.inc: the 32 f32 rope frequencies powf(theta_scale, i) as LLVM asm
 .long lines, theta_scale = powf(1e7, -2/64), for the QSA kernels' accurate rope (llama.cpp's angle)."""
 

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; baremetal/efi/console.inc - COM1 115200 8N1 Serial Console & Formatters
 ;

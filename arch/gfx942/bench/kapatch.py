@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """kapatch.py build|check <job_dir> - can a kernel patch a later packet's kernarg?
 
 Pairs (k_kapatch -> k_karead), all queued back to back with the engine AQL

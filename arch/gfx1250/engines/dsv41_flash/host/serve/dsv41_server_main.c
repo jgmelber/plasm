@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash token-id server (Plasm, own source): E0 loader -> engine (4 ranks) -> KV memory
  * (kvmem) -> serving core (scheduler, radix, text) -> HTTP SSE front (openai_proxy.py backend protocol).
  *

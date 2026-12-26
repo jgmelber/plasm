@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_moetopk.c - GPU test of pf_moe_topk (engines/qwen4ctx/gen_pf_route.py)
  * against Plasm's k_moe_router (translated blob, one 256-thread workgroup per row) on a Halo: topk_ids and topk_w
  * must be identical bit for bit. Logits: random normal rows, plus rows with ties at the top, all-equal rows and

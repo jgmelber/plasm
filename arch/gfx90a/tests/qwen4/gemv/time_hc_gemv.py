@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_hc_gemv.py - VRAM timing job for the LM heads and k_gemv_q4_0_b4_fast at
 engine shapes (perf pass, notes/perf_hc.md).
 

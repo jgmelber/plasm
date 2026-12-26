@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 #define _GNU_SOURCE
 #include "dflash2_cpu.h"
 #include "df_lmhead_kbin.h"

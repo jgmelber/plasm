@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // CPU build of the GEMM fused epilogues (test only).
 #define GEMM_EPI_CPU 1

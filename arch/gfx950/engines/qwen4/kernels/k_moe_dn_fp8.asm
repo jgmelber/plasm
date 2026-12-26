@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_fp8.asm - CDNA4 (gfx950) MoE down + weighted sum,
 ; FP8 e4m3 experts with 128x128 F32 block scales (make FP8=1), B = 1 and

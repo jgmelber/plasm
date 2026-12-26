@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_lamport_ar_8gpu_w16g.asm
 ; GFX1250 Small-Grid (16 WGs at B=8, block_x=512) 2-Level DPX+XGMI

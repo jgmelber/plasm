@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; c4_extra_bf16_tests.asm - encoder tests for c4_extra_bf16.inc (cdna4_verify.py format)
 C4_V_DOT2C_F32_BF16 1, R_VSRC(2), 3             ;! C4_DOT2C_F32_BF16_X
 C4_V_DOT2C_F32_BF16 200, R_VSRC(129), 255       ;! C4_DOT2C_F32_BF16_X

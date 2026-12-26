@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_tile_build.asm
 ; Zero-Sync 1-Wave32 (32 Lanes = 32 Local Experts) MoE 16-Token Tile Planner

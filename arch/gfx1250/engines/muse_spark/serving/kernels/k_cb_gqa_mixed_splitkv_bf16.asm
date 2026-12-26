@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/kernels/k_cb_gqa_mixed_splitkv_bf16.asm
 ;   Wave 9 P7: Cooperative Shared-LDS Double-Buffered Split-KV Paged GQA

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_misc_rowdot - y[t] = w . x[t] for n rows, K = 2048 f32 (ffn_gate_inp_shexp, Plasm keeps it F32).
 //
 // One wave per row: 16 b128 loads of x and w per lane, 4 partial sums, DPP + permlanex16 wave sum.

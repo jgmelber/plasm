@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_argmax_partials.asm - CDNA2 (gfx90a) Stage-2 Argmax
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_argmax_partials.asm (64-bit EXEC).

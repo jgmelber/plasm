@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_bw.py - VRAM timing job for the perf_bw GEMV kernels at engine shapes.
 
     python3 time_bw.py build <job> <what> <bin:grid_mode> [<bin:grid_mode> ...]

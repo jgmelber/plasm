@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ggml_xcheck_gen.py - extract llama.cpp's own block decoders for the cross-check in pf_selftest.c.
 
 Usage: ggml_xcheck_gen.py <ggml-quants.c> <out.c>

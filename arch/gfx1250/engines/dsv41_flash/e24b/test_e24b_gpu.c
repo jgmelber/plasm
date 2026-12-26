@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/e24b/test_e24b_gpu.c
  * 1-GPU Validation & Microbenchmark Harness for DeepSeek-V4.1-Flash E2-4b Engram

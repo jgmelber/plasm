@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_744b/kernels/k_glm_res_add.asm - gfx1250-strict Vectorized Residual Add
 ;

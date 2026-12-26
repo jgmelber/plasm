@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_taps_f32_to_fp8.asm
 ; GFX1250 8-Wave/WG Fused TAPS_CTX F32 Column-Slice -> Dynamic Per-Row FP8 E4M3

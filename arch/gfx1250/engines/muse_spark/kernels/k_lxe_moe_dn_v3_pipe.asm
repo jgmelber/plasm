@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_dn_n256_tdm_v3.asm
 ; Zero-Stall Async w_table + Early TDM Issue + 2-Wave32 N_TILE=64 4-Stage TDM

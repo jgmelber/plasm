@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Offline CPU disassembly study only. Wrap at old==3 and preserve external ABI.
 bits 64
 %include "gfx1250_strict.inc"

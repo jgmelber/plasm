@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """dbg_gemm.py <job>: k_pf_gemm_bf16 built with DBG_STOP = 1, 2, 3, 0 (in order), mini shape."""
 
 import sys

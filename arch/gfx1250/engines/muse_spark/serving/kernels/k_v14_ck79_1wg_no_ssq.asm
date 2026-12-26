@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ck79_1wg_no_ssq.asm — A2 Arm 1 Consumer: 1-WG/Token CK79 (ZERO L2 SSQ Barriers)
 ;

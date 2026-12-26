@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Generate the codepoint class tables of tokenizer_qwen4.asm from llama.cpp's unicode-data.cpp.
 
 usage: python3 -I gen_ucls.py UNICODE_DATA_CPP ASM_FILE [--check]

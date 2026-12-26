@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* ============================================================================
  * tests/kimi_k3/kimi_k3_real_verify.c
  * Real-Weight Live gfx1250 (gfx1250) Verification for:

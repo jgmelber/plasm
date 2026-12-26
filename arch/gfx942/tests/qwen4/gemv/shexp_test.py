@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """shexp_test.py - ktest GPU test of the fused shared-expert kernel
 k_shexp_gu_swiglu_b4 and the dual GEMV k_gemv_q4_0_b4_dual (perf pass, shexp).
 

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_fused_bf16.asm - CDNA4 (gfx950) single-dispatch fused B=4
 ; BF16 HC combine + grouped RMSNorm + HC down/inject + 2-level SC1 grid barrier

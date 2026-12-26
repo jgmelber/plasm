@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Offline unit test for AMD GFX12 4-level GPUVM & GART page-table builder.
 
 Verifies every PDE/PTE bitfield against Linux drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/ergo_moe_shuffle.inc
 ; Host (x86-64) weight relayout for the tep4 A8W4 expert GEMMs

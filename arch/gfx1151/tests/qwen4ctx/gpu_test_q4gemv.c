@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_q4gemv.c - GPU test and microbenchmark for the decode Q4_0 x Q8_1 GEMVs
  * (k_gemv_q4_0: one token; k_gemv_q4_0_b4_fast: B = 4 token rows) on gfx1151, through the runtime's kfd.asm.
  *

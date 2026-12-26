@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/link_check.sh - CPU-only build check (no GPU, any x86-64 Linux): assemble
 # the prefill kernels, then assemble and link the gfx1151 qwen4 engine in eleven configurations (per-token and
 # chunked prefill, serve build (PF_C 2048, PF_MOE_C 8192), PF_MOE_C = PF_C 2048, PF_C 128/256/1024/4096, GEMV fallback, translated decode kernels only, without the LM-head

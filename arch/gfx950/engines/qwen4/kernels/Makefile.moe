@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Makefile.moe - gfx950 qwen4 MoE group (make -f Makefile.moe [moe-verify])
 ROOT := ../../../../..
 NASM_INC := -I$(ROOT)/toolchain/isa/ -I$(ROOT)/arch/gfx950/runtime/ -I$(ROOT)/tools/prof/ -I$(ROOT)/serving/

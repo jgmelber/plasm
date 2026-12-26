@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Finish greedy verification and build all three draft layers' row maps.
 // No host readback or grid-wide rendezvous. The input row ranges and

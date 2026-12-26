@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; kimi_k3/kernels/k_gemv_mxfp4_k3.asm - gfx1250-strict Quark MXFP4 GEMV
 ;

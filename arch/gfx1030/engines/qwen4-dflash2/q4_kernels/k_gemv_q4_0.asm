@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0.asm - RDNA4 (gfx1201) DP4A 4-Row Q4_0 x Q8_1 GEMV
 ; Computes 4 output rows/Wave32 sharing x_q8_1 in registers + Zero-LDS DPP!

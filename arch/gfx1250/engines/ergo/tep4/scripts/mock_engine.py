@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Mock of the Ergo engine's token-id backend protocol, for testing the proxy and AgentX client plumbing
 without GPUs (docs/AGENTX_PLAN.md, gap 2).
 

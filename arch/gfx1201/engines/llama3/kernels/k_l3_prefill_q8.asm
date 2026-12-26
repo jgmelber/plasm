@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1201 batched Q8_0 x Q8_1. One workgroup per row pair; all B input
 ; vectors reuse the same weight tile. The output and input strides are bytes.
 ; Kernarg (48B): +0 u64 out_f32, +8 u64 weights, +16 u64 input_q8_1,

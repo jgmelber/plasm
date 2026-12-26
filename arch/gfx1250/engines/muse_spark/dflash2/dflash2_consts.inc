@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/dflash2/dflash2_consts.inc
 ; RadixArk/Muse-Spark-Open-DFlash2 (B=8 / Native B=16, BF16) Constants, Layer Struct & Workspace

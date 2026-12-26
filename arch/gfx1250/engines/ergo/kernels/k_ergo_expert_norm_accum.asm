@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_expert_norm_accum.asm - Per-Expert / Shared RMSNorm + Weighted Accum
 ;

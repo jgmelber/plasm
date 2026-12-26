@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/gguf_tp.asm
 ; Zero-Libc GGUF v3 loader for the tensor-parallel Muse Glimmer engine.

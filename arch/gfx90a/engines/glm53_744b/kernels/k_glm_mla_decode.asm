@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_744b/kernels/k_glm_mla_decode.asm - CDNA2 Causal MLA Decode
 ;

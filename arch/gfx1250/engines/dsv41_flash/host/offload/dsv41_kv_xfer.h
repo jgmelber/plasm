@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 KV offload copy backend (E4 engine side) for serving/kv_offload.asm:
  *   u64 copy_submit(void *ctx, u32 dir, u32 pool, u32 hbm_pid, u64 host_addr)   dir 0 D2H, 1 H2D
  *   u64 copy_done(void *ctx)                                                      highest completed ticket

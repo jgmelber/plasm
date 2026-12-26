@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/gdn_delta128_bn_body.inc - body of k_delta128_b4 / _b6 (gfx950)
 ; Define DELTA_B6 = 0 (b4: 4 tokens, 96 B kernarg) or 1 (b6: n_tok at +0x70).

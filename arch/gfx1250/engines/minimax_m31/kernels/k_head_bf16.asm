@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; One wave per 16 local vocabulary entries. N % 16 = 0, K % 128 = 0.
 ; Each WMMA consumes the same weights for all live rows, in ascending K.
 bits 64

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_ag_consume_mx.inc - hand-written by agy (asm/elementwise/gen_ag_consume.py 1 2048 256); same kernargs as the Gluon kernel it replaces
 %define ERGO_AG_CONSUME_MX_BLOCK_X 256
 %define ERGO_AG_CONSUME_MX_LDS 0

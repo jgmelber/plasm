@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_route_scan_tests.sh - GPU tests of the prefill routing and GDN-scan kernels on a Halo,
 # each in a reference mode that a clean tree builds (no historical kernels), each with its planted failure:
 #   moetopk  pf_moe_topk vs the native decode router k_dec_router_dedup (--dedup-ref; build_dec.sh; run_dec_tests.sh

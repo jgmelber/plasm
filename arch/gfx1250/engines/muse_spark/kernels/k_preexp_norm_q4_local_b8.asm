@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_preexp_norm_q4_local_b8.asm
 ; Local L2-Resident Pre-Expert Tail (dim = 4096):

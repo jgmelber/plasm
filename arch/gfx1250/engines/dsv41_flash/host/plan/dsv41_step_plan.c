@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash step planner (E3). See dsv41_step_plan.h. Freestanding C.
  */
 #include "dsv41_step_plan.h"

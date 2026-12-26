@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16_b8_m2_v2.asm - CDNA3 (gfx942) XCD-Balanced
 ; Zero-M2-Tail 4-Chunk-Overlapped BF16 MFMA GEMV for M2 (12288+64 x 2048), B=1..8.

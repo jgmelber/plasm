@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 KV offload copy kernel ABI (Plasm own source: kernels/offload/dsv41_seg_copy.cpp).
  *
  * One launch copies a list of byte segments (HBM page planes <-> packed host pages) and then publishes

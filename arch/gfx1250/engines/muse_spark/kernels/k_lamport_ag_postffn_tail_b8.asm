@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_ag_postffn_tail_b8.asm
 ; Stage-8 5-in-1 Super-Fused Post-Expert Tail:

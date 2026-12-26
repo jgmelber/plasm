@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/dflash2_main.asm - End-to-End Pure-NASM Zero-Libc /dev/kfd
 ; Qwen4-35B-A3B + DFlash2 (B=8 Block Drafting) Engine on RDNA4 (gfx1201)

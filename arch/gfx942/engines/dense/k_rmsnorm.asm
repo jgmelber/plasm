@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/engines/dense/k_rmsnorm.asm - CDNA4 (gfx950) RMSNorm (LDS Tree Reduce)
 ;

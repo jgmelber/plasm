@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ref_rope.py - float64 references (and an f32 emulation) of k_qsa_qk_rope and k_qsa_iprep.
 
 ref_*: llama.cpp's math in float64 on the same inputs (qsa_common: rms_norm, rope_neox on llama's f32 angle,

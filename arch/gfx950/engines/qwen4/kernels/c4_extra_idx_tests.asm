@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; c4_extra_idx_tests.asm - encoder tests for c4_extra_idx.inc (toolchain/verify/cdna4_verify.py)
 C4_V_MFMA_F32_16X16X128_FP8 40, 8, 16, R_IMM(0)              ;= v_mfma_f32_16x16x128_f8f6f4 v[40:43], v[8:15], v[16:23], 0
 C4_V_MFMA_F32_16X16X128_FP8 4, 24, 32, R_VSRC(4)             ;= v_mfma_f32_16x16x128_f8f6f4 v[4:7], v[24:31], v[32:39], v[4:7]

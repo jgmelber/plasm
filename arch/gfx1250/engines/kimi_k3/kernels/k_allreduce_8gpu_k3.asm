@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; kimi_k3/kernels/k_allreduce_8gpu_k3.asm - gfx1250-strict 8-GPU XGMI AllReduce
 ;

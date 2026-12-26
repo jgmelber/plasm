@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """dot_haz_check.py <bin>... - every v_dot4 result vN: the next 3 wait states
 (instructions; s_nop k counts k+1) must not read vN, except a v_dot4 reading
 it as src2 (accumulator chain)."""

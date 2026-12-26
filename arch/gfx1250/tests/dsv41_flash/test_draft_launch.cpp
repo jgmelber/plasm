@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Exact dyadic fixtures. No runtime dependencies in the CPU build.
 // The optional adapter uses one rank with locally pre-filled peers. No

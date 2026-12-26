@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_argmax.asm - CDNA4 Exact F32 Argmax (Wave64)
 ; 1 WG = 256 threads (4 Wave64s), lds_bytes = 32 (4 vals + 4 idxs).

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_kda_step.asm - CDNA2 Fused KDA Recurrent Step
 ; 1 WG = 128 threads (2 Wave64s) per head h = s2 (0..63), lds_bytes = 1552.

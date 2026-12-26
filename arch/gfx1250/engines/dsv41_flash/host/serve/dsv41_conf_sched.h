@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* DSpark confidence-scheduled verification (DSpark paper Algorithm 1, the "Hardware-Aware Prefix
  * Scheduler"): prefix lengths from the calibrated confidences (early stop on, the paper's default),
  * host-side, header only, no allocation.

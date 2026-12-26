@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_g4.asm - N_SEQ: copy between a sequence and its group of 4
 ; Sequence s (grid y = N_SEQ, entry stub: s3 = s * 128) is token t = s & 3 of

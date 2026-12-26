@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gdn_fp8.asm - CDNA3 (gfx942) grouped MoE down, FP8 e4m3fnuz
 ; experts with 128x128 F32 block scales (make FP8=1), prefill chunks of T rows

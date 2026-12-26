@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
 # SPDX-License-Identifier: MIT
 # CPU-only build for the Plasm H32 index wave. Run from this directory.
 LLVM_BIN ?= /opt/rocm/llvm/bin

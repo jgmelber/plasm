@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # GPU check of the DSv4.1 small-M MXFP8 GEMM (needs the GPU window to run).
 PLASM ?= ../../../../../..
 NASM  ?= nasm

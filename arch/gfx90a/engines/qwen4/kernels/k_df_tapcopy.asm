@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_tapcopy.asm - CDNA2 (gfx90a) DFlash2 tap capture:
 ; copies rows of 2048 f32 (ACT_CUR of a trunk layer) into the tap buffer.

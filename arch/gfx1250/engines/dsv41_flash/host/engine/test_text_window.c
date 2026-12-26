@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* differential test of the text SWA window check. The hash version (dsv41_text.c check_window,
  * per-page union of masks) must accept and reject exactly like the reference scan over every earlier
  * reference (the original O(refs^2) code). Random runs over a small page pool force shared pages. */

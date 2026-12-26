@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_copy_f32.asm - RDNA4 (gfx1201) Fast B128 VRAM Copy
 ; Kernarg (24B): { u64 dst, u64 src, u32 N_dwords } (N_dwords % 4 == 0)

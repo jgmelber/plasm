@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_misc_rowcopy - copy n rows of n16 x 16 bytes between row strides (the pf_gemm dense GEMM outputs are
 // [C][N] matrices: hc_dn [C][260] -> Plasm's 2048-byte LO_INJ rows; indexer q [C][512] and k [C][128]
 // -> the QSA 2560-byte IQK rows).

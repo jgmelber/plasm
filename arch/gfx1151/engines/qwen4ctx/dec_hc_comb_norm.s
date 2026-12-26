@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_hc_comb_norm.s - k_hc_comb_norm (Plasm qwen4) for gfx1151, same results bit for bit.
 // res_hc[c] += (block_out [+ sigmoid(shexp_gate) * shexp_out]) * 2*sigmoid(0.25*inject[c]); then
 // out_xn[c] = res_hc[c] * w[c] * rsqrt(mean(res_hc[c]^2) + 1e-6) and its Q8_1, per (token, stream c).

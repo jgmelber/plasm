@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/lmh_screen.inc - -DLMH_SCREEN (gfx1151 build): load-time build of the 2-bit LM-head screen.
 ;

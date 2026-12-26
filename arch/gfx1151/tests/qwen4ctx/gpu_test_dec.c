@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* gpu_test_dec.c - GPU test of the native decode small kernels (arch/gfx1151/engines/qwen4ctx/dec_*.s) against
  * the translated Plasm kernels they replace (Halo only; checker: check_dec.py).
  * Usage: gpu_test_dec <dec blob dir> <translated blob dir> <dump out> <case> <n> <mode>

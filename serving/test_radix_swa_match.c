@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_radix_swa_match.c
  * radix_match_prefix_swa: a prefix hit must leave the SWA window before the first new token live.

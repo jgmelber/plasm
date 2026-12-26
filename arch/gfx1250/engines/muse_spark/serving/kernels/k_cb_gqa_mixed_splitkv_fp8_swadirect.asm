@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/kernels/k_cb_gqa_mixed_splitkv_fp8.asm
 ; Native GFX1250 HW FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) Split-KV

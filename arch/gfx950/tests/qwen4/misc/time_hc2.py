@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_hc2.py - VRAM timing of the B=4 HC chain, old vs new (perf_hc2).
     old: k_hc_comb_norm (shexp) -> k_gemv_q8_b4_k8192 (M=260) -> k_hc_up_mix_b4
     new: k_hc_dn_b4 (M=260, shexp) -> k_hc_up_mix2_b4

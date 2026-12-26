@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/kimi_k3/kimi_k3_consts.inc
 ; Moonshot Kimi K3 / K3.1 Pro (amd/Kimi-K3-Quark-MXFP4-AttnFP8)

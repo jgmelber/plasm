@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Zero-dependency tokenizer helper for MiniMax M3.1 Flash (reads tokenizer.json)."""
 
 import json

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_744b/kernels/k_glm_mla_rope_kv.asm - gfx1250-strict MLA Interleaved RoPE + KV Cache
 ;

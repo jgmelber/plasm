@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_lmhead_q4k_argmax.asm
 ; Fused LM Head (202048 x 6656 Q4_K x Q8_1) + Partial Argmax!

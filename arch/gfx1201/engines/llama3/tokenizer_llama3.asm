@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/llama3/tokenizer_llama3.asm - Zero-libc GGUF byte-level BPE
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_pick_top4x64.asm - RDNA4 (gfx1201) Zero-Barrier
 ; Parallel Top-256 Candidate Picker (64 lanes x local Top-4 = 256 candidates!)

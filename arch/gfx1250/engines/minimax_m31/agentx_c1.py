@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Run a short, non-submission AgentX C1 diagnostic on four exclusive SPX GPUs.
 
 The local Weka sample contains complete requests, but only a prefix of each

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """k_gqa_gate_fast -DLONG (Q4_MAX_SEQ = 8192 builds): correctness + timing jobs.
 
     python3 -I gqa_long_test.py build check|time      (in the dev container, after make MAX_SEQ=8192)

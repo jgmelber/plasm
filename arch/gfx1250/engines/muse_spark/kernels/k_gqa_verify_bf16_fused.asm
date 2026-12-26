@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_bf16_fused.asm - 8Q-Packed BF16-KV GQA + O-Norm + Gate + BF16
 ;

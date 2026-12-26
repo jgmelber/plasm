@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """df_pack.py - DFlash2 drafter (RadixArk Qwen4-35B-A3B-Dflash2) for the gfx90a engine.
 
   python3 df_pack.py pack <model.safetensors> <out.bin>   -> packed blob (Q8_0 g32, as gfx1201)

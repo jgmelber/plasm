@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; LANDING CANDIDATE: P7X T=2 — FP8-KV extend attention for full-attn layers.
 ; Standalone copy of serving/p7r/k_p7x.asm (-DP7X_T=2, p7r_isa.inc inlined); byte-identical to the t0c-tested
 ; k_p7x2g.bin. Bit-exact vs k_cb_gqa_mixed_splitkv_fp8 on the tiles it covers (O_part/ml_part bits identical).

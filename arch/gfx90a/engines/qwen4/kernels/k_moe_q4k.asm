@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_q4k.asm - CDNA2 (gfx90a) DP4A Batched 8-Expert Q4_K GEMV
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_moe_q4k.asm (wave32) to native wave64.

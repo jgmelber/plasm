@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_qk_norm_rope.asm - RDNA4 (gfx1201) DFlash2 QK Norm + Full NeoX RoPE
 ;

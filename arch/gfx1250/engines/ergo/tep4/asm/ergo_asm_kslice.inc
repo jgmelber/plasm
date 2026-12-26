@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 %define ERGO_ASM_KSLICE_BLOCK_X 128
 %define ERGO_ASM_KSLICE_LDS 307200
 %define ERGO_ASM_KSLICE_KARG_SIZE 40

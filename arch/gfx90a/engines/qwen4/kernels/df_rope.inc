@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/df_rope.inc - DFlash2 drafter: per-head RMSNorm + NeoX RoPE
 ; (head_dim 128, wave64: lane l holds x[l] and x[l + 64], the RoPE pair).

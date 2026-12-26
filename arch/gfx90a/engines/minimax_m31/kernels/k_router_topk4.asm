@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/kernels/k_router_topk4.asm - CDNA2 Wave64 128-Expert Top-4 Router
 ;

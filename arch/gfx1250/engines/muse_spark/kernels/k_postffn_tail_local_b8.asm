@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_postffn_tail_local_b8.asm
 ; Local L2-Resident Post-FFN Tail (dim = 8192):

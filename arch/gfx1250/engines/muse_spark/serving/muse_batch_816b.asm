@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/muse_batch_816b.asm
 ; True Continuous Batching 816B-A42B Verify + Batched DFlash2 Draft Engine

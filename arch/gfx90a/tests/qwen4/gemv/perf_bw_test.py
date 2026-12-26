@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """perf_bw_test.py - correctness tests for the perf_bw kernels (gemv part), gfx90a.
 
   python3 perf_bw_test.py build <job> [case-prefix ...]   -> jobs/<job>/job.bin

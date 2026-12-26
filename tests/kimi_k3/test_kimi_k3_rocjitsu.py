@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-executable rocjitsu unit tests for Kimi K3 + RadixArk DSpark kernels
 on BOTH gfx950 (CDNA4 / mi350x) and gfx1250 (gfx1250) vs FP64 NumPy!
 

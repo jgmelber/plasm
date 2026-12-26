@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """test_qsa_seq_cpu.py - CPU check of the QSA host invariant (qwen4_ctx.inc section 2), stdlib only.
 
 Plasm keeps the indexer state append-only and position-indexed: raw key IK[p] is written when position p is

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/minimax_m31/minimax_consts.inc
 ; MiniMax M3.1 Flash (amd/MiniMax-M3.1-Flash-Quark-MXFP4) CDNA4 (gfx950) ABI

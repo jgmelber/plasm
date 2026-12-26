@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; toolchain/isa/tests/cdna4_gfx950_tests.asm - encoder tests for cdna4_gfx950.inc
 ; Line formats (checked by toolchain/verify/cdna4_verify.py):
 ;   <NASM macro call>      ;= <llvm-mc gfx950 assembly>

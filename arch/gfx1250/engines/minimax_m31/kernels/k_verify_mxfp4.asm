@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; M=8 MXFP4 routed projections for EP4 (whole experts) or TP4 (quarter width).
 ; C[8,N] = A[8,K] @ B[N,K]^T. E2M1 low nibble first, E8M0 per 32, FP32 output.
 ; Tile B by [N/16,K/128,2 loads,32 lanes,16 bytes], scales by [N/16,K/128,16,4].

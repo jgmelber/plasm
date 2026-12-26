@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """select_test.py - GPU test of k_df_select (DFlash2 CandidateSelector walk).
 Reference = a float32 numpy model of the gfx1201 SSE2 host walk (same op order,
 no FMA) with the C-version clamps (pred >= V -> 0, candidate id >= V skipped).

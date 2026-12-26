@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Minimal R=1 version of b128 Q4_K (8 lanes/SB, 2 iters for K=2048, 32 VGPRs)
 bits 64
 %include "rdna2_gfx1030.inc"

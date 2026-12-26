@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_sample.py - GPU time of k_sample (4 verify rows, full vocab, K = 20) vs
 k_argmax_partials (the greedy kernel it replaces), and of the B = 4 LM head
 with / without the SMP logits store (weights in the scratch pool, not shipped).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // CPU-checked single-process, four-rank GEMV bandwidth test. Run on idle SPX only.
 #include <math.h>
 #include <stdint.h>

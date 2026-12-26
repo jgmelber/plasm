@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Check the two-stage GQA against an independent double precision softmax.
 #include <math.h>
 #include <stdint.h>

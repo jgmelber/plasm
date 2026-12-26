@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Makefile.dflash - gfx950 qwen4 DFlash2 drafter kernels (make -f Makefile.dflash [all|verify])
 # Tests: test/dflash/{df_test,attn_test,lmhead_test,select_test}.py (ktest).
 ROOT := ../../../../..

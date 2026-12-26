@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/test_desc_vram_bt_asm.asm
 ; Pure-CPU NASM harness assembling the exact cb_desc_vram_upload_fwd routine

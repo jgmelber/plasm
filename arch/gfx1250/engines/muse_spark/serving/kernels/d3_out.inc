@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Producer ABI: s2 tile, s3 split, s4:5 output, s10 M, s11 N, s18 nbase,
 ; v0 lane ID, v2 column mod 16. Lanes 0..15 own rows 0..7 in v80..87.
     R4_S_LSHL_B32 20,11,R_IMM(2)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_add_f32.asm - CDNA4 Vector Add (moe + shared)
 ; Kernarg (32B): +00 out, +08 a, +10 b, +18 N

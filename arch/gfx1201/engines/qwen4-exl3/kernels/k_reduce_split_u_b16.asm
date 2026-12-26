@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_reduce_split_u_b16.asm - RDNA4 (gfx1201) Split-U Reducer
 ; for B=16 (partials[S, 16, 2048] -> out[n_tok, 2048])

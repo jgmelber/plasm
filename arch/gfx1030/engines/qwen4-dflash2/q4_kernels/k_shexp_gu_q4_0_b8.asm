@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_shexp_gu_q4_0_b8.asm - RDNA4 (gfx1201) Fused Shared-Expert
 ;   Gate + Up + SwiGLU (Q4_0 x Q8_1, B=8, K=2048, ZERO K-loop!)

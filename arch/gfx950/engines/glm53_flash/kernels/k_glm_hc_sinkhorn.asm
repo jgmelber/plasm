@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_hc_sinkhorn.asm - CDNA4 mHC Sinkhorn-Knopp
 ; Kernarg (48B): +00 pre, +08 post, +10 comb, +18 proj, +20 base, +28 scale

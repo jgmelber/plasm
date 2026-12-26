@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_boundary_moe.inc - hand-written by agy (asm/elementwise/gen_boundary.py 1 512); same kernargs as the Gluon kernel it replaces
 %define ERGO_BOUNDARY_MOE_BLOCK_X 512
 %define ERGO_BOUNDARY_MOE_LDS 64

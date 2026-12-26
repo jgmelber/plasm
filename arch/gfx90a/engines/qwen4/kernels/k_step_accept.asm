@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_step_accept.asm - CDNA2 (gfx90a) GPU-side MTP acceptance +
 ; kernarg patch (GPU decode loop, host fix 3). Runs as the FIRST packet of

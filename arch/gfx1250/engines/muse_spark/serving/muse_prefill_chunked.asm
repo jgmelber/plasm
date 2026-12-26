@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/muse_prefill_chunked.asm
 ; Live 62-Layer Muse-Spark-Open-816B-A42B Chunked Causal Prefill Engine

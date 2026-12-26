@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_topk16.asm - CDNA3 (gfx942) DFlash2 exact top-16 (one pass)
 ; One WG (256 threads = 4 wave64) takes a slice of 4096 elements of one row

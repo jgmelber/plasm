@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/qsa_combine.s - merge the QSA attention chunk partials, normalize, sigmoid gate.
 // Contract: arch/gfx1201/engines/qwen4/qwen4_ctx.inc (KA_CB_*, the cell rule, ACT_QSA_PART_*).
 //

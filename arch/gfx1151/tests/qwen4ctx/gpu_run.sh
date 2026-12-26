@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/gpu_run.sh - sourced by the GPU test runners: one exit-code convention and one
 # queue-start retry for every GPU test binary.
 # Test binaries exit 0 pass, 1 test failure, 2 fatal setup or usage error ("FATAL: ..."), 3 the runtime's

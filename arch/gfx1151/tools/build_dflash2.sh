@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tools/build_dflash2.sh - build Plasm's DFlash2 engine (arch/gfx1201/engines/qwen4-dflash2) for gfx1151:
 # its unchanged sources + the gfx1151 host runtime (arch/gfx1151/runtime) + the 88 kernels it uses (Makefile_e2e + cpu_drafter)
 # translated by arch/gfx1151/translate (list: translate/lists/dflash2_e2e.txt). Builds both binaries:

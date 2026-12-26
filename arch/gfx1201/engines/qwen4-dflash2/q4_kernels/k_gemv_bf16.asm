@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16.asm - RDNA4 (gfx1201) B=1 & B=4 Vectorized BF16 GEMV
 ; Uses GLOBAL_LOAD_B64 (4 BF16s/lane = 128 elems/iter) + B128 for x + DPP sum!

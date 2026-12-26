@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_scale_silu.asm - CDNA4 (gfx950) silu(x*0.25) -> Q8_1
 ; Kernarg (24B, same as gfx1201): { u64 out_q8_1, u64 in_f32, u32 N } (N=256, unused)

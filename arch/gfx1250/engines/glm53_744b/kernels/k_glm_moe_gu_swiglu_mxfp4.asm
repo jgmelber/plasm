@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_744b/kernels/k_glm_moe_gu_swiglu_mxfp4.asm - High-BW EP8 Routed Gate+Up+SwiGLU
 ;

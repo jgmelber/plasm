@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/p1/build.sh - build the P1 test (CPU only; run it with run.sh on a Strix Halo).
 # Needs: AMD LLVM (llvm-mc, ld.lld, llvm-objdump; /opt/rocm/llvm/bin), nasm 2.16, GNU ld, python3.
 # The caller holds the lock: flock /tmp/qwen4-gpu.lock ./build.sh

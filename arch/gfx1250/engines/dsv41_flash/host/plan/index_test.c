@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 #include "dsv41_index_step.h"
 #include "dsv41_kargs_abi.h"
 #include <assert.h>

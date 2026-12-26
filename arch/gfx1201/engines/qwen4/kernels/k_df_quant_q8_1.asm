@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_quant_q8_1.asm - RDNA4 (gfx1201) FP32 -> Q8_1
 ; Kernarg (24B): { u64 out_q8_1, u64 in_f32, u32 N } (N % 32 == 0)

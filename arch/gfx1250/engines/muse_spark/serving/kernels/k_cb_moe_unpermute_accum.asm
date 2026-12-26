@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_unpermute_accum.asm
 ; Atomic-Free Gather-Accumulate of Tile Down-Proj Outputs -> ar_partial[M, 4096]

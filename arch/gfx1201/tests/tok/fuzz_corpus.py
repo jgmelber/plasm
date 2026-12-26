@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """fuzz_corpus.py OUT_DIR N SEED: N random prompts (<name>.txt) mixing every class the qwen35 split reads:
 ASCII letters/digits/punct, apostrophe contractions, spaces/tabs/CR/LF runs, Unicode whitespace, combining marks,
 accented Latin, CJK, Hangul, emoji with ZWJ/variation selectors, non-BMP letters, special-token texts, and

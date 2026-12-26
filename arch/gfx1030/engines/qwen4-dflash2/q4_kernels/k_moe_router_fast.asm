@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_moe_router_fast.asm - RDNA4 (gfx1201) Zero-Barrier MoE Router
 ;

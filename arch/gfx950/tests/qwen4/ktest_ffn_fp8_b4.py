@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_ffn_fp8_b4.py - End-to-end correctness + cold-VRAM benchmark for the
 1-dispatch 256-WG Mega-Fused Native B=4 FP8 MoE + Shared-Expert FFN kernel
 (kernels/k_ffn_fp8_b4.asm).

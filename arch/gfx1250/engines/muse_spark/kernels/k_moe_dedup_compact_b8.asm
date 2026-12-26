@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_dedup_compact_b8.asm
 ; B=8 Local Expert Deduplicator + Dense Prefix Compaction (EP8, gfx1250)

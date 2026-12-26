@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/kernels/k_ergo_qk_rope_kv.asm - Ergo hd=128 QK-Norm + Interleaved RoPE + KV Store
 ;

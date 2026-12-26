@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1100/tests/p1/hsa_ref.c - known-good comparison for P1: the same k_add1 kernel dispatched
 // through ROCr's HSA runtime (AQL queue) on the same chip.
 // Compare ROCr's dispatch and CPU-visible VRAM with Plasm's raw PM4 path on the same gfx11.0 dGPU.

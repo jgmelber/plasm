@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_lmhead_q4_0_b7_topk16_r128.asm
 ; RDNA4 (gfx1201) Chunked R=128 Q4_0 x Q8_1 Target LM Head (B=7 tokens, K=2048)

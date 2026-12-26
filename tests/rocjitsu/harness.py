@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-executable rocjitsu KFD/AQL kernel test harness for plasm.
 
 Executes real hand-assembled AMDGPU `.bin` kernels (64-byte HSA kernel

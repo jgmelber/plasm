@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_mtp_pack_eh.asm - CDNA4 (gfx950) Pack [e_q8, h_q8[c]] x 4
 ; Kernarg (24B, same as gfx1201): { u64 eh_q8 (20480B), u64 e_q8 (2560B), u64 h_q8 (10240B) }

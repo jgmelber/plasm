@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_attn.c - GPU test of k_qsa_attn + k_qsa_combine (Halo only).
  * Usage: gpu_test_attn <blob_dir> <dump_out> <r0> <nrows> [seed]
  * Rows r0 .. r0+nrows-1 (one QSA launch). K/V buffers f32 [r0+nrows+4][2][256] filled with kv_val() (the

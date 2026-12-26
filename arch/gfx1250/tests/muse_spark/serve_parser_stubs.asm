@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 global parse,output,reply,reply_bytes,read_length
 read_length:
     jmp sv_parse_content_length

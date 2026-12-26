@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // qsa_iprep.s - k_qsa_iprep (gfx1151): QSA indexer prep for nrows rows at positions p0 .. p0+nrows-1.
 //   phase A (tasks (row, head), head 0..3 = indexer q, head 4 = raw k; wave w takes tasks w, w+8, ...):
 //     q[row][h] = rope(RMSNorm(iqk[row][h*128 ..]) * q_norm, p0+row)  -> iq_out[row][h]   (f32)

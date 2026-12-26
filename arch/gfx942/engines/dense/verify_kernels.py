@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """verify_kernels.py - Reference oracle & live numerical verifier for the 8 CDNA3 (gfx942) kernels.
 
 Same datasets and tolerances as arch/gfx1201/engines/dense/verify_kernels.py.

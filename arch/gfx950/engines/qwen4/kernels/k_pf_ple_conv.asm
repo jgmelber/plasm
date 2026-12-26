@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_ple_conv.asm - CDNA4 (gfx950) c = 1 prefill: layer 1 PLE
 ; dilated conv1d (k = 4, dil = 3) + SiLU + add over T tokens (the k_ple_conv_add

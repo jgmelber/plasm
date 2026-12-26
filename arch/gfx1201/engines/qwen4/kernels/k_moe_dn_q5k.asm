@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q5k.asm - RDNA4 (gfx1201) Deduplicated B=4 MoE Down Q5_K
 ; Each Wave32 computes row r (0..2047) across ALL 4 tokens, looping over unique

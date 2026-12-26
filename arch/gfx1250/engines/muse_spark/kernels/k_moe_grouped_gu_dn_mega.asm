@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_dn_mega.asm
 ; True Single-Kernel Persistent MoE Gate+Up+SwiGLU+MXFP4Quant + Down-Proj

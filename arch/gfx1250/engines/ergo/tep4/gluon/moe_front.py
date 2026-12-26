@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo MoE sublayer front end as ONE persistent launch (gfx1250, Gluon): a megakernel building block.
 
 Replaces ergo_ag_consume_mx -> ergo_dense_router -> ergo_route_topk -> ergo_route_bucket (4 launches). NWG

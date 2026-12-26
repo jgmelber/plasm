@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_gmoe.asm - CDNA2 (gfx90a) N_SEQ grouped MoE expert GEMMs
 ; (-DNS_GMOE) with paired 16x16x16 int8 MFMAs, one source for:

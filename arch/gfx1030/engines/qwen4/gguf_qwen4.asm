@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1030/engines/qwen4/gguf_qwen4.asm - Multi-Shard GGUF v3 Loader + Engram
 ;

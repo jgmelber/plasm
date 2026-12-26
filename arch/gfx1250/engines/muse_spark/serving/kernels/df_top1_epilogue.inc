@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Draft FP8 projection only, split_k=1, scale_A=NULL, N <= 65536.
 ; Store one pair per 32 columns into logits[M, ceil(N/32), 2].
 ; v1 = lane % 16, v2 = half, v10 = first row of that half in tile.

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile Ergo verify attention (global layers: BF16 Q, FP8 KV) for gfx1250: the
 work-list fork of aiter's unified_attention_3d and aiter's split-rebalance reduce."""
 

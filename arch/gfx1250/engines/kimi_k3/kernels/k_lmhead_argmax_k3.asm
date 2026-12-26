@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; kimi_k3/kernels/k_lmhead_argmax_k3.asm - gfx1250-strict Vocab Argmax
 ;

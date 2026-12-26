@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_conv0.asm - CDNA4 (gfx950) DFlash2 drafter
 ; DFlashGroupedConv side 0 + Q8_1:  (group g = e >> 4)

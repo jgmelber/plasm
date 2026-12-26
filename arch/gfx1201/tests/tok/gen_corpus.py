@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Write the tokenizer test corpus: one raw UTF-8 user-message file per case (OUT_DIR/<name>.txt).
 
 usage: python3 -I gen_corpus.py OUT_DIR [WORKLOADS_DIR]

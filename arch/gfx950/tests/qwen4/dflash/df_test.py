@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """df_test.py - gfx950 DFlash2 drafter tests (ktest).
 
   python3 df_test.py unit-build | unit-check      k_df_gemv_q8_b8, k_df_norm, k_df_conv0 (random data)

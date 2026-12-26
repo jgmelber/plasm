@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_sample.asm - CDNA4 (gfx950) GPU sampling (temperature, top-k,
 ; top-p) + speculative rejection rule, vLLM semantics (scratch fp8/sampling.md).

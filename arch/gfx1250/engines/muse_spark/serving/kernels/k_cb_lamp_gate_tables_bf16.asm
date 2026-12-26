@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_gate_tables.asm - per-layer gate tables for the Lamport AG tails (TEST/PREP, not in production)
 ;   g60[e], g61[e] (f32[8192]) from res_gate_w (bf16[8192]) with the IDENTICAL instruction sequence the tails use per element

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/dspark/safetensors_dspark.asm
 ; Zero-libc x86-64 NASM safetensors loader for the Ergo DSpark drafter

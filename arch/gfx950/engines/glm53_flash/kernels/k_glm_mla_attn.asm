@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_mla_attn.asm - CDNA4 MLA Latent Attention
 ; 1 Wave64 per head h = s2 (0..63), ZERO LDS!

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_ar_sandwich_q8.asm
 ; Tensor-parallel all-reduce + Muse sandwich post-norm + residual + next

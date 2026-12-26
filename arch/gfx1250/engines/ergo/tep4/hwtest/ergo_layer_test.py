@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """One Ergo MoE decoder layer, every kernel chained, on 4 TEP4 ranks over xGMI: wall time a layer.
 
     PLASM_GPU_BASE=1 python3 hwtest/ergo_layer_test.py [--gpus 3|4] [--attn global|swa] [--ctx 162000]

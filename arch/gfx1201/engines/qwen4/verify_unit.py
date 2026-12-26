@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """verify_unit.py - Unit test oracle for all new Qwen4 RDNA4 kernels:
 1. k_moe_q5k   (store + weighted acc)
 2. k_moe_q6k   (store + weighted acc)

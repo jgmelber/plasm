@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
     C4_V_MFMA_F32_16X16X32_BF16 0, R_VSRC(4), R_VSRC(8), R_VSRC(0)  ;! C4_MFMA_F32_16X16X32_BF16_X
     C4_V_MFMA_F32_16X16X32_BF16 176, R_VSRC(112), R_VSRC(128), R_VSRC(176) ;! C4_MFMA_F32_16X16X32_BF16_X
     C4_V_MFMA_F32_16X16X32_FP8 0, R_VSRC(4), R_VSRC(6), R_VSRC(0)   ;= v_mfma_f32_16x16x32_fp8_fp8 v[0:3], v[4:5], v[6:7], v[0:3]

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/serving/kernels/k_cb_df_top1_reduce.asm
 ;   Hierarchical FP8 DFlash2 Top-1 (score, key) pair reducer + softcap argmax.

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """hc_bf16_test.py - ktest GPU test of the FP8-build BF16 HC pair:
     k_hc_dn_bf16 (k_hc_dn_b4.asm -DBF16) -> k_hc_up_bf16 (k_hc_up_c8_b4.asm -DBF16)
 

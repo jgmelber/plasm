@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Pack a row-major matrix directly into the mapped device allocation.
 ; rdi = dst, rsi = src, edx = bytes per row, ecx = output columns.
 ; Both dimensions are validated before allocation. No temporary tensor.

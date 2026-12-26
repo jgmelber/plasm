@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Offline CPU disassembly study only. Wrap, overlap and defer gate legacy pointer. All paths retained.
 bits 64
 %include "gfx1250_strict.inc"

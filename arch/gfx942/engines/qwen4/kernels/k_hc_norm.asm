@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_norm.asm - CDNA4 (gfx950) Grouped RMSNorm + optional Q8_1
 ; Kernarg (40B, same as gfx1201): { u64 out, u64 x, u64 w, u32 dim, f32 eps, u64 out_q8 (0=skip) }

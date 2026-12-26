@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #include "dsv41_advance.h"
 #include "dsv41_rows.h"   /* DSV41_DRAFT_MAX / DSV41_DRAFT_VERIFY_M (16 / 96 by default) */

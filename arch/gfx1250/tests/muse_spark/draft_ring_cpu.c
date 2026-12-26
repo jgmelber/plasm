@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Each (slot, ring position) names a distinct destination per KV head and plane.
 #include <assert.h>
 #include <stdint.h>

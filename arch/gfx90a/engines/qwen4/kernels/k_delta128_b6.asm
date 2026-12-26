@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_delta128_b6.asm - CDNA2 (gfx90a) VGPR-Resident 4/5/6-Token GDN
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_delta128_b6.asm (same kernarg/output).

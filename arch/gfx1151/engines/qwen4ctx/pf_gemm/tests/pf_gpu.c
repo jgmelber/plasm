@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_gpu.c - GPU harness for the pf_* prefill kernels on a Halo (gfx1151), through the runtime's kfd.o
 // (arch/gfx1151/runtime/kfd.asm: kfd_init/kfd_alloc/kfd_enqueue/kfd_sync, the same calls the engine makes).
 // For each kernel: random inputs in Plasm's in-memory formats, the full grid at C = CMAX and at a

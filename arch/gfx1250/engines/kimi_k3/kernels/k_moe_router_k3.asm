@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; kimi_k3/kernels/k_moe_router_k3.asm - gfx1250-strict Kimi K3 Top-16 MoE Router
 ;

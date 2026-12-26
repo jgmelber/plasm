@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_extra_idx.inc - extra CDNA4 (gfx950) encoders for the QSA indexer kernels
 ; (k_qk_norm_rope -DIDX, k_idx_select, k_gqa_gate_fast -DIDX). Bytes checked with

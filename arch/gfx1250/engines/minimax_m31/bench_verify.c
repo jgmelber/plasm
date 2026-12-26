@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Verify the eight-row WMMA path independently of the single-token engine.
 #include <math.h>
 #include <stdint.h>

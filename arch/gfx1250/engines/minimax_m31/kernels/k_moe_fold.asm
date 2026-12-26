@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Fold rank-local down projections in route-slot order, adding the shared
 ; expert once. All intermediate arithmetic is FP32. One thread owns
 ; four contiguous BF16 channels. 12 blocks of 128 threads per row.

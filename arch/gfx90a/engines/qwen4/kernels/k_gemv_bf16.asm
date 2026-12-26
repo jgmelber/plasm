@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_bf16.asm - CDNA2 (gfx90a) B=1 & B=4/5/6 Vectorized BF16 GEMV
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_gemv_bf16.asm (wave32 -> wave64).

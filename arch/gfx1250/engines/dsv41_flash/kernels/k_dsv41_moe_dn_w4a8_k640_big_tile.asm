@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_dsv41_moe_dn_w4a8_k640_big_tile.asm
 ; DeepSeek-V4.1-Flash TP4 Routed MoE Stage-2 (W4A8 Big-M, M > 96 / M=1024):

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_gu_iq4xs_r4.asm - RDNA4 (gfx1201) R=4 MoE Gate+Up+SwiGLU IQ4_XS
 ; High-throughput B=4 (up to B=6) kernel:

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """plasm_prof_report.py - post-process a Plasm per-dispatch profile (stdlib only).
 
 Input: the record file written by tools/prof/plasm_prof.asm (PLASM_KPROF=1,

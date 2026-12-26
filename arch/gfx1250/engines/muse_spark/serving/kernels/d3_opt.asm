@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Multi-WG Split-K D3 TP4 BF16 projection for 1..8 rows. One N16 tile per K-group.
 ; D3_MODE: pre+router=0, QKVG=1, O=2, post=3. FP32 output only.
 ; D3_KG:   workgroups per N16 tile (power of 2: 1, 2, 4, 8, 16; <= SPLITS).

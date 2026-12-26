@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Run the batched device path on CPU. Simulate a peer which is initially
 // empty, then has only one valid half, then completes the word.

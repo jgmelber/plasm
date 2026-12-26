@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Kernarg layouts used by the E3-K builders (private to dsv41_kargs.c and its tests).
  * Kernel-owned ABI headers are included; layouts without a C header are mirrored and size-checked.
  */

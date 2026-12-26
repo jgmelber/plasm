@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_moe_combine_m32_ns.asm - hand-written gfx1250 ergo_moe_combine_m32_ns (BLOCK=256 EPT=32)
 bits 64
 %include "gfx1250_ext.inc"

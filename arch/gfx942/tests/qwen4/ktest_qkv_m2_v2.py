@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """BF16 projection accuracy vs NumPy FP64 and cold-HBM benchmarks on gfx942:
 1. k_qkv_iqk_b8_mfma.asm (XCD_BAL=1/0, X_BF16=0/1) vs the NumPy oracle
 2. k_gemv_bf16_b8_m2_v2.asm (XCD_BAL=1/0, M2_ROWS=1/2, X_BF16=0/1)

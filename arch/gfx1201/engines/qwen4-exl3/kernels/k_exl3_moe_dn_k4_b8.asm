@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_moe_dn_k4_b8.asm - RDNA4 (gfx1201) Single-Read
 ; Deduplicated MoE Down-Reduce (EXL3 K=4, Layers 4..35, K=512, N=2048)

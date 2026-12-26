@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1100/runtime/kfd_consts.inc - AMDKFD ioctl ABI and PM4 values for RDNA3 dGPUs
 ;

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_hc.py - VRAM timing job for k_hc_comb_norm / k_hc_norm at engine shapes.
 
     KTEST_REPS=1 python3 time_hc.py build [old_dir]  -> jobs/hc_time/job.bin

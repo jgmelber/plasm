@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_gdn_scan - Qwen4 gated delta rule over one prefill chunk (n tokens), state resident in VGPRs.
 //
 // Two workgroups per v-head hv (64 WGs x 64 threads = 2 waves/WG; fills all 64 R9700 CUs, LDS 20,736 B):

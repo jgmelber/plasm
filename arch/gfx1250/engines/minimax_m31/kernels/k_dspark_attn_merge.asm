@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_dspark_attn_merge.asm - Pipelined Split-KV Merge for DSpark 4096-Window GQA
 ;

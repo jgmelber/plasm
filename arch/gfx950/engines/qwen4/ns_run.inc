@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ns_run.inc - N_SEQ driver, included in _start after the prompt is tokenized
 ; (r13 = prompt tokens in tok_hist). --synth-isl: sequence s gets the c = 1

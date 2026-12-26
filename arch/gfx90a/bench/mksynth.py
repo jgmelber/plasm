@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """mksynth.py build <job_dir> <cfg> <n_wg> | check <job_dir> - synthetic decode
 layer as dispatched phases vs one persistent kernel (k_mksynth).
 

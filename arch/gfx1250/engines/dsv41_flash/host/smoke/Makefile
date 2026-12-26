@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # DSv4.1 layer-0 attention smoke test on one GPU (4 simulated TP ranks). GPU window only for `gpu`.
 PLASM ?= ../../../../../..
 NASM ?= nasm

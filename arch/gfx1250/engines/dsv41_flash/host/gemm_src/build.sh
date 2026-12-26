@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Build the DSv4.1 MXFP8 GEMM blobs in gemm_build/. CPU only.
 set -e
 # quiet: run a command, print only its last line; on failure print all of it and stop (a "| tail -1"

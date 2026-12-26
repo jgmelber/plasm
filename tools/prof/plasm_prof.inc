@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; tools/prof/plasm_prof.inc - Plasm per-dispatch GPU profiler: shared ABI
 ;

@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash kernel argument builders (E3-K, Plasm, own source; freestanding C, no libc).
  *
  * dsv41_kargs_build() writes the kernarg block of every launch of a plan for one TP rank. Addresses:

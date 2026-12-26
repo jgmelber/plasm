@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """C1 capacity and prefix estimates from Weka block IDs. No model execution."""
 
 import argparse

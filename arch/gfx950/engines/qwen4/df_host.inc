@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; df_host.inc - DFlash2 block drafter (gfx950) host side: load + enqueue.
 ; Build mode -DDRAFT_DF2 (make MTP_K=7 DF2=1; MTP_K=3 DF2=1 verifies only d0..d2 with B=4): main.asm includes this file

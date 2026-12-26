@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """End-to-end live concurrent OpenAI HTTP SSE server test for Qwen4-35B-A3B CB (plasm_openai.py)."""
 
 import argparse

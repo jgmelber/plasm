@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_topk16_merge.asm - CDNA3 (gfx942) DFlash2 top-16 stage 2:
 ; merge up to 64 sorted lists of 16 (val, idx) pairs (the k_df_topk16 stage-1

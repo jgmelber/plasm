@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q5k_b128.asm - RDNA4 (gfx1201) Zero-K-Loop MoE Down Q5_K
 ; 16 lanes/SB x 2 SBs = ALL K=512 elements in parallel (ZERO K-loop!).

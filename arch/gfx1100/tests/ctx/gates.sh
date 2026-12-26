@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1100/tests/ctx/gates.sh [all|build|unit|gates]: the full-context gates on an RDNA3 dGPU running Linux.
 #   1. build: translated Plasm kernels (arch/gfx1100/translate), QSA blobs, chunked-prefill + pf_gemm blobs, serve engines:
 #        b-pf   chunked prefill (PF=1 PF_C=512), MAX_SEQ 32768      b-tok  per-token prefill, MAX_SEQ 32768

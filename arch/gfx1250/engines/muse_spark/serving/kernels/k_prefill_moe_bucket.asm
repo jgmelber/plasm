@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_moe_bucket.asm
 ; 1-Wave32 Atomic-Free Zero-LDS MoE Token Bucketing for Prefill (EP8: 32 experts)

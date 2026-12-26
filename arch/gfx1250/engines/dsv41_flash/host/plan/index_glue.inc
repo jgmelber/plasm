@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 static const unsigned index_layers[8]={2,8,14,20,24,28,32,36};
 
 static int index_number(unsigned layer) {

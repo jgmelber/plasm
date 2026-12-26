@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/glm53_flash/glm53_consts.inc
 ; GLM-5.3-Flash (amd/GLM-5.3-Flash-Quark-MXFP4) 2x gfx1250 DPX EP2 Constants

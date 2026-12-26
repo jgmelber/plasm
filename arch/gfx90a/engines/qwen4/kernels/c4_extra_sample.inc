@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_extra_sample.inc - extra gfx90a encoders for k_sample (GPU sampling).
 ; Test lines: c4_extra_sample_tests.asm, checked with

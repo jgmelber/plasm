@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ns_host.inc - N_SEQ build (multi-sequence decode prototype, notes/multiseq.md)
 ; Each dispatch runs for all N_SEQ sequences: grid y = N_SEQ, workgroup row y =

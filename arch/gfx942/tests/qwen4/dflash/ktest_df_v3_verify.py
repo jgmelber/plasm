@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """DFlash2: wrap a 2048-token ring, then verify 30 steps across all five draft layers.
 
 Set DF_BLOB to the packed df_pack.py output (synthetic taps, anchor and mask

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_allgather_8gpu.asm - Zero-RCCL 8-GPU XGMI P2P AllGather
 ;

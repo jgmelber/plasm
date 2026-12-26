@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/kernels/k_swigluoai.asm - CDNA2 Wave64 Clamped SwiGLU-OAI
 ; g = min(gate, 7.0), u = clamp(up, -7.0, 7.0) + 1.0, out = g * sigmoid(1.702*g) * u

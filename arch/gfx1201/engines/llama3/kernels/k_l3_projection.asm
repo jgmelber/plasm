@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Row-parallel Q8_0 x Q8_1 GEMV. One WG per output row, one wave per
 ; fixed K slice, irrespective of how many ranks own the full matrix.
 ; +0 u64 y, +8 u64 weights, +16 u64 x, +24 u32 M, +28 u32 local K

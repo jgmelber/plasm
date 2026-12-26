@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // mb_run.c - time WMMA/VALU microbenchmark blobs: mb_run BINDIR name... ; grid = WGS x 128 threads
 #include <stdio.h>
 #include <stdint.h>

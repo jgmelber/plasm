@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_pfattn_tests.sh - GPU test of pf_qsa_fattn (the chunked-prefill QSA attention,
 # engines/qwen4ctx/gen_pf_qsa_fattn.py) on a Halo: its output rows must match k_qsa_attn + k_qsa_combine (checked
 # against float64 by run_halo_tests.sh) to float rounding and float64 to within 2x the pipeline's error, for dense,

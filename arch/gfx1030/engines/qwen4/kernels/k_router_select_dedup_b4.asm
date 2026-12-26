@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_router_select_dedup_b4.asm - RDNA4 (gfx1201) Fused B=4 Router
 ;   Softmax + Top-8 + Expert Deduplication in ONE 256-thread workgroup!

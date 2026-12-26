@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MIT
 ; k_dsv41_attn_a8w8_h16: DSv4.1 TP4 sparse MLA attention (16 heads per rank, D=512,
 ; FP8 e4m3 Q and KV with E8M0 scales per 32, BF16 PV, attention sink).
 ; Derived from AITER OPUS mla_v41_prefill_a8w8_16mx1_16nx4 (csrc/kernels/mla/opus/gfx1250),

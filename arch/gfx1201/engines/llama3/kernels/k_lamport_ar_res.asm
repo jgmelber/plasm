@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; llama3/kernels/k_lamport_ar_res.asm - gfx1201 Wave32 PCIe all-reduce
 ;

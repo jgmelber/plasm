@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 v_fma_f32 v1, v2, v3, v4
 v_fma_f32 v1, -v2, v3, v4
 v_fma_f32 v1, v2, -v3, v4

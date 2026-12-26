@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_quant_bf16_to_fp8.asm
 ; GFX1250 Per-Row BF16 -> OCP FP8 E4M3 Weight Quantizer (Hardware v_cvt_pk_fp8_f32)

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1100/tests/p1/run.sh - run the P1 test once on a Linux RDNA3 dGPU.
 # Holds the GPU lock for the whole run, bounds ROCr at 120 s and P1 at 180 s, and keeps the kernel log delta.
 # A GPU hang: record the log, do not retry, do not reboot.

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Comment slop on what a PR adds (ci/check_comment_slop.py, CONTRIBUTING.md#comments). The same
 # check runs locally as the pre-push hook in .pre-commit-config.yaml.
 name: comment-slop

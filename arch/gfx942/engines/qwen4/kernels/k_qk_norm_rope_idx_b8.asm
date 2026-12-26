@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_qk_norm_rope_idx_b8.asm - CDNA4 (gfx950) True-B8 Q/gate Split
 ; + Fast 1-Barrier QK RMSNorm + Zero-Barrier Partial RoPE + KV Store + QSA Indexer.

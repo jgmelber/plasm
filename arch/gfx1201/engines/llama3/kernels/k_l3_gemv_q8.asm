@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1201: four native Q8_0 rows x one Q8_1 vector per Wave32.
 ; Kernarg (32B): { u64 out_f32, u64 weights, u64 input, u32 M, u32 K }
 ; M positive and even, K a positive multiple of 256, weights < 4 GiB.

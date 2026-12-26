@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_select_smp_v2.asm - CDNA4 (gfx950) 25-WG x 8-Wave Parallel
 ; DFlash2 CandidateSelector (both greedy scale==0 and distributional SMP_Q).

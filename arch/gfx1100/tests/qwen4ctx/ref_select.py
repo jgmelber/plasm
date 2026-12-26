@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ref_select.py - float64 / exact references for k_qsa_score and k_qsa_topk (stdlib only).
 
 llama.cpp v1.1.1 (1579b025) semantics, HIP backend (the one llama-server runs on the Halo):

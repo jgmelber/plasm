@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; d4_moe_gu_bf16_persist.asm
 ; D4: GFX1250 Persistent 1-Wave N_TILE=32 TILE_K=128 BF16 MoE Decode

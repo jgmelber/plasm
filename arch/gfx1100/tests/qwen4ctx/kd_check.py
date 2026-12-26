@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """kd_check.py <blob.bin> [lds_launch_bytes] - check a QSA kernel blob's descriptor for Plasm's dispatcher.
 
 Plasm's kfd_enqueue sets COMPUTE_PGM_LO/RSRC1/RSRC2 from the descriptor, passes the kernarg pointer in

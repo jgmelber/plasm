@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #ifndef DSV41_INDEX_Q_H
 #define DSV41_INDEX_Q_H

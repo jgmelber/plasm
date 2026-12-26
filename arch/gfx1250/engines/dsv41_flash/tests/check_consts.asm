@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/dsv41_flash/tests/check_consts.asm
 ; Dual-NASM (2.16.03 & 3.01) assemble-time invariant check for dsv41_consts.inc

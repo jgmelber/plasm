@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gemv_mxfp4.asm - gfx1250-strict OCP MXFP4 (B=1) GEMV
 ;

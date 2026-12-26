@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; S4 Bucket 1 + Exact Skip (B1-1 through B1-10) — 100% IEEE-754 BIT-EXACT vs late.bin
 ; Same as s4_b1_uncond.asm PLUS B1-10: wave-uniform exact (m_new == m_old && m_new != -inf)
 ; skip of O *= alpha & alpha = exp2(0), plus pure-TRANS 16x v_exp_f32 burst on skipped chunks.

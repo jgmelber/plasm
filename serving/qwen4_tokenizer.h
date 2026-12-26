@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/qwen4_tokenizer.h - GGUF vocabulary + Qwen4 byte-level BPE encoder for the native OpenAI-compatible front.
  *

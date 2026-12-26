@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Lightning Indexer. One 256-thread group per completed 128-token block.
 ; The current block is mandatory, so it never needs a score. The GQA
 ; kernarg tail holds block IDs, normalized index Q, index K cache and scores.

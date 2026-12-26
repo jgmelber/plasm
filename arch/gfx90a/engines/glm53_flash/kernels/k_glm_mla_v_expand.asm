@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_mla_v_expand.asm - CDNA2 MLA V Expansion
 ; 1 Wave64 per (h, d): 2 elems/lane = 128 r/iter (4 iters for 512).

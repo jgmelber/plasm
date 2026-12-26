@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ref_attn.py - float64 reference of the QSA gathered attention (k_qsa_attn + k_qsa_combine), stdlib only.
 
 out[h] = sigmoid(gate[h]) * sum_c softmax_c(scale * q[h].K[c][g]) V[c][g], g = h // 8, over the kept cells of

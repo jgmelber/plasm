@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """compare_ids.py EXPECT.ids GOT.ids -> prints "equal/total first_diff"; exit 0 only on an exact match.
 Equal = ids equal position by position; total = max(len(expect), len(got)). --plant: also checks that a copy of
 EXPECT with one id changed is reported as a mismatch (the comparison's planted failure)."""

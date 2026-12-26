@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_qk_norm_rope.asm - CDNA3 (gfx942) Q/gate Split + QK RMSNorm + Partial RoPE + KV Store
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_qk_norm_rope.asm (same kernarg, same output).

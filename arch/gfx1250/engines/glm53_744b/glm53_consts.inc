@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/glm53_744b/glm53_consts.inc
 ; GLM-5.3 744B (GlmMoeDsaForCausalLM, amd/GLM-5.3-Quark-MXFP4-AttnFP8)

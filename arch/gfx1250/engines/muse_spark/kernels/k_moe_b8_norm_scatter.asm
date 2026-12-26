@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_b8_norm_scatter.asm
 ; Fused Input-Scaled Post-Expert RMSNorm + B=8 MoE Scatter-Accumulate

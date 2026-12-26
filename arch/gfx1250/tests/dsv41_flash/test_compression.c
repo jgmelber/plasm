@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Check all commit cuts against a per-token reference. The same test can
 // link the host reference or the CPU simulator for the actual kernel.

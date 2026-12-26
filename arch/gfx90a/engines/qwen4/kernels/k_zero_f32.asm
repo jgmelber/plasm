@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_zero_f32.asm - CDNA2 (gfx90a) Zero N floats
 ; Kernarg (16B, same as gfx1201): { u64 dst, u32 N }

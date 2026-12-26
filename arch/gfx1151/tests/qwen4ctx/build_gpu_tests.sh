@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/build_gpu_tests.sh - build the QSA and LM-head kernel GPU tests (C + the runtime's
 # kfd.asm + the engine's LM-head screen builder).
 # Linux x86-64. Off the Strix Halo it is a compile and link check; the binaries run on gfx1151 (run_halo_tests.sh).

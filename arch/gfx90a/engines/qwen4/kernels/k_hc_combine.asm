@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_combine.asm - CDNA2 (gfx90a) HC Combine + optional Shexp Add
 ; res_hc[c*2048 + i] += (block_out[i] + [sigmoid(gate)*shexp[i]]) * 2*sigmoid(inject[c]*0.25)

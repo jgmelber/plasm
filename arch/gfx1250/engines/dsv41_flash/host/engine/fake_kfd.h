@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 #ifndef FAKE_KFD_H
 #define FAKE_KFD_H
 #include <stdint.h>

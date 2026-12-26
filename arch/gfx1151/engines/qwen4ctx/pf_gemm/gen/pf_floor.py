@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """pf_floor.py - bytes, FLOPs, memory and compute floors of every prefill GEMM at C = 64/128/256/512, the
 expected fraction of floor from the generated code's instruction mix, and the GEMM-only prefill tok/s.
 

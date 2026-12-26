@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/pf_hc_silu.s - k_scale_silu (Plasm qwen4) on strided rows, bit for bit (gen_pf_hc.py).
 // out_q8[t] = Q8_1(silu(0.25 * in[t][i])), i = 0..255, row t = workgroup.
 // Kernarg (24 B): +0x00 out_q8 (t*320 B), +0x08 in f32 (t*in_stride B), +0x10 u32 in_stride

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_moe_scatter.asm
 ; Deterministic Weighted MoE Scatter-Accumulate (k = 0..7 in exact order)

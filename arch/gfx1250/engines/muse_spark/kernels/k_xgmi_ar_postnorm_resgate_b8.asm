@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_xgmi_ar_postnorm_resgate_b8.asm
 ; Symmetric 1-Shot 8-GPU XGMI AllReduce + Fused Weightless post_attn_norm

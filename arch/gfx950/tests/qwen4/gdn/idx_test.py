@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """QSA indexer kernels (FP8 + Q4_MAX_SEQ 8192 builds).
 
     python3 -I idx_test.py build k2|k3|k4       (dev container, after make FP8=1 MAX_SEQ=8192)

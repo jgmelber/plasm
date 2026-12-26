@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_moe_topk - Qwen4 MoE router softmax + top-8 + renormalisation for the rows of a prefill chunk; k_moe_router's
 // output bits (gen_pf_route.py). Wave w of workgroup g handles row r = 8g + w (rows r >= C exit).
 //   p = softmax(logits[r]) (max, exp2((l - max) log2e), sum in k_moe_router's tree order, p = e * rcp(sum));

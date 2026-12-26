@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_gdn_norm_gate_q8.asm - RDNA4 (gfx1201) 128-WG Epilogue for k_delta128_b4_fast
 ;

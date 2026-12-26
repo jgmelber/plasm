@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/bench/k_kapatch.asm - write one dword into a later packet's
 ; kernarg (GPU-resident decode loop probe, see kapatch.py)

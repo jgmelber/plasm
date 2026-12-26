@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; pf_gpu_test.asm - GPU harness for the chunked-prefill kernels (gfx11.0, Plasm's raw /dev/kfd shim).
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_postexp_lamport_ag_mega_b8.asm
 ; True Single-Kernel Dense BF16 GEMM (#13 post_exp) + 1-Hop Lamport AG

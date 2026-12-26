@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_split_rtr_preexp.asm
 ; Splits fused router_preexp_proj output f32[M, 768] into:

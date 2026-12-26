@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* CPU-only test driver for tokenizer_qwen4.o (x86-64 Linux, links with libc, -no-pie).
  *
  * usage: tokdrv HEAD.gguf IN.txt OUT.ids

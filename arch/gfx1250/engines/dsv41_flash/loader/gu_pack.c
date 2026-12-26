@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* Host-side transform (CPU). Inputs are one contiguous 576 x 5120 TP slice of
  * routed W1 or W3. All four buffers must be disjoint. Validate the raw
  * scales before this transform, as in the model loader. */

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_add_f32.asm - CDNA2 Vector Add (moe + shared)
 ; Kernarg (32B): +00 out, +08 a, +10 b, +18 N

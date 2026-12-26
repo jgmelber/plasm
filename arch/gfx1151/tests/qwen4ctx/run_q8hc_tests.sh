@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_q8hc_tests.sh - run gpu_test_q8hc on a Halo: the gfx1151 decode HC-down low-rank
 # Q8_0 GEMV (engines/qwen4ctx/gen_q8hc.py) against the translated k_gemv_q8_b4_k8192 (bit-identical y[4][M] on the
 # engine's shapes and partial tails, nothing written past M, then a planted block scale must be caught). The HC-up

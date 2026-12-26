@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/glm53_flash/glm53_main_950.asm
 ; Zero-libc Static ELF64 1x gfx950 (CDNA4) Runner for GLM-5.3-Flash

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; pf_c1.inc - c = 1 batched prompt prefill (make FP8=1 PF_C1=1, -DPF_C1).
 ;

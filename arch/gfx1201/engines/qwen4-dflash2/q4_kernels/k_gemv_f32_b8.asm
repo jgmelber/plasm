@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_gemv_f32_b8.asm - RDNA4 (gfx1201) 8-Token F32 GEMV
 ; Reads W_f32 ONCE for all 8 tokens (two 4-token passes per weight load), 36 VGPRs!

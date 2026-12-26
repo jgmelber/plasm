@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU test (fake kfd) of the text batch -> engine glue: dsv41_text_prepare / bind / finish through
  * dsv41_engine_text_step / _finish on 4 ranks, with simulated device results.
  *   test_engine_text ENGRAM_LUT BLOB_DIR...

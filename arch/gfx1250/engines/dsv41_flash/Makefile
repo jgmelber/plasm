@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # ============================================================================
 # arch/gfx1250/engines/dsv41_flash/Makefile
 # DeepSeek-V4.1-Flash Host Weight Loader, Shard Planner, TP4 MoE W4A8 Kernels

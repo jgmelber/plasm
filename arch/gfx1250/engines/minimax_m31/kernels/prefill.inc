@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; SPX prefill interleaves adjacent prompt rows in the workgroup ID.
 ; For dense projections, consecutive groups read identical weights.
 %include "kernels/activation.inc"

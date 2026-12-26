@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kv_host_tier.asm
 ; Zero-Libc Host-Memory KV Offload Tier (L2 below the HBM radix prefix cache)

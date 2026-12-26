@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #include "matrix_cpu.h"
 #include "../../engines/dsv41_flash/kernels/k_dsv41_markov.cpp"

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Convert imported gfx1250 kernels (hsaco2plasm.py dd-word .asm + .bin) into plasm macro
 assembly, and generate the macro include they use.
 

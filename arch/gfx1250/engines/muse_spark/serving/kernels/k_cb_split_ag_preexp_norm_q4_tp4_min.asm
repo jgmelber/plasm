@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_split_ag_preexp_norm_q4_tp4.asm
 ; Single-Dispatch Fused PreExp F32->BF16 Split + 1-Hop 4-GPU Lamport AG Push

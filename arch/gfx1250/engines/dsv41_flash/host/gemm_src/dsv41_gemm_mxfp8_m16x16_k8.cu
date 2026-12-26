@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // DSv4.1 small-M (M <= 16) 8-wave in-LDS split-K MXFP8 GEMM for gfx1250 (16x16 tile).
 //
 //   y[g][m][n] = sum_k x[g][m][k] * w[g][n][k]    (f32 accumulate, f32/bf16 or EPI_PUSH out)

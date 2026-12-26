@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """fp8_test.py - GPU test of the FP8 MoE kernels (k_moe_gu_fp8, k_moe_dn_fp8) vs numpy.
 
   python3 fp8_test.py build   -> jobs/moe_fp8/job.bin (+ meta.npz)

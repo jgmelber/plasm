@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_gdn_norm_gate_q8.asm - CDNA2 (gfx90a) 128-WG Epilogue for k_delta128_b4_fast
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_gdn_norm_gate_q8.asm (same 96 B

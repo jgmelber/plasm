@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1151/tests/p1/p1_smoke.asm - P1 test of the gfx1151 host runtime (zero libc, raw /dev/kfd).
 ;

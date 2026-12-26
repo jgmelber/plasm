@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/qwen4ctx/run_halo.sh <stage> - chunked-prefill tests on a Strix Halo (gfx1151).
 # Every GPU step holds /tmp/qwen4-gpu.lock with a timeout; a dispatch timeout means a GPU hang: stop and report.
 #   cpu      CPU-only: pf_cpu_test (float64 vs float32 order models, planted failures)

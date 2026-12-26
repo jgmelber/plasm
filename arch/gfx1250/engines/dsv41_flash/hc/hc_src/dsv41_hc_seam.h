@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 hyper-connection seam (Plasm, own source). One launch per sublayer
 // boundary A -> B, for M tokens, replicated on every TP rank:

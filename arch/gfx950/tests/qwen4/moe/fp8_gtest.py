@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """fp8_gtest.py - GPU test of the grouped (prefill) FP8 MoE kernels k_moe_ggu_fp8 /
 k_moe_gdn_fp8 vs numpy (contract with the prefill host path: notes/perf_moe_fp8.md).
 

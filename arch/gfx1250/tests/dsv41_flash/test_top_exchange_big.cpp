@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Exchange interleaving test (four virtual ranks, each up to one generation ahead) with
 // normal steps (<= 96 rows, [2,4,96] slots) and big steps (97..1024 rows, own [2,4,1024] region at

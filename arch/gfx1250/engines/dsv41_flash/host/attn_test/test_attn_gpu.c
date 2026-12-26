@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * GPU check of k_dsv41_attn_a8w8_h16 against gen_attn_case.py fixtures.
  *
  *   test_attn_gpu KERNEL.bin CASE.bin [CASE.bin ...] [--bench ITERS] [--dry]

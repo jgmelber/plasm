@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Encode/decode GLM-5.3 token IDs using tokenizer.json (stdlib only)."""
 
 import hashlib

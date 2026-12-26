@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_m1.inc - M1-AMD Navi 48 (gfx1201) Cold Boot Bring-Up
 ;

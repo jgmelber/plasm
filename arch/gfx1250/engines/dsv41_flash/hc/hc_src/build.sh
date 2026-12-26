@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Build the hc blobs (hc_build/): seam, ar_push, router (M <= 96), router_m16 and router_big (M <= 4096,
 # prefill; not in the default set until its GPU check passes). CPU only.
 # Usage: hc_src/build.sh [seam|seam_tg1|seam_tg2|seam_push|seam_tg1_push|seam_tg2_push|seam_tg8_push|

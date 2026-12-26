@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/serve_tp.inc
 ; Continuous-batching server of the tensor-parallel engine (-DTP_SERVE), on the

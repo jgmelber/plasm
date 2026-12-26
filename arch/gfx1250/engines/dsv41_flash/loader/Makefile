@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
 # SPDX-License-Identifier: MIT
 # Self-contained CPU-only Makefile for E0 TP4 DSv4.1-Flash Model Loader.
 # Writes ONLY inside loader/; never modifies parent or sibling workspaces.

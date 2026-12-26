@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/cb_desc_vram_fwd.inc
 ; MS_SPX_TP4 per-GPU BAR VRAM descriptor + block-table slab layout and

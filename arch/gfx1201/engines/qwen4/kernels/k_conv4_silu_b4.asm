@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_conv4_silu_b4.asm - RDNA4 (gfx1201) 4-Token Batched Conv4+SiLU
 ; Replaces 4x copy + 4x conv4_silu (8 serial barriers) with 1 SINGLE dispatch!

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Comprehensive 20-iter back-to-back verification (all B=4 & B=1 modes) and
 40-layer cold-VRAM (338.2 MiB > 256 MiB MALL) benchmark for
 k_hc_fused_bf16_b4.asm vs k_hc_fused_bf16.asm on MI300X (gfx942).

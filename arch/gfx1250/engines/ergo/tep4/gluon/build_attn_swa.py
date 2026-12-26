@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile Ergo sliding-window verify attention (window 512, BF16 Q, BF16 KV) for gfx1250:
 the 2-D fork of aiter's unified_attention_2d (make_attn2d_fork.py).
 

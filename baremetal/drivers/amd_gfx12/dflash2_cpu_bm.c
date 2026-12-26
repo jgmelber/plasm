@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // ============================================================================
 // dflash2_cpu_bm.c - 100% Freestanding, Zero-Libc, RIP-Relative PIC
 // 64-Core Zen 5 AVX-512 VNNI + BF16 DFlash2 CPU Drafter for Bare-Metal UEFI

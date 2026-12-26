@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash step executor (E3-X). See dsv41_engine.h.
  */
 #define _GNU_SOURCE   /* pthread_setaffinity_np, sched_getcpu (worker pinning) */

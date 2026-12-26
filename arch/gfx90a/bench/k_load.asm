@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_load - loads its kernarg (s_load) and does nothing else.
 bits 64
 %include "cdna2_gfx90a.inc"

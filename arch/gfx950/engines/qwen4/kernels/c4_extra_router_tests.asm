@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; c4_extra_router_tests.asm - encoder tests for c4_extra_router.inc (cdna4_verify.py format)
 C4_DS_MIN_U32 8, 0, 0                           ;= ds_min_u32 v8, v0
 C4_DS_MIN_U32 3, 17, 0x40                       ;= ds_min_u32 v3, v17 offset:64

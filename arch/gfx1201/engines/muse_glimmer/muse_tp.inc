@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/muse_tp.inc
 ; Host-side layout for the tensor-parallel Muse Glimmer engine (-DMG_TP=n).

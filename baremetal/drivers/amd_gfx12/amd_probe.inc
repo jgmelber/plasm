@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_probe.inc - M0-AMD Probe + Dynamic IP Base Table + MMIO
 ;

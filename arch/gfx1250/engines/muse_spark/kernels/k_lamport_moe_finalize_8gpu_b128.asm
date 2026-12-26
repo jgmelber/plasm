@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_moe_finalize_8gpu_b128.asm
 ; Fused Post-Expert RMSNorm + Dynamic-B (B<=16) MoE Scatter-Accumulate + Zero-Barrier

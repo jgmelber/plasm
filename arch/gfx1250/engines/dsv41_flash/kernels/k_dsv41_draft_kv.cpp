@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #include "dsv41_draft_ops.h"
 // The stacked Wkv GEMM writes three 512-wide slices per accepted row.

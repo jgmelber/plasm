@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo DSpark verify: rejection sampling over the vocab-parallel logits (TP4), gfx1250 (Gluon).
 
 Rule (SGLang kernels/ops/speculative/dspark/sharded_accept_hip.py, AcceptSampling without block verification):

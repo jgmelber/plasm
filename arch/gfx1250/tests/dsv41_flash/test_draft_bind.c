@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #include "../../engines/dsv41_flash/dsv41_draft_bind.h"
 #include <stdint.h>

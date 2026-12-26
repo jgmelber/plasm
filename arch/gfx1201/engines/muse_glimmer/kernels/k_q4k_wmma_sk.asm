@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_q4k_wmma_sk.asm
 ; Pure-NASM RDNA4 (gfx1201) Wave32 WMMA Q4_K x Q8_1 GEMM for a single B-tile (1 <= B <= 64)

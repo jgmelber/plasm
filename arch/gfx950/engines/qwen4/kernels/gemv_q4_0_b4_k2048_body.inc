@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/gemv_q4_0_b4_k2048_body.inc - one wave64 computes 4 Q4_0 rows
 ; (K = 2048) x 4 tokens of Q8_1 x. The K = 2048 path of k_gemv_q4_0_b4_fast

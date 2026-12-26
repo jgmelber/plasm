@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ck78_recv_1wg.asm — P1 / A1: 1-WG/Token Attention Tail Receiver (ZERO L2 Barriers)
 ;

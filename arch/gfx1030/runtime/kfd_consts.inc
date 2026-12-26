@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1030/runtime/kfd_consts.inc - Linux 7.0 AMDKFD ioctl ABI & HSA AQL Layout
 ; ============================================================================

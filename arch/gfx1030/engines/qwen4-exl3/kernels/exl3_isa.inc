@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/exl3_isa.inc - Extra RDNA2 (gfx1030) ISA Encodings for EXL3
 ; Include after rdna2_gfx1030.inc. Checked by cdna4_verify.py --mcpu gfx1030.

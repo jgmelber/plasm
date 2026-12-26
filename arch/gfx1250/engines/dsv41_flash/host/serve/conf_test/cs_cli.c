@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* reads cases from stdin: R, base, then R*5 float32 probabilities, then sps_n and sps_n float32; writes R ell */
 #include <stdio.h>
 #include "../dsv41_conf_sched.h"

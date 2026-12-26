@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # _big blobs (big_build.sh) and their CPU checks. CPU only.
 CXX = $(shell command -v clang++ || echo /opt/rocm/llvm/bin/clang++)
 test:

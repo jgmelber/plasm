@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 %ifdef MM_TP_EXPERTS
 ; One 32-bit mask per wave and expert. Rank each routed pair first
 ; inside the wave then across waves. One thread per input row, up to

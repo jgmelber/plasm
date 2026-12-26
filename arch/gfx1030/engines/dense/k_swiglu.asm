@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1030/engines/dense/k_swiglu.asm - RDNA4 (gfx1201) SwiGLU Activation
 ;

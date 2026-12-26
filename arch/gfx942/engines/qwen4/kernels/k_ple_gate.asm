@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ple_gate.asm - CDNA4 (gfx950) Layer 1 PLE signed-sqrt gate
 ; For each stream c (0..3) = tgid:

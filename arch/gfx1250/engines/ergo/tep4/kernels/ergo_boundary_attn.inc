@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_boundary_attn.inc - hand-written by agy (asm/elementwise/gen_boundary.py 0 512); same kernargs as the Gluon kernel it replaces
 %define ERGO_BOUNDARY_ATTN_BLOCK_X 512
 %define ERGO_BOUNDARY_ATTN_LDS 64

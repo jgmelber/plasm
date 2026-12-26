@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * GPU check of k_dsv41_hc_seam against gen_hc_cases.py fixtures.
  *
  *   test_hc_gpu KERNEL.bin CASE.bin [CASE.bin ...] [--bench ITERS] [--dry]

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/tests/p1/hsa_ref.c - known-good comparison for P1: the same k_add1 code object dispatched
 // through ROCr's HSA runtime (AQL queue) on the same chip.
 // A pass proves the kernel, its descriptor and the memory path work on gfx1151, so a failure of

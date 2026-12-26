@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Single-request driver for the real host batch and completion code.
 ; Only the scheduler, radix tree and page allocator are linked.
 section .data

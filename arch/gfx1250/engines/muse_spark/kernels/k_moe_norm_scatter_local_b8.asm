@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_norm_scatter_local_b8.asm
 ; Local Post-Expert RMSNorm + Dynamic-B (B<=16) MoE Weighted Scatter-Accumulate

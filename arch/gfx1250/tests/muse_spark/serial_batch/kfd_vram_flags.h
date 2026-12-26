@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * kfd_vram_flags.h - Canonical C definitions matching arch/gfx1250/runtime/kfd_consts.inc:39-54
  * and serving/muse_batch_816b.asm:43.

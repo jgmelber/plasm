@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_tok_ple_b8.asm - CDNA4 (gfx950) single-dispatch fused B = 8
 ; FP8 Token Embedding (BF16) + Engram PLE Lookup (FP8 e4m3fn) + Host Draft Copy

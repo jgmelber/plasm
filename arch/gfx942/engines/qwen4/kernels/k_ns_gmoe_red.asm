@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_gmoe_red.asm - N_SEQ grouped MoE (NS_GMOE): per-row reduce
 ; Row r (one workgroup per row): out[r][i] = w[r][0] * O[inv[8r]][i], then

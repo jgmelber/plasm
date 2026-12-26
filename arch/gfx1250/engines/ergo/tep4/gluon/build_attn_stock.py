@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile aiter's stock gfx1250 unified_attention_3d (A16W8) at Ergo TP4 verify shapes."""
 
 import sys

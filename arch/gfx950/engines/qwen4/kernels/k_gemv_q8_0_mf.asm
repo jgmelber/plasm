@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q8_0_mf.asm - CDNA4 (gfx950) N_SEQ Q8_0 x Q8_1 GEMV with
 ; v_mfma_i32_16x16x32_i8 for the HC GEMVs: K = 256 (hc_up) and K = 8192 (hc_dn).

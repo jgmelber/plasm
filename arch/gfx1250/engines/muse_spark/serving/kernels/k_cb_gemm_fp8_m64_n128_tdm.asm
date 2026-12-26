@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_gemm_fp8_m64_n128_tdm.asm
 ; GFX1250 Native FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) + 3-Stage TDM

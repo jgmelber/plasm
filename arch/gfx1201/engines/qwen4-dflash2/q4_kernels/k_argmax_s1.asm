@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_argmax_s1.asm - RDNA4 (gfx1201) 2-Stage Vocab Argmax Stage 1
 ; 256 workgroups x 256 threads scan logits[0..V-1] with stride 65536,

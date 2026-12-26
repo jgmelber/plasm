@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_dec_sk_s1.asm
 ; Split-KV GQA decode attention, stage 1 (32 Q / 2 KV heads, HD=128, F16 KV)

@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU test of the DSv4.1 serving core: plasm scheduler (asm, 128-token window) + text batches + step
  * executor on 4 fake ranks; a simulated model with a known ground-truth continuation per request and an
  * imperfect drafter. Every request must emit exactly its ground truth.

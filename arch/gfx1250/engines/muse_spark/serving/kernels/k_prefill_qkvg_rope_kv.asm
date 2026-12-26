@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_qkvg_rope_kv_bf16.asm
 ; Stage-11c Fused Split-K Reduction + Q/K RMSNorm + RoPE + BF16 KV Cache Write

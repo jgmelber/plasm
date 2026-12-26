@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gqa_merge_128.asm
 ; GFX1250 Small-Grid (4 WGs at B=8 TP8, 8 WGs at B=16 TP8) Split-KV GQA Merge (d=128)

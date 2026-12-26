@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_conv4_silu_b6.asm - CDNA4 (gfx950) 4/5/6-Token Batched Conv4+SiLU
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_conv4_silu_b6.asm (same kernarg/output).

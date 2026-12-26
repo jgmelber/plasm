@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Bit-exact correctness + full 33-matrix DFlash2 boot timing for k_df_repack_q8_mfma.asm."""
 
 import os

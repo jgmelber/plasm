@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """check_attn.py [--plant] <dump> - compare gpu_test_attn's output with the float64 reference (ref_attn.py).
 
 Bound per element: |gpu - ref| <= 2e-6 + 1e-5 * max|ref row|. Justification: an f32 model of the kernel's own

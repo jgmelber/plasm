@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_hc_collapse_rmsnorm.asm - gfx1250-strict
 ;   Fused mHC Stream Collapse + Weighted RMSNorm (eliminates 90 dispatches/tok!)

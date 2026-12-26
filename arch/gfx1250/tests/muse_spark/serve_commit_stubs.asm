@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 section .bss
 sv_synth_al_x100: resd 1
 sv_cb_synth_acc: resd 256

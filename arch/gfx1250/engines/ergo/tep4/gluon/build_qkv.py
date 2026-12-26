@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo attention QKV projection (GEMM + q/k norm + RoPE + KV write) for gfx1250."""
 
 import paths  # sets sys.path for compile_util

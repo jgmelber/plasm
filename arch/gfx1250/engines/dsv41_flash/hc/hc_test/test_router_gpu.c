@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * GPU check of k_dsv41_router against gen_router_cases.py fixtures.
  *
  *   test_router_gpu KERNEL.bin CASE.bin [CASE.bin ...] [--bench ITERS] [--dry] [--big]

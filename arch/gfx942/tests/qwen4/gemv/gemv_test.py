@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gemv_test.py - ktest GPU tests for the gfx942 qwen4 gemv group.
 
   python3 gemv_test.py build <job> [case-prefix ...]   -> jobs/<job>/job.bin

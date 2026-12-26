@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo KV cache write for gfx1250 (Gluon): the new tokens' k and v (staged token-major by ergo_qkv_*) into the
 shuffled paged caches of the attention kernels.
 

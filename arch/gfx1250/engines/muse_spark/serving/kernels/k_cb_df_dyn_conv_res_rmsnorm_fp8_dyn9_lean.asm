@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_dyn_conv_res_rmsnorm_fp8.asm
 ; Fused Batched DFlash2 2-Tap Grouped Depthwise Conv + Residual + RMSNorm

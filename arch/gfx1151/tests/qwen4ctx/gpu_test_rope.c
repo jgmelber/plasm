@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* gpu_test_rope.c - GPU test of k_qsa_qk_rope and k_qsa_iprep (Halo only; checker: check_rope.py).
  * Usage: gpu_test_rope <blob dir> <dump out> <p0> <nrows> [trig]
  * One launch of each kernel for rows p0 .. p0+nrows-1 with seeded random inputs. The caches are small

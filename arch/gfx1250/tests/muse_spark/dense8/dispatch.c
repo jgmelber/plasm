@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // CPU dispatch recorder. The linker has no queue or device implementation.
 #include <assert.h>
 #include <stdint.h>

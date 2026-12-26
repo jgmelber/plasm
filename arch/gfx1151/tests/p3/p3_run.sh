@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/p3/p3_run.sh "<prompt>" <tag>: P3 greedy parity for one prompt on a Strix Halo (CLI build, <= 2K context).
 #  1. Plasm qwen4_kfd (gfx1151 runtime, parity build) prints prompt ids (P:) and [id] per output token.
 #  2. llama.cpp v1.1.1 llama-server on the same GGUF gets the SAME prompt ids,

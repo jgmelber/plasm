@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_swiglu.s - k_swiglu (Plasm qwen4) for gfx1151, same results bit for bit.
 // y[i] = gate[i] * sigmoid(gate[i]) * up[i]; stored as f32 to out, or (out_q8 != 0) only as Q8_1 to out_q8.
 // Kernarg (40 B): +0x00 out f32[N], +0x08 gate f32[N], +0x10 up f32[N], +0x18 u32 N (N % 32 == 0, as every

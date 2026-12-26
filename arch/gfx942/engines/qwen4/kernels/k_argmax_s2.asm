@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_argmax_s2.asm - CDNA4 (gfx950) 2-Stage Vocab Argmax Stage 2
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_argmax_s2.asm (64-bit EXEC).

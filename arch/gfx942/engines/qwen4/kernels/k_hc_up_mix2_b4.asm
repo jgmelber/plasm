@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_up_mix2_b4.asm - CDNA3 (gfx942) HC up + mix, B = 4, after
 ;   k_hc_dn_b4 (split-K partials). Replaces k_hc_up_mix_b4 in the B=4 path.

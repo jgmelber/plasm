@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_dyn_conv.asm - RDNA4 (gfx1201) Dynamic 2-Tap Grouped Conv
 ;

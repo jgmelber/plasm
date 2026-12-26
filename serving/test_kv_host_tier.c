@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_kv_host_tier.c
  * CPU tests for the host-memory KV offload tier (kv_host_tier.asm) and its

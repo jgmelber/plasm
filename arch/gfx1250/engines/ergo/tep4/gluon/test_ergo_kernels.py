@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """On-device checks of the Ergo gfx1250 Gluon kernels (run on gfx1250 or under rocjitsu).
 
     python3 test_ergo_kernels.py [moe] [combine] [boundary] [attn]

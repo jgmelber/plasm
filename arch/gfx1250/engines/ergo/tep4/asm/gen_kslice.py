@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Hand-written gfx1250 BF16 decode GEMM, K split inside the workgroup (no global partials).
 
 Y[m, n] = bf16(sum_k X[m, k] * W[n, k])

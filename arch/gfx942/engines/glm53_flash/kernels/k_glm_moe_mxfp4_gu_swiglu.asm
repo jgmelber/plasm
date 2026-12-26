@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_moe_mxfp4_gu_swiglu.asm - CDNA4 Quark MXFP4
 ;   GPU-Indirect Gate + Up + Clamped SwiGLU (limit = 10.0f)

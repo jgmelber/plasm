@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU test of the E3-X step executor on the fake kfd runtime (nothing runs on a GPU).
  * Checks: blob headers vs table, arena init (inboxes armed, counters zero), RoPE tables vs a float64
  * reference of the model's precompute_freqs_cis, and for every step size: one enqueue per launch and

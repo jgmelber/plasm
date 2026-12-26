@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_moe_gu_mxfp4_persist_tk_v10.asm
 ; Bit-Exact v10 GU Kernel Arms derived from locked v9 gu_tk512_s2_nocliff_fe (6a086b11)

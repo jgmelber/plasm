@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_moe_dn_mxfp4_persist_v10.asm
 ; Bit-exact v10 optimizations over locked v9 DN (de8391ef, dn_tk512_s2_fe)

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gpuloop_test.py - GPU test of the device-side lookups of the GPU decode loop
 (host fix 2): k_tok_embed and k_ple_lookup must be BIT-IDENTICAL to the host
 functions qwen4_embed_token / qwen4_ple_lookup (gguf_qwen4.asm). The numpy /

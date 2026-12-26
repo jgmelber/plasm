@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_moe_sort.asm - CDNA4 (gfx950) c = 1 prefill: group the
 ; P = 8 T routed picks by expert for the grouped FP8 MoE (k_moe_ggu_fp8 /

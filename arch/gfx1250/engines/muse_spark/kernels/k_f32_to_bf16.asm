@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_f32_to_bf16.asm - gfx1250-strict F32 -> Packed BF16 Cast
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_rmsnorm.asm - RDNA4 (gfx1201) Batched RMSNorm (D=2048)
 ; Computes y[b, c] = x[b, c] * rsqrt(mean(x[b]^2) + 1e-6) * w[c]

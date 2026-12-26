@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_moe_grouped_gu_highbw_v2.asm
 ; Parameterized High-BW Grouped MoE MXFP4 Gate+Up+SwiGLU + In-Epilogue

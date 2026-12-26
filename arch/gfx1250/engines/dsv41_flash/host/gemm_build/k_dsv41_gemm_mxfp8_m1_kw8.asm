@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MIT
 ; DSv4.1 small-M MXFP8 GEMM (Plasm own source: kernels/gemm_src/dsv41_gemm_mxfp8.cu),
 ; compiled with ROCm clang -O3 --offload-arch=gfx1250. Operand order follows the AITER
 ; OPUS gfx1250 layouts (MIT, Copyright (C) Advanced Micro Devices, Inc.).

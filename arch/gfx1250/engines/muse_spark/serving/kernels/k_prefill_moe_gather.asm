@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_prefill_moe_gather.asm
 ; Gathers moe_pre_q4/sc (mode=0, MXFP4) or moe_pre_bf16 (mode=1, BF16)

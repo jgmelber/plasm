@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_swiglu_fp8.asm
 ; Fused Batched DFlash2 SwiGLU + Per-Row Dynamic OCP FP8 E4M3 Quantization

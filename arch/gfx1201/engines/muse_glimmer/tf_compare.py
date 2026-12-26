@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Teacher-forced top-1 comparison.
 
 tf_compare.py run <engine> <prompt.ids> <ref.tok> <out.json> [N]

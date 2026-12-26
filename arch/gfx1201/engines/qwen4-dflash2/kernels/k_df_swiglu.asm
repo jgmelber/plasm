@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_swiglu.asm - RDNA4 (gfx1201) SwiGLU + Fused Q8_1
 ; Kernarg (40B): { u64 out_f32, u64 gate, u64 up, u32 N, u32 pad, u64 out_q8 }

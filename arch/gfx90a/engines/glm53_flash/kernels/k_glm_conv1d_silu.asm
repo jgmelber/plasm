@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_conv1d_silu.asm - CDNA2 Causal Conv1d + SiLU
 ; Kernarg (32B): +00 x_inout, +08 conv_st, +10 w_bf16, +18 dim

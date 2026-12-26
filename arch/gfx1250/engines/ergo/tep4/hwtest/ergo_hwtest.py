@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """On-device tests of the Ergo TEP4 plasm kernels (one gfx1250 GPU, /dev/kfd), numpy references.
 
     make hwtest                                  (builds build/*.bin and build/krun first)

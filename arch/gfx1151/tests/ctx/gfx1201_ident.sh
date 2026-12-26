@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/tests/ctx/gfx1201_ident.sh [base-rev] - CPU-only check that the gfx1151 work leaves the gfx1201 (R9700)
 # engines byte-identical: builds each engine in ENGINES from HEAD (git archive; IDENT_WORKTREE=1: the working tree
 # instead, build outputs excluded) and from base-rev (git archive, default BASE or origin/main; or a directory

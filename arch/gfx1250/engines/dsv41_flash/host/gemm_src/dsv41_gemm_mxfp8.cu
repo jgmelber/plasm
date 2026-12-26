@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 small-M MXFP8 GEMM for gfx1250 (Plasm, own source).
 //

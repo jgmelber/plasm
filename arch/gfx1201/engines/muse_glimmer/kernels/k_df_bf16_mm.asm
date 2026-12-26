@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_df_bf16_mm.asm
 ; Multi-Row (1 <= B <= 64) BF16 x F32 GEMM for DFlash-2 conv_proj & selector_hidden

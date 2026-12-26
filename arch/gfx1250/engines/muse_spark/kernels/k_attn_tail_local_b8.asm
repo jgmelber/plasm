@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_attn_tail_local_b8.asm
 ; Local L2-Resident 3-in-1 Fused Attention Tail (post-AR):

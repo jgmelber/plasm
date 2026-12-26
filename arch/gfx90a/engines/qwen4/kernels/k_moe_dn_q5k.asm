@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q5k.asm - CDNA2 (gfx90a) Deduplicated B=4..6 MoE Down Q5_K
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_moe_dn_q5k.asm (wave32) to native wave64.

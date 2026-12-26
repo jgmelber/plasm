@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/dense/k_attn.asm - CDNA2 (gfx90a) Single-Token GQA Decode
 ;

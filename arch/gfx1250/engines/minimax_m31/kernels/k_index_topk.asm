@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Select the 15 best completed blocks and append the causal block.
 ; Each thread holds up to 32 scores in registers. Wave leaders publish
 ; candidates to LDS. All waves read the same winning ID before masking it.

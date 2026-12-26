@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Merge two non-NaN (raw logit, tie key) pairs. Equal signed zeros
 ; compare equal, but copy the exact bits from the winning column.
 ; Scratch s38. %1, %2 are the running score and key.

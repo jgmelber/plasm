@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """bf16x_test.py - ktest GPU test of k_gemv_bf16x (FP8 build BF16 dense GEMV).
 
   python3 bf16x_test.py build <job>    -> jobs/<job>/job.bin

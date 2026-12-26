@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_gdn_delta.asm - CDNA4 (gfx950) c = 1 prefill: gated delta
 ; rule over T tokens, the state in VGPRs (read and written once).

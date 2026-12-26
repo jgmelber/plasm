@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0_mfc.asm - CDNA4 (gfx950) N_SEQ Q4_0 x Q8_1 GEMV with
 ; v_mfma_i32_16x16x32_i8 for small M (few row blocks): chunk-parallel variant of

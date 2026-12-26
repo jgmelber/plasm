@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_ref.c - float64 references for the qwen4 prefill matrix kernels. See pf_ref.h.
 // Block layouts follow ggml/src/ggml-common.h and the dequantize_row_* functions of
 // ggml/src/ggml-quants.c (llama.cpp 3a4d3041): Q4_0 {f16 d; u8 qs[16]}, Q8_0 {f16 d; i8 qs[32]},

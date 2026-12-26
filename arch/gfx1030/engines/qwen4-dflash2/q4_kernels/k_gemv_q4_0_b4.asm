@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q4_0_b4.asm - RDNA4 (gfx1201) B64 4-Token DP4A Q4_0xQ8_1
 ; Reads Q4_0 weights ONCE for all 4 tokens! 2 lanes/block -> 512 elems/iter!

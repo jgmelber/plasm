@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/muse_main.asm
 ; Zero-libc Static ELF Entry Point & 62-Layer Muse Spark B=1 Decode Engine

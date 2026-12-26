@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Timing job for the B=4 verify GDN chain kernels (gfx950), engine-like shapes.
 
     python3 time_gdn_b4.py build <name> <kernel.bin> [fused]   (in the dev container)

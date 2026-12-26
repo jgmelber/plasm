@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/serve/kernels/k_kv_page_copy_ergo.asm
 ; Host-DRAM KV tier page copy (PLASM_KV_HOST_TIER): moves whole KV pages of

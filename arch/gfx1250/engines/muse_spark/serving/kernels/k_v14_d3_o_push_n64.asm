@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; d3_o_push_n64.asm — P1 / A1: N64 (128B-aligned) D3_O Direct-Push Kernel
 ;

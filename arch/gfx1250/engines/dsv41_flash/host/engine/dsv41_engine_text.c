@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Text batch -> engine step glue. See dsv41_engine_text.h.
  */
 #include "dsv41_engine_text.h"

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_moegroup.c - GPU test of pf_moe_group (engines/qwen4ctx/gen_pf_route.py)
  * against pf_gemm_moe_group_c<CMAX> (pf_gemm/gen/pfgen.py build_group) on a Halo: einfo, slot_tok, slot_w
  * and tok_slot must be identical bit for bit. Each token gets 8 distinct experts; the input mixes uniform random

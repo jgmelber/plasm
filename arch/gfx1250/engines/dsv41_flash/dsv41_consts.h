@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* ============================================================================
  * arch/gfx1250/engines/dsv41_flash/dsv41_consts.h
  * DeepSeek-V4.1-Flash C99 Constants — Lockstep Mirror of dsv41_consts.inc

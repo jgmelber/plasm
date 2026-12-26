@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/q8_1_wave64_misc.inc - Inline wave64 FP32 -> Q8_1 quantizer
 ; (gfx950 port of arch/gfx1201/engines/qwen4/kernels/q8_1_inline.inc)

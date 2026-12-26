@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1201 prefill: k_ar_batch with independent RMSNorm and Q8_1 per row.
 ; 96-byte kernarg: k_ar_res_norm_q8_1's production 80-byte prefix, then
 ;   +0x50 u32 B (1..32), +0x54 u32 byte stride, +0x58 u64 zero (test: stamps).

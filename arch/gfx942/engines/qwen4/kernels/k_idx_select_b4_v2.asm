@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_idx_select_b4_v2.asm - CDNA3 (gfx942) Native B=4 Adaptive
 ; Multi-WG x 8-Wave Wave-Private-Pass0 Early-Exit QSA Indexer Top-512!

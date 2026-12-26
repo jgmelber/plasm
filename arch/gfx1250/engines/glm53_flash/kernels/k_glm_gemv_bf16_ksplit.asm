@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; glm53_flash/kernels/k_glm_gemv_bf16_ksplit.asm - gfx1250-strict
 ;   8-Wave-Per-Row K-Split B128 BF16 GEMV for Small-N Projections

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_splitkv_s1.asm
 ; Pure-NASM RDNA4 (gfx1201) 8-Wave Cooperative BQ=8 Split-KV Flash-GQA Stage 1

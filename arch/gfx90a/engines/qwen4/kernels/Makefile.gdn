@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx90a/engines/qwen4/kernels/Makefile.gdn - gdn group kernels (gfx90a)
 # make -f Makefile.gdn [verify OBJDUMP=<llvm-objdump>]
 ROOT := ../../../../..

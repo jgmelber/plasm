@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/kimi_k3/kimi_k3_host.asm
 ; Zero-libc Static ELF64 CDNA4 (gfx950) KFD Host Engine for Kimi K3 + DSpark

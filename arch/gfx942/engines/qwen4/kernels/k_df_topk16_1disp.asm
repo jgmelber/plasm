@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_topk16_1disp.asm - CDNA3 (gfx942) Single-Dispatch Fast
 ; Exact Top-16 for DFlash2 (replaces k_df_topk16 + k_df_topk16_merge: 2->1 disp!)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_router_topk4.asm - gfx1250 MiniMax M3.1 128-Expert Top-4 Router
 ;

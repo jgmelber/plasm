@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_selftest.c - CPU self-test of the float64 references (pf_ref.c). CPU only; no GPU.
 //  1. block decoders == llama.cpp's own dequantize_row_* (extracted verbatim by ggml_xcheck_gen.py)
 //     on random blocks of every in-memory weight format, within float rounding;

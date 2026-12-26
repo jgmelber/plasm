@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_select.asm - CDNA2 (gfx90a) DFlash2 CandidateSelector:
 ; greedy bigram walk over 7 draft slots on the GPU (1 wave64, 1 dispatch).

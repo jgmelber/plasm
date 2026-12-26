@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_dn_mxfp4_h64_persist.asm  (persistent M_TILE=64 MXFP4 down-projection)
 ;   [h64] M_TILE=32 compute on the M_TILE=64 slot layout (Agent C item 3) Persistent Active-Only High-BW Grouped MoE MXFP4 down_proj Kernel

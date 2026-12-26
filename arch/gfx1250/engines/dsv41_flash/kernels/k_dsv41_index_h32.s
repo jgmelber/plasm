@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // gfx1250 Wave32. One workgroup scores 64 gathered FP4 keys for 1..6 rows.
 // Plasm kernarg pointer in s[0:1], group x in ttmp9, local x in v0.

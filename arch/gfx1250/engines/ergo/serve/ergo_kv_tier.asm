@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/ergo_kv_tier.asm
 ; Host-DRAM KV tier, engine side (build flag PLASM_KV_HOST_TIER; without it

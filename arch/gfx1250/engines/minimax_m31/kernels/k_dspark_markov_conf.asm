@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_dspark_markov_conf.asm - Persistent TP4 Sequential Greedy Markov Head
 ;                            + Bounded Lamport Argmax + Confidence Head

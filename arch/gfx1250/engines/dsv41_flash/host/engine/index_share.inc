@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Per-call index fanout. The seed never survives as a cache key. Runs,
  * page maps, tails and the YaRN mirror must be shared and immutable until
  * all four bindings are complete. No loads from the four wire buffers.

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; llama3/kernels/k_ar_res_norm_q8_1.asm - gfx1201 two-shot residual + RMSNorm
 ;

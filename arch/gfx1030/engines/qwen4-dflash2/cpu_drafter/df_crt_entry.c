@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Thin glibc CRT trampoline for linking glibc/pthread-backed cpu_drafter
 // into pure-NASM qwen4_dflash2_kfd (whose _start is redefined to dflash2_asm_start).
 // Ensures glibc TLS/pthreads are fully initialized before entering dflash2_asm_start

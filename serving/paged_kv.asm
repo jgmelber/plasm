@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/paged_kv.asm
 ; Zero-Libc Hybrid Paged KV Allocator (FullKvPool + SwaKvPool, page_size = 16)

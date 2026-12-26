@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/glm53_flash/glm950_common.inc - CDNA4 Wave64 Helper Macros
 ; ============================================================================

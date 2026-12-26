@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/dec_hc_pre_mix.s - k_hc_pre_mix (Plasm qwen4) for gfx1151, same results bit for bit.
 // cur[i] = 0.25 * sum_{c=0..3} xn[c*2048 + i] * sigmoid(gate[c*2048 + i]) and its Q8_1, per token.
 // Kernarg (32 B): +0x00 cur f32[B][2048], +0x08 xn f32[B][4][2048], +0x10 gate f32[B][4][2048], +0x18 cur_q8 Q8_1[B][64]

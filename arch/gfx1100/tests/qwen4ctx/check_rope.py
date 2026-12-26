@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """check_rope.py <dump> | --plant <dump>: compare a gpu_test_rope dump with the float64 references (ref_rope.py).
 
 Tolerances (per output element; x0n, x1n = the rope pair after RMSNorm*w in float64):

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """timed_serve.py <engine> <ids.json> <max_new> <out.json>: run Plasm's SERVE_STDIN build once on the prompt ids in
 ids.json ({"prompt": [...]}) and time it from the client side:
   load_s  = start -> READY;  ttft_s = request written -> first T: line;  prefill tok/s = n_prompt / ttft_s

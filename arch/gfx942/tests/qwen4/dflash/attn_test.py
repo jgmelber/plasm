@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """attn_test.py - GPU tests of k_df_kv_ring, k_df_attn and k_df_attn_v3 (DFlash2 drafter).
 Reference: float64 numpy of verify_dflash2_ref.py (rmsnorm eps 1e-6, NeoX RoPE
 theta 1e7 over 128 dims, GQA 16/2, scale 1/sqrt(128), causal block).

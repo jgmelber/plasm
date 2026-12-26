@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gridbar.py build|check <job_dir> - grid barriers on MI250 / MI210 (gfx90a).
 
     make build/k_gridbar.bin

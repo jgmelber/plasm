@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_postnorm_res_prenorm_q8.asm
 ; Fused Post-Norm (eps=1e-8) + Residual Add (+ optional tap save)

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_scheduler_preempt.c
  * Regression test for sched_preempt_req preserving already-generated tokens

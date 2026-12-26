@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Rewrite Lamport inbox resets from write-through NT system-scope stores to device-scope stores.
 
 Gluon's cache_modifier=".wt" lowers to `global_store ... th:TH_STORE_NT scope:SCOPE_SYS` plus

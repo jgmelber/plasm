@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_dspark_rope_ring.asm - DSpark Gemma QK-Norm + Partial NeoX RoPE + Ring KV
 ;

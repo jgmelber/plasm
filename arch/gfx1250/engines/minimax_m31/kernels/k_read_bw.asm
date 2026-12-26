@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Streaming read reference for bench_gemv. One wave per aligned 8 KiB block.
 ; XOR every dword, then store a single 32-bit checksum per block (lane 0).
 bits 64

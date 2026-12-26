@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; kernels/lamp_dbg.inc : debug knobs shared by the Lamport collective kernels (compiled out of release builds)
 ;   -DLAMP_DBG : poll bound LAMP_SPIN_BOUND drops from 0x04000000 (minutes of spin) to 0x00040000 (~1 s) so a missing peer ends the wave
 ;                instead of keeping a queue busy; see LAMP_DBG_TIMEOUT for the diagnostic record.

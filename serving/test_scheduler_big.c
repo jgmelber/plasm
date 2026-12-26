@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/test_scheduler_big.c
  * sched_decode_cap and sched_mixed_budget (DSv4.1 big prefill steps): decode rows per batch and

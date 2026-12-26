@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Pair the hi and lo contributions in lanes l and l^32. One shuffle
 ; per accumulator suffices: the other operand is already local.
 %macro GQA_ADD_HILO 1

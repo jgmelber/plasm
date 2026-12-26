@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx1201 fp32 GQA decode, pass 1. One workgroup per (8 positions, KV head),
 ; one Wave32 per query sharing that KV head. Use k_l3_attn_merge after a BAR.
 ; Kernarg (64B, same in both passes):

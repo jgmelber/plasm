@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/qsa_samp_topk.s - Exact Top-512 (tok_id, logit) radix selector per row (gfx1151/gfx1201).
 //
 // One workgroup of 1024 threads (32 Wave32s) per row t (0..B-1) over logits f32[B][V] (V = 248320).

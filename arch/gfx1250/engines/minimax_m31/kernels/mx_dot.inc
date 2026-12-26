@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; FP32 accumulation, 32-weight E8M0 scaled GEMV. Caller defines MX_BITS=4 or 8.
 ; One wave owns a row. v2/v3/v4 address packed weights, activations and scales.
 ; Each group of eight lanes shares one scale. Keep grouping and FMA order

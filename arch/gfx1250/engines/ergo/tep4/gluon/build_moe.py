@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo MoE GEMMs for gfx1250 and import them into plasm form."""
 
 import sys

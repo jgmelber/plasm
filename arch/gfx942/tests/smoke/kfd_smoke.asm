@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/tests/smoke/kfd_smoke.asm - zero-libc, zero-ROCm /dev/kfd smoke test (gfx942)
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gdn_conv_delta_b8_lazy_v2.asm - CDNA3 (gfx942) [BF16OUT]
 ; High-speed Deferred-Commit 1-State B=8 fused GDN (v2):

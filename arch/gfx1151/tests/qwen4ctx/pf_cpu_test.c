@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* pf_cpu_test.c - CPU checks of the chunked-prefill math (no GPU).
  *
  * For each kernel: a float32 model in the kernel's operation order against the float64 reference, the

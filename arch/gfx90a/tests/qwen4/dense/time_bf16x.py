@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_bf16x.py - VRAM timing of k_gemv_bf16 at the router shape.
 
   python3 time_bf16x.py build <job> [old_router]

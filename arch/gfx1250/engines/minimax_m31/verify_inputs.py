@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Pack whole experts and TP shards and synthetic 8-row MXFP4 inputs for bench_verify."""
 
 import argparse

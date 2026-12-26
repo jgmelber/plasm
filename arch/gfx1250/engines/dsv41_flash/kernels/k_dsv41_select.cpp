@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Stable byte-radix selection for 16-token Plasm pages with an 8192-way tree.
 // Each task consumes a single ordered row. There is no inter-group wait.

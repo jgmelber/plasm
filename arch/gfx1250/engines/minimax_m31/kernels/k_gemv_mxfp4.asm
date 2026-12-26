@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_gemv_mxfp4.asm - gfx1250 OCP MXFP4 GEMV (w/ scale+accum)
 ;

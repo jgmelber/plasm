@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/sample_tp.asm
 ; Host sampler of the tensor-parallel engine: the seeded top-k / top-p / min-p

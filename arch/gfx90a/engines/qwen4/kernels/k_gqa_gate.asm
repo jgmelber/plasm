@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gqa_gate.asm - CDNA2 (gfx90a) GQA Decode + Sigmoid Output Gate
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_gqa_gate.asm (same kernarg, same output).

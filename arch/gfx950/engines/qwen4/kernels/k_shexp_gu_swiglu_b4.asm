@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_shexp_gu_swiglu_b4.asm - CDNA4 (gfx950) fused B=4 shared
 ; expert gate GEMV + up GEMV (Q4_0 x Q8_1, K = 2048) + SwiGLU + Q8_1 quant.

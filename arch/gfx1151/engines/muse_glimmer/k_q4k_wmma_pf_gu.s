@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // ============================================================================
 // arch/gfx1151/engines/muse_glimmer/k_q4k_wmma_pf_gu.s
 // Native RDNA3.5 (gfx1151) Fused FFN Gate+Up Q4_K x Q8_1 WMMA + SwiGLU + Q8_1

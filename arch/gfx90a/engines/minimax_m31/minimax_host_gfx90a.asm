@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/minimax_m31/minimax_host_gfx90a.asm
 ; Zero-libc Static ELF64 CDNA2 (gfx90a) Host Engine for MiniMax M3.1 Flash

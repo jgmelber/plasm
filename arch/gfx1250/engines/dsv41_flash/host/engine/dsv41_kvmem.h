@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 KV memory per rank: one layout feeds the engine bindings, the index setup, the DSpark banks and
  * the KV offload plane tables.
  *

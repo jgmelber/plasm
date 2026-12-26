@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_cb_gemm_bf16_big_ab.asm  multi-wave large-tile variant of k_cb_gemm_bf16_m64_n64_ab.
 ; A workgroup of (BIG_WM * 2) Wave32s owns a (64*BIG_WM) x 128 tile. Wave w computes the 64 x 64 sub-tile
 ; (wm = w % BIG_WM, wn = w / BIG_WM) with exactly the AB kernel's per-wave WMMA sequence, fragment layout

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_gmoe_list.asm - N_SEQ grouped MoE (NS_GMOE): pick list
 ; One workgroup of 256 lanes for all rows (N <= 64). Pick p = row * 8 + slot,

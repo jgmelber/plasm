@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/bench/k_karead.asm - out[wg] = kernarg value (see kapatch.py)
 ; Kernarg: +0 u64 out, +8 u32 value. Launch: block 64, grid n_wg * 64.

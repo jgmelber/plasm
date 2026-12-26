@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ergo_boundary_moe.asm - hand-written gfx1250 ergo_boundary_moe (BLOCK=512 EPT=16)
 bits 64
 %include "gfx1250_ext.inc"

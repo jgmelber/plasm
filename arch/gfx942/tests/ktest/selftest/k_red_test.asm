@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_red_test - wave64 reductions, exact swaps and every XOR mask on gfx942.
 ; Kernarg: +0 u64 out (float[N*128]), +8 u64 in (float[N]). N = grid size.
 ; out[gid*128 + k]: 0 row16 sum, 1 half32 sum, 2 wave64 sum, 3 wave64 max,

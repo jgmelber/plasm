@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* gpu_test_pfhc.c - GPU test of the fused prefill HC chain (engines/qwen4ctx/gen_pf_hc.py pf_hc_cn / pf_hc_silu and
  * pf_gemm's pf_gemm_hc_upmix) against the kernel chain it replaces (Halo only).
  * Usage: gpu_test_pfhc <dec blob dir> <translated blob dir> <prefill blob dir> <pf_gemm blob dir> <n> <mode> [plant]

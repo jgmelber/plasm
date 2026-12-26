@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/dsv41_flash/kernels/dsv41_w4a8_isa.inc
 ; Local gfx1250 W4A8 (MXFP8 x MXFP4) ISA Macros & Kernel Descriptor Helpers

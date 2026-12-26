@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * ============================================================================
  * arch/gfx1250/engines/dsv41_flash/loader/dsv41_model_loader.h
  * DeepSeek-V4.1-Flash E0 TP4 Full Model Weight Loader & Index Scratch Allocator

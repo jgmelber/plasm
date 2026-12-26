@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash step executor (E3-X, Plasm, own source; host C).
  *
  * One process drives the 4 TP ranks (one GPU each, kfd_mgpu). Per rank: a step arena (P2P-mapped, so

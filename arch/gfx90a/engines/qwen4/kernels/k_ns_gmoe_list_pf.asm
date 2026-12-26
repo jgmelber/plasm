@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ns_gmoe_list_pf.asm - N_SEQ grouped MoE pick list for up to
 ; 256 rows (the PF step: N_SEQ x T rows). Same table as k_ns_gmoe_list.asm (and

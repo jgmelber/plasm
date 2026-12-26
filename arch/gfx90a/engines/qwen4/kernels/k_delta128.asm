@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_delta128.asm - CDNA2 (gfx90a) Gated DeltaNet 128x128 Step
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_delta128.asm (same kernarg, same output).

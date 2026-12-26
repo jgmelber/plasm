@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1030/engines/qwen4/qwen4_ctx.inc - QSA long-context layout and kernel ABI (gfx1151 port, -DQSA_CTX)
 ;

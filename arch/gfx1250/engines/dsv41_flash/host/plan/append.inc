@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* Append immediately after the target top exchange. Reuse the target's
  * temporaries with an arena sized for max(target rows, 5*batch). Allocate
  * the SWA pools for layers 40-42, the top inboxes and the input metadata

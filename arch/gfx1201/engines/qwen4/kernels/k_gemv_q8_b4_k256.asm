@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q8_b4_k256.asm - RDNA4 (gfx1201) 4-Row/Wave32 b128 K=256 B=4 Q8_0
 ;

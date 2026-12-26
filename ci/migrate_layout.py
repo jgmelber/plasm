@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ci/migrate_layout.py - move a Plasm checkout from kernels/<arch>/ to the arch/<arch>/ layout.
 
 Run it from the repo root on a clean tree that still uses the old layout, for example a branch

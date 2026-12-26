@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; drivers/amd_gfx12/pci_ids.inc - Supported AMD RDNA4 (gfx1201) PCI SKU Table
 ;

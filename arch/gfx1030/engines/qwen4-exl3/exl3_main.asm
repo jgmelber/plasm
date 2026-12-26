@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/exl3_main.asm - End-to-End Pure-NASM Zero-Libc /dev/kfd
 ; Qwen4-35B-A3B-EXL3-4.36bpw-v3 + DFlash2 (B=8 GPU & CPU Drafting) Engine

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Adjacent-pair RoPE on fused [Q; K; V]. Rotate Q in place and append
 ; rotated K and unmodified V to [position, kv_head, component] caches.
 ; +0 u64 qkv, +8 u64 k_cache, +16 u64 v_cache, +24 u64 factors[D/2] (or ones)

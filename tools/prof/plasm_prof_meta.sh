@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # plasm_prof_meta.sh [engine_binary] > meta.json : read-only node/GPU/driver facts for trace metadata.
 # Reads sysfs only (no rocminfo, no amd-smi writes).
 ENG=${1:-}

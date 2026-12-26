@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* Hash of every plan M = 1..96 for all flag combinations (+ DSpark seed / verify appends) and of the
  * arena layout: the M <= 96 plans must not change when big (M > 96) steps are added. */
 #include <stdint.h>

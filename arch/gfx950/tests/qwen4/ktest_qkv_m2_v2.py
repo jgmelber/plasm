@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_qkv_m2_v2.py - Final accuracy & true cold-HBM (768 MiB pool, B8_HALVES 0x2A000000)
 benchmarks on GPU 0 (05) for:
   1. k_qkv_iqk_b8_mfma.asm (XCD_BAL=1/0, X_BF16=0/1) vs k_qkv_iqk_b8.asm

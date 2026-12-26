@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """moe_test.py - GPU test of the gfx950 MoE kernels (k_moe_*) vs a numpy reference.
 
   python3 moe_test.py build [group]   -> jobs/moe_<group>/job.bin (+ meta.npz)

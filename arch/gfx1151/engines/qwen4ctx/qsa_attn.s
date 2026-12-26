@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/qsa_attn.s - QSA gathered GQA decode, split-K partials (gfx1151, wave32).
 // Contract: arch/gfx1201/engines/qwen4/qwen4_ctx.inc (KA_AT_*, the cell rule, ACT_QSA_PART_*).
 //

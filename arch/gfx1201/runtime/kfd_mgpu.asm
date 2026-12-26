@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx1201 multi-GPU direct PM4 driver. One host producer, one queue per GPU.
 ; SysV x86-64: rdi, rsi, rdx, rcx, r8, r9 -> rax; preserves rbx, rbp, r12-r15.

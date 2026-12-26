@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* Full 5120 x 2304 routed W2, scales in raw order. The loader must
  * validate all source scales once before this operation. Outputs are
  * disjoint buffers of 5120 x 320 and 5120 x 20 bytes per TP rank. */

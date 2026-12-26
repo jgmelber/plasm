@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dedup_b4.asm - RDNA4 (gfx1201) B=4 MoE Expert Deduplicator
 ;

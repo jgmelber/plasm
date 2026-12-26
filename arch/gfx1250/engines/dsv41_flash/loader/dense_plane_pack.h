@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* Convert only existing dense GEMM payloads. Scale bytes do not move.
  * No change for INDEX_IQW, implicit FP8 expert data or MXFP4. */
 #ifndef PLANE_PACK_H

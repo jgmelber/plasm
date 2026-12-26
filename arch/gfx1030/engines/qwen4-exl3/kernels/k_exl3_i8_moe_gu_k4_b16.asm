@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_exl3_i8_moe_gu_k4_b16.asm - RDNA4 (gfx1201) Single-Read
 ; Deduplicated MoE Gate+Up+SwiGLU (EXL3-INT8 K=4, B=1..16 Full-WMMA,

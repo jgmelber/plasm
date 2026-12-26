@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dedup_b6.asm - CDNA4 (gfx950) B=4/5/6 MoE expert deduplicator
 ;

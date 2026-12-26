@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_zero_f32.asm - RDNA4 (gfx1201) Zero N floats
 ; Kernarg (16B): { u64 dst, u32 N }

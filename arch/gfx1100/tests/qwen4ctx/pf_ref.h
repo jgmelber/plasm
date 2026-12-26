@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* pf_ref.h - float64 references and float32 order models for the chunked-prefill kernels.
  *
  * Shapes are the Qwen4-35B-A3B constants. Layouts match the kernels' kernargs (gen_pf.py) and the

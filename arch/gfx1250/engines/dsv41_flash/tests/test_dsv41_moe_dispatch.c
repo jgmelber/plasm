@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* ============================================================================
  * arch/gfx1250/engines/dsv41_flash/tests/test_dsv41_moe_dispatch.c
  * CPU-only unit tests for Dsv41Moe ABI, compact task-list builder, and

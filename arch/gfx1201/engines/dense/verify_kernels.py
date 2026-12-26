@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """verify_kernels.py - Reference oracle & live numerical verifier for the 8 RDNA4 (gfx1201) kernels.
 
 Pure Python stdlib (zero external dependencies; uses struct '<e' for exact IEEE-754 FP16).

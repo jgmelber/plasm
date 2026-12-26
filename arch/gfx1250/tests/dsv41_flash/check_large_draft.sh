@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
 # SPDX-License-Identifier: MIT
 # CPU-only. Test the ordinary and large draft paths in the same invocation.
 set -eu

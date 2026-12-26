@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_sample_bv_v2.py - Verify and benchmark k_sample_bv_v2 vs k_sample_bv on MI355X."""
 
 import sys

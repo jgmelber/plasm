@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/glm53_consts.inc
 ; GLM-5.3-Flash (amd/GLM-5.3-Flash-Quark-MXFP4) gfx90a (CDNA2) Constants

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_kv_ring.asm - CDNA4 (gfx950) DFlash2 absorb: K/V -> ring
 ; For token t (0..n-1), layer i (0..4), kv head h (0..1):

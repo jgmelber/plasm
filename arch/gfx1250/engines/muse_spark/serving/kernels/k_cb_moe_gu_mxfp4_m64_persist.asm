@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_gu_mxfp4_m64_persist.asm  (persistent M_TILE=64 MXFP4 gate+up projection)
 ;   M_TILE=64 (Agent C item 3: 4 M-subtiles/wave above 32 valid rows; m32/m16 paths unchanged) Persistent Active-Only High-BW Grouped MoE MXFP4

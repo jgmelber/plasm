@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """muse_glimmer_profile.py: Model profile (tokenizer, ATEM chat template, output stream parser)
 for Muse Glimmer 1.5 30B, loaded by plasm_openai.py when serving a Muse Glimmer GGUF.
 Python stdlib only.

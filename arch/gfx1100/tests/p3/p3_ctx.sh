@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1100/tests/p3/p3_ctx.sh <n_prompt> <tag> [n_new]: long-context greedy parity on RDNA3 (QSA path).
 #  1. llama.cpp v1.1.1 llama-server (same GGUF) tokenizes a chat prompt around the first
 #     tokens of TEXT (default: CPython's argparse.py, ~25K tokens of code) so the prompt has exactly n_prompt

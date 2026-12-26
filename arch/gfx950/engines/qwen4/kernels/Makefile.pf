@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Makefile.pf - gfx950 qwen4 c = 1 batched prefill kernels (k_pf_*, pf_extra.inc)
 # make -f Makefile.pf [all|clean]   (run in the dev container)
 ROOT := ../../../../..

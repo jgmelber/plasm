@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; gfx942 BF16 GEMV outer product. %1 = first weight VGPR, %2 = rows
 ; (2 x 8 tokens or 4 x 4 tokens), %3 = chunks of 8 BF16 elements.
 ; During compute v10:v13 hold unpacked weights, v14 the broadcast X,

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // DSv4.1 MoE router kernel (see dsv41_router.h). Phases between workgroup
 // barriers, so the same code runs on the GPU and in the CPU workgroup

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_cb_gemm_bf16_m64_n64_ab_rs.asm (from k_cb_gemm_bf16_m64_n64_ab.asm)
 ; BF16 CB o_proj: one Wave32 owns a 64 x 64 tile (triple-buffered AB main loop:
 ; three wave-private 18 KiB LDS stage pairs, TDM for A and B, original K/WMMA order),

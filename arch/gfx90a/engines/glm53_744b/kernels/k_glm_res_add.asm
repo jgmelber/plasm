@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_744b/kernels/k_glm_res_add.asm - CDNA2 Residual Add (y += x)
 ; Kernarg (24B): y_io, x_in, N (multiple of 256)

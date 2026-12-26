@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo router top-k and expert-tile bucketing for gfx1250 (Gluon): _ergo_topk (a workgroup a block of
 RB rows) then _ergo_bucket (one workgroup).
 

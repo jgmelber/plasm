@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_744b/kernels/k_glm_gemv_fp8.asm - CDNA4 Block-128x128 FP8 GEMV
 ;

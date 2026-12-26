@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_rmsnorm_bf16_fused.asm - gfx1250-strict Fused RMSNorm + BF16
 ;

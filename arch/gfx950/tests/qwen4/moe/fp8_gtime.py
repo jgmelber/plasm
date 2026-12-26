@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """fp8_gtime.py - timing of the grouped (prefill) FP8 MoE kernels (outputs not checked).
 
   python3 fp8_gtime.py build <job_dir> <reps> T [T ...]

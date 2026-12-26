@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_qk_norm_rope_kv.asm
 ; Per-head QK-RMSNorm (HD=128, eps=1e-5) + conditional NORM RoPE (SWA only!)

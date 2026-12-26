@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Generate attn_swa.py (git-ignored): aiter's gfx1250 unified_attention_2d without hidden kernargs.
 
 Patch: aiter reverses the query-block order with gl.num_programs(1), a hidden kernarg (block count)

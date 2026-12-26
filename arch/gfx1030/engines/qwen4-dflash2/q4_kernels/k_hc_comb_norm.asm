@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_comb_norm.asm - RDNA4 (gfx1201) Fused HC Combine + Next
 ;   Grouped RMSNorm + Inline Wave32 Q8_1 Quantizer!

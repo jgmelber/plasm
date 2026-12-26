@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_head_verify_topk16_q4_0_b7.asm - RDNA4 (gfx1201)
 ; 64-CU Parallel Exact Q4_0 Rescore for 2-bit Head Screen (7 slots x 256 cands)

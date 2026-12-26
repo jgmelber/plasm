@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_up_c8_b4.asm - CDNA2 (gfx90a) k_hc_up_mix2_b4 re-split:
 ; 8 columns per 256-thread workgroup, 256 workgroups, one pass; cur Q8_1 by

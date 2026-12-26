@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_reduce_lamport_ag_64wg_b128.asm
 ; 64..256-WG Split-K Reduction + 2-Level DPX+UALoE Lamport B128 BF16 AllGather

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; toolchain/isa/cdna2_gfx90a.inc - Pure NASM AMD CDNA2 (gfx90a, MI250 / MI210) ISA
 ;

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // arch/gfx1151/engines/qwen4ctx/pf_hc_cn.s - prefill HC combine + grouped RMSNorm (gen_pf_hc.py).
 // Row t, stream c = workgroup t*4 + c:
 //   combine (block_out != 0): res[t][c] += (block_out[t] [+ sigmoid(shexp_gate[t]) * shexp_out[t]])

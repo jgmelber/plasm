@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; c4_extra_gpuloop_tests.asm - encoder tests for c4_extra_gpuloop.inc (cdna4_verify.py format)
 C4_S_SUBB_U32 53, 47, 37                        ;= s_subb_u32 s53, s47, s37
 C4_S_CSELECT_B64 46, 52, 54                     ;= s_cselect_b64 s[46:47], s[52:53], s[54:55]

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """kd_check.py <blob.bin> [slot_bytes] - check a native gfx1151 kernel blob's descriptor for Plasm's dispatcher
 (QSA: 8 KiB slots, the default; LM-head screen kernels: KSLOT_LMH_SCREEN_B1 8 KiB, KSLOT_LMH_PICK 4 KiB).
 

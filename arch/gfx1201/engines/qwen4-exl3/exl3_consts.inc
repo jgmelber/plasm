@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/exl3_consts.inc - Qwen4-35B-A3B EXL3 Engine Constants & ABI
 ; ============================================================================

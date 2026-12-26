@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Join single-engine timings with the C1 harness export by request order and token counts."""
 
 import argparse

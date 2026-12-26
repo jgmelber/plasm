@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Ergo TEP4 kernels for 4x MI455X (attention TP4, experts EP4), compiled from Gluon and imported as
 # plasm macro assembly (see README.md). Only `hwtest` needs a GPU.
 #

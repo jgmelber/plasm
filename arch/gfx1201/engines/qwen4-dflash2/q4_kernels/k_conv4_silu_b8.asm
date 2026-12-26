@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_conv4_silu_b8.asm - RDNA4 (gfx1201) 8-Token Conv4+SiLU
 ; Computes 8 tokens + writes all 8 conv checkpoints st_out[0..7] in 1 dispatch!

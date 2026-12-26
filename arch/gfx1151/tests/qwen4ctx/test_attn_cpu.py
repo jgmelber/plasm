@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """test_attn_cpu.py - CPU-only checks of the QSA attention reference and of k_qsa_attn's cell walk, chunk split
 and merge (float64), each with a planted failure that the check must catch. Runs anywhere (stdlib)."""
 

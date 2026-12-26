@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Load local embeddings and expand BF16 to the float all-reduce input.
 // Every rank overwrites all rows, including remote rows.

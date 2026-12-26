@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // qsa_qk_rope.s - k_qsa_qk_rope (gfx1151): Q/gate split, Q and K RMSNorm, accurate partial NeoX RoPE, K/V store
 // for nrows rows at positions p0 .. p0+nrows-1. Replaces Plasm's k_qk_norm_rope in the QSA path: same math,
 // but the rope angle is llama.cpp's f32(f32(p) * powf(theta_scale, i)) reduced in f64 (qwen4_ctx.inc, sec. 1).

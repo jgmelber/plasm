@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # dry server (fake kfd, real checkpoint headers) + 5 concurrent exact streams (LONE: 1), flags 23 and 31 + synthetic 4.05,
 # 55, 55 with big mid-prefill steps (the _big blobs in ../big_build), and plain decode (no DSpark) at 96 and 512 rows
 B="$1"; LUT="$2"; M=/mnt/data/models/DeepSeek-V4.1-Flash; fail=0

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Host harness for Navi 48 (gfx1201) FP4->FP8 WMMA vs SIMT + Coherent PCIe Sync
 // Links directly against libamdhip64.so (zero ROCm headers required).
 //

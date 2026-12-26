@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_gdn_lazy_v2.py - 10-step bit-exactness (0 ULP) and 30-layer cold-HBM benchmark harness
 for k_gdn_conv_delta_b8_lazy_v2.asm vs k_gdn_conv_delta_b8_lazy.asm on MI355X (gfx950)."""
 

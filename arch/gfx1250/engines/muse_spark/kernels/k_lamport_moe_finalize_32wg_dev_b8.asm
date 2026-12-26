@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lamport_moe_finalize_32wg_b8.asm
 ; Lever #3 — Single-Kernel 32-WG (4 WGs/token) Fused Post-Expert RMSNorm +

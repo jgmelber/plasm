@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_hc_pre_mix.asm - CDNA4 (gfx950) HC Pre-Mix + fused Q8_1
 ; cur[i] = 0.25 * sum_{c=0..3} xn[c*2048 + i] * sigmoid(gate[c*2048 + i])

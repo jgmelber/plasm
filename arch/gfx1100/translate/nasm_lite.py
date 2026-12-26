@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Offline census helper: a small NASM preprocessor/assembler for Plasm kernel files.
 
 It supports only what Plasm's GPU kernel files use: %include, %define (object- and

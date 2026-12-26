@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Guarded batch tests. Model H32 with known, tied scores and run the real
 // selection kernel in the host workgroup simulator. No runtime is linked.

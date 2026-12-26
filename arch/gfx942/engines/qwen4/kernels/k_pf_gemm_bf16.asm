@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_gemm_bf16.asm - CDNA3 (gfx942) c = 1 prefill dense GEMM
 ;   Y[t][n] = sum_k bf16(X[t][k]) * W[n][k]     (f32 accumulate)

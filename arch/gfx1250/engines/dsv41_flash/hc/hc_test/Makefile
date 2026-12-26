@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # DSv4.1 hc seam: CPU workgroup simulation (any time) and GPU check (GPU window only).
 PLASM ?= ../../../../../..
 NASM  ?= nasm

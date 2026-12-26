@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * Glue between text batch metadata (text/dsv41_text.h) and the step executor.
  *
  *   dsv41_text_prepare(cfg, runs, n, seed, parity, &x.t)      scheduler, host

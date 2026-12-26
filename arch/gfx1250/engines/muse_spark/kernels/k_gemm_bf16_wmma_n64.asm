@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gemm_bf16_wmma_n64.asm - 4-Wave N_TILE=64 BF16 WMMA
 ;

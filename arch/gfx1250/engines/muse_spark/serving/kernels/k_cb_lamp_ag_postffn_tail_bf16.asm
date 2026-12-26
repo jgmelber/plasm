@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ag_postffn_tail_bf16.asm
 ; Zero-Barrier Lamport 8-GPU BF16 AllGather (1024 -> 8192) + Self-Clear

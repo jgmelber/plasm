@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/q4_kernels/k_delta128_b8_sparse.asm - RDNA4 (gfx1201) 256-WG
 ; Sparse-Checkpoint B=8 GDN + 1..3-Token Replay Kernel

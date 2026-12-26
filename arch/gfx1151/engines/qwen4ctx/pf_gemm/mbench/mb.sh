@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # mb.sh - build and run the WMMA/VALU microbenchmarks (run from pf_gemm/, takes the GPU lock)
 set -e
 LLVM=${LLVM:-/opt/rocm/llvm/bin}

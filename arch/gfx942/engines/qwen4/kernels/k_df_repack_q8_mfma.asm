@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_repack_q8_mfma.asm - CDNA4 (gfx950) Boot-Time 100%
 ; Lossless Q8_0 -> Zero-LDS MFMA_Q8_128 Repack Kernel.

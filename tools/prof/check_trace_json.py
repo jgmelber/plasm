@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """check_trace_json.py TRACE.json - validate a Chrome Trace Event Format file (stdlib only).
 
 Checks the JSON object form ({"traceEvents": [...]}), required fields per phase type

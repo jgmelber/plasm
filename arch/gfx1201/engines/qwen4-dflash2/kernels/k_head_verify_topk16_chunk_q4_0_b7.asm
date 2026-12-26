@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_head_verify_topk16_chunk_q4_0_b7.asm - RDNA4 (gfx1201)
 ; Exact Q4_0 Top-H Chunk Verifier (4-Way Split: 32 Rows/WG -> 4x Occupancy!)

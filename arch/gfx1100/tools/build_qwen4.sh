@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1100/tools/build_qwen4.sh - build Plasm's qwen4 /dev/kfd engine (and its unit test) for RDNA3 dGPUs:
 # the arch/gfx1201/engines/qwen4 engine sources built with -DQSA_CTX + the host runtime (arch/gfx1100/runtime) + kernels from
 # the ISA translator (arch/gfx1100/translate) and the gfx11.0 kernels in arch/gfx1100/engines/qwen4ctx.

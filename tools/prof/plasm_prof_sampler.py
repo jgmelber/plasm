@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """plasm_prof_sampler.py - read-only GPU/CPU counter sampler for Plasm profiles (stdlib only).
 
 Samples, every --interval-ms (default 5 ms), with CLOCK_MONOTONIC timestamps:

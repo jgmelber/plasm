@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 Flash kernel argument builders (E3-K). See dsv41_kargs.h. Freestanding C.
  * Kernarg layouts come from the kernels' own ABI headers, so a layout change breaks this build.
  */

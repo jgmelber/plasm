@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 %define SYS_fstat           5
 %define SYS_getdents64      217
 %define O_DIRECTORY         0o200000

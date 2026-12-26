@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/tests/smoke/kfd_smoke.asm - /dev/kfd smoke test for MI250 / MI210 (gfx90a)
 ;

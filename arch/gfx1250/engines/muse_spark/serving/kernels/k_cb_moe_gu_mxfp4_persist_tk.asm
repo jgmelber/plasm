@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/serving/kernels/k_cb_moe_gu_mxfp4_persist_tk.asm
 ; Parameterized fixed-K=4096 TP4 M16 Gate+Up+SwiGLU+MXFP4 Quant Kernel

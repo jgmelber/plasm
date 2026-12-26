@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_host.inc - C4 build (make FP8=1 MULTI_PROMPT=1 C4=1): c = 4 decode on the
 ; c = 1 FP8 MTP GPU loop, replication stage. Sequence s has a full c = 1 state

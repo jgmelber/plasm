@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/serving/cb_kv_layout.inc
 ; Split FULL/SWA KV Pool Layout Offset Tables (62 x u64) & Runtime Bounds Guard

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_extra_router.inc - extra gfx90a encoders for the router / dedup perf pass
 ; (k_moe_router, k_moe_dedup_b4/b6, k_router_select_dedup_b4, k_gemv_*).

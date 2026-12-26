@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_744b/kernels/k_glm_gemv_mxfp4.asm - CDNA2 OCP MXFP4 GEMV
 ;

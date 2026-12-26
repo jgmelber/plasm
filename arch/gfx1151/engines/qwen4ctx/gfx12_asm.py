@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gfx12_asm.py - translate gfx1151 LLVM AMDGPU assembly (.s) to gfx1201 (RDNA4, wave32).
 
 Handles the mechanical ISA & HSA kernel descriptor differences between gfx1151 and gfx1201:

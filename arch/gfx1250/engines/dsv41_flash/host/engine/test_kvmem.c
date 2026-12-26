@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU test (fake kfd) of the DSv4.1 KV memory layout: plane geometry, owner sharing,
  * disjoint allocations, bindings, offload tables accepted by dsv41_kv_xfer_pool, sizing.
  *   test_kvmem BLOB_DIR...

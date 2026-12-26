@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/dense/k_gemv_q4k.asm - CDNA2 (gfx90a) Q4_K Matrix-Vector Mul
 ;

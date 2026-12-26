@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/engines/kimi_k3/kimi_k3_consts.inc
 ; Moonshot Kimi K3 / K3.1 Pro + RadixArk DSpark Constants (CDNA4 gfx950 Wave64)

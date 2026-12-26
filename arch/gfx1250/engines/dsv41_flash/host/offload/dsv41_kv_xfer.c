@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 KV offload copy backend. See dsv41_kv_xfer.h.
  */
 #include "dsv41_kv_xfer.h"

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_idx_select.asm - CDNA3 (gfx942) QSA indexer block selection
 ; (FP8 + Q4_MAX_SEQ 8192 builds).

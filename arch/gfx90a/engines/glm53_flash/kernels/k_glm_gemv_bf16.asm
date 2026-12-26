@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_gemv_bf16.asm - CDNA2 BF16 GEMV (Wave64)
 ; 1 Wave64 per output row n = s2 (tgid_x), 2 elems/lane = 128 K/iter.

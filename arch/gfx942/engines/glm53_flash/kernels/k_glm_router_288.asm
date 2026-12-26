@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; gfx950/glm53_flash/kernels/k_glm_router_288.asm - CDNA4 288-Expert Router
 ; 1 Wave64 (64 lanes), 5 experts per lane (e = lane + 64*j, j=0..4; for j=4,

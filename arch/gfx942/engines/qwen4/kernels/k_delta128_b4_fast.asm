@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_delta128_b4_fast.asm - CDNA3 (gfx942) 256-WG GDN Recurrence
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_delta128_b4_fast.asm (same 96 B

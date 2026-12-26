@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; The normal 40-byte argmax ABI with write_capped=0 and (score,key)
 ; pairs in place of logits. One wave per row. Keep key 0 on all-floor
 ; rows to match the dense scan's initial column.

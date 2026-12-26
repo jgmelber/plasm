@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_pf_moe_xq.asm - CDNA4 (gfx950) c = 1 prefill: the routed-MoE
 ; input of T rows to fp8 for k_moe_ggu_fp8 (the same ops as FP8_QX of the

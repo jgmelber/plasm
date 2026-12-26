@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_moe_group - (token, expert) pairs of the top-8 -> per-expert contiguous slots for the routed expert GEMMs
 // (gen_pf_route.py). Same kernarg and the same outputs as pf_gemm_moe_group_c<C> (pf_gemm/gen/pfgen.py build_group):
 // slots of expert e are off[e] .. off[e] + cnt[e] - 1 in ascending token order, off = exclusive prefix of cnt.

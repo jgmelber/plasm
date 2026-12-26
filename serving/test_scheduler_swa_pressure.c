@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * CPU regression for pinned SWA ancestors. Assemble scheduler.asm with
  * KV_SWA_WINDOW_DEFAULT=128 and KV_SWA_MAX_PAGES_DEFAULT=8.
  * Two prefix hits share a path. Their live windows do not overlap.

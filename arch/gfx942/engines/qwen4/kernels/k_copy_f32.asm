@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_copy_f32.asm - CDNA4 (gfx950) B128 VRAM copy
 ; Kernarg (24B, same as gfx1201): { u64 dst, u64 src, u32 N_dwords } (N_dwords % 4 == 0)

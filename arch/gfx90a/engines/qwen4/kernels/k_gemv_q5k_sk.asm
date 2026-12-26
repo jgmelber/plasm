@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q5k_sk.asm - CDNA2 (gfx90a) Q5_K x Q8_1 GEMV, split-K
 ; for K = 8192 (perf pass bw: blk.40 HC down projection, M = 256 / 260).

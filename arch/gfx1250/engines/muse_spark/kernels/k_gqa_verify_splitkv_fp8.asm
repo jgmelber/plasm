@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_splitkv_fp8.asm
 ; Stage-12 Opt-in FP8 E4M3FN KV Cache:

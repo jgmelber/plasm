@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; dspark_common.inc - Shared gfx1250 ISA & ABI helpers for DSpark draft kernels
 ;

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """k_gdn_conv_delta_b4 (fused conv4+SiLU + gated delta rule, B=4 or 8) test (gfx942).
 
     python3 gdn_fused_test.py build      (in the dev container) -> jobs/gdn_fused/job.bin

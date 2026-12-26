@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/kimi_k3/kernels/k_mla_decode_k3.asm - CDNA2 MLA NoPE Decode + Gate
 ;

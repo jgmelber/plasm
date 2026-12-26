@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gqa_gate.asm - RDNA4 (gfx1201) GQA Decode + Sigmoid Output Gate
 ;

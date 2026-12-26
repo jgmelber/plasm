@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; BF16 QKVG, router/pre-expert and post-expert projections.
 ; One wave owns a 64 x 64 tile, with three wave-private 18 KiB LDS stages.
 ; Transfer both operands using TDM and accumulate in the original K order.

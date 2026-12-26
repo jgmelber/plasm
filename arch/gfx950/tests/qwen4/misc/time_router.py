@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_router.py - router / dedup / router-GEMV perf pass helper (gfx950).
 
 python3 time_router.py build|check cmp  <job_dir> <orig_bin_dir>

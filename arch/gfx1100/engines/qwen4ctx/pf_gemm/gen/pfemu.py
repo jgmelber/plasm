@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """pfemu.py - CPU interpreter for the gfx11.0 assembly subset that pfgen.py emits (wave32).
 
 It runs the generated .s before SGPR padding and entry moves. It is a functional model, not a timing model; it

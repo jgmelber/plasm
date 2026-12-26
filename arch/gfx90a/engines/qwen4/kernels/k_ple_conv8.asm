@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ple_conv8.asm - CDNA2 (gfx90a) B = 8 verify: the layer 1 PLE
 ; dilated conv1d + add of all 8 tokens in one dispatch. Per token t the same

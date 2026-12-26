@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_gqa_dec_sk_s2.asm
 ; Split-KV GQA decode attention, stage 2: merge the k_gqa_dec_sk_s1 partials

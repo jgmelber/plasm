@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 // Cooperative CPU execution of all 32 lanes between collective operations.
 #include <ucontext.h>

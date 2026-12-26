@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* dsv41_index_tiles (vectorizable full-tile fast path) vs the original loop (ref_index_tiles.inc, a
  * renamed copy of the pre-change file): same return code, same tiles, same direct flags. */
 #include <stdio.h>

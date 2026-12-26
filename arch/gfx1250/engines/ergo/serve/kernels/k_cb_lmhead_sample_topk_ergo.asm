@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/serve/kernels/k_cb_lmhead_sample_topk_ergo.asm
 ; Ergo LM-head sampling prologue: per-row shard softmax normalizer + top-K

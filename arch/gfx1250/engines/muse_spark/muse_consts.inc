@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/muse_spark/muse_consts.inc
 ; Meta Muse-Spark-Open-816B-A42B (MXFP4 & NVFP4) Constants & Weight ABI

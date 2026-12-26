@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; smp_host.inc - GPU sampling, host side (SAMPLING builds; kernels/k_sample.asm,
 ; vLLM semantics: scratch fp8/sampling.md). Runtime switch (environment):

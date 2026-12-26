@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/gdn_common.inc - CDNA2 (gfx90a) helper macros of the gdn group
 ; (k_delta128*, k_gdn_norm_gate_q8, k_gqa_gate). Built from the shared C4_*

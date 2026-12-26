@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/tests/smoke/k_smoke.asm - hand-assembled CDNA3 (gfx942) wave64 smoke kernel
 ;

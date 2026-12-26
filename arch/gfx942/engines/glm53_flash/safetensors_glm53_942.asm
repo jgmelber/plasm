@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/engines/glm53_flash/safetensors_glm53_942.asm
 ; Zero-libc x86-64 NASM 62-Shard Safetensors Loader for GLM-5.3-Flash

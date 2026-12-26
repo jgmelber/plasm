@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_ag_attn_tail_bf16.asm
 ; Fused 8-GPU BF16 AllGather + post_attn_norm (weightless, eps=1e-8)

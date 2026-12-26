@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT */
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
 #ifndef DSV41_ROWS_H
 #define DSV41_ROWS_H
 /* Rows of one step for the host planners (index plan, compression, draft bind, text batch).

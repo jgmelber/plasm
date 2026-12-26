@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Wave32 R4_ API vs llvm-mc -mcpu=gfx1030 (toolchain/verify/cdna4_verify.py).
 ; ;= instructions in one expansion, ;~ LLVM descriptor, ;! expected error.
 %include "../../../arch/gfx1030/engines/qwen4-exl3/kernels/exl3_isa.inc"

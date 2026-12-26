@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q5k.asm - RDNA4 (gfx1201) DP4A Dense Q5_K x Q8_1 GEMV
 ; Kernarg (32B): { u64 y, u64 W_q5k, u64 x_q8_1, u32 M, u32 K } (K % 256 == 0)

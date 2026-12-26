@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """mkblob.py - turn a linked gfx11 AMDGPU code object into a Plasm kernel blob.
 
 Plasm loads each kernel as one flat blob (arch/gfx1201/engines/qwen4/main.asm incbin): a 64-byte

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gemm_test.py - ktest check and timing of k_pf_gemm_bf16 (+ k_pf_ksum split K).
 
     python3 -I gemm_test.py build <job> [check|time]

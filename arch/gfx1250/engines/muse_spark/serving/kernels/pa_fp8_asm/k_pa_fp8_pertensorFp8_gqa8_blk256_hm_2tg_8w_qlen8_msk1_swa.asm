@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MIT
 ; GFX1250 FP8 paged-attention decode kernel (k_pa_fp8_pertensorFp8_gqa8_blk256_hm_2tg_8w_qlen8_msk1_swa).
 ; Origin: ROCm/aiter hsa/gfx1250/pa_decode_bf16 (MIT License, Copyright (c) Advanced Micro Devices, Inc.).
 bits 64

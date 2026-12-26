@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx950/bench/dispatch_bench.asm - AQL dispatch-overhead benchmark
 ; For each (header, kernel, grid) in cfg: 200 warm-up dispatches + sync, then

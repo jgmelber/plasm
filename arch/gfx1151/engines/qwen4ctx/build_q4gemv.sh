@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # arch/gfx1151/engines/qwen4ctx/build_q4gemv.sh - generate (gen_q4gemv.py), assemble and pack the gfx1151 decode
 # Q4_0 GEMV kernel k_gemv_q4_0_b4_fast into a Plasm blob (64-byte descriptor, code at byte 256), checking that it
 # fits the engine's 4 KiB kernel slot (arch/gfx1201/engines/qwen4/qwen4_consts.inc).

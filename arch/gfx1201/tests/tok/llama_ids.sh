@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # llama_ids.sh CORPUS_DIR OUT_DIR: llama.cpp's own ids for the tokenizer corpus (the reference for
 # run_tests.sh). llama-server runs on the CPU (-ngl 0); /tmp/qwen4-gpu.lock is held while it runs.
 #

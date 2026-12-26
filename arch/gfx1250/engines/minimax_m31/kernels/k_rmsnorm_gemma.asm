@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_rmsnorm_gemma.asm - gfx1250 Zero-Centered GemmaRMSNorm
 ;

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktime.py <job_dir>/plasm_prof.bin [skip]
 
 Per-kernel GPU time of a ktest job run with PLASM_PROF=1 (ktest_remote.sh

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4-exl3/kernels/k_head_verify_q4_0_b8.asm - RDNA4 (gfx1201) Exact Q4_0
 ; Candidate Chunk Verifier (1 WG per hot chunk, 128 exact Q4_0 rows/WG)

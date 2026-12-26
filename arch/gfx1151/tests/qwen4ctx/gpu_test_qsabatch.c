@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* arch/gfx1151/tests/qwen4ctx/gpu_test_qsabatch.c - GPU test of the batched launches of k_qsa_iprep and k_qsa_score
  * (Halo only): one launch over nrows > 8 rows must write exactly the bytes that one launch per 8 rows writes (the
  * chunked prefill's former launch sequence), and nothing else.

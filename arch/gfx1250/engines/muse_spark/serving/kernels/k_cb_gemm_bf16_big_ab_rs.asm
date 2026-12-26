@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_cb_gemm_bf16_big_ab_rs.asm  o_proj: k_cb_gemm_bf16_big_ab main loop (128x128 tile, 4 Wave32s,
 ; each wave = one 64x64 sub-tile with the AB kernel's exact WMMA/K order) + Agent T's k_cb_gemm_bf16_m64_n64_ab_rs flags = 2
 ; epilogue, unchanged per wave: RNE F32 -> BF16, 0x8000 -> 0, LDS staging (wave-private 8 KiB slot), coalesced B128 stores

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo all-gather consume kernels for gfx1250: bf16 only (attention input) and bf16 + MXFP8
 (MoE input: router and shared expert read bf16, the expert up GEMM MXFP8)."""
 

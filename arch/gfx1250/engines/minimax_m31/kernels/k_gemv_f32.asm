@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_gemv_f32.asm - gfx1250 Fast F32 GEMV (for MoE Router Gate)
 ;

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_gemv_mxfp8.asm - gfx1250 OCP MXFP8 (F8_E4M3 + E8M0) GEMV
 ;

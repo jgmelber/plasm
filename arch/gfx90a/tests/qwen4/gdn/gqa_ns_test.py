@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """k_gqa_ns (k_gqa_gate_fast.asm -DNS, N_SEQ GQA decode) bit-exact check + timing (gfx90a).
 
     python3 gqa_ns_test.py build check|time      (dev container; needs build/k_gqa_ns.bin)

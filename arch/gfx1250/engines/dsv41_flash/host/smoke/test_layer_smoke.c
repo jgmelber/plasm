@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: MIT
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * SPDX-License-Identifier: MIT
  * DSv4.1 layer-0 attention smoke test on ONE GPU playing the 4 TP ranks (GPU window only).
  *
  *   test_layer_smoke FIXTURE.bin GEMM_DIR SEAM_DIR ATTN_DIR E24A_DIR [--dry]

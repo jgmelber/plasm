@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // Offline scheduler probe. Only the pager, radix tree and scheduler are linked.
 #include <assert.h>
 #include <stdio.h>

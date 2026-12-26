@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Offline Gluon/Triton -> gfx1250 compiler with no GPU present.
 
 compile_kernel(fn, args, num_warps=..., out_dir=...) builds the signature,

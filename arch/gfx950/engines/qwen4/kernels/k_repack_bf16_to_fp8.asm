@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_repack_bf16_to_fp8.asm - CDNA4 (gfx950) Boot Repack Kernel
 ; Converts BF16 row-major output.weight [M][2048] -> MFMA-packed FP8 E4M3FN

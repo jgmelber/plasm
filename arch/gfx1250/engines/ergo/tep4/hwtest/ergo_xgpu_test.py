@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Cross-GPU check of the Ergo TEP4 Lamport transport: one attention sublayer tail on 4 ranks over xGMI.
 
     PLASM_GPU_BASE=1 python3 hwtest/ergo_xgpu_test.py [--gpus 3|4] [--iters N] [--keep DIR]

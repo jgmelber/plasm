@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_gemv_fp8.asm - CDNA2 128x128 FP8 GEMV (Wave64)
 ; 1 Wave64 per output row n = s2, 2 FP8/lane = 128 K/iter (1 scale block/iter).

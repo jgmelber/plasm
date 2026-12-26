@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_moe_dn_e1.asm
 ; Priority 1 (E1) Ablation Arms for Active v12 MoE DN Kernel (1024 WGs x 64)

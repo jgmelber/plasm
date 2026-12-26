@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; minimax_m31/kernels/k_mlp_gu_swigluoai_mxfp8.asm
 ; gfx1250 4-Wave/WG Fused OCP MXFP8 Gate + Up + SwiGLU-OAI

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx942/bench/k_mksynth.asm - synthetic decode layer: dispatched
 ; phases vs one persistent kernel with grid barriers (megakernel probe)

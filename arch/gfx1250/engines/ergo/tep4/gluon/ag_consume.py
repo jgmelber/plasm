@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo all-gather consume for gfx1250 (Gluon): the input of a sublayer's projections.
 
 Every rank's boundary kernel pushes its owned rows of x (bf16, -0.0 turned into +0.0) into row t of every

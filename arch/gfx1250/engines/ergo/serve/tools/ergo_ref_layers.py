@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU numpy reference for the first N Ergo layers, to check ergo_serve_kfd bring-up.
 
   ergo_serve_kfd /mnt/data/models/Ergo 65 4 --layers 1 --dump /tmp/h1.f32 --selftest 1 2 1234 5678

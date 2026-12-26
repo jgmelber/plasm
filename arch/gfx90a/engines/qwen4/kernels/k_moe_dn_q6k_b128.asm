@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_moe_dn_q6k_b128.asm - CDNA2 (gfx90a) MoE Down Q6_K, B=4 verify
 ; batch, deduplicated experts. Same 64-byte kernarg ABI as k_moe_dn_q6k.asm:

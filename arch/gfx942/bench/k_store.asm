@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_store - out[gid] = gid (one dword per work-item; dirty lines for the release fence).
 ; Kernarg: +0 u64 out.
 bits 64

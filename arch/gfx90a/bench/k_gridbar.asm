@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/bench/k_gridbar.asm - grid barriers on MI250 / MI210 (gfx90a)
 ;

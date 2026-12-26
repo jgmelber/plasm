@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/kernels/k_glm_rmsnorm_bf16w.asm - CDNA2 RMSNorm (Wave64)
 ; Kernarg (32B): +00 y_out, +08 x_in, +10 w_bf16 (or 0), +18 dim, +1C eps

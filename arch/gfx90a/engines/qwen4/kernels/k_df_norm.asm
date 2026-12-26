@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_df_norm.asm - CDNA2 (gfx90a) DFlash2 drafter row kernel:
 ;   [conv]  h = h_in + dyn_conv(src, dyn, base1)   (DFlashGroupedConv side 1)

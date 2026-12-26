@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Estimate routed projection costs for an eight-token block from measured kernel curves."""
 
 import argparse

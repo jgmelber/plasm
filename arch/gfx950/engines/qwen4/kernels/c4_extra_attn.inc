@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; c4_extra_attn.inc - extra CDNA4 (gfx950) encoders for the attention perf pass
 ; (k_gqa_gate_fast split-K). Bytes checked with

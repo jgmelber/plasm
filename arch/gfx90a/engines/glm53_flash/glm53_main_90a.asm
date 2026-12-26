@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx90a/engines/glm53_flash/glm53_main_90a.asm
 ; Zero-libc Static ELF64 gfx90a (CDNA2) Runner for GLM-5.3-Flash

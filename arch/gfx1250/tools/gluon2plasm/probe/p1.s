@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 s_load_b32 s1, s[0:1], 0x0
 s_load_b32 s1, s[2:3], 0x0
 s_load_b32 s1, s[0:1], -0x4

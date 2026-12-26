@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_ple_gate.asm - RDNA4 (gfx1201) Layer 1 PLE Signed-Sqrt Gate
 ; Inputs key_n[4, 2048] and query_n[4, 2048] are already grouped-RMSNorm'd.

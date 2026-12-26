@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_swiglu.asm - CDNA2 (gfx90a) SwiGLU + optional fused Q8_1
 ; Kernarg (40B, same as gfx1201): { u64 out_f32, u64 gate, u64 up, u32 N, u32 pad, u64 out_q8 }

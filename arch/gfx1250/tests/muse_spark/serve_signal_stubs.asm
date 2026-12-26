@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; Linux x86-64 CPU harness. No device runtime or network is linked.
 ; argv[1] selects idle, step, wait failure, final sync failure or legacy.
 section .data

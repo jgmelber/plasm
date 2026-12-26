@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # DSv4.1 KV offload copy kernel + backend (E4 engine side). `test` and `blob` are CPU only.
 NASM ?= nasm
 CLANG ?= /opt/rocm/llvm/bin/clang++

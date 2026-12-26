@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_gqa_128.asm
 ; GFX1250 1-Wave32 B128-Coalesced 4-Key-Prefetched Zero-LDS Zero-Barrier GQA (d=128)

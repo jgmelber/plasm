@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_gqa_verify_fused_w64g_bf16.asm
 ; Fused 1-Pass 64-WG (2Q-per-Wave x 8 or 16 splits/WG) Verify GQA +

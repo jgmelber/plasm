@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Real-weights 30-step full 5-layer VRAM determinism & accuracy verification for DFlash2-Turbo v3!
 
 Runs on GPU 1 (PCI 15 / renderD152) ONLY using real /data/models/qwen4-dflash2/dflash2_gfx950_q8_0.bin:

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; qwen4/kernels/k_gemv_q5k.asm - CDNA4 (gfx950) DP4A Dense Q5_K x Q8_1 GEMV
 ; Port of arch/gfx1201/engines/qwen4/kernels/k_gemv_q5k.asm (wave32 -> wave64).

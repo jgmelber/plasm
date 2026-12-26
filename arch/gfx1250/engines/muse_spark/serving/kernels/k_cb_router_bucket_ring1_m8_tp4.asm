@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_router_bucket_ring1_m8_tp4.asm
 ; Single-WG (8 Wave32s, 12288 B LDS, 32 VGPRs) Specialized EP Ring-1 M<=8

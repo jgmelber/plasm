@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """lmhead_test.py - GPU test of the DFlash2 draft LM head (k_df_lmhead_q4_0_b7)
 and the exact top-16 (k_df_topk16 stage 1 + k_df_topk16_merge stage 2), 3 dispatches.
 
