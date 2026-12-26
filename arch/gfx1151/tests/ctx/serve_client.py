@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """serve_client.py - client for Plasm's persistent serve engine (qwen4_kfd built with SERVE=1), used by the
 reliability tests in this directory (starts.sh, soak.py, cold_start.py). No GPU lock here: callers hold it.
 
@@ -29,8 +32,9 @@ class EngineDied(Exception):
 class Engine:
     def __init__(self, path, load_timeout=600.0, env=None):
         self.t0 = time.monotonic()
-        self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  env=env)
+        self.p = subprocess.Popen(
+            [path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env
+        )
         self.buf = b""
         self.lines = []  # every non-token line, for diagnostics
         self.max_total = None
@@ -39,7 +43,7 @@ class Engine:
             while True:
                 line = self._line(deadline)
                 if line.startswith("C:"):
-                    self.max_total = int(line[2:], 16)
+                    self.max_total = int(line[2:], 16)  # noqa: FURB166
                 if line.startswith("READY"):
                     break
         except Hang:
@@ -79,7 +83,7 @@ class Engine:
                 break
             if line.startswith("T:"):
                 try:
-                    v = int(line[2:], 16)
+                    v = int(line[2:], 16)  # noqa: FURB166
                 except ValueError:
                     bad.append(line)
                     continue
@@ -171,7 +175,7 @@ def host_mem():
     gtt = None
     for g in glob.glob("/sys/class/drm/card*/device/mem_info_gtt_used"):
         try:
-            gtt = (gtt or 0) + int(open(g).read())
+            gtt = (gtt or 0) + int(open(g).read())  # noqa: SIM115
         except (OSError, ValueError):
             pass
     return m["MemAvailable"] / 2**20, m.get("Cached", 0) / 2**20, None if gtt is None else gtt / 2**30
@@ -194,8 +198,13 @@ def run_child(eng, idsf, max_new, n_ids=None, load_timeout=900, req_timeout=600)
     here = os.path.dirname(os.path.abspath(__file__))
     cmd = [sys.executable, "-I", os.path.join(here, "start_once.py"), eng, idsf, str(max_new)]
     cmd += [str(n_ids)] if n_ids else []
-    p = subprocess.run(cmd + ["--json"], capture_output=True, text=True, timeout=load_timeout + req_timeout + 300,
-                       env=dict(os.environ, LOAD_TIMEOUT=str(load_timeout), REQ_TIMEOUT=str(req_timeout)))
+    p = subprocess.run(  # noqa: PLW1510
+        cmd + ["--json"],
+        capture_output=True,
+        text=True,
+        timeout=load_timeout + req_timeout + 300,
+        env=dict(os.environ, LOAD_TIMEOUT=str(load_timeout), REQ_TIMEOUT=str(req_timeout)),
+    )
     try:
         r = json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
@@ -208,7 +217,7 @@ def run_child(eng, idsf, max_new, n_ids=None, load_timeout=900, req_timeout=600)
 def load_ids(path, n=None):
     import json
 
-    ids = json.load(open(path))["prompt"]
+    ids = json.load(open(path))["prompt"]  # noqa: SIM115
     return ids[:n] if n else ids
 
 
@@ -275,8 +284,14 @@ def resident_fraction(path):
         fd = os.open(path, os.O_RDONLY)
         try:
             libc.mmap.restype = ctypes.c_void_p
-            libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                  ctypes.c_long]
+            libc.mmap.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_long,
+            ]
             addr = libc.mmap(None, size, mmap.PROT_READ, mmap.MAP_SHARED, fd, 0)
             if addr in (None, ctypes.c_void_p(-1).value):
                 return None

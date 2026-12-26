@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_ergo_blend_norm_rows.asm
 ; Tuned & hazard-fixed gfx1250 row-batched Ergo sub-layer tail (dim = 8192):
@@ -27,7 +30,7 @@
 ;   +0x18: u64 bc_ptr    (f32[8192])
 ;   +0x20: u64 rc_ptr    (f32[8192])
 ;   +0x28: u64 next_w    (f32[8192])
-;   +0x30: u64 out_f32   (f32[M, 8192])
+;   +0x30: u64 out_f32   (f32[M, 8192]; NULL = not written)
 ;   +0x38: u64 out_bf16  (bf16[M, 8192])
 ; Launch: block_x = 256, grid_x = M * 256, lds_bytes = 64 (2x 32B slots), vgprs = 96
 ; ============================================================================
@@ -45,6 +48,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=rc, s[14:15]=next_w, s[16:17]=out_f32, s[18:19]=out_bf16
     R4_S_WAIT_KMCNT      0
 
+    R4_S_OR_B32          30, 16, 17                 ; s30 != 0: write out_f32 (tested before the row offset)
     R4_S_MOV_B32         2, S_TTMP9
     R4_S_LSHL_B32        3, 2, R_IMM(15)            ; row * 32768 (f32)
     R4_S_ADD_CO_U32      4, 4, 3
@@ -97,6 +101,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
 .p1_st_sk:
     R4_S_MOV_B32         S_EXEC_LO, 29
     R4_S_BARRIER
+    G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
     R4_DS_LOAD_B32       4,  13, 0
     R4_DS_LOAD_B32       5,  13, 4
     R4_DS_LOAD_B32       6,  13, 8
@@ -164,6 +169,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     R4_S_MOV_B32         S_EXEC_LO, 29
     R4_S_BARRIER
     R4_DS_LOAD_B32       4,  13, 32
+    G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
     R4_DS_LOAD_B32       5,  13, 36
     R4_DS_LOAD_B32       6,  13, 40
     R4_DS_LOAD_B32       7,  13, 44
@@ -212,10 +218,18 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     WAIT_VA_VDST
     %assign _i 0
     %rep 8
-    G1250_GLOBAL_STORE_B128 1, (48 + 4*_i), 16, (4096 * _i)
     G1250_GLOBAL_STORE_B64  2, (16 + 2*_i), 18, (2048 * _i)
     %assign _i _i + 1
     %endrep
+    ; out_f32 == NULL: no F32 copy (the engine's TEP4 path reads only out_bf16; 32 of 144 KiB a row)
+    R4_S_CMP_EQ_U32      30, R_IMM(0)
+    R4_S_CBRANCH_SCC1    .no_f32
+    %assign _i 0
+    %rep 8
+    G1250_GLOBAL_STORE_B128 1, (48 + 4*_i), 16, (4096 * _i)
+    %assign _i _i + 1
+    %endrep
+.no_f32:
 
     R4_S_WAIT_STORECNT   0
     R4_S_ENDPGM

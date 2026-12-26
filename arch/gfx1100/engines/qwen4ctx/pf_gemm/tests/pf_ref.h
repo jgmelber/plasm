@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_ref.h - float64 references for the qwen4 prefill matrix kernels (pf_*), gfx11.0 port.
 // Weight blocks are ggml's in-memory formats exactly as Plasm holds them after its load-time repack
 // (Q4_0, Q8_0, Q4_K, Q5_K, Q6_K, IQ4_XS; BF16; F32). Activations for the iu8 kernels are Plasm's
@@ -40,6 +43,10 @@ void pf_ref_swiglu(const double *G, const double *U, int C, int N, double *Hd);
 // tok_slot[C][8]. Slots of expert e in ascending token order.
 void pf_ref_group(const uint32_t *ids, const float *w, int C, uint32_t *einfo, uint32_t *slot_tok,
                   float *slot_w, uint32_t *tok_slot);
+// M-tile list of pf_gemm_moe_group for tile height bm, from einfo: the slots of each expert, experts ascending,
+// cut into tiles {e, first slot, rows <= bm, 0}. tiles: 4 u32 per tile, room for one tile per slot.
+// Returns the number of tiles.
+int pf_ref_tiles(const uint32_t *einfo, int bm, uint32_t *tiles);
 // deterministic test data
 void pf_rand_seed(uint64_t s);
 uint32_t pf_rand_u32(void);

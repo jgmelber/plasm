@@ -1,5 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Mirage ROCjitsu tests for BF16 head, parallel argmax, GemmaRMSNorm, embed, and F32 GEMV."""
-import os
+
 import struct
 from pathlib import Path
 
@@ -46,7 +49,7 @@ def test_head_argmax_rmsnorm_embed_gemv_rocjitsu():
         k_am = kfd.load_kernel(BUILD / "k_argmax_parallel.bin")
 
         M_vocab, K_lm, vocab_off = 64, 512, 50016
-        head_rows = list(range(0, 8)) + [8] + list(range(16, 24))
+        head_rows = list(range(8)) + [8] + list(range(16, 24))
         n_head = len(head_rows)
         h_shift = 0
         while (16 << h_shift) < n_head:
@@ -66,9 +69,7 @@ def test_head_argmax_rmsnorm_embed_gemv_rocjitsu():
         b_x_lm.write_bytes(x_lm.tobytes())
         b_gath.write_bytes(gather_bytes)
 
-        ka_lm = struct.pack(
-            "<QQQIIQII", b_y_t4.va, b_w_lm.va, b_x_lm.va, M_vocab, K_lm, b_gath.va, n_head, h_shift
-        )
+        ka_lm = struct.pack("<QQQIIQII", b_y_t4.va, b_w_lm.va, b_x_lm.va, M_vocab, K_lm, b_gath.va, n_head, h_shift)
         kfd.dispatch(k_lm_t4, ka_lm, grid_x=(M_vocab // 16) * (1 << h_shift) * 32, block_x=32, lds_bytes=0)
         ka_am = struct.pack("<QQQII", b_av.va, b_ai.va, b_y_t4.va, M_vocab, vocab_off)
         kfd.dispatch(k_am, ka_am, grid_x=n_head * 512, block_x=512, lds_bytes=4096)

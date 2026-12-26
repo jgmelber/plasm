@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """SPX Lamport reduction regression cases. Never remove a peer on hardware."""
 
 import os
@@ -159,13 +162,31 @@ def test_t4_disjoint_shape_rings_no_stale_data():
                     # Fused T4 AR (176 B kernarg, 1 WG/row, block_x=256, lds=32)
                     args = struct.pack(
                         "<11Q4I6Q4IQ",
-                        out.va, residual.va, local.va,
-                        p0_va, peer_sink.va, peer_sink.va, peer_sink.va,
-                        0, 0, 0, 0,
-                        H, 0, cur_sb, clr_sb,
+                        out.va,
+                        residual.va,
+                        local.va,
+                        p0_va,
+                        peer_sink.va,
+                        peer_sink.va,
+                        peer_sink.va,
+                        0,
+                        0,
+                        0,
+                        0,
+                        H,
+                        0,
+                        cur_sb,
+                        clr_sb,
                         error.va,
-                        0, 0, 0, 0, 0,
-                        0x358637BD, 0, 0, m,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0x358637BD,
+                        0,
+                        0,
+                        m,
                         0,
                     )
                     kfd.dispatch(k_fused, args, grid_x=m * 256, block_x=256, lds_bytes=32)
@@ -173,10 +194,21 @@ def test_t4_disjoint_shape_rings_no_stale_data():
                     # Unfused T4 AR (112 B kernarg, 24 WGs/row, block_x=64, lds=0)
                     args = struct.pack(
                         "<11Q4IQ",
-                        out.va, residual.va, local.va,
-                        p0_va, peer_sink.va, peer_sink.va, peer_sink.va,
-                        0, 0, 0, 0,
-                        n, 0, cur_sb, clr_sb,
+                        out.va,
+                        residual.va,
+                        local.va,
+                        p0_va,
+                        peer_sink.va,
+                        peer_sink.va,
+                        peer_sink.va,
+                        0,
+                        0,
+                        0,
+                        0,
+                        n,
+                        0,
+                        cur_sb,
+                        clr_sb,
                         error.va,
                     )
                     kfd.dispatch(k_unfused, args, grid_x=(n // 256) * 64, block_x=64, lds_bytes=0)

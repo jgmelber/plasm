@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root.
+
 """Comprehensive verification & 6-column benchmark for Qwen4 seeded card sampling
 and exact maximal-coupling speculative rejection sampling (DFlash2 + MTP=3 + CB).
 """
@@ -205,6 +209,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cb", required=True, help="multi-slot CB binary, 4 slots or more (e.g. 32K x 4 or 16K x 8)")
     ap.add_argument("--cb1", default="", help="optional 1-slot long-ctx CB binary (e.g. 136K/160K x 1)")
+    ap.add_argument("--cb-pf0", default="", help="optional PF=0 CB binary (make PF=0 cb), 4 slots or more")
     ap.add_argument("--server", required=True, help="path to plasm_openai.py")
     ap.add_argument("--model-dir", required=True)
     ap.add_argument("--gguf", required=True)
@@ -381,6 +386,52 @@ def main():
             print(
                 f"| {label} | {r['pf_tps']:.1f} | {r['dec_tps']:.2f} | {r['ttft']:.3f} | {r['wall']:.3f} | "
                 f"{r['spec']} | {r['mem']:.2f} | {r['uniq4']:.2f} |",
+                flush=True,
+            )
+
+    # --- Gate 7: PF=0 CB build (dense KV, per-token prefill, MTP=3): the checks of Gates 2-4 ---
+    if args.cb_pf0:
+        with run_server(
+            args.server,
+            args.cb_pf0,
+            args.gguf,
+            args.udata,
+            args.model_dir,
+            args.port,
+            extra_env={"PLASM_DFLASH2": "0"},
+            log_path="/tmp/q4_samp_pf0.log",
+        ) as srv_pf0:
+            p_g0 = srv_pf0.stream_chat(short_msgs, 64, drm_card, temperature=0.0)
+            p_tk1 = srv_pf0.stream_chat(
+                short_msgs, 64, drm_card, temperature=1.0, top_k=1, top_p=1.0, min_p=0.0, seed=1234
+            )
+            assert p_g0["text"] == p_tk1["text"], f"PF=0 top_k=1 mismatch:\nG0={p_g0['text']!r}\nTK1={p_tk1['text']!r}"
+            p_c1 = srv_pf0.stream_chat(short_msgs, 96, drm_card, seed=1234, **card_params)
+            p_c2 = srv_pf0.stream_chat(short_msgs, 96, drm_card, seed=1234, **card_params)
+            p_c3 = srv_pf0.stream_chat(short_msgs, 96, drm_card, seed=4321, **card_params)
+            assert p_c1["text"] == p_c2["text"], f"PF=0 seed=1234 not deterministic: {p_c1['sha']} vs {p_c2['sha']}"
+            assert p_c1["text"] != p_c3["text"], "PF=0 seed=1234 and seed=4321 produced identical output!"
+            assert p_c1["uniq4"] > 0.60 and p_c3["uniq4"] > 0.60, (
+                f"PF=0 low uniq4: {p_c1['uniq4']:.2f}, {p_c3['uniq4']:.2f}"
+            )
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                f_pf0 = [
+                    ex.submit(srv_pf0.stream_chat, short_msgs, 64, drm_card, temperature=0.0),
+                    ex.submit(srv_pf0.stream_chat, short_msgs, 96, drm_card, seed=1234, **card_params),
+                    ex.submit(srv_pf0.stream_chat, short_msgs, 96, drm_card, seed=4321, **card_params),
+                    ex.submit(srv_pf0.stream_chat, short_msgs, 64, drm_card, temperature=0.0),
+                ]
+                res_pf0 = [f.result() for f in f_pf0]
+            assert res_pf0[0]["text"] == p_g0["text"] and res_pf0[3]["text"] == p_g0["text"], (
+                "PF=0 mixed batch greedy mismatch!"
+            )
+            assert res_pf0[1]["text"] == p_c1["text"] and res_pf0[2]["text"] == p_c3["text"], (
+                "PF=0 mixed batch card mismatch!"
+            )
+            print(
+                f"Gate 7 [PF=0 CB top_k=1 exact, card determinism/diversity, mixed batch invariance]: PASS "
+                f"(greedy={p_g0['sha']} | s1234={p_c1['sha']} uniq4={p_c1['uniq4']:.2f} spec={p_c1['spec']} | "
+                f"s4321={p_c3['sha']} uniq4={p_c3['uniq4']:.2f})",
                 flush=True,
             )
 

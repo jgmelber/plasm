@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/dflash2/kernels/k_df_swiglu_gu_bf16.asm
 ; GFX1250 Small-Grid (B WGs) Fused Split-K Reduce (Interleaved Gate+Up) + SwiGLU + RNE BF16 Pack
@@ -37,6 +40,7 @@ bits 64
 
 %macro G1250_GLOBAL_LOAD_B64_DEV 4
     G1250_S_WAIT_ALU 0x4f9f   ; gfx1250 hazard: va_vdst(4)
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     dd (0xEE054000 | ((%3) & 0x7F))
     dd (G1250_SCOPE_DEV | ((%1) & 0xFF))
     dd ((((%4) & 0xFFFFFF) << 8) | ((%2) & 0xFF))
@@ -259,9 +263,12 @@ times (256 - 64) db 0
     R4_V_MAX_NUM_F32_E32 12, R_VSRC(12), 14
     R4_V_MAX_NUM_F32_E32 24, R_VSRC(24), 12
 
+    G1250_S_WAIT_ALU 0x6f9f   ; gfx1250 hazard: va_vdst(6)
     R4_DS_LOAD_B32       9,  8, 32
+    G1250_S_WAIT_ALU 0x2f9f   ; gfx1250 hazard: va_vdst(2)
     R4_DS_LOAD_B32       10, 8, 36
     R4_DS_LOAD_B32       11, 8, 40
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     R4_DS_LOAD_B32       12, 8, 44
     R4_DS_LOAD_B32       13, 8, 48
     R4_DS_LOAD_B32       14, 8, 52

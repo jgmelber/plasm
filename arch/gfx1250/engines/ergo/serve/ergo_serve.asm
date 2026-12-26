@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/ergo_serve.asm
 ; Ergo (1.1T-A55B, 4x gfx1250 TP4/EP4) OpenAI HTTP/1.1 + SSE serving front end
@@ -76,9 +79,10 @@ default rel
 %define SV_KV_POOL_PAGES        2048            ; unused c=1 legacy pool
 %define SV_RADIX_MAX_NODES      4096
 %define SV_RADIX_HASH_CAP       8192
-%define SV_CB_KV_POOL_PAGES     CB_KV_POOL_PAGES ; 262,144 pages = 4,194,304 tokens!
-%define SV_CB_RADIX_MAX_NODES   524288          ; 524K nodes (8.39M token capacity)
-%define SV_CB_RADIX_HASH_CAP    1048576         ; 1M open-addressed hash slots
+%define SV_CB_KV_POOL_PAGES     CB_KV_FULL_PAGES ; global-layer pages (the token capacity)
+%define SV_CB_KV_SWA_PAGES      CB_KV_SWA_PAGES ; sliding-window-layer pages
+%define SV_CB_RADIX_MAX_NODES   1310720         ; one node a cached global page (>= CB_KV_FULL_PAGES)
+%define SV_CB_RADIX_HASH_CAP    4194304         ; open-addressed hash slots (power of 2)
 %define SV_CB_ADMIT_HEADROOM    512             ; reserve 512 pages for shared Radix & rounding headroom
 %define SV_SCHED_MAX_REQS       64
 %define SV_SCHED_MAX_PAGES_REQ  CB_MAX_PAGES_REQ ; 66,560 * 16 = 1,064,960 tokens/req
@@ -92,6 +96,7 @@ default rel
 %define SV_RADIX_MAX_NODES      4096
 %define SV_RADIX_HASH_CAP       8192
 %define SV_CB_KV_POOL_PAGES     CB_KV_POOL_PAGES ; c=2..128 Paged KV pool (40960 pages = 655,360 toks!)
+%define SV_CB_KV_SWA_PAGES      CB_KV_POOL_PAGES
 %define SV_CB_RADIX_MAX_NODES   65536
 %define SV_CB_RADIX_HASH_CAP    131072
 %define SV_CB_ADMIT_HEADROOM    512             ; reserve 512 pages for shared Radix & rounding headroom
@@ -175,6 +180,7 @@ extern ergo_cb_init
 extern ergo_cb_sample_hook
 ; --- Externs from ergo_sample_host.o ---
 extern ergo_sample_init
+extern ergo_fast_topk
 extern ergo_sample_hook
 extern ergo_cb_forward
 extern ergo_cb_dflash2_step
@@ -237,6 +243,7 @@ m_sv_nl:            db 10,0
 m_sv_shutdown:      db 'PLASM-SERVE-816B: clean shutdown requested.',10,0
 m_sv_sig_err:       db 'PLASM-SERVE-816B ERR: rt_sigaction failed',10,0
 m_sv_sample_ok:     db 'ERGO-SERVE: sampling enabled (temperature/top_p/seed, k_cb_lmhead_sample_topk_ergo)',10,0
+m_sv_sample_hist:   db 'ERGO-SERVE: sampling enabled (temperature/top_p/seed, k_cb_lmhead_topk_hist_ergo)',10,0
 m_sv_sample_warn:   db 'ERGO-SERVE WARNING: k_cb_lmhead_sample_topk_ergo.bin not loaded: every request is served GREEDY',10,0
 m_sv_cb_err:        db 'PLASM-SERVE-816B ERR: ergo_cb_init failed',10,0
 m_sv_gpu_fault:     db 'PLASM-SERVE-816B FATAL: GPU wait failed; holding process idle without teardown.',10,0
@@ -404,7 +411,7 @@ sv_arenas_inited:   resd 1
 sv_rx_bufs_ptr:     resq 1          ; mmap 256 * 8 MiB (demand-paged)
 sv_tok_bufs_ptr:    resq 1          ; mmap 256 * 1064960 * 4B (demand-paged)
 sv_cb_full_arena_p: resq 1          ; mmap SV_CB_KV_POOL_PAGES * 6 + 64
-sv_cb_swa_arena_p:  resq 1          ; mmap SV_CB_KV_POOL_PAGES * 6 + 64
+sv_cb_swa_arena_p:  resq 1          ; mmap SV_CB_KV_SWA_PAGES * 6 + 64
 sv_cb_radix_arena_p:resq 1          ; mmap RadixTree arena (82 MiB)
 sv_cb_bt_full_p:    resq 1          ; host block table (16.25 MiB), mirrored per GPU by ergo_batch
 sv_cb_bt_swa_p:     resq 1          ; host block table (16.25 MiB), mirrored per GPU by ergo_batch
@@ -462,7 +469,7 @@ sv_cb_batch:        resb SchedBatch_size
 alignb 64
 %ifndef MS_SPX_TP4
 sv_cb_full_arena:   resb (SV_CB_KV_POOL_PAGES * 6 + 64)
-sv_cb_swa_arena:    resb (SV_CB_KV_POOL_PAGES * 6 + 64)
+sv_cb_swa_arena:    resb (SV_CB_KV_SWA_PAGES * 6 + 64)
 sv_cb_radix_arena:  resb (SV_CB_RADIX_MAX_NODES * 132 + SV_CB_RADIX_HASH_CAP * 16 + 64)
 %endif
 sv_cb_sched_reqs:   resb (SV_SCHED_MAX_REQS * SchedReq_size)
@@ -5292,7 +5299,7 @@ sv_ensure_arenas:
     mov     rdi, (SV_CB_KV_POOL_PAGES * 6 + 64)
     call    sv_mmap_anon
     mov     [sv_cb_full_arena_p], rax
-    mov     rdi, (SV_CB_KV_POOL_PAGES * 6 + 64)
+    mov     rdi, (SV_CB_KV_SWA_PAGES * 6 + 64)
     call    sv_mmap_anon
     mov     [sv_cb_swa_arena_p], rax
     mov     rdi, (SV_CB_RADIX_MAX_NODES * 132 + SV_CB_RADIX_HASH_CAP * 16 + 64)
@@ -5385,7 +5392,7 @@ sv_reset_cache:
     call    kv_pool_init
 
     lea     rdi, [sv_cb_swa_pool]
-    mov     esi, SV_CB_KV_POOL_PAGES
+    mov     esi, SV_CB_KV_SWA_PAGES
 %ifdef MS_SPX_TP4
     mov     rdx, [sv_cb_swa_arena_p]
 %else
@@ -5550,6 +5557,10 @@ muse_serve_loop:
     lea     rax, [ergo_sample_hook]
     mov     [ergo_cb_sample_hook], rax
     lea     rdi, [m_sv_sample_ok]
+    cmp     dword [ergo_fast_topk], 0
+    je      .sample_msg
+    lea     rdi, [m_sv_sample_hist]
+.sample_msg:
     call    muse_print_str
     jmp     .sample_done
 .sample_warn:

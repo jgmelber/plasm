@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-only build, descriptor, and gfx1250 disassembly checks for packed-min exchange kernels."""
+
 import os
 import re
 import shutil
@@ -21,7 +25,7 @@ def find_llvm_mc():
         "llvm-mc",
     ):
         if cand and shutil.which(cand):
-            info = subprocess.run(
+            info = subprocess.run(  # noqa: PLW1510
                 [cand, "--triple=amdgcn", "--mcpu=help"],
                 input="",
                 capture_output=True,

@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU unit tests for TP4 split-count knobs (PLASM_DF_SPLITS, PLASM_SWA_SPLITS)."""
+
 import shutil
 import subprocess
 import tempfile
@@ -86,7 +90,9 @@ int main(int argc, char **argv) {
 
 def _extract_env_asm() -> str:
     text = MUSE_MAIN.read_text()
-    start = text.index("%ifdef MS_SPX_TP4\n; ============================================================================\n; split_knobs_env")
+    start = text.index(
+        "%ifdef MS_SPX_TP4\n; ============================================================================\n; split_knobs_env"
+    )
     end = text.index("\n%endif\n", start) + len("\n%endif\n")
     return text[start:end]
 
@@ -161,18 +167,35 @@ def split_knobs_bin():
 
         subprocess.run(
             [
-                nasm, "-f", "elf64", "-Wall", "-Werror",
-                "-w-unknown-warning", "-w-reloc-rel", "-w-reloc-abs",
+                nasm,
+                "-f",
+                "elf64",
+                "-Wall",
+                "-Werror",
+                "-w-unknown-warning",
+                "-w-reloc-rel",
+                "-w-reloc-abs",
                 "-DMS_SPX_TP4",
-                str(asm_path), "-o", str(obj_path),
+                str(asm_path),
+                "-o",
+                str(obj_path),
             ],
             check=True,
         )
         subprocess.run(
             [
-                gcc, "-O2", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                "-no-pie", "-Wl,-z,noexecstack",
-                str(c_path), str(obj_path), "-o", str(bin_path),
+                gcc,
+                "-O2",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-no-pie",
+                "-Wl,-z,noexecstack",
+                str(c_path),
+                str(obj_path),
+                "-o",
+                str(bin_path),
             ],
             check=True,
         )
@@ -180,7 +203,7 @@ def split_knobs_bin():
 
 
 def test_split_knobs_selection(split_knobs_bin):
-    res = subprocess.run([str(split_knobs_bin)], capture_output=True, text=True)
+    res = subprocess.run([str(split_knobs_bin)], capture_output=True, text=True)  # noqa: PLW1510
     assert res.returncode == 0, f"rc={res.returncode}\nstdout={res.stdout}\nstderr={res.stderr}"
     assert "SPLIT_KNOBS_CPU_PASS" in res.stdout
 
@@ -214,7 +237,7 @@ def test_split_knobs_selection(split_knobs_bin):
     ],
 )
 def test_split_knobs_env_parser(split_knobs_bin, args, expected_rc, expected_pair):
-    res = subprocess.run([str(split_knobs_bin), "env", *args], capture_output=True, text=True)
+    res = subprocess.run([str(split_knobs_bin), "env", *args], capture_output=True, text=True)  # noqa: PLW1510
     assert res.returncode == expected_rc, f"rc={res.returncode} stdout={res.stdout!r} stderr={res.stderr!r}"
     if expected_pair is not None:
         assert res.stdout.strip() == f"OK {expected_pair[0]} {expected_pair[1]}"

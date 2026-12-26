@@ -14,6 +14,26 @@ and pass the gfx1250 decode check.
 | `k_cb_moe_up_relu2_mxfp4_persist_tk512_ergo.bin` | `k_cb_moe_gu_mxfp4_persist_tk512` | relu², single W (the g and u streams read rows n and n+32), K 8192, N_TILE 64 |
 | `k_cb_moe_dn_mxfp4_persist_tk512_ergo.bin` | `k_cb_moe_dn_mxfp4_persist_tk512` | N 8192 (128 tasks per slot); everything else is verbatim |
 
+`k_cb_qkv_fused_r01_ergo` to `_r14_ergo` are not forks: one dispatch for the QKV GEMM, the q/k norm, RoPE and the paged KV
+write in steps of up to 224 rows (`--qkv-fused 1`). `../../gen/gen_qkv_fused.py` generates them and holds the contract,
+`../tests/qkv_fused_test.py` tests and times them against the kernels they replace.
+
+`k_cb_attn_swa_fused_p4_ergo` and `_p6_ergo` do the same for sliding-window attention: `k_cb_attn_bf16kvw_q8_ergo` with split KV
+and its merge in one dispatch, for steps of up to 32 tiles without prefill (`--swa-fused 1`; `../../gen/gen_attn_swa_fused.py`,
+`../tests/attn_swa_fused_test.py`). `_p4` serves steps of up to 104 rows, `_p6` larger ones.
+
+Large steps have one-dispatch kernels as well, both off by default (the switches take a row limit, 0 = never):
+
+- `k_cb_qkv_tiles_mNNN_sS_ergo` (`--qkv-tiles N`; `../../gen/gen_qkv_tiles.py`, `../tests/qkv_tiles_test.py`): the QKV GEMM, norms,
+  RoPE and KV write in tiles of NNN rows and S slices of K. `cb_qkt_tbl` in `../ergo_batch.asm` picks the image so that a step has
+  240 workgroups for the 256 CUs (up to 2,112 rows). Steps of 1,025 to 1,920 rows keep the GEMM + rope pair whatever N is: with cold
+  instruction caches the pair is faster at 1,280 rows (39 against 44 us) and slower at 1,024 (39 against 36) and 2,042 (67 against 63).
+  Row counts between these are not measured.
+- `k_cb_attn_swa_w16_ergo` and `_w32_ergo` (`--swa-wave N`; `../../gen/gen_attn_swa_wave.py`, `../tests/attn_swa_wave_test.py`):
+  sliding-window attention of all tiles, decode and prefill. A wave takes 16 or 32 rows and their whole window, so there are no key
+  splits and no merge. Steps of more than 192 tiles use them for the decode tiles only, beside `k_cb_attn_bf16kvw_q16_ergo` over the
+  prefill tiles.
+
 ## Build
 
 ```
@@ -58,33 +78,53 @@ with a tolerance of one quantization step, because rcp/exp/sin are approximate o
 ```python
 import numpy as np, ml_dtypes  # ml_dtypes for float8_e4m3fn / bfloat16
 
-def e4m3(x):                 # OCP E4M3, RNE (v_cvt_pk_fp8_f32); |x| <= 440 by construction
+
+def e4m3(x):  # OCP E4M3, RNE (v_cvt_pk_fp8_f32); |x| <= 440 by construction
     return x.astype(ml_dtypes.float8_e4m3fn)
 
-def quant_row_fp8(v):        # per-(token, head) scale, Muse format
+
+def quant_row_fp8(v):  # per-(token, head) scale, Muse format
     amax = np.abs(v).max()
-    scale = np.float32(1.0) if amax == 0 else np.float32(amax) * np.float32(1/440)
-    inv   = np.float32(1.0) if amax == 0 else np.float32(440) / np.float32(amax)
+    scale = np.float32(1.0) if amax == 0 else np.float32(amax) * np.float32(1 / 440)
+    inv = np.float32(1.0) if amax == 0 else np.float32(440) / np.float32(amax)
     return e4m3(v * inv), scale
 
+
 # 1) k_cb_qkv_rope_paged_kv_fp8_ergo
-def qkv_rope(qkv, tok_meta, bt, max_pages_req, is_full, q_scale, qw, kw, n_q=16, n_kv=2,
-             k_pool=None, v_pool=None, k_sc=None, v_sc=None):
+def qkv_rope(
+    qkv,
+    tok_meta,
+    bt,
+    max_pages_req,
+    is_full,
+    q_scale,
+    qw,
+    kw,
+    n_q=16,
+    n_kv=2,
+    k_pool=None,
+    v_pool=None,
+    k_sc=None,
+    v_sc=None,
+):
     # qkv f32[M, n_q+2n_kv, 128]; tok_meta u64[M] (lo pos, hi slot); pools e4m3[P,16,n_kv,128], sc f32[P,n_kv,16]
-    M = qkv.shape[0]; q_out = np.zeros((M, n_q, 128), np.float32)
-    i = np.arange(64); f = 2.0 ** (-i * np.log2(1e6) / 64)               # f_i = 1e6^(-2i/128)
+    M = qkv.shape[0]
+    q_out = np.zeros((M, n_q, 128), np.float32)
+    i = np.arange(64)
+    f = 2.0 ** (-i * np.log2(1e6) / 64)  # f_i = 1e6^(-2i/128)
     for t in range(M):
-        pos, slot = int(tok_meta[t] & 0xffffffff), int(tok_meta[t] >> 32)
+        pos, slot = int(tok_meta[t] & 0xFFFFFFFF), int(tok_meta[t] >> 32)
         page = bt[slot * max_pages_req + (pos >> 4)]
-        a = pos * f; c, s = np.cos(a), np.sin(a)
+        a = pos * f
+        c, s = np.cos(a), np.sin(a)
         for h in range(n_q + 2 * n_kv):
             x = qkv[t, h].astype(np.float32)
-            if h < n_q + n_kv:                                            # Q or K
+            if h < n_q + n_kv:  # Q or K
                 w = qw if h < n_q else kw
                 y = x / np.sqrt((x * x).mean() + 1e-12) * w
                 if not is_full:
                     e, o = y[0::2].copy(), y[1::2].copy()
-                    y[0::2], y[1::2] = e * c - o * s, o * c + e * s       # GPT-J pairs (2i, 2i+1)
+                    y[0::2], y[1::2] = e * c - o * s, o * c + e * s  # GPT-J pairs (2i, 2i+1)
             else:
                 y = x
             if h < n_q:
@@ -95,13 +135,15 @@ def qkv_rope(qkv, tok_meta, bt, max_pages_req, is_full, q_scale, qw, kw, n_q=16,
                 pool[page, pos & 15, kvh], sc[page, kvh, pos & 15] = quant_row_fp8(y)
     return q_out
 
+
 # 2) k_cb_gqa_mixed_splitkv_fp8_ergo (+ 3) merge)
 # tiles: list of (tok_offset, seq_pos, req_slot, tile_m); token tok_offset+j has position seq_pos+j.
 def attn_ref(q_rot, tiles, bt, max_pages_req, window, k_pool, v_pool, k_sc, v_sc, n_q=16, n_kv=2):
     out = np.zeros((q_rot.shape[0], n_q * 128), np.float32)
-    for (t0, p0, slot, m) in tiles:
+    for t0, p0, slot, m in tiles:
         for j in range(m):
-            p = p0 + j; lo = 0 if window == 0 else max(0, p + 1 - window)
+            p = p0 + j
+            lo = 0 if window == 0 else max(0, p + 1 - window)
             keys = np.arange(lo, p + 1)
             pages = bt[slot * max_pages_req + (keys >> 4)]
             for h in range(n_q):
@@ -109,41 +151,49 @@ def attn_ref(q_rot, tiles, bt, max_pages_req, window, k_pool, v_pool, k_sc, v_sc
                 K = k_pool[pages, keys & 15, kvh].astype(np.float32) * k_sc[pages, kvh, keys & 15][:, None]
                 V = v_pool[pages, keys & 15, kvh].astype(np.float32) * v_sc[pages, kvh, keys & 15][:, None]
                 s = K @ q_rot[t0 + j, h] / np.sqrt(128)
-                pr = np.exp(s - s.max()); out[t0 + j, h*128:(h+1)*128] = (pr @ V) / pr.sum()
-    return out.astype(ml_dtypes.bfloat16)          # n_splits=0 output, or merge output for n_splits>=1
+                pr = np.exp(s - s.max())
+                out[t0 + j, h * 128 : (h + 1) * 128] = (pr @ V) / pr.sum()
+    return out.astype(ml_dtypes.bfloat16)  # n_splits=0 output, or merge output for n_splits>=1
+
+
 # The kernel also quantizes Q (per row, amax/440) and P*v_scale (per row) to E4M3, so expect
 # ~1e-2 relative error vs this exact reference (the same as Muse's FP8 path).
 # Partials for n_splits >= 1: per split s the kernel writes O_part (unnormalized, f32[...,128]) and
 # ml_part = (m, l) in log2 units: m = max(log2e * q.k/sqrt(128)), l = sum 2^(s - m); empty split -> (-inf, 0).
 # Merge: m* = max m_k; w_k = 2^(m_k - m*) (0 if l_k == 0); out = bf16(sum w_k O_k / sum w_k l_k).
 
+
 # 4) k_cb_moe_up_relu2_mxfp4_persist_tk512_ergo
-def mxfp4_dequant(q4, sc):   # q4 u8[..., K/2] (low nibble = even k), sc u8[..., K/32]
-    lut = np.array([0, .5, 1, 1.5, 2, 3, 4, 6, -0., -.5, -1, -1.5, -2, -3, -4, -6], np.float32)
+def mxfp4_dequant(q4, sc):  # q4 u8[..., K/2] (low nibble = even k), sc u8[..., K/32]
+    lut = np.array([0, 0.5, 1, 1.5, 2, 3, 4, 6, -0.0, -0.5, -1, -1.5, -2, -3, -4, -6], np.float32)
     v = np.stack([lut[q4 & 15], lut[q4 >> 4]], -1).reshape(*q4.shape[:-1], -1)
     return v * np.repeat(2.0 ** (sc.astype(np.float32) - 127), 32, -1)
 
-def mxfp4_quant_block(h):    # h f32[32] -> (16 bytes, e8m0) exactly as the kernel epilogue
-    e = (np.abs(h).max().view(np.uint32) >> 23)
+
+def mxfp4_quant_block(h):  # h f32[32] -> (16 bytes, e8m0) exactly as the kernel epilogue
+    e = np.abs(h).max().view(np.uint32) >> 23
     sc = max(int(e), 3) - 2
     x = h * np.float32(2.0 ** (127 - sc))
-    thr = np.array([.25, .75, 1.25, 1.75, 2.5, 3.5, 5.0], np.float32)
+    thr = np.array([0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0], np.float32)
     code = (np.abs(x)[:, None] > thr).sum(1) | ((x.view(np.uint32) >> 28) & 8)
     return (code[0::2] | (code[1::2] << 4)).astype(np.uint8), np.uint8(sc)
 
-def moe_up_ref(A_q4, A_sc, W, Ws, e, valid):     # A [16, 4096]/[16, 256]; W [E, 4096, 4096]; Ws [E, 4096, 256]
-    acc = mxfp4_dequant(A_q4, A_sc) @ mxfp4_dequant(W[e], Ws[e]).T   # [16, 4096]
+
+def moe_up_ref(A_q4, A_sc, W, Ws, e, valid):  # A [16, 4096]/[16, 256]; W [E, 4096, 4096]; Ws [E, 4096, 256]
+    acc = mxfp4_dequant(A_q4, A_sc) @ mxfp4_dequant(W[e], Ws[e]).T  # [16, 4096]
     h = np.maximum(acc, 0) ** 2
-    out = np.zeros((16, 2048), np.uint8); osc = np.zeros((16, 128), np.uint8)
+    out = np.zeros((16, 2048), np.uint8)
+    osc = np.zeros((16, 128), np.uint8)
     for m in range(valid):
         for b in range(128):
-            out[m, b*16:(b+1)*16], osc[m, b] = mxfp4_quant_block(h[m, b*32:(b+1)*32])
+            out[m, b * 16 : (b + 1) * 16], osc[m, b] = mxfp4_quant_block(h[m, b * 32 : (b + 1) * 32])
     return out, osc
 
+
 # 5) k_cb_moe_dn_mxfp4_persist_tk512_ergo
-def moe_dn_ref(A_q4, A_sc, W, Ws, e, valid):     # A [16, 2048]/[16, 128]; W [E, 8192, 2048]; Ws [E, 8192, 128]
-    out = mxfp4_dequant(A_q4, A_sc) @ mxfp4_dequant(W[e], Ws[e]).T   # f32 [16, 8192]
-    out[valid:] = 0                                                   # rows >= valid are not written
+def moe_dn_ref(A_q4, A_sc, W, Ws, e, valid):  # A [16, 2048]/[16, 128]; W [E, 8192, 2048]; Ws [E, 8192, 128]
+    out = mxfp4_dequant(A_q4, A_sc) @ mxfp4_dequant(W[e], Ws[e]).T  # f32 [16, 8192]
+    out[valid:] = 0  # rows >= valid are not written
     return out
 ```
 

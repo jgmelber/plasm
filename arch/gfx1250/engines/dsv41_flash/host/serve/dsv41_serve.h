@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * See LICENSE. */
+
 /* SPDX-License-Identifier: MIT
  * DSv4.1 Flash serving core: plasm serving/scheduler (continuous batching, paged KV pools, radix prefix
  * cache; built with the 128-token SWA window) -> text batches -> step executor.
@@ -128,6 +131,12 @@ int dsv41_serve_init2(Dsv41Serve *s, Dsv41Engine *e, Dsv41EngineText *x, const D
                       uint32_t *bt_full, uint32_t *bt_swa, uint32_t eos, const char **why);
 /* Synthetic benchmark cuts for a single verify. These change the text. */
 uint32_t dsv41_synthetic405(uint64_t seed, uint64_t id, uint32_t position, uint32_t width);
+/* Both the block table and the RoPE tables must fit the request plus 16 reserved positions. */
+static inline uint32_t dsv41_serve_context_limit(const Dsv41Serve *s) {
+    const uint32_t table = SV_PAGE * s->max_pages_req;
+    const uint32_t cap = table < s->cfg.rot_rows ? table : s->cfg.rot_rows;
+    return cap > 16 ? cap - 16 : 0;
+}
 /* prompt is copied; returns the slot or < 0 (-1 does not fit the limits, -2 no memory, -3 no request slot) */
 int dsv41_serve_submit(Dsv41Serve *s, uint64_t req_id, const uint32_t *prompt, uint32_t len, uint32_t max_new);
 /* the same with flags (SV_SUBMIT_IGNORE_EOS); with offload on, may return SV_DEFERRED: the request

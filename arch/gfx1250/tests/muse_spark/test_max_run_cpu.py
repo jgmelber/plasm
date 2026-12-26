@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU unit tests for PLASM_MAX_RUN (sched_max_run) active-request cap."""
+
 import shutil
 import subprocess
 import tempfile
@@ -219,13 +223,13 @@ int main(int argc, char **argv) {
 def _extract_maxrun_env() -> str:
     text = MUSE_MAIN.read_text()
     start = text.index("extern sched_max_run\n")
-    end = text.index("\n; ============================================================================\n; _start", start)
+    end = text.index(
+        "\n; ============================================================================\n; _start", start
+    )
     return (
         "bits 64\n"
         "default rel\n"
-        "%define SYS_exit 60\n"
-        + text[start:end]
-        + "\nsection .note.GNU-stack noalloc noexec nowrite progbits\n"
+        "%define SYS_exit 60\n" + text[start:end] + "\nsection .note.GNU-stack noalloc noexec nowrite progbits\n"
     )
 
 
@@ -242,13 +246,21 @@ def max_run_bin():
             obj = td / f"{name}.o"
             subprocess.run(
                 [
-                    nasm, "-f", "elf64", "-Wall", "-Werror",
-                    "-w-unknown-warning", "-w-reloc-rel", "-w-reloc-abs",
+                    nasm,
+                    "-f",
+                    "elf64",
+                    "-Wall",
+                    "-Werror",
+                    "-w-unknown-warning",
+                    "-w-reloc-rel",
+                    "-w-reloc-abs",
                     "-DMS_SPX_TP4",
                     f"-I{SERVING_DIR}/",
                     f"-I{REPO_ROOT / 'toolchain/isa'}/",
                     f"-I{REPO_ROOT / 'tools/prof'}/",
-                    str(SERVING_DIR / f"{name}.asm"), "-o", str(obj),
+                    str(SERVING_DIR / f"{name}.asm"),
+                    "-o",
+                    str(obj),
                 ],
                 check=True,
             )
@@ -258,9 +270,17 @@ def max_run_bin():
         env_asm.write_text(_extract_maxrun_env())
         subprocess.run(
             [
-                nasm, "-f", "elf64", "-Wall", "-Werror",
-                "-w-unknown-warning", "-w-reloc-rel", "-w-reloc-abs",
-                str(env_asm), "-o", str(env_obj),
+                nasm,
+                "-f",
+                "elf64",
+                "-Wall",
+                "-Werror",
+                "-w-unknown-warning",
+                "-w-reloc-rel",
+                "-w-reloc-abs",
+                str(env_asm),
+                "-o",
+                str(env_obj),
             ],
             check=True,
         )
@@ -270,9 +290,18 @@ def max_run_bin():
         c_path.write_text(HARNESS_C)
         subprocess.run(
             [
-                gcc, "-O2", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                "-no-pie", "-Wl,-z,noexecstack",
-                str(c_path), *objs, "-o", str(bin_path),
+                gcc,
+                "-O2",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-no-pie",
+                "-Wl,-z,noexecstack",
+                str(c_path),
+                *objs,
+                "-o",
+                str(bin_path),
             ],
             check=True,
         )
@@ -280,7 +309,7 @@ def max_run_bin():
 
 
 def test_max_run_cap_and_fifo(max_run_bin):
-    res = subprocess.run([str(max_run_bin)], capture_output=True, text=True)
+    res = subprocess.run([str(max_run_bin)], capture_output=True, text=True)  # noqa: PLW1510
     assert res.returncode == 0, f"rc={res.returncode}\nstdout={res.stdout}\nstderr={res.stderr}"
     assert "MAX_RUN_CPU_PASS" in res.stdout
 
@@ -304,7 +333,7 @@ def test_max_run_cap_and_fifo(max_run_bin):
     ],
 )
 def test_max_run_env_parser(max_run_bin, args, expected_rc, expected_val):
-    res = subprocess.run([str(max_run_bin), "env", *args], capture_output=True, text=True)
+    res = subprocess.run([str(max_run_bin), "env", *args], capture_output=True, text=True)  # noqa: PLW1510
     assert res.returncode == expected_rc, f"rc={res.returncode} stdout={res.stdout!r} stderr={res.stderr!r}"
     if expected_val is not None:
         assert res.stdout.strip() == f"OK {expected_val}"

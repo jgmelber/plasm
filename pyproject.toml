@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 # Lint and format settings for Plasm's Python tools (generators, verifiers, test references).
 # ruff is pinned in .pre-commit-config.yaml and CI, so its default rule set does not drift.
 

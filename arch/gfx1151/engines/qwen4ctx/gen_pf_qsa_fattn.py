@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_pf_qsa_fattn.py - generate pf_qsa_fattn.s: the QSA gathered attention of chunked prefill on WMMA (gfx1151,
 wave32, LLVM AMDGPU asm). One blob, two launches per layer and chunk (kernarg word +0x3c selects the mode).
 --kv16 generates pf_qsa_fattn_kv16.s: the same kernel for a context store built with -DQSA_KV_F16 (qwen4_ctx.inc: K
@@ -44,6 +47,7 @@ lds from the descriptor.
 Usage: gen_pf_qsa_fattn.py [--prof] [--kv16] <out.s>   (--prof: per-phase cycle counters, experiments only; never
 in a build)
 """
+
 import os
 import sys
 
@@ -182,7 +186,9 @@ def gen(kv16=False):
     e(f"    v_lshl_add_u32  v114, v113, 10, s{T2}       // Q offset of the quarter's 64 dims")
     for kk in range(4):
         for p in range(4):
-            e(f"    global_load_b128 v[{160 + 16 * kk + 4 * p}:{163 + 16 * kk + 4 * p}], v114, s[4:5] offset:{64 * kk + 16 * p}")
+            e(
+                f"    global_load_b128 v[{160 + 16 * kk + 4 * p}:{163 + 16 * kk + 4 * p}], v114, s[4:5] offset:{64 * kk + 16 * p}"
+            )
     e(f"    v_mov_b32       v18, {SENT:#x}")
     e("    v_mov_b32       v19, v18")
     e("    v_mov_b32       v20, v18")
@@ -377,7 +383,9 @@ def gen(kv16=False):
         for kk in kks:
             for p in range(4):
                 off = 32 * kk + (0, 16, 512, 528)[p]
-                e(f"    global_load_b128 v[{OPS + 16 * kk + 4 * p}:{OPS + 16 * kk + 4 * p + 3}], v{KA}, s[{SKG}:{SKG + 1}] offset:{off}")
+                e(
+                    f"    global_load_b128 v[{OPS + 16 * kk + 4 * p}:{OPS + 16 * kk + 4 * p + 3}], v{KA}, s[{SKG}:{SKG + 1}] offset:{off}"
+                )
 
     def vbase(es):
         # V^T operands: block e's 4 cells of the lane's dim are 8 B (hi) at VS + blk*8192 (+ g*4096) + dim*8, lo +2048
@@ -394,7 +402,9 @@ def gen(kv16=False):
             for hl in range(2):
                 for q in range(4):
                     r = OPS + 16 * dt + 8 * hl + 2 * q
-                    e(f"    global_load_b64 v[{r}:{r + 1}], v{VVO}, s[{SVB + 2 * q}:{SVB + 2 * q + 1}] offset:{128 * dt + 2048 * hl}")
+                    e(
+                        f"    global_load_b64 v[{r}:{r + 1}], v{VVO}, s[{SVB + 2 * q}:{SVB + 2 * q + 1}] offset:{128 * dt + 2048 * hl}"
+                    )
 
     fetch(ECUR)
     kload(ECUR)
@@ -424,7 +434,9 @@ def gen(kv16=False):
         if kk:
             e("    v_nop")
             for i in range(0, 8, 2):
-                e(f"    v_dual_add_f32  v{S + i}, v{S + i}, v{TT + i} :: v_dual_add_f32 v{S + i + 1}, v{S + i + 1}, v{TT + i + 1}")
+                e(
+                    f"    v_dual_add_f32  v{S + i}, v{S + i}, v{TT + i} :: v_dual_add_f32 v{S + i + 1}, v{S + i + 1}, v{TT + i + 1}"
+                )
     vbase(ECUR)
     vload((0, 1))  # into the K operand registers (dims tiles 2, 3 after the P packing, over its temporaries)
     ts(3)
@@ -443,12 +455,18 @@ def gen(kv16=False):
         e(f"    ds_load_b128    v[{AB[q] + 4}:{AB[q] + 7}], v{TMP + 1} offset:{1024 * q + 16}")
     e("    s_waitcnt       lgkmcnt(4)")
     for i in range(0, 8, 2):
-        e(f"    v_dual_add_f32  v{S + i}, v{AB[0] + i}, v{AB[1] + i} :: v_dual_add_f32 v{S + i + 1}, v{AB[0] + i + 1}, v{AB[1] + i + 1}")
+        e(
+            f"    v_dual_add_f32  v{S + i}, v{AB[0] + i}, v{AB[1] + i} :: v_dual_add_f32 v{S + i + 1}, v{AB[0] + i + 1}, v{AB[1] + i + 1}"
+        )
     e("    s_waitcnt       lgkmcnt(0)")
     for i in range(0, 8, 2):
-        e(f"    v_dual_add_f32  v{AB[2] + i}, v{AB[2] + i}, v{AB[3] + i} :: v_dual_add_f32 v{AB[2] + i + 1}, v{AB[2] + i + 1}, v{AB[3] + i + 1}")
+        e(
+            f"    v_dual_add_f32  v{AB[2] + i}, v{AB[2] + i}, v{AB[3] + i} :: v_dual_add_f32 v{AB[2] + i + 1}, v{AB[2] + i + 1}, v{AB[3] + i + 1}"
+        )
     for i in range(0, 8, 2):
-        e(f"    v_dual_add_f32  v{S + i}, v{S + i}, v{AB[2] + i} :: v_dual_add_f32 v{S + i + 1}, v{S + i + 1}, v{AB[2] + i + 1}")
+        e(
+            f"    v_dual_add_f32  v{S + i}, v{S + i}, v{AB[2] + i} :: v_dual_add_f32 v{S + i + 1}, v{S + i + 1}, v{AB[2] + i + 1}"
+        )
     # masks: lane's cells 2v + lane/16 -> entry v/2, cell 4 blk + lane/16 + 2 (v & 1); valid iff the row's bit is
     # set in the entry and cell <= r (cell - lane/16 <= r - lane/16 = RR).
     # Fast path: every valid row keeps all 4 entries and the tile's last cell is <= the first row's position.
@@ -594,7 +612,9 @@ def gen(kv16=False):
     e(f"    v_mov_b32       v{t + 6}, v{t + 1}              // (even copy of a, odd copy of b for VOPD)")
     e(f"    v_mov_b32       v{t + 5}, v{t + 2}")
     for i in range(0, 32, 2):
-        e(f"    v_dual_mul_f32  v{OT + i}, v{OT + i}, v{t + 6} :: v_dual_mul_f32 v{OT + i + 1}, v{OT + i + 1}, v{t + 1}")
+        e(
+            f"    v_dual_mul_f32  v{OT + i}, v{OT + i}, v{t + 6} :: v_dual_mul_f32 v{OT + i + 1}, v{OT + i + 1}, v{t + 1}"
+        )
     for i in range(0, 32, 2):
         e(f"    v_dual_fmac_f32 v{OT + i}, v{O + i}, v{t + 2} :: v_dual_fmac_f32 v{OT + i + 1}, v{O + i + 1}, v{t + 5}")
     e(".Lnomerge:")
@@ -621,7 +641,7 @@ def gen(kv16=False):
     e(f"    s_lshl_b32      s{T2}, s{SW}, 8")
     e(f"    v_lshl_add_u32  v115, v115, 7, s{T2}")
     e("    v_lshl_add_u32  v114, v113, 10, v115        // row offset + 256 qd + 128 (l & 1)")
-    e("    v_cmp_gt_u32_e64 s{0}, s17, v112            // row valid".format(T3))
+    e(f"    v_cmp_gt_u32_e64 s{T3}, s17, v112            // row valid")
     G = OPS  # 32 gate values
     e(f"    s_mov_b32       exec_lo, s{T3}")
     for k in range(8):

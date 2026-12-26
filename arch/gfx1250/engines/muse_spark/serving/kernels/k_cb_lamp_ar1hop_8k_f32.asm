@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ar1hop_8k_f32.asm
 ; 1-Hop Direct 4-GPU Lamport BF16 AllReduce -> F32[M, 8192] + Self-Clear (M <= 64)
@@ -88,6 +91,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_LIT     35, 0x80008000
 
 .spin:
+    G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): the check of the poll before
     %assign _p 0
     %rep 4
     R4_S_CMP_EQ_U32      10, R_IMM(_p)

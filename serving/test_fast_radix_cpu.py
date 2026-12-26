@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-only equivalence tests for cursor-resumed RadixAttention commits and SWA advance.
 
 Builds the live x86-64 serving assembly (scheduler.asm, radix_tree.asm, paged_kv.asm)
@@ -791,9 +794,7 @@ def test_scheduler_cursor_fork_evict_recycle(tmp_path: Path, extra_flags: list[s
 
 @pytest.mark.parametrize("extra_flags", [[], ["-DMS_SPX_TP4"]], ids=["default", "spx_tp4"])
 @pytest.mark.parametrize("seed", [1, 345, 773, 8496])
-def test_scheduler_differential_equivalence(
-    tmp_path: Path, extra_flags: list[str], seed: int
-) -> None:
+def test_scheduler_differential_equivalence(tmp_path: Path, extra_flags: list[str], seed: int) -> None:
     exe = _build_diff_binary(tmp_path, extra_flags)
     res = subprocess.run([str(exe), "fuzz", str(seed)], capture_output=True, text=True, check=True)
     assert "PASS fuzz" in res.stdout

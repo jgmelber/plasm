@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; toolchain/isa/gfx1250_ext.inc - gfx1250 instruction macros for compiled kernels
 ;
@@ -1036,3 +1039,18 @@
 %endmacro
 
 %endif ; GFX1250_EXT_INC
+
+; added 12-21 for the Gluon BM64/BM128 MoE GEMMs (Triton 3.9.0 emits these)
+%macro G1250_S_WAIT_ALU_M 1 ; simm16  (SOPP op 0x8)
+    G1250_ENC_SOPP 0x8, %1
+%endmacro
+%macro G1250_V_BITOP3_B16 4-6 0, 0 ; vdst, src0, src1, src2, [mods], [lit]  (VOP3 op 0x233)
+    G1250_ENC_VOP3 0x233, %1, %2, %3, %4, %5, %6
+%endmacro
+; added 12-21 for the Gluon warp-M MoE GEMMs
+%macro G1250_BUFFER_STORE_B32 4-6 0, 0 ; vdata, vaddr, rsrc, soffset, [offset], [flags]  (VBUFFER op 0x1a)
+    G1250_ENC_VBUFFER 0x1a, %1, %2, %3, %4, %5, %6
+%endmacro
+%macro G1250_V_LSHLREV_B16 3-6 0, 0, 0 ; vdst, src0, src1, [src2], [mods], [lit]  (VOP3 op 0x338)
+    G1250_ENC_VOP3 0x338, %1, %2, %3, %4, %5, %6
+%endmacro

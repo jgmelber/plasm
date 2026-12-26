@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_selftest.c - CPU self-test of the float64 references (pf_ref.c). CPU only; no GPU.
 //  1. block decoders == llama.cpp's own dequantize_row_* (extracted verbatim by ggml_xcheck_gen.py)
 //     on random blocks of every in-memory weight format, within float rounding;
@@ -118,9 +121,25 @@ static int check_group(void) {
         uint32_t s = ts[i];
         if (st[s] != (uint32_t)(i / 8) || sw[s] != w[i]) bad++;
     }
-    printf("group reference: C %d, %d violations (prefix offsets, ascending tokens, slot round trip) -> %s\n", C, bad,
-           bad ? "FAIL" : "PASS");
-    free(ids); free(ei); free(st); free(ts); free(w); free(sw);
+    // M-tile lists: the tiles follow each other through all slots, each inside its expert's slots, and only the
+    // last tile of an expert is short
+    uint32_t *tl = malloc(16 * C * 8);
+    for (uint32_t bm = 16; bm <= 32; bm += 16) {
+        int n = pf_ref_tiles(ei, (int)bm, tl);
+        uint32_t row = 0;
+        for (int i = 0; i < n; i++) {
+            uint32_t e = tl[4 * i], r0 = tl[4 * i + 1], R = tl[4 * i + 2];
+            uint32_t end = e < 256 ? ei[2 * e] + ei[2 * e + 1] : 0;
+            if (e >= 256 || r0 != row || r0 < ei[2 * e] || !R || R > bm || r0 + R > end || (R < bm && r0 + R != end) ||
+                tl[4 * i + 3])
+                bad++;
+            row += R;
+        }
+        if (row != (uint32_t)C * 8) bad++;
+    }
+    printf("group reference: C %d, %d violations (prefix offsets, ascending tokens, slot round trip, M-tile lists) -> %s\n",
+           C, bad, bad ? "FAIL" : "PASS");
+    free(ids); free(ei); free(st); free(ts); free(w); free(sw); free(tl);
     return bad != 0;
 }
 

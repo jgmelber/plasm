@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_pf.py - generate the chunked-prefill kernels (gfx1151 LLVM AMDGPU assembly).
 
 Usage: python3 -I gen_pf.py [--arch gfx1151|gfx1201] <out_dir>
@@ -133,7 +136,7 @@ def q8_1_block4(k, vals, lane, xaddr, vts, sbases, s_first, s_nb):
     """q8_1_block on 4 tokens at once (each token's instruction sequence is q8_1_block's), one LDS wait per
     step instead of one per token. Token i = s_first + i stores only if it is below s_nb."""
     n = range(len(vals))
-    T = [dict(a=vt, u=vt + 1, inv=vt + 2, q=vt + 3, qi=vt + 4, d=vt + 5, s=vt + 6, p0=vt + 7, ad=vt + 8) for vt in vts]
+    T = [dict(a=vt, u=vt + 1, inv=vt + 2, q=vt + 3, qi=vt + 4, d=vt + 5, s=vt + 6, p0=vt + 7, ad=vt + 8) for vt in vts]  # noqa: C408
     for i in n:
         k("v_and_b32_e32 v%d, 0x7fffffff, v%d" % (T[i]["a"], vals[i]))
     for st in range(5):
@@ -203,7 +206,7 @@ def q8_1_block4_dpp(k, vals, lane, vts, sbases, s_first, s_nb, sel0, sel1):
     and the quants stored as bytes: the same bytes (max is exact in any order; the quants are integers, so their f32
     sum is exact in any order), no LDS round trips. Temps per token: vt .. vt+5 (vt+4, vt+5 an aligned pair)."""
     n = range(len(vals))
-    T = [dict(a=vt, u=vt + 1, inv=vt + 2, q=vt + 3, d=vt + 4, s=vt + 5) for vt in vts]
+    T = [dict(a=vt, u=vt + 1, inv=vt + 2, q=vt + 3, d=vt + 4, s=vt + 5) for vt in vts]  # noqa: C408
 
     def red(op, regs, tmps):
         for dpp in ("quad_perm:[1,0,3,2]", "quad_perm:[2,3,0,1]", "row_ror:4", "row_ror:8"):
@@ -476,7 +479,13 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %(lds)d
             k("s_add_i32 s53, s52, %d" % (r - 3))
             ld32 = lambda r=r: k("global_load_b128 v[%d:%d], v4, s[32:33]" % (QR + 4 * r, QR + 4 * r + 3))
             if h16:
-                row_src(32, "s53", "s51", lambda r=r: k("global_load_b64 v[%d:%d], v13, s[32:33]" % (QR + 4 * r + 2, QR + 4 * r + 3)), ld32)
+                row_src(
+                    32,
+                    "s53",
+                    "s51",
+                    lambda r=r: k("global_load_b64 v[%d:%d], v13, s[32:33]" % (QR + 4 * r + 2, QR + 4 * r + 3)),
+                    ld32,
+                )
             else:
                 row_src(32, "s53", "s51")
                 ld32()
@@ -706,13 +715,17 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %(lds)d
         for i in range(i0, i0 + 32, 2):
             sa, sb = buf + i - i0, buf + i - i0 + 1
             if kind == "kv":
-                k("v_dual_fmac_f32 v%d, s%d, v%d :: v_dual_fmac_f32 v%d, s%d, v%d"
-                  % (32 + (i & 3), sa, S0 + i, 32 + ((i + 1) & 3), sb, S0 + i + 1))
+                k(
+                    "v_dual_fmac_f32 v%d, s%d, v%d :: v_dual_fmac_f32 v%d, s%d, v%d"
+                    % (32 + (i & 3), sa, S0 + i, 32 + ((i + 1) & 3), sb, S0 + i + 1)
+                )
             elif kind == "up":
                 k("v_dual_fmac_f32 v%d, s%d, v44 :: v_dual_fmac_f32 v%d, s%d, v45" % (S0 + i, sa, S0 + i + 1, sb))
             else:
-                k("v_dual_fmac_f32 v%d, s%d, v%d :: v_dual_fmac_f32 v%d, s%d, v%d"
-                  % (36 + (i & 3), sa, S0 + i, 36 + ((i + 1) & 3), sb, S0 + i + 1))
+                k(
+                    "v_dual_fmac_f32 v%d, s%d, v%d :: v_dual_fmac_f32 v%d, s%d, v%d"
+                    % (36 + (i & 3), sa, S0 + i, 36 + ((i + 1) & 3), sb, S0 + i + 1)
+                )
         if kind == "kv" and i0 == 96:
             k("v_add_f32_e32 v32, v32, v33")
             k("v_add_f32_e32 v34, v34, v35")
@@ -722,7 +735,10 @@ Launch: block_x = 128, grid_x = 32 * 128, lds_bytes = %(lds)d
             k("v_mul_f32_e32 v44, v44, v42")  # delta
             k("v_mov_b32_e32 v45, v44")  # second copy in another VGPR bank (VOPD src1; v is consumed)
             for i in range(0, 128, 2):  # S = S * g
-                k("v_dual_mul_f32 v%d, v%d, v40 :: v_dual_mul_f32 v%d, v%d, v41" % (S0 + i, S0 + i, S0 + i + 1, S0 + i + 1))
+                k(
+                    "v_dual_mul_f32 v%d, v%d, v40 :: v_dual_mul_f32 v%d, v%d, v41"
+                    % (S0 + i, S0 + i, S0 + i + 1, S0 + i + 1)
+                )
     k("v_add_f32_e32 v36, v36, v37")
     k("v_add_f32_e32 v38, v38, v39")
     k("v_add_f32_e32 v36, v36, v38")

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """start_once.py <engine> <ids.json> [max_new] [n_ids] [--json] - one serve-engine start: start, one request, EOF.
 Prints one line: status rc load_s majflt n_tokens avail_gib cache_gib gtt_gib kind   (--json: one JSON object that also has the ids, decode tok/s and
 the major faults taken during the request and the engine's mlock-ed GiB after the load, for cold_start.py)
@@ -30,25 +33,39 @@ as_json = len(args) != len(sys.argv) - 1
 eng, idsf = args[0], args[1]
 max_new = int(args[2]) if len(args) > 2 else 16
 ids = sc.load_ids(idsf, int(args[3]) if len(args) > 3 else None)
-res = {"kind": "-", "status": "ok", "rc": 0, "load_s": None, "ids": [], "dec": 0.0, "majflt_req": None, "mem": sc.host_mem(),
-       "locked_gib": None}
+res = {
+    "kind": "-",
+    "status": "ok",
+    "rc": 0,
+    "load_s": None,
+    "ids": [],
+    "dec": 0.0,
+    "majflt_req": None,
+    "mem": sc.host_mem(),
+    "locked_gib": None,
+}
 e = None
 try:
-    e = sc.Engine(eng, load_timeout=float(os.environ.get("LOAD_TIMEOUT", 600)))
+    e = sc.Engine(eng, load_timeout=float(os.environ.get("LOAD_TIMEOUT", 600)))  # noqa: PLW1508
     res["load_s"] = e.load_s
     res["locked_gib"] = e.locked_gib()
     res["mem_ready"] = sc.host_mem()
     if as_json:  # page-cache residency of the shards at READY (what the load leaves behind besides its own copy)
         res["cached_ready"] = [sc.resident_fraction(sc.shard_path(k)) for k in (1, 2)]
     f0 = e.majflt()
-    r = e.request(ids, max_new, timeout=float(os.environ.get("REQ_TIMEOUT", 120)))
+    r = e.request(ids, max_new, timeout=float(os.environ.get("REQ_TIMEOUT", 120)))  # noqa: PLW1508
     res["majflt_req"] = e.majflt() - f0
     res["ids"], res["dec"] = r["ids"], r.get("decode_tok_s", 0.0)
     res["rc"] = e.close()
     dec = next((l for l in r["stats"] if "Decoded tokens:" in l), None)
     # 0 tokens is a valid reply (the first greedy token was end-of-turn) when the engine's own count agrees
-    if (r["bad"] or res["rc"] != 0 or len(r["ids"]) > max_new or dec is None
-            or int(dec.split("Decoded tokens:")[1].split()[0]) != len(r["ids"])):
+    if (
+        r["bad"]
+        or res["rc"] != 0
+        or len(r["ids"]) > max_new
+        or dec is None
+        or int(dec.split("Decoded tokens:")[1].split()[0]) != len(r["ids"])
+    ):
         res["status"] = "bad"
 except sc.EngineDied as x:
     res["rc"] = x.rc
@@ -58,10 +75,17 @@ except sc.EngineDied as x:
         t = "\n".join(x.tail)
         vm = "KFD VM FAULT" in t
         code = t.rsplit("FAIL code=", 1)[1].split()[0].lower() if "FAIL code=" in t else ""
-        res["kind"] = ("create-failed" if code.endswith("e110")
-                       else "vmfault-create" if code.endswith("e111") or (vm and "stage=fffffffffffffffe" in t)
-                       else "vmfault-fetch" if vm
-                       else "sync-timeout" if code.endswith("e112") or "KFD SYNC TIMEOUT" in t else "other")
+        res["kind"] = (
+            "create-failed"
+            if code.endswith("e110")
+            else "vmfault-create"
+            if code.endswith("e111") or (vm and "stage=fffffffffffffffe" in t)
+            else "vmfault-fetch"
+            if vm
+            else "sync-timeout"
+            if code.endswith("e112") or "KFD SYNC TIMEOUT" in t
+            else "other"
+        )
 except sc.Hang as x:
     res["status"], res["rc"] = "hang", -1
     sys.stderr.write("%s\n" % x)
@@ -72,5 +96,15 @@ if as_json:
     print(json.dumps(res), flush=True)
 else:
     av, ca, gt = res["mem"]
-    print(res["status"], res["rc"], "-" if res["load_s"] is None else "%.2f" % res["load_s"], res["majflt"],
-          len(res["ids"]), "%.1f" % av, "%.1f" % ca, "-" if gt is None else "%.1f" % gt, res["kind"], flush=True)
+    print(
+        res["status"],
+        res["rc"],
+        "-" if res["load_s"] is None else "%.2f" % res["load_s"],
+        res["majflt"],
+        len(res["ids"]),
+        "%.1f" % av,
+        "%.1f" % ca,
+        "-" if gt is None else "%.1f" % gt,
+        res["kind"],
+        flush=True,
+    )

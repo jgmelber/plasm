@@ -1,7 +1,11 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Inspect host dispatch with synthetic data and link-time queue stubs."""
-from pathlib import Path
+
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -18,29 +22,48 @@ def test_dispatch(tmp_path):
     # Exercise the actual option parser. Keep its initial data but no startup code.
     entry = (ENGINE / "muse_main.asm").read_text()
     start = entry.index("section .rodata", entry.index("%ifdef CB_S4\nsection .rodata"))
-    parser = entry[start:entry.index("%endif", start)]
+    parser = entry[start : entry.index("%endif", start)]
     source = tmp_path / "wrapper.asm"
     source.write_text(WRAPPER)
     env = tmp_path / "env.asm"
-    env.write_text("bits 64\ndefault rel\n%define SYS_exit 60\nglobal s4_env\n"
-                   + parser + "section .note.GNU-stack noalloc noexec nowrite progbits\n")
+    env.write_text(
+        "bits 64\ndefault rel\n%define SYS_exit 60\nglobal s4_env\n"
+        + parser
+        + "section .note.GNU-stack noalloc noexec nowrite progbits\n"
+    )
     env_obj = tmp_path / "env.o"
     subprocess.run(["nasm", "-felf64", env, "-o", env_obj], check=True)
     obj = tmp_path / "wrapper.o"
-    inc = [ROOT / "toolchain/isa", ROOT / "arch/gfx1250/runtime",
-           ROOT / "tools/prof", ROOT / "serving"]
-    subprocess.run(["nasm", "-felf64", "-DMS_SPX_TP4", "-DCB_S4",
-                    *(f"-I{p}/" for p in inc), source, "-o", obj],
-                   check=True, cwd=SERVING)
+    inc = [ROOT / "toolchain/isa", ROOT / "arch/gfx1250/runtime", ROOT / "tools/prof", ROOT / "serving"]
+    subprocess.run(
+        ["nasm", "-felf64", "-DMS_SPX_TP4", "-DCB_S4", *(f"-I{p}/" for p in inc), source, "-o", obj],
+        check=True,
+        cwd=SERVING,
+    )
     exe = tmp_path / "dispatch"
-    subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                    "-no-pie", obj, env_obj, HERE / "dispatch.c", "-o", exe], check=True)
+    subprocess.run(
+        [
+            "gcc",
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-O2",
+            "-no-pie",
+            obj,
+            env_obj,
+            HERE / "dispatch.c",
+            "-o",
+            exe,
+        ],
+        check=True,
+    )
     subprocess.run([exe], check=True, timeout=20)
     for value in ("", "-1", "1x", "01", "3", "4294967297"):
-        assert subprocess.run([exe, f"PLASM_S4={value}"]).returncode == 64
-    assert subprocess.run([exe, "PLASM_S4=1", "PLASM_S4=0"]).returncode == 64
+        assert subprocess.run([exe, f"PLASM_S4={value}"]).returncode == 64  # noqa: PLW1510
+    assert subprocess.run([exe, "PLASM_S4=1", "PLASM_S4=0"]).returncode == 64  # noqa: PLW1510
     for value in range(3):
-        assert subprocess.run([exe, "X=1", f"PLASM_S4={value}"]).returncode == value
+        assert subprocess.run([exe, "X=1", f"PLASM_S4={value}"]).returncode == value  # noqa: PLW1510
 
 
 WRAPPER = """

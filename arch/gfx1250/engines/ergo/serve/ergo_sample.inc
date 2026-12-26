@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/ergo_sample.inc
 ; Ergo sampling ABI shared by ergo_serve.asm (request parsing),
@@ -7,6 +10,7 @@
 %ifndef ERGO_SAMPLE_INC
 %define ERGO_SAMPLE_INC
 
+%define ERGO_TOPK_HIST_LDS      6720            ; LDS bytes of k_cb_lmhead_topk_hist_ergo
 %define ERGO_SAMPLE_K           64              ; top-K candidates per GPU per row
 %define ERGO_SAMPLE_MAX_GPUS    8
 %define ERGO_SAMPLE_MAX_CAND    (ERGO_SAMPLE_MAX_GPUS * ERGO_SAMPLE_K)

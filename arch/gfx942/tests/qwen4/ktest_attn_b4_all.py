@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Dense B4/B8 and sparse B4 attention accuracy, plus B4 cold-VRAM timing:
   1. k_qk_gqa_dense_b{4,8}.asm (fused QK-norm+RoPE+KV+IDX+Dense GQA)
   2. k_idx_select_b4_v2.asm (adaptive 8-wave QSA indexer top-512 block selection)
@@ -439,8 +442,8 @@ def check_acc(out_dir: Path):
     ) in dense_meta:
 
         def read_heads(offset):
-            halves = [Job.view(out, offset + half * h1_off, np.float32, 4 * 16 * 256) for half in range(batch // 4)]
-            return np.concatenate(halves).reshape(batch, 16, 256)
+            halves = [Job.view(out, offset + half * h1_off, np.float32, 4 * 16 * 256) for half in range(batch // 4)]  # noqa: B023
+            return np.concatenate(halves).reshape(batch, 16, 256)  # noqa: B023
 
         ob, on = read_heads(b_ob), read_heads(b_on)
         Qt, Gt = read_heads(b_Qtmp), read_heads(b_Gtmp)

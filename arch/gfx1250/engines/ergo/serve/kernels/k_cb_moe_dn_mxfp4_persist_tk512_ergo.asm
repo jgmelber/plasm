@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/serve/kernels/k_cb_moe_dn_mxfp4_persist_tk512_ergo.asm
 ; Ergo expert down projection (EP4, 64 experts/GPU): K = 4096 (expert intermediate),
@@ -146,6 +149,7 @@ bits 64
     R4_V_PERM_B32        9,  R_VSRC(9),  R_VSRC(9),  23
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4_AREUSE 36, 10, 18, 36, 9, 34
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
 
     R4_DS_LOAD_B128      18, 7, 64
     R4_DS_LOAD_B128      22, 7, 80
@@ -154,6 +158,7 @@ bits 64
     R4_S_WAIT_DSCNT      3
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 10, 26, 44, 9, 35
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
 
     ; --- kh = 1 (bytes 64..127, scale +4) using Bank 1 (v[52..59], v60) ---
     R4_DS_LOAD_B128      26, 7, (W_SUBTILE_BYTES + 64)
@@ -167,6 +172,7 @@ bits 64
     R4_V_PERM_B32        60, R_VSRC(60), R_VSRC(60), 23
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4_AREUSE 36, 52, 18, 36, 60, 34
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
 
     R4_DS_LOAD_B128      18, 7, 128
     R4_DS_LOAD_B128      22, 7, 144
@@ -175,6 +181,7 @@ bits 64
     R4_S_WAIT_DSCNT      3
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 52, 26, 44, 60, 35
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
 
     ; --- kh = 2 (bytes 128..191, scale +8) using Bank 0 (v[10..17], v9) ---
     R4_DS_LOAD_B128      26, 7, (W_SUBTILE_BYTES + 128)
@@ -188,6 +195,7 @@ bits 64
     R4_V_PERM_B32        9,  R_VSRC(9),  R_VSRC(9),  23
     R4_V_PERM_B32        34, R_VSRC(34), R_VSRC(34), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4_AREUSE 36, 10, 18, 36, 9, 34
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
 
     R4_DS_LOAD_B128      18, 7, 192
     R4_DS_LOAD_B128      22, 7, 208
@@ -196,6 +204,7 @@ bits 64
     R4_S_WAIT_DSCNT      3
     R4_V_PERM_B32        35, R_VSRC(35), R_VSRC(35), 23
     G1250_V_WMMA_SCALE_F32_16X16X128_FP4 44, 10, 26, 44, 9, 35
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
 
     ; --- kh = 3 (bytes 192..255, scale +12) using Bank 1 (v[52..59], v60) ---
     R4_DS_LOAD_B128      26, 7, (W_SUBTILE_BYTES + 192)

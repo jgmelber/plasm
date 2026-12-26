@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Plasm gfx1201 (RDNA4) -> gfx1100/1101/1102 (RDNA3) kernel lift and translation.
 
 Python 3 standard library only. No LLVM or NASM calls here; build_kernels.sh runs
@@ -1245,7 +1248,8 @@ def native_source(name, source):
     """Keep code, data, .size, descriptor and ROCr metadata together. In particular,
     s_getpc-relative expressions such as .Ltab-.Lpc must be resolved *after* waits
     move the table; objdump alone would have lost these expressions."""
-    lines = source.splitlines()
+    # newer ROCm LLVM prints .amdgcn_target after the label; the target comes from --mcpu, so drop it
+    lines = [line for line in source.splitlines() if not line.strip().startswith(".amdgcn_target")]
     try:
         start = lines.index(name + ":") + 1
         end = max(index + 1 for index, line in enumerate(lines) if line.strip() == "s_endpgm")

@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1201/engines/qwen4/dflash2_qwen4.asm - Optional GPU DFlash2 (B=8)
 ; Speculative Decoding Module for Qwen4-35B-A3B (gfx1201 + gfx1151, QSA_CTX + PF_CHUNK)
@@ -1567,6 +1571,15 @@ df_hc_mix_b8_common:
     pop rbx
     ret
 
+; DF_KV_LAYER dst, base: dst = the dense K or V cache of the full-attention layer in r15 (4 MiB per
+; layer from [base], which is g_kv_k_cur or g_kv_v_cur; builds without QSA_CTX). Clobbers rax.
+%macro DF_KV_LAYER 2
+    mov eax,[r15+Q4Layer.state_idx]
+    shl rax,22
+    mov %1,[%2]
+    add %1,rax
+%endmacro
+
 ; ============================================================================
 ; qwen4_verify_b8(rdi = &toks[8], esi = base_pos)
 ; Single-read B=8 sequential verify with QSA_CTX long-context attention,
@@ -1933,12 +1946,9 @@ qwen4_verify_b8:
     mov esi,[g_v_ntok]
     call qsa_attn_layer
 %else
-    mov eax,[r15+Q4Layer.state_idx]
-    shl rax,22
-    mov r10,rax
-    add r10,[g_kv_k_cur]
-    mov r11,rax
-    add r11,[g_kv_v_cur]
+    ; Dense KV (no QSA_CTX): the n_tok rows of this pass at base_pos .. base_pos + n_tok - 1, like
+    ; qsa_attn_layer. A row past n_tok would store K/V past the caller's position bound (base_pos + B
+    ; <= Q4_MAX_SEQ), in the next layer's cache.
     ALLOC_KA r9
     lea rdx,[rbx+ACT_ATTN_Q]
     mov [r9+0x00],rdx
@@ -1950,30 +1960,49 @@ qwen4_verify_b8:
     mov [r9+0x18],rdx
     lea rdx,[rbx+ACT_ATTN_V]
     mov [r9+0x20],rdx
-    mov [r9+0x28],r10
-    mov [r9+0x30],r11
+    DF_KV_LAYER rdx,g_kv_k_cur
+    mov [r9+0x28],rdx
+    DF_KV_LAYER rdx,g_kv_v_cur
+    mov [r9+0x30],rdx
     mov rdx,[r15+Q4Layer.attn_q_norm]
     mov [r9+0x38],rdx
     mov rdx,[r15+Q4Layer.attn_k_norm]
     mov [r9+0x40],rdx
     mov [r9+0x48],r13d
     mov dword [r9+0x4C],Q4_ROPE_LOG2_THETA
-    ENQ KSLOT_QK_NORM_ROPE, (8*32*256), 256, 1024, 1
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QK_NORM_ROPE
+    mov rsi,r9
+    imul edx,[g_v_ntok],(32*256)    ; tgid = tok*32 + wg
+    mov ecx,256
+    mov r8d,1024
+    mov r9d,1
+    call kfd_enqueue
 
+    ; kfd_enqueue keeps rbx, rbp and r12..r15 only: the cache addresses are worked out again
     ALLOC_KA r9
     lea rdx,[rbx+ACT_ATTN_OUT]
     mov [r9+0x00],rdx
     lea rdx,[rbx+ACT_ATTN_Q]
     mov [r9+0x08],rdx
-    mov [r9+0x10],r10
-    mov [r9+0x18],r11
+    DF_KV_LAYER rdx,g_kv_k_cur
+    mov [r9+0x10],rdx
+    DF_KV_LAYER rdx,g_kv_v_cur
+    mov [r9+0x18],rdx
     lea rdx,[rbx+ACT_ATTN_GATE]
     mov [r9+0x20],rdx
     lea eax,[r13d+1]
     mov [r9+0x28],eax
     mov dword [r9+0x2C],Q4_ATTN_SCALE_F32
     mov qword [r9+0x30],0
-    ENQ KSLOT_GQA_GATE_FAST, (8*16*32), 32, 0, 1
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_GQA_GATE_FAST
+    mov rsi,r9
+    imul edx,[g_v_ntok],(16*32)     ; tgid = tok*16 + head
+    mov ecx,32
+    xor r8d,r8d
+    mov r9d,1
+    call kfd_enqueue
 %endif
 
     lea rdi,[rbx+ACT_MIX_Q8]
@@ -2212,7 +2241,7 @@ qwen4_verify_b8:
     call df_hc_mix_b8_after_norm
 
     ; Sampling path (temp > 0): exact full 248K Q4_0 logits -> exact Top-512 radix collector!
-%ifdef QSA_CTX
+%if SAMP_TOPK
     cmp dword [g_samp_active],0
     je .b8_lm_greedy
     lea rdi,[rbx+ACT_LOGITS]

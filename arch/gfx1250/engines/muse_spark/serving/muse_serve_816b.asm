@@ -203,6 +203,8 @@ m_sv_start:         db 'PLASM-SERVE-816B: listening on 127.0.0.1:',0
 m_sv_fsm_ok:        db 'PLASM-SERVE-816B: in-kernel GPU FSM bitmasking READY (k_lmhead_reduce_softcap_argmax_fsm.bin)',10,0
 m_sv_fsm_warn:      db 'PLASM-SERVE-816B: WARN k_lmhead_reduce_softcap_argmax_fsm.bin not found, FSM fallback disabled',10,0
 m_sv_listen_err:    db 'PLASM-SERVE-816B FATAL: plasm_http_listen_tcp failed',10,0
+m_sv_fsm_sync_err:  db 'PLASM-SERVE-816B FATAL: kfd_mgpu_sync_all timed out in sv_run_fsm_argmax (a GPU did not finish); exiting',10
+m_sv_fsm_sync_err_end:
 m_sv_epoll_err:     db 'PLASM-SERVE-816B FATAL: epoll_create1 failed',10,0
 m_sv_req_log:       db 'PLASM-SERVE-816B: req=',0
 m_sv_req_plen:      db ' prompt=',0
@@ -1075,6 +1077,22 @@ sv_run_fsm_argmax:
 
 .gpu_sync:
     call    kfd_mgpu_sync_all
+%ifdef SYNC_RC_FAULT
+%if SYNC_RC_FAULT == 3
+    mov     rax, -1
+%endif
+%endif
+    test    rax, rax
+    jns     .sync_ok
+    mov     edi, 2
+    lea     rsi, [m_sv_fsm_sync_err]
+    mov     edx, (m_sv_fsm_sync_err_end - m_sv_fsm_sync_err)
+    mov     eax, SYS_write
+    syscall
+    mov     edi, 6
+    mov     eax, SYS_exit
+    syscall
+.sync_ok:
 
     ; 4. Cross-GPU host argmax across g_argmax_vals[0..g_n_gpus-1]
     mov     r8, [g_argmax_vals]

@@ -5,7 +5,8 @@
 #
 #   make verify     assemble every kernel, run the static ISA verifier (toolchain/verify), link every
 #                   engine and check that it is static with a non-executable stack
-#   make test-cpu   the tests that run on the CPU
+#   make test-cpu   the tests that run on the CPU (includes the kernel hot-swap host code, Linux and
+#                   bare metal, against a device model: docs/HOTSWAP.md)
 #   make gfx1151    gfx1151 port: translate the gfx1201 kernels, build the native gfx1151 kernels and the qwen4
 #                   serve engine with chunked prefill (arch/gfx1151/README.md; ROCm LLVM >= 20; some kernels do
 #                   not round-trip with newer LLVM)
@@ -104,9 +105,12 @@ verify-gfx1201:
 	$(MAKE) -C $(G1201)/engines/dense all verify
 	$(MAKE) -C $(G1201)/engines/llama3 all verify
 	$(MAKE) -C $(G1201)/engines/qwen4 all verify
+	$(MAKE) -C $(G1201)/engines/qwen4 verify-pf-c
+	$(MAKE) -C $(G1201)/engines/qwen4 BUILD=build/pf0 PF=0 all cb serve verify-host
 	$(MAKE) -C $(G1201)/engines/qwen4-dflash2 all verify
 	$(MAKE) -C $(G1201)/engines/qwen4-dflash2 -f Makefile_e2e all cpu verify
 	$(MAKE) -C $(G1201)/engines/qwen4-exl3 -f Makefile_exl3 all cpu int8 int8_cpu int8_b16 int8_b16_cpu verify
+	$(MAKE) -C $(G1201)/tests/hotswap all verify
 
 # gfx1030 (RDNA2): arch/gfx1030 (ported from arch/gfx1201). The EXL3 INT8 variants need WMMA, which RDNA2 lacks.
 verify-gfx1030:
@@ -171,13 +175,24 @@ verify-serving:
 	$(MAKE) -C serving all verify-zero-libc
 
 verify-baremetal:
-	$(MAKE) -C baremetal all qwen4-exl3-int8-b16-efi
+	$(MAKE) -C baremetal all qwen4-exl3-int8-b16-efi hotswap-efi
 
+# The last line is the quick form of the gfx1100 pf_gemm emulator suite (its CMAX 128 kernels, python3 and gcc
+# only): the check that fails when a kernel and its tests disagree on a buffer layout or on what a workgroup
+# id selects. The whole suite (run_cpu_checks.sh without arguments) also needs LLVM, NASM and llama.cpp's ggml
+# sources.
 test-cpu:
 	$(MAKE) -C serving test
 	$(MAKE) -C baremetal test-gpuvm
+	python3 -I toolchain/verify/tests/test_amdgpu_verify.py
+	python3 -I toolchain/verify/tests/test_kbundle.py
+	python3 -I toolchain/verify/tests/test_x86_call_clobber.py
+	python3 -I hotswap/tests/test_hotswap_core.py
+	$(MAKE) -C $(G1201)/tests/hotswap test
+	$(MAKE) -C baremetal test-hotswap
 	cd $(G1151)/tests/qwen4ctx && for t in test_*_cpu.py; do python3 -I $$t || exit 1; done
 	cd $(G1100)/tests/qwen4ctx && for t in test_*_cpu.py; do python3 -I $$t || exit 1; done
+	bash $(G1100)/engines/qwen4ctx/pf_gemm/tests/run_cpu_checks.sh quick
 
 gfx1151: gfx1151-kernels
 	bash $(G1151)/translate/build_kernels.sh -o $(CURDIR)/$(G1151)/build/isa $(G1151_LISTS)
@@ -203,6 +218,8 @@ clean:
 	$(MAKE) -C $(G1201)/engines/qwen4-dflash2 -f Makefile_e2e clean
 	$(MAKE) -C $(G1201)/engines/qwen4-dflash2/cpu_drafter clean
 	$(MAKE) -C $(G1201)/engines/qwen4-exl3 -f Makefile_exl3 clean
+	$(MAKE) -C $(G1201)/tests/hotswap clean
+	rm -rf hotswap/build
 	$(MAKE) -C $(G1030)/tests/smoke clean
 	$(MAKE) -C $(G1030)/engines/dense clean
 	$(MAKE) -C $(G1030)/engines/qwen4 clean

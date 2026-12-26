@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Mirror the codepoint class table of arch/gfx1201/engines/qwen4/tokenizer_qwen4.asm into serving/qwen4_ucls.h.
 
 usage: python3 -I serving/gen_qwen4_ucls.py [--check]

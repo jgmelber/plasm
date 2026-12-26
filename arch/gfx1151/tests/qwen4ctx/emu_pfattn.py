@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """emu_pfattn.py - run pf_qsa_fattn.s (engines/qwen4ctx/gen_pf_qsa_fattn.py) in the CPU emulator
 (engines/qwen4ctx/pf_gemm/gen/pfemu.py, with WMMA rounding toward zero as gfx1151 does) on chosen workgroups and compare every output of those workgroups with a
 float64 reference of the qwen4_ctx.inc cell rule. CPU only (no GPU); slow (pure Python WMMA), so cases are small.
@@ -9,6 +11,7 @@ Usage: emu_pfattn.py <pf_qsa_fattn.s> [--plant] [--rev] [r0:nrows:wg[,wg...] ...
 Checks per case: the emulator's rules (pending loads, LDS before barriers, WMMA hazards, bounds) and
 max |out - ref| <= 2e-6 * max|ref| + 1e-7 over the rows and heads of the chosen workgroups.
 """
+
 import math
 import os
 import random
@@ -17,7 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "engines", "qwen4ctx", "pf_gemm", "gen"))
-import pfemu  # noqa: E402
+import pfemu
 
 
 class Emu(pfemu.Emu):
@@ -25,7 +28,7 @@ class Emu(pfemu.Emu):
 
     def salu(self, w, mn, ops, mods):
         if mn == "s_bcnt1_i32_b32":
-            r = bin(w.sget(ops[1])).count("1")
+            r = bin(w.sget(ops[1])).count("1")  # noqa: FURB161
             w.scc = int(r != 0)
             w.sset(ops[0], r)
             return None
@@ -135,7 +138,7 @@ def ref_row(K, Vv, Q, G, sel, r0, b, h, scale):
 def run_case(text, r0, nrows, wgs, order, seed):
     K, Vv, Q, G, sel = make_case(r0, nrows, seed)
     mem = pfemu.Mem()
-    pk = lambda xs: struct.pack("<%df" % len(xs), *xs)  # noqa: E731
+    pk = lambda xs: struct.pack("<%df" % len(xs), *xs)
     qa, ka, va = mem.alloc(pk(Q), "Q"), mem.alloc(pk(K), "K"), mem.alloc(pk(Vv), "V")
     sa = mem.alloc(struct.pack("<%dI" % len(sel), *sel), "sel")
     oa = mem.alloc(b"\xff" * (nrows * 4096 * 4), "out")
@@ -167,7 +170,16 @@ def run_case(text, r0, nrows, wgs, order, seed):
     tol = 2e-6 * amax + 1e-7
     ok = not bad_unwritten and err <= tol
     return ok, "r0=%d nrows=%d wgs=%s: max|ref| %.3g err %.3g (tol %.3g) unwritten %d wmma %d ins %d" % (
-        r0, nrows, wgs, amax, err, tol, bad_unwritten, emu.stats["wmma"], emu.stats["ins"])
+        r0,
+        nrows,
+        wgs,
+        amax,
+        err,
+        tol,
+        bad_unwritten,
+        emu.stats["wmma"],
+        emu.stats["ins"],
+    )
 
 
 def main():
@@ -176,11 +188,12 @@ def main():
     plant = "--plant" in args
     order = "rev" if "--rev" in args else "fwd"
     cases = [a for a in args if not a.startswith("--")] or ["0:8:0,3", "5:7:1,6", "2046:6:0,3"]
-    text = prep(open(src).read())
+    text = prep(open(src).read())  # noqa: SIM115
     if plant:
         # every row-mask bit test (v_and of the entry with the row bit, compared with 0) passes: rows attend to
         # the whole union (a capped-union shortcut)
         import re
+
         text, n = re.subn(r"(v_cmp_ne_u32_e(?:32|64) (?:vcc_lo|s\d+)), 0, (v248)", r"\1, -1, \2", text)
         assert n >= 2, n
     fails = 0

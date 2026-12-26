@@ -1,9 +1,13 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Verify Muse serving MoE kernel slot bounds match host CB_MAX_TILES."""
-from pathlib import Path
+
 import re
 import shutil
 import struct
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -25,6 +29,7 @@ FIXED_SLOT_MOE_KERNELS = (
 
 def parse_serving_consts(tp4: bool) -> dict[str, int]:
     """Extract CB_MAX_M, CB_MAX_TILES, and MS_EXPERTS_PER_GPU for TP4 or TP8."""
+
     def eval_ifdef_file(path: Path) -> dict[str, int]:
         vals: dict[str, int] = {}
         stack: list[tuple[bool, bool]] = []
@@ -45,7 +50,7 @@ def parse_serving_consts(tp4: bool) -> dict[str, int]:
                 stack.append((parent and active, active))
                 continue
             if line == "%else":
-                prev_eff, prev_cond = stack.pop()
+                prev_eff, prev_cond = stack.pop()  # noqa: RUF059
                 parent = all(a for a, _ in stack)
                 stack.append((parent and (not prev_cond), not prev_cond))
                 continue
@@ -111,8 +116,13 @@ def built_serving_moe_bins(request, tmp_path_factory):
     out = tmp_path_factory.mktemp(f"moe_slots_tp{'4' if tp4 else '8'}")
     subprocess.run(
         [
-            "make", "-s", "-j4", "ARCH=gfx1250-strict",
-            f"SPX_TP4={request.param}", f"BUILD={out}", "kernels",
+            "make",
+            "-s",
+            "-j4",
+            "ARCH=gfx1250-strict",
+            f"SPX_TP4={request.param}",
+            f"BUILD={out}",
+            "kernels",
         ],
         cwd=SERVING,
         check=True,
@@ -144,9 +154,7 @@ def test_all_serving_moe_kernels_slot_guard_covers_cb_max_tiles(built_serving_mo
         if bad:
             too_small[p.name] = bad
         if p.name in FIXED_SLOT_MOE_KERNELS:
-            assert any(b == limit for _, b in guards), (
-                f"{p.name} (tp4={tp4}) expected guard == {limit}, got {guards}"
-            )
+            assert any(b == limit for _, b in guards), f"{p.name} (tp4={tp4}) expected guard == {limit}, got {guards}"
     assert not too_small, f"serving MoE kernels with slot guard < CB_MAX_TILES ({limit}): {too_small}"
 
 
@@ -161,20 +169,29 @@ def test_host_rejects_tile_overflow_instead_of_clamping(tmp_path):
     # Compile-time %if guard must fail if CB_MAX_TILES is lowered below worst-case M16 bound.
     bad_inc = tmp_path / "bad_consts.inc"
     bad_inc.write_text(
-        CONSTS.read_text().replace("%define CB_MAX_TILES            2112",
-                                   "%define CB_MAX_TILES            576")
+        CONSTS.read_text().replace("%define CB_MAX_TILES            2112", "%define CB_MAX_TILES            576")
     )
     bad_asm = tmp_path / "muse_batch_816b_bad.asm"
-    bad_asm.write_text(
-        src.replace('%include "muse_batch_consts.inc"', f'%include "{bad_inc}"')
-    )
-    res = subprocess.run(
+    bad_asm.write_text(src.replace('%include "muse_batch_consts.inc"', f'%include "{bad_inc}"'))
+    res = subprocess.run(  # noqa: PLW1510
         [
-            "nasm", "-f", "elf64", "-Wall", "-Werror",
-            "-w-unknown-warning", "-w-reloc-rel", "-w-reloc-abs", "-DMS_SPX_TP4",
-            f"-I{SERVING}", f"-I{ROOT}/serving",
-            f"-I{ROOT}/toolchain/isa/", f"-I{ROOT}/arch/gfx1250/runtime/",
-            f"-I{ROOT}/tools/prof/", str(bad_asm), "-o", str(tmp_path / "bad.o"),
+            "nasm",
+            "-f",
+            "elf64",
+            "-Wall",
+            "-Werror",
+            "-w-unknown-warning",
+            "-w-reloc-rel",
+            "-w-reloc-abs",
+            "-DMS_SPX_TP4",
+            f"-I{SERVING}",
+            f"-I{ROOT}/serving",
+            f"-I{ROOT}/toolchain/isa/",
+            f"-I{ROOT}/arch/gfx1250/runtime/",
+            f"-I{ROOT}/tools/prof/",
+            str(bad_asm),
+            "-o",
+            str(tmp_path / "bad.o"),
         ],
         cwd=SERVING,
         capture_output=True,

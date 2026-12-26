@@ -1,12 +1,15 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Exercise the x86 descriptor-cache lookup with synthetic addresses, CPU only."""
+
 import ctypes
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
-
 
 RUNTIME = Path(__file__).resolve().parents[1] / "runtime/kfd_mgpu.asm"
 
@@ -22,8 +25,7 @@ def test_rank_local_descriptor_cache(tmp_path):
     lookup = source.split("; Host-cached lookup of desc", 1)[1].split("\n", 1)[1]
     lookup = lookup.split(".desc_ready:", 1)[0]
     # Replace just the descriptor read. Return the tag as the synthetic payload.
-    lookup, changed = re.subn(r"(?m)^    mov rax,\[rsi\].*$",
-                              "    inc qword [misses]\n    mov rax,rsi", lookup)
+    lookup, changed = re.subn(r"(?m)^    mov rax,\[rsi\].*$", "    inc qword [misses]\n    mov rax,rsi", lookup)
     assert changed == 1
     asm = tmp_path / "probe.asm"
     asm.write_text(f"""bits 64
@@ -44,10 +46,8 @@ lookup:
     ret
 section .note.GNU-stack noalloc noexec nowrite progbits
 """)
-    subprocess.run(["nasm", "-f", "elf64", "probe.asm", "-o", "probe.o"],
-                   cwd=tmp_path, check=True)
-    subprocess.run(["ld", "-shared", "-Bsymbolic", "probe.o", "-o", "probe.so"],
-                   cwd=tmp_path, check=True)
+    subprocess.run(["nasm", "-f", "elf64", "probe.asm", "-o", "probe.o"], cwd=tmp_path, check=True)
+    subprocess.run(["ld", "-shared", "-Bsymbolic", "probe.o", "-o", "probe.so"], cwd=tmp_path, check=True)
     lib = ctypes.CDLL(str(tmp_path / "probe.so"))
     lib.lookup.argtypes = [ctypes.c_uint32, ctypes.c_uint64]
     lib.lookup.restype = ctypes.c_uint64

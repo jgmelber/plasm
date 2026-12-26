@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Mirage ROCjitsu tests for QK-norm/RoPE/KV, KV CoW copy, WMMA index score, and top-15 index selection."""
+
 import struct
 from pathlib import Path
 
@@ -99,29 +103,52 @@ def test_qk_norm_rope_kv_paged_high_pos_and_slot_guard():
 
     with RocjitsuKFD(expected_arch="gfx1250") as kfd:
         kern = kfd.load_kernel(kpath)
-        b_q = kfd.alloc(q_in.nbytes); b_q.write_array(q_in)
-        b_k = kfd.alloc(k_in.nbytes); b_k.write_array(k_in)
-        b_v = kfd.alloc(v_in.nbytes); b_v.write_array(v_in)
-        b_iq = kfd.alloc(iq_in.nbytes); b_iq.write_array(iq_in)
-        b_ik = kfd.alloc(ik_in.nbytes); b_ik.write_array(ik_in)
+        b_q = kfd.alloc(q_in.nbytes)
+        b_q.write_array(q_in)
+        b_k = kfd.alloc(k_in.nbytes)
+        b_k.write_array(k_in)
+        b_v = kfd.alloc(v_in.nbytes)
+        b_v.write_array(v_in)
+        b_iq = kfd.alloc(iq_in.nbytes)
+        b_iq.write_array(iq_in)
+        b_ik = kfd.alloc(ik_in.nbytes)
+        b_ik.write_array(ik_in)
 
         cache_shape = (n_phys_pages * 128, d)
-        b_kc_k = kfd.alloc(n_phys_pages * 128 * d * 2); b_kc_k.write_array(np.full(cache_shape, 0xDEAD, dtype=np.uint16))
-        b_kc_v = kfd.alloc(n_phys_pages * 128 * d * 2); b_kc_v.write_array(np.full(cache_shape, 0xDEAD, dtype=np.uint16))
-        b_kc_ik = kfd.alloc(n_phys_pages * 128 * d * 2); b_kc_ik.write_array(np.full(cache_shape, 0xDEAD, dtype=np.uint16))
+        b_kc_k = kfd.alloc(n_phys_pages * 128 * d * 2)
+        b_kc_k.write_array(np.full(cache_shape, 0xDEAD, dtype=np.uint16))
+        b_kc_v = kfd.alloc(n_phys_pages * 128 * d * 2)
+        b_kc_v.write_array(np.full(cache_shape, 0xDEAD, dtype=np.uint16))
+        b_kc_ik = kfd.alloc(n_phys_pages * 128 * d * 2)
+        b_kc_ik.write_array(np.full(cache_shape, 0xDEAD, dtype=np.uint16))
 
-        b_qn = kfd.alloc(qn_w.nbytes); b_qn.write_array(qn_w)
-        b_kn = kfd.alloc(kn_w.nbytes); b_kn.write_array(kn_w)
-        b_iqn = kfd.alloc(iqn_w.nbytes); b_iqn.write_array(iqn_w)
-        b_ikn = kfd.alloc(ikn_w.nbytes); b_ikn.write_array(ikn_w)
-        b_meta = kfd.alloc(meta.nbytes); b_meta.write_array(meta)
-        b_bt = kfd.alloc(bt.nbytes); b_bt.write_array(bt)
+        b_qn = kfd.alloc(qn_w.nbytes)
+        b_qn.write_array(qn_w)
+        b_kn = kfd.alloc(kn_w.nbytes)
+        b_kn.write_array(kn_w)
+        b_iqn = kfd.alloc(iqn_w.nbytes)
+        b_iqn.write_array(iqn_w)
+        b_ikn = kfd.alloc(ikn_w.nbytes)
+        b_ikn.write_array(ikn_w)
+        b_meta = kfd.alloc(meta.nbytes)
+        b_meta.write_array(meta)
+        b_bt = kfd.alloc(bt.nbytes)
+        b_bt.write_array(bt)
 
         ka = (
             struct.pack(
                 "<7Q4I8x",
-                b_q.va, b_k.va, b_v.va, b_kc_k.va, b_kc_v.va, b_qn.va, b_kn.va,
-                0, n_q, n_kv, 1,
+                b_q.va,
+                b_k.va,
+                b_v.va,
+                b_kc_k.va,
+                b_kc_v.va,
+                b_qn.va,
+                b_kn.va,
+                0,
+                n_q,
+                n_kv,
+                1,
             )
             + inv_freq.tobytes()
             + struct.pack("<5Q", b_iq.va, b_ik.va, b_kc_ik.va, b_iqn.va, b_ikn.va)
@@ -175,18 +202,26 @@ def test_kv_cow_copy_multilayer_exact():
     v_buf = rng.integers(0, 65536, size=shape, dtype=np.uint16)
     ik_buf = rng.integers(0, 65536, size=shape, dtype=np.uint16)
     # Mark dst pages with distinct sentinels so any out-of-range copy fails immediately.
-    k_buf[:, 3] = 0xA1A1; v_buf[:, 3] = 0xB2B2; ik_buf[:, 3] = 0xC3C3
-    k_buf[:, 4] = 0xD4D4; v_buf[:, 4] = 0xE5E5; ik_buf[:, 4] = 0xF6F6
+    k_buf[:, 3] = 0xA1A1
+    v_buf[:, 3] = 0xB2B2
+    ik_buf[:, 3] = 0xC3C3
+    k_buf[:, 4] = 0xD4D4
+    v_buf[:, 4] = 0xE5E5
+    ik_buf[:, 4] = 0xF6F6
 
     # Op 0: page 1 -> page 3 (37 tokens); Op 1: page 2 -> page 4 (1 token)
     ops = np.array([[1, 3, 37, 0], [2, 4, 1, 1]], dtype=np.uint32)
 
     with RocjitsuKFD(expected_arch="gfx1250") as kfd:
         kern = kfd.load_kernel(kpath)
-        bk = kfd.alloc(k_buf.nbytes); bk.write_array(k_buf)
-        bv = kfd.alloc(v_buf.nbytes); bv.write_array(v_buf)
-        bik = kfd.alloc(ik_buf.nbytes); bik.write_array(ik_buf)
-        bops = kfd.alloc(ops.nbytes); bops.write_array(ops)
+        bk = kfd.alloc(k_buf.nbytes)
+        bk.write_array(k_buf)
+        bv = kfd.alloc(v_buf.nbytes)
+        bv.write_array(v_buf)
+        bik = kfd.alloc(ik_buf.nbytes)
+        bik.write_array(ik_buf)
+        bops = kfd.alloc(ops.nbytes)
+        bops.write_array(ops)
 
         ka = struct.pack("<5QII", bk.va, bv.va, bik.va, bops.va, layer_stride_b, len(ops), n_layers)
         kfd.dispatch(kern, ka, grid_x=len(ops) * n_layers * 32, block_x=32, lds_bytes=0)
@@ -246,18 +281,31 @@ def test_index_score_wmma_and_topk_paged():
         k_score = kfd.load_kernel(ks_path)
         k_topk = kfd.load_kernel(kt_path)
 
-        b_iq = kfd.alloc(iq.nbytes); b_iq.write_array(iq)
-        b_ik = kfd.alloc(ik.nbytes); b_ik.write_array(ik)
+        b_iq = kfd.alloc(iq.nbytes)
+        b_iq.write_array(iq)
+        b_ik = kfd.alloc(ik.nbytes)
+        b_ik.write_array(ik)
         b_scores = kfd.alloc(M * score_stride * 4)
         b_scores.write_array(np.full((M, score_stride), -999.0, dtype=np.float32))
-        b_meta = kfd.alloc(meta.nbytes); b_meta.write_array(meta)
-        b_bt = kfd.alloc(bt.nbytes); b_bt.write_array(bt)
-        b_td = kfd.alloc(tile_descs.nbytes); b_td.write_array(tile_descs)
+        b_meta = kfd.alloc(meta.nbytes)
+        b_meta.write_array(meta)
+        b_bt = kfd.alloc(bt.nbytes)
+        b_bt.write_array(bt)
+        b_td = kfd.alloc(tile_descs.nbytes)
+        b_td.write_array(tile_descs)
 
         ka_score = struct.pack(
             "<5Q5I4xQ",
-            b_iq.va, b_ik.va, b_scores.va, b_meta.va, b_bt.va,
-            1, iq_stride_elems * 2, score_stride * 4, n_blocks, bt_stride,
+            b_iq.va,
+            b_ik.va,
+            b_scores.va,
+            b_meta.va,
+            b_bt.va,
+            1,
+            iq_stride_elems * 2,
+            score_stride * 4,
+            n_blocks,
+            bt_stride,
             b_td.va,
         )
         assert len(ka_score) == 72

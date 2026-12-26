@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/runtime/kfd_mgpu.asm - Pure x86-64 NASM 8-GPU /dev/kfd 3-XCC AQL
 ;
@@ -85,7 +88,9 @@ default rel
 %define AQL_HDR_DISP_AGENT_NOREL 0x0302                 ; type=2 | bar=1 | acq=AGENT(1) | rel=NONE(0)
 %define AQL_HDR_DISP_NOBAR_NOREL 0x0002                 ; type=2 | bar=0 | acq=NONE(0) | rel=NONE(0)
 %define AQL_HDR_DISP_CSBAR      0x0B02                  ; type=2 | bar=1 | acq=AGENT(1) | rel=AGENT(1)
-%define AQL_HDR_BARRIER_AND_SYS 0x1503                  ; type=3 | bar=1 | acq=SYSTEM(2) | rel=SYSTEM(2)
+%define AQL_HDR_BARRIER_AND_SYS 0x1503
+%define AQL_HDR_BARRIER_AND_NOBAR 0x0003               ; type=3 | bar=0 | no fences: completes as soon as the CP reaches it
+%define AQL_HDR_BARRIER_AND_AGENT 0x0B03               ; type=3 | bar=1 | acq=AGENT(1) | rel=AGENT(1)                  ; type=3 | bar=1 | acq=SYSTEM(2) | rel=SYSTEM(2)
 %define AQL_HDR_DISP_STAMP      0x0102                  ; type=2 | bar=1 | acq=NONE | rel=NONE (timestamp kernel)
 %ifndef MGPU_STAMP_MAX
 %define MGPU_STAMP_MAX          8192                    ; stamp slots per GPU per sampled step
@@ -187,6 +192,10 @@ g_shared_cursor:    resq 1              ; Shared coherent GTT VA cursor (0x0000_
 g_all_gpu_ids:      resd MGPU_MAX_GPUS
 alignb 64
 g_gpus:             resb (MGPU_MAX_GPUS * GpuCtx_size)
+m_q2_ctx:           resb (MGPU_MAX_GPUS * GpuCtx_size)   ; the unselected queue's fields (second queue)
+g_cur_q:            resd MGPU_MAX_GPUS
+g_q2_on:            resd 1
+g_q2_want:          resd 1
 alignb 16
 m_cwsr_sz:          resd 1
 m_ctl_sz:           resd 1
@@ -274,7 +283,11 @@ global kfd_mgpu_set_grid_yz
 global kfd_mgpu_set_cluster
 global kfd_mgpu_set_gpu_base
 global kfd_mgpu_kick_all
+global kfd_mgpu_select_queue, kfd_mgpu_select_queue_all, kfd_mgpu_signal, kfd_mgpu_wait_sig
+global kfd_mgpu_signal_nobar
+global g_q2_want, g_q2_on
 global kfd_mgpu_sync_all
+global kfd_mgpu_set_inst_pref
 global kfd_mgpu_ib_alloc
 global kfd_mgpu_ib_begin
 global kfd_mgpu_ib_end
@@ -919,6 +932,12 @@ kfd_mgpu_init:
     jmp .gpu_lp
 
 .ok:
+    cmp dword [g_q2_want],0
+    je .ok_noq2
+    call m_q2_init
+    test rax,rax
+    js .ret
+.ok_noq2:
     cmp dword [kp_want],0
     je .ok_noprof
     call kp_setup
@@ -1268,6 +1287,48 @@ kfd_mgpu_alloc_vram_p2p:
     pop r12
     pop rbp
     pop rbx
+    ret
+
+; ----------------------------------------------------------------------------
+; kfd_mgpu_set_inst_pref(rdi = kernel image VA (256 B descriptor, then code), rsi = image bytes)
+; COMPUTE_PGM_RSRC3.INST_PREF_SIZE ([11:4], units of 128 B, at descriptor +0x2C) := the image's code
+; without its trailing s_nop / s_code_end / zero padding, unless it already asks for more (hand-written
+; images ask for 128 B). Call after the image is in place and before its first dispatch.
+; Clobbers rax, rcx, rdx, rsi.
+; ----------------------------------------------------------------------------
+kfd_mgpu_set_inst_pref:
+    and rsi,~3
+.trim:
+    cmp rsi,256
+    jbe .ret
+    mov eax,[rdi + rsi - 4]
+    test eax,eax
+    jz .pad
+    cmp eax,0xBF800000                  ; s_nop 0
+    je .pad
+    cmp eax,0xBF9F0000                  ; s_code_end
+    jne .end
+.pad:
+    sub rsi,4
+    jmp .trim
+.end:
+    lea rax,[rsi - 256 + 127]
+    shr rax,7
+    cmp rax,255
+    jbe .size_ok
+    mov eax,255
+.size_ok:
+    mov ecx,[rdi + 0x2C]
+    mov edx,ecx
+    shr edx,4
+    and edx,0xFF
+    cmp edx,eax
+    jae .ret
+    and ecx,~0xFF0
+    shl eax,4
+    or ecx,eax
+    mov [rdi + 0x2C],ecx
+.ret:
     ret
 
 ; ----------------------------------------------------------------------------
@@ -1933,10 +1994,460 @@ kfd_mgpu_enqueue_ib_all_split:
 ; packets. Two-pass batching reduces 10 sfences -> 2
 ; and tightens 8-GPU Lamport launch lockstep.
 ; ----------------------------------------------------------------------------
+; ----------------------------------------------------------------------------
+; m_make_queue(rbp = GpuCtx*, va_ring/eop/ptrs/sig/cwsr set) -> rax = 0 / < 0
+; The queue part of kfd_mgpu_init (steps 5-7) for a second AQL queue on the same GPU.
+; ----------------------------------------------------------------------------
+m_make_queue:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    ; 5. Allocate AQL ring (2 * MGPU_AQL_RING_SIZE with KFD_MEM_AQL_QUEUE, mmap 1x ring_size)
+    mov rdi,rbp
+    mov rsi,[rbp + GpuCtx.va_ring]
+    mov rdx,MGPU_AQL_RING_ALLOC
+    mov ecx,(KFD_ALLOC_GTT_EXEC | KFD_MEM_AQL_QUEUE)
+    lea r8,[rbp + GpuCtx.h_ring]
+    mov r9d,2                   ; do_mmap = 2 -> mmap 1x MGPU_AQL_RING_SIZE
+    call m_alloc_one
+    test rax,rax
+    js .mq_err
+
+    ; EOP (4 KiB VRAM exec)
+    mov rdi,rbp
+    mov rsi,[rbp + GpuCtx.va_eop]
+    mov rdx,MGPU_EOP_SIZE
+    mov ecx,(KFD_MEM_VRAM | KFD_MEM_WRITABLE | KFD_MEM_EXECUTABLE | KFD_MEM_NO_SUBSTITUTE)
+    lea r8,[rbp + GpuCtx.h_eop]
+    xor r9d,r9d
+    call m_alloc_one
+    test rax,rax
+    js .mq_err
+
+    ; amd_queue_t page (4 KiB coherent GTT)
+    mov rdi,rbp
+    mov rsi,[rbp + GpuCtx.va_ptrs]
+    mov rdx,4096
+    mov ecx,KFD_ALLOC_GTT_EXEC
+    lea r8,[rbp + GpuCtx.h_ptrs]
+    mov r9d,1
+    call m_alloc_one
+    test rax,rax
+    js .mq_err
+
+    ; amd_signal_t page (4 KiB coherent GTT)
+    mov rdi,rbp
+    mov rsi,[rbp + GpuCtx.va_sig]
+    mov rdx,4096
+    mov ecx,KFD_ALLOC_GTT_EXEC
+    lea r8,[rbp + GpuCtx.h_sig]
+    mov r9d,1
+    call m_alloc_one
+    test rax,rax
+    js .mq_err
+
+    ; CWSR buffer
+    mov rdi,rbp
+    mov rsi,[rbp + GpuCtx.va_cwsr]
+    mov rdx,[m_cwsr_alloc_sz]
+    mov ecx,(KFD_MEM_GTT | KFD_MEM_WRITABLE | KFD_MEM_PUBLIC | KFD_MEM_COHERENT)
+    lea r8,[rbp + GpuCtx.h_cwsr]
+    xor r9d,r9d
+    call m_alloc_one
+    test rax,rax
+    js .mq_err
+
+    ; Zero AQL ring, amd_queue_t, amd_signal_t
+    mov rdi,[rbp + GpuCtx.va_ring]
+    xor eax,eax
+    mov ecx,MGPU_AQL_RING_SIZE / 8
+    rep stosq
+    mov rdi,[rbp + GpuCtx.va_ptrs]
+    mov ecx,4096 / 8
+    rep stosq
+    mov rdi,[rbp + GpuCtx.va_sig]
+    mov ecx,4096 / 8
+    rep stosq
+
+    ; Initialize every AQL ring slot header to HSA_PACKET_TYPE_INVALID (1)
+    mov rdi,[rbp + GpuCtx.va_ring]
+    mov ecx,MGPU_AQL_RING_PKTS
+.init_ring_lp:
+    mov word [rdi],AQL_HDR_INVALID
+    add rdi,64
+    dec ecx
+    jnz .init_ring_lp
+
+    ; Initialize amd_queue_t at va_ptrs
+    mov rbx,[rbp + GpuCtx.va_ptrs]
+    mov dword [rbx + AMD_Q_TYPE],0
+    mov dword [rbx + AMD_Q_FEATURES],1
+    mov rax,[rbp + GpuCtx.va_ring]
+    mov [rbx + AMD_Q_BASE_ADDR],rax
+    mov dword [rbx + AMD_Q_SIZE],MGPU_AQL_RING_PKTS
+    mov eax,[m_max_cu_id]
+    mov [rbx + AMD_Q_MAX_CU_ID],eax
+    mov dword [rbx + AMD_Q_MAX_WAVE_ID],15
+    mov dword [rbx + AMD_Q_READ_DISP_OFF],AMD_Q_READ_DISP_ID
+    cmp dword [kp_qprop],0
+    je .no_qprof
+    or dword [rbx + AMD_Q_PROPERTIES],AMD_QP_ENABLE_PROFILING
+.no_qprof:
+
+    ; Initialize amd_signal_t at va_sig
+    mov rbx,[rbp + GpuCtx.va_sig]
+    mov qword [rbx + AMD_SIG_KIND],1
+    mov qword [rbx + AMD_SIG_VALUE],0
+
+    mov qword [rbp + GpuCtx.wptr_val],0
+    mov qword [rbp + GpuCtx.rd_cache],0
+    mov qword [rbp + GpuCtx.last_kick_wptr],0
+    mov qword [rbp + GpuCtx.last_desc_va],0
+    mov dword [rbp + GpuCtx.last_lds],0xFFFFFFFF
+    mov dword [rbp + GpuCtx.last_block_x],0
+    mov dword [rbp + GpuCtx.queued_disps],0
+    mov qword [rbp + GpuCtx.ib_va],0
+    mov dword [rbp + GpuCtx.ib_max_dw],0
+    mov dword [rbp + GpuCtx.ib_dw_count],0
+    mov dword [rbp + GpuCtx.ib_rec_mode],0
+
+    ; 6. Create 3-XCC AQL compute queue (KFD_QUEUE_TYPE_COMPUTE_AQL = 2)
+    lea rdi,[m_ioc_buf]
+    xor eax,eax
+    mov ecx,16
+    rep stosq
+    lea rdx,[m_ioc_buf]
+    mov rax,[rbp + GpuCtx.va_ring]
+    mov [rdx+0],rax                         ; ring_base_address
+    mov rax,[rbp + GpuCtx.va_ptrs]
+    lea rcx,[rax + AMD_Q_WRITE_DISP_ID]
+    mov [rdx+8],rcx                         ; write_pointer_address
+    lea rcx,[rax + AMD_Q_READ_DISP_ID]
+    mov [rdx+16],rcx                        ; read_pointer_address
+    mov dword [rdx+32],MGPU_AQL_RING_SIZE   ; ring_size
+    mov eax,[rbp + GpuCtx.gpu_id]
+    mov [rdx+36],eax                        ; gpu_id
+    mov dword [rdx+40],KFD_QUEUE_TYPE_COMPUTE_AQL ; queue_type = 2
+    mov dword [rdx+44],100                  ; queue_percentage
+    mov dword [rdx+48],7                    ; queue_priority
+    mov rax,[rbp + GpuCtx.va_eop]
+    mov [rdx+56],rax                        ; eop_buffer_address
+    mov qword [rdx+64],MGPU_EOP_SIZE        ; eop_buffer_size
+    mov rax,[rbp + GpuCtx.va_cwsr]
+    mov [rdx+72],rax                        ; ctx_save_restore_address
+    mov eax,[m_cwsr_sz]
+    mov [rdx+80],eax                        ; ctx_save_restore_size
+    mov eax,[m_ctl_sz]
+    mov [rdx+84],eax                        ; ctl_stack_size
+
+    mov edi,[g_fd_kfd]
+    mov esi,AMDKFD_IOC_CREATE_QUEUE
+    mov eax,SYS_ioctl
+    syscall
+    test rax,rax
+    js .mq_err
+    mov eax,[m_ioc_buf+52]
+    mov [rbp + GpuCtx.queue_id],eax
+    mov rbx,[rbp + GpuCtx.va_ptrs]
+    mov [rbx + AMD_Q_ID],rax
+
+    ; 7. Map BAR2 doorbell
+    mov r13,[m_ioc_buf+24]
+    mov r9,r13
+    and r9,-4096
+    and r13,4095
+    xor edi,edi
+    mov rsi,8192
+    mov edx,PROT_READ | PROT_WRITE
+    mov r10d,MAP_SHARED
+    mov r8d,[g_fd_kfd]
+    mov eax,SYS_mmap
+    syscall
+    test rax,rax
+    js .mq_err
+    add rax,r13
+    mov [rbp + GpuCtx.doorbell_ptr],rax
+    mov rbx,[rbp + GpuCtx.va_ptrs]
+    mov [rbx + AMD_Q_DOORBELL_SIG],rax
+    sfence
+    xor eax,eax
+    jmp .mq_ret
+.mq_err:
+    mov rax,-12
+.mq_ret:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+; ----------------------------------------------------------------------------
+; Second AQL queue per GPU (g_q2_want = 1 before kfd_mgpu_init). g_gpus[g] always holds the
+; SELECTED queue's fields (ring, ptrs, signal, doorbell, wptr, caches); m_q2_ctx[g] holds the other
+; one's, so every enqueue path works unchanged on the selected queue. kick_all and sync_all cover
+; both queues. Cross-queue order: kfd_mgpu_signal / kfd_mgpu_wait_sig.
+; ----------------------------------------------------------------------------
+; m_q_swap(edi = gpu): exchange the queue fields of g_gpus[g] and m_q2_ctx[g] (clobbers rax rcx rdx rsi)
+m_q_swap:
+    mov eax,edi
+    shl eax,8
+    lea rsi,[g_gpus]
+    add rsi,rax
+    lea rdx,[m_q2_ctx]
+    add rdx,rax
+    mov rax,[rsi + 0x8]
+    mov rcx,[rdx + 0x8]
+    mov [rsi + 0x8],rcx
+    mov [rdx + 0x8],rax
+    mov rax,[rsi + 0x10]
+    mov rcx,[rdx + 0x10]
+    mov [rsi + 0x10],rcx
+    mov [rdx + 0x10],rax
+    mov rax,[rsi + 0x18]
+    mov rcx,[rdx + 0x18]
+    mov [rsi + 0x18],rcx
+    mov [rdx + 0x18],rax
+    mov rax,[rsi + 0x20]
+    mov rcx,[rdx + 0x20]
+    mov [rsi + 0x20],rcx
+    mov [rdx + 0x20],rax
+    mov rax,[rsi + 0x28]
+    mov rcx,[rdx + 0x28]
+    mov [rsi + 0x28],rcx
+    mov [rdx + 0x28],rax
+    mov rax,[rsi + 0x30]
+    mov rcx,[rdx + 0x30]
+    mov [rsi + 0x30],rcx
+    mov [rdx + 0x30],rax
+    mov rax,[rsi + 0x40]
+    mov rcx,[rdx + 0x40]
+    mov [rsi + 0x40],rcx
+    mov [rdx + 0x40],rax
+    mov rax,[rsi + 0x48]
+    mov rcx,[rdx + 0x48]
+    mov [rsi + 0x48],rcx
+    mov [rdx + 0x48],rax
+    mov rax,[rsi + 0x50]
+    mov rcx,[rdx + 0x50]
+    mov [rsi + 0x50],rcx
+    mov [rdx + 0x50],rax
+    mov rax,[rsi + 0x58]
+    mov rcx,[rdx + 0x58]
+    mov [rsi + 0x58],rcx
+    mov [rdx + 0x58],rax
+    mov rax,[rsi + 0x60]
+    mov rcx,[rdx + 0x60]
+    mov [rsi + 0x60],rcx
+    mov [rdx + 0x60],rax
+    mov rax,[rsi + 0x68]
+    mov rcx,[rdx + 0x68]
+    mov [rsi + 0x68],rcx
+    mov [rdx + 0x68],rax
+    mov rax,[rsi + 0x70]
+    mov rcx,[rdx + 0x70]
+    mov [rsi + 0x70],rcx
+    mov [rdx + 0x70],rax
+    mov rax,[rsi + 0x78]
+    mov rcx,[rdx + 0x78]
+    mov [rsi + 0x78],rcx
+    mov [rdx + 0x78],rax
+    mov rax,[rsi + 0x80]
+    mov rcx,[rdx + 0x80]
+    mov [rsi + 0x80],rcx
+    mov [rdx + 0x80],rax
+    mov rax,[rsi + 0x88]
+    mov rcx,[rdx + 0x88]
+    mov [rsi + 0x88],rcx
+    mov [rdx + 0x88],rax
+    mov rax,[rsi + 0xA8]
+    mov rcx,[rdx + 0xA8]
+    mov [rsi + 0xA8],rcx
+    mov [rdx + 0xA8],rax
+    mov eax,edi
+    xor dword [g_cur_q + rax*4],1
+    ret
+
+; kfd_mgpu_select_queue(edi = gpu, esi = 0 | 1): enqueues on GPU edi go to that queue from now on
+kfd_mgpu_select_queue:
+    cmp dword [g_q2_on],0
+    je .ret
+    push rsi
+    push rdx
+    push rcx
+    push rax
+    mov eax,edi
+    cmp [g_cur_q + rax*4],esi
+    je .same
+    call m_q_swap
+.same:
+    pop rax
+    pop rcx
+    pop rdx
+    pop rsi
+.ret:
+    ret
+
+; kfd_mgpu_select_queue_all(esi = 0 | 1)
+kfd_mgpu_select_queue_all:
+    push rdi
+    xor edi,edi
+.lp:
+    cmp edi,[g_n_gpus]
+    jge .done
+    call kfd_mgpu_select_queue
+    inc edi
+    jmp .lp
+.done:
+    pop rdi
+    ret
+
+; m_q2_init: second queue on every GPU (VA: the GPU's internal aperture + 8 GiB)
+m_q2_init:
+    push rbx
+    push rbp
+    push r12
+    xor r12d,r12d
+.lp:
+    cmp r12d,[g_n_gpus]
+    jge .done
+    mov edi,r12d
+    call m_q_swap
+    mov eax,r12d
+    shl eax,8
+    lea rbp,[g_gpus]
+    add rbp,rax
+    mov rax,r12
+    shl rax,34
+    mov rcx,0x0000001200000000
+    add rax,rcx
+    mov [rbp + GpuCtx.va_ring],rax
+    add rax,0x00400000
+    mov [rbp + GpuCtx.va_eop],rax
+    add rax,0x00100000
+    mov [rbp + GpuCtx.va_ptrs],rax
+    add rax,0x00100000
+    mov [rbp + GpuCtx.va_sig],rax
+    add rax,0x00100000
+    mov [rbp + GpuCtx.va_cwsr],rax
+    call m_make_queue
+    mov rbx,rax
+    mov edi,r12d
+    call m_q_swap
+    test rbx,rbx
+    js .err
+    inc r12d
+    jmp .lp
+.done:
+    mov dword [g_q2_on],1
+    xor eax,eax
+    jmp .ret
+.err:
+    mov rax,rbx
+.ret:
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+; m_barrier_pkt(edi = gpu, rsi = dep signal VA | 0, rdx = completion signal VA | 0) -> CF = 1 on no ring space
+; AQL BARRIER_AND, barrier bit, agent-scope acquire / release, on the selected queue.
+m_barrier_pkt:
+    mov eax,AQL_HDR_BARRIER_AND_AGENT
+.hdr:                                   ; eax = header
+    push rbx
+    push rbp
+    push r10
+    push rax
+    mov eax,edi
+    shl eax,8
+    lea rbp,[g_gpus]
+    add rbp,rax
+    mov r10,[rbp + GpuCtx.wptr_val]
+    call mgpu_ring_reserve
+    jc .ret
+    mov eax,r10d
+    and eax,MGPU_AQL_RING_MASK
+    shl rax,6
+    mov rbx,[rbp + GpuCtx.va_ring]
+    add rbx,rax
+    mov word  [rbx + 0x02],0
+    mov dword [rbx + 0x04],0
+    mov qword [rbx + 0x08],rsi
+    mov qword [rbx + 0x10],0
+    mov qword [rbx + 0x18],0
+    mov qword [rbx + 0x20],0
+    mov qword [rbx + 0x28],0
+    mov qword [rbx + 0x30],0
+    mov qword [rbx + 0x38],rdx
+    mov eax,[rsp]
+    mov word  [rbx + 0x00],ax
+    inc r10
+    mov [rbp + GpuCtx.wptr_val],r10
+    clc
+.ret:
+    pop rax                             ; (flags kept)
+    pop r10
+    pop rbp
+    pop rbx
+    ret
+
+; kfd_mgpu_signal(edi = gpu, rsi = amd_signal_t VA): value := 1 now; the CP decrements it to 0 when
+; every packet enqueued before on the selected queue has completed
+kfd_mgpu_signal:
+    push rdx
+    push rsi
+    mov qword [rsi + AMD_SIG_KIND],1
+    mov qword [rsi + AMD_SIG_VALUE],1
+    mov rdx,rsi
+    xor esi,esi
+    call m_barrier_pkt
+    pop rsi
+    pop rdx
+    ret
+
+; kfd_mgpu_signal_nobar(edi = gpu, rsi = amd_signal_t VA): value := 1 now; the CP decrements it to 0 as soon as it reaches the
+; packet (no barrier bit, no fences): after a barrier dispatch that is once that dispatch has launched, i.e. everything
+; before it has completed and released.
+kfd_mgpu_signal_nobar:
+    push rdx
+    push rsi
+    mov qword [rsi + AMD_SIG_KIND],1
+    mov qword [rsi + AMD_SIG_VALUE],1
+    mov rdx,rsi
+    xor esi,esi
+    mov eax,AQL_HDR_BARRIER_AND_NOBAR
+    call m_barrier_pkt.hdr
+    pop rsi
+    pop rdx
+    ret
+
+; kfd_mgpu_wait_sig(edi = gpu, rsi = amd_signal_t VA): later packets on the selected queue start
+; after that signal reached 0 (and after the packets before on this queue)
+kfd_mgpu_wait_sig:
+    push rdx
+    xor edx,edx
+    call m_barrier_pkt
+    pop rdx
+    ret
+
 kfd_mgpu_kick_all:
+    lea r8,[g_gpus]
+    call m_kick_arr
+    cmp dword [g_q2_on],0
+    je .k1
+    lea r8,[m_q2_ctx]
+    call m_kick_arr
+.k1:
+    ret
+
+; m_kick_arr(r8 = GpuCtx array): publish wptrs and ring doorbells of g_n_gpus queues
+m_kick_arr:
+    push r8
     xor r9d,r9d                 ; bitmask of GPUs with new packets to kick
     xor ecx,ecx
-    lea r8,[g_gpus]
 .pass1_wptr:
     cmp ecx,[g_n_gpus]
     jge .pass1_done
@@ -1957,7 +2468,7 @@ kfd_mgpu_kick_all:
     sfence                      ; flush all AQL packets + write_dispatch_ids once
 
     xor ecx,ecx
-    lea r8,[g_gpus]
+    mov r8,[rsp]
 .pass2_db:
     cmp ecx,[g_n_gpus]
     jge .done
@@ -1977,6 +2488,7 @@ kfd_mgpu_kick_all:
     sfence
     PROF_HOST prof_host_mark, kp_n_kick
 .done_nofence:
+    pop r8
     ret
 
 ; ----------------------------------------------------------------------------
@@ -2321,19 +2833,15 @@ mgpu_ring_reserve:
 ; kfd_mgpu_sync_all -> appends AQL BARRIER_AND(SYSTEM) with completion_signal
 ; on all GPUs, kicks doorbells, polls sig->value == 0
 ; ----------------------------------------------------------------------------
-kfd_mgpu_sync_all:
+; m_sync_emit: one BARRIER_AND(SYS) a GPU, completing the queue's own sync signal
+m_sync_emit:
     push rbx
     push rbp
     push r12
-
-    mov rax,-1
-    cmp dword [g_mgpu_fatal],0          ; a dropped packet: this batch is incomplete
-    jne .ret
-
     xor r12d,r12d
 .emit_lp:
     cmp r12d,[g_n_gpus]
-    jge .kick
+    jge .emit_done
     mov eax,r12d
     shl eax,8
     lea rbp,[g_gpus]
@@ -2346,7 +2854,7 @@ kfd_mgpu_sync_all:
     ; Append 64-byte HSA_PACKET_TYPE_BARRIER_AND (type=3, bar=1, SYS/SYS)
     mov r10,[rbp + GpuCtx.wptr_val]
     call mgpu_ring_reserve
-    jc .sync_fail
+    jc .emit_ret
     mov eax,r10d
     and eax,MGPU_AQL_RING_MASK
     shl rax,6
@@ -2369,6 +2877,42 @@ kfd_mgpu_sync_all:
     mov [rbp + GpuCtx.wptr_val],r10
     inc r12d
     jmp .emit_lp
+.emit_done:
+    clc
+.emit_ret:
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+kfd_mgpu_sync_all:
+    push rbx
+    push rbp
+    push r12
+
+    mov rax,-1
+    cmp dword [g_mgpu_fatal],0          ; a dropped packet: this batch is incomplete
+    jne .ret
+
+    cmp dword [g_q2_on],0
+    je .q0_emit
+    mov esi,1
+    call kfd_mgpu_select_queue_all
+    call m_sync_emit
+    jc .sync_fail_q0
+    xor esi,esi
+    call kfd_mgpu_select_queue_all
+.q0_emit:
+    xor esi,esi
+    call kfd_mgpu_select_queue_all
+    call m_sync_emit
+    jc .sync_fail
+    jmp .kick
+
+.sync_fail_q0:
+    xor esi,esi
+    call kfd_mgpu_select_queue_all
+    jmp .sync_fail
 
 .kick:
     call kfd_mgpu_kick_all
@@ -2409,6 +2953,34 @@ kfd_mgpu_sync_all:
     jmp .wait_gpu
 
 .ok:
+    cmp dword [g_q2_on],0
+    je .ok_q
+    xor r12d,r12d
+.wait_q2:
+    cmp r12d,[g_n_gpus]
+    jge .ok_q
+    mov eax,r12d
+    shl eax,8
+    lea rbp,[m_q2_ctx]
+    add rbp,rax
+    mov rbx,[rbp + GpuCtx.va_sig]
+.spin2_outer:
+    mov ecx,65536
+.spin2:
+    cmp qword [rbx + AMD_SIG_VALUE],0
+    je .next_q2
+    pause
+    dec ecx
+    jnz .spin2
+    call mgpu_now_ns
+    cmp rax,[g_sync_deadline]
+    jb .spin2_outer
+    jmp .sync_fail
+.next_q2:
+    mov dword [rbp + GpuCtx.queued_disps],0
+    inc r12d
+    jmp .wait_q2
+.ok_q:
     lfence
     cmp dword [g_prof_on],0
     jne .prof_sync

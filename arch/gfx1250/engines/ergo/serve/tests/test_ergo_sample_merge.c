@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* CPU test of ergo_sample_merge_host against a C reference + distribution checks.
  * nasm -f elf64 -DMS_SPX_TP4 -I.. -I../../../../runtime ../ergo_sample_host.asm -o esh.o
  * cc -O2 -no-pie test_ergo_sample_merge.c esh.o -lm   (stubs for the hook's externs below) */
@@ -12,7 +15,7 @@ typedef struct { float y; uint32_t id; } Cand;
 extern int ergo_sample_merge_host(Args *);
 extern uint64_t ergo_sample_rng_bits(uint64_t, uint32_t);
 #define STUB(n) void n(void){}
-STUB(ergo_cb_get_logits) STUB(kfd_mgpu_alloc_vram) STUB(kfd_mgpu_alloc_shared) STUB(kfd_mgpu_enqueue) STUB(kfd_mgpu_sync_all)
+STUB(ergo_cb_get_logits) STUB(cb_alloc_ka) STUB(kfd_mgpu_set_inst_pref) STUB(kfd_mgpu_alloc_vram) STUB(kfd_mgpu_alloc_shared) STUB(kfd_mgpu_enqueue) STUB(kfd_mgpu_sync_all)
 uint32_t g_n_gpus = 4; char ergo_req_sampling[64 * 16];
 extern uint64_t ergo_sample_stat_rows, ergo_sample_stat_greedy, ergo_sample_stat_lowmass, ergo_sample_stat_cand_sum;
 static uint64_t rs = 88172645463325252ull;

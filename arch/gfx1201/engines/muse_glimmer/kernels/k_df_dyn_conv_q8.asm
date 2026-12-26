@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; muse_glimmer/kernels/k_df_dyn_conv_q8.asm
 ; Muse Glimmer DFlash-2 Dynamic 2-Tap Grouped Conv (D=6656, group=16, 416 groups)
@@ -22,7 +26,7 @@
 ;   +0x20: u64 res       (0 => skip)
 ;   +0x28: u64 out_q8    (0 => skip)
 ;   +0x30: u32 side      (0 or 1)
-;   +0x34: u32 B         (1..16)
+;   +0x34: u32 block_k   (tokens per slot block; tap 1 skipped when t % block_k == 0, 0 => t == 0)
 ; Launch: block_x = 32, grid_x = B * 256 * 32, lds_bytes = 0
 ; ============================================================================
 bits 64
@@ -42,7 +46,7 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 .blk_ok:
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=out_f32, s[6:7]=x, s[8:9]=dyn, s[10:11]=base
-    R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=res, s[14:15]=out_q8, s16=side, s17=B (clobbers s18..s19!)
+    R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=res, s[14:15]=out_q8, s16=side, s17=block_k
     R4_S_WAIT_KMCNT      0
 
     ; c = blk * 32 + lane -> v1; c * 4 -> v2; g * 4 = (c >> 4) * 4 -> v4
@@ -84,8 +88,17 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     6, R_VSRC(6), 7
     R4_V_MUL_F32_E32     5, R_VSRC(5), 6            ; v5 = acc
 
-    ; Tap 1 if t > 0
-    R4_S_CMP_EQ_U32      28, R_IMM(0)
+    ; Tap 1 if (t % block_k) > 0 (block_k == 0 => t > 0)
+    R4_S_MOV_B32         21, 28
+    R4_S_CMP_EQ_U32      17, R_IMM(0)
+    R4_S_CBRANCH_SCC1    .chk_t0
+.mod_lp:
+    R4_S_CMP_LT_U32      21, 17
+    R4_S_CBRANCH_SCC1    .chk_t0
+    R4_S_SUB_CO_U32      21, 21, 17
+    R4_S_BRANCH          .mod_lp
+.chk_t0:
+    R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_tap1
 
     R4_S_MOV_B32_LIT     21, 26624

@@ -1,10 +1,14 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Exercise the split-KV probability quantizer using its assembled scale guard."""
+
 import ctypes
 import math
-from pathlib import Path
 import shutil
 import struct
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -46,8 +50,22 @@ def test_small_positive_probability(tmp_path, tp4):
         pytest.skip("requires nasm")
     out = tmp_path / "split.bin"
     flags = ["-DMS_SPX_TP4"] if tp4 else []
-    subprocess.run(["nasm", "-f", "bin", "-Wall", "-Werror", "-DGFX1250_STRICT=1",
-                    f"-I{ROOT}/toolchain/isa/", *flags, KERNEL, "-o", out], check=True)
+    subprocess.run(
+        [
+            "nasm",
+            "-f",
+            "bin",
+            "-Wall",
+            "-Werror",
+            "-DGFX1250_STRICT=1",
+            f"-I{ROOT}/toolchain/isa/",
+            *flags,
+            KERNEL,
+            "-o",
+            out,
+        ],
+        check=True,
+    )
     image = out.read_bytes()
     # Two blocks, each with 32 equal scores. The first sets the running
     # maximum. A gap of 120 bits leaves a normal, nonzero second peak.

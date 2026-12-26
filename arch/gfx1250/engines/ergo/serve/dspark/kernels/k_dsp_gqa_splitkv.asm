@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_128_wmma_splitkv.asm
 ; Split-KV WMMA 16x16x32 BF16 FlashAttention for Batched DFlash2 GQA (d=128)
@@ -591,6 +594,7 @@ times (256 - 64) db 0
         %else
     G1250_V_WMMA_F32_16X16X32_BF16 48, (16 + _kc * 8), 56, 48
         %endif
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     %assign _kc _kc + 1
     %endrep
 
@@ -830,7 +834,9 @@ times (256 - 64) db 0
     PACK_2F32_BF16       50, 60, 61
     PACK_2F32_BF16       51, 62, 63
 
+    G1250_S_WAIT_ALU 0xbf9f   ; gfx1250 hazard: va_vdst(11)
     R4_DS_LOAD_B128      56, 11, 32
+    G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
     R4_DS_LOAD_B128      60, 11, 48
     R4_S_WAIT_DSCNT      0
     PACK_2F32_BF16       52, 56, 57
@@ -852,8 +858,10 @@ times (256 - 64) db 0
         R4_V_CMP_EQ_U32_E32  R_IMM(0), 2
         R4_S_AND_SAVEEXEC_B32 45, S_VCC_LO
         ; EXEC low 16 only, the other half stays zero.
+        G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
         dd 0xdbf00000 | (_dt*32)
         dd (56<<24) | 8
+        G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
         dd 0xdbf00000 | (_dt*32+8*KV_ROW_STRIDE)
         dd (60<<24) | 8
         R4_S_WAIT_DSCNT 0

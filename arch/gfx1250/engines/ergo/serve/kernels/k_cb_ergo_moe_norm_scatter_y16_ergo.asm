@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; kernels/k_cb_ergo_moe_norm_scatter_y16_ergo.asm
 ; Ergo serve, A8W4 (tep4) MoE path: per-route expert_output_norm RMSNorm * topk
@@ -24,7 +27,7 @@
 ;   +0x34: f32 eps           (1e-12f)
 ;   +0x38: u32 tile_shift    (log2 BM: 4 or 5)
 ;   +0x3C: u32 _pad
-; Launch: block_x = 256, grid_x = M * 256, lds_bytes = 64, vgprs = 112
+; Launch: block_x = 256, grid_x = M * 256, lds_bytes = 256, vgprs = 112
 ; ============================================================================
 bits 64
 %include "gfx1250_ext.inc"
@@ -32,7 +35,7 @@ bits 64
 %define WAIT_VA_VDST    G1250_S_WAIT_ALU 0x0f9f
 
 ; Proper gfx1250 16-VGPR granularity: 112 VGPRs -> (7-1)=6 -> rsrc1=0xc00f0006 (4 WGs/CU!)
-G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x0000
+G1250_KERNEL_DESC_FULL 256, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x0000
 
     R4_S_MOV_B32         2, S_TTMP9
     R4_S_LOAD_B256       4, 0, 0
@@ -91,7 +94,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
 
     %assign _k 0
     %rep 8
-    %assign _lds_off ((_k & 1) * 32)
+    %assign _lds_off (_k * 32)      ; a slot a route: a wave may store its next sum while another still reads this one
     R4_S_LSHR_B32        36, (20 + _k), R_IMM(31)
     R4_S_CMP_EQ_U32      36, R_IMM(0)
     R4_S_CBRANCH_SCC0    .skip_%+_k
@@ -106,6 +109,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     R4_S_ADD_CO_CI_U32   41, 13, R_IMM(0)
 
     ; 4 bf16 (columns tid*4 + 1024 i .. +3) into the low half of v[16+4i : 19+4i]
+    G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): VALU of the route before still reads these VGPRs
     %assign _i 0
     %rep 8
     R4_GLOBAL_LOAD_B64   (16 + 4*_i), 2, 38, (2048 * _i)
@@ -146,6 +150,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
 .sk_st_%+_k:
     R4_S_MOV_B32         S_EXEC_LO, 43
     R4_S_BARRIER
+    G1250_S_WAIT_ALU 0x1f9f  ; gfx1250 hazard: va_vdst(1): the sum in v4
     R4_DS_LOAD_B32       4,  13, (_lds_off + 0)
     R4_DS_LOAD_B32       5,  13, (_lds_off + 4)
     R4_DS_LOAD_B32       6,  13, (_lds_off + 8)

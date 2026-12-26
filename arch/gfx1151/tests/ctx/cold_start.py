@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """cold_start.py <engine> <ids.json> [--n-ids 1024] [--new 128] [--shards 1,2] | --evict-only
 Cold-start check of the serve engine. The engine reads two host-side tables per token: one row of shard 2
 (11.5 GiB of per-layer token embeddings) and one row of token_embd.weight (the 0.35 GiB tail of shard 1). With
@@ -63,16 +65,33 @@ def main():
         r = res[m]
         cached = "/".join("-" if x is None else "%.0f%%" % (100 * x) for x in r.get("resident", []))
         lk = r.get("locked_gib")
-        print("%s: rc %s, shards %s cached %s, MemAvailable %.0f GiB, load %.1f s, locked %s GiB, majflt %s (%s during "
-              "the request), decode %.1f tok/s, %d tokens" % (
-                  m, r.get("rc"), a.shards.replace(",", "/"), cached, (r.get("mem") or [0])[0],
-                  r.get("load_s") or 0, "-" if lk is None else "%.1f" % lk,
-                  r.get("majflt", "-"), r.get("majflt_req", "-"), r.get("dec") or 0, len(r.get("ids", []))))
+        print(
+            "%s: rc %s, shards %s cached %s, MemAvailable %.0f GiB, load %.1f s, locked %s GiB, majflt %s (%s during "
+            "the request), decode %.1f tok/s, %d tokens"
+            % (
+                m,
+                r.get("rc"),
+                a.shards.replace(",", "/"),
+                cached,
+                (r.get("mem") or [0])[0],
+                r.get("load_s") or 0,
+                "-" if lk is None else "%.1f" % lk,
+                r.get("majflt", "-"),
+                r.get("majflt_req", "-"),
+                r.get("dec") or 0,
+                len(r.get("ids", [])),
+            )
+        )
         cr = r.get("cached_ready") or []
         if cr:
-            print("    at READY: shards 1/2 in page cache %s, host page cache %.1f GiB, MemAvailable %.1f GiB" % (
-                "/".join("-" if x is None else "%.0f%%" % (100 * x) for x in cr), r["mem_ready"][1],
-                r["mem_ready"][0]))
+            print(
+                "    at READY: shards 1/2 in page cache %s, host page cache %.1f GiB, MemAvailable %.1f GiB"
+                % (
+                    "/".join("-" if x is None else "%.0f%%" % (100 * x) for x in cr),
+                    r["mem_ready"][1],
+                    r["mem_ready"][0],
+                )
+            )
         if "err" in r:
             print("  " + r["err"].replace("\n", " | "))
     ref = (w.get("dec", 0) + w2.get("dec", 0)) / 2
@@ -92,11 +111,19 @@ def main():
         why.append("cold decode below 0.95 x warm")
     short = [m for m in ("warm", "cold", "rewarm") if (res[m].get("locked_gib") or 0) < LOCKED_GIB]
     if short:
-        why.append("resident mlock-ed tables below %.1f GiB in %s (decode faults on them)" % (LOCKED_GIB, "/".join(short)))
+        why.append(
+            "resident mlock-ed tables below %.1f GiB in %s (decode faults on them)" % (LOCKED_GIB, "/".join(short))
+        )
     ok = not why
-    print("COLD START %s: ids %s, decode cold / mean(warm, rewarm) %.3f%s" % (
-        "PASS" if ok else "FAIL", "identical" if same else "DIFFER", c.get("dec", 0) / ref if ref else 0.0,
-        "" if ok else " (" + "; ".join(why) + ")"))
+    print(
+        "COLD START %s: ids %s, decode cold / mean(warm, rewarm) %.3f%s"
+        % (
+            "PASS" if ok else "FAIL",
+            "identical" if same else "DIFFER",
+            c.get("dec", 0) / ref if ref else 0.0,
+            "" if ok else " (" + "; ".join(why) + ")",
+        )
+    )
     return 0 if ok else 1
 
 

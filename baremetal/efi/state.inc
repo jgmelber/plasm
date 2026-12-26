@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; baremetal/efi/state.inc - Clean-Room AMD-Only Read-Only Constants & BSS
 ;
@@ -160,6 +164,14 @@ alignb 64
 amd_m2_wptr:        resq 1
 amd_m2_fence_seq:   resq 1
 amd_m2_pkt_buf:     resd 64
+; ring space accounting of amd_m2_ring_append (amd_m2.inc)
+amd_m2_rfloor:      resq 1          ; ring position the command processor is known to have passed
+amd_m2_mark_seq:    resq 1          ; a fence number, and the ring position its packet lies at or behind
+amd_m2_mark_wptr:   resq 1
+amd_m2_force_seq:   resq 1          ; the fence the ring writer queued itself (0 = none out)
+amd_m2_force_wptr:  resq 1          ; ring position right behind it
+amd_m2_ring_dead:   resd 1          ; 1 = that fence timed out: a full ring fails at once
+amd_m2_batch_err:   resd 1          ; 1 = an append was refused: the batch lost a packet (amd_m2_batch_reset)
 
 %ifdef QWEN4_EXL3_INT8_B16
 ; 64-core Zen 5 SMP BSS (baremetal/efi/smp.inc)
@@ -621,6 +633,9 @@ alignb 4096
 q4_vtable:          resq 262144 * 2
 q4_vstrings:        resb 4 * 1024 * 1024
 q4_mtable:          resq 262144 * 2
+%elifdef HOTSWAP_TEST
+; Live kernel hot-swap test state (drivers/amd_gfx12/amd_hotswap.inc)
+    HSBM_BSS
 %else
 ; M3-AMD Qwen3-0.6B Engine State (amd_m3.inc)
 alignb 64

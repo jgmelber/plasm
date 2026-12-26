@@ -7,7 +7,7 @@ pip install pre-commit && pre-commit install
 ```
 
 This installs a pre-commit hook (ruff, shellcheck) and a pre-push hook (comment slop, below). CI runs
-the comment-slop check on every pull request. To skip it for one push: `SKIP=comment-slop git push`.
+ruff on every Python file and the comment-slop check on every pull request. To skip it for one push: `SKIP=comment-slop git push`.
 
 ## Comments
 

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """arch/gfx1151/tools/kprof_report.py - per-kernel GPU time table from a KPROF=1 engine run.
 
 Usage: kprof_report.py STDERR_LOG [qwen4_consts.inc] [--mhz 100] [--top N]
@@ -9,6 +12,7 @@ prints at exit, names each descriptor from the KSLOT_* offsets of the engine's c
 The code BO base is the one that puts the most descriptors exactly on a KSLOT_* offset; descriptors
 outside it (QSA, prefill blobs) are listed by address. Ticks are the gfx11 GPU clock counter (100 MHz).
 """
+
 import argparse
 import collections
 import pathlib
@@ -21,7 +25,7 @@ DEFAULT_CONSTS = HERE.parents[1] / "gfx1201" / "engines" / "qwen4" / "qwen4_cons
 
 def read_slots(path):
     slots = {}
-    for m in re.finditer(r"^%define\s+KSLOT_(\w+)\s+(0x[0-9A-Fa-f]+)\b", path.read_text(), re.M):
+    for m in re.finditer(r"^%define\s+KSLOT_(\w+)\s+(0x[0-9A-Fa-f]+)\b", path.read_text(), re.MULTILINE):
         name, off = m.group(1), int(m.group(2), 16)
         if name.endswith(("_SIZE", "_SLOT_SIZE")):
             continue

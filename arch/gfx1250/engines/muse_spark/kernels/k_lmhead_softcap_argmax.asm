@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; muse_spark/kernels/k_lmhead_softcap_argmax.asm - Softcap (20.0) + Local Argmax
 ;
@@ -154,6 +157,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .fast_last_a
 
     ; Prefetch next chunk into v[12:15] while consuming v[4:7]
+    G1250_S_WAIT_ALU 0x2f9f   ; gfx1250 hazard: va_vdst(2)
     R4_GLOBAL_LOAD_B128  12, 8, 8, 0
     R4_S_ADD_CO_U32      8, 8, 21
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)
@@ -165,6 +169,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .fast_last_b
 
     ; Prefetch next chunk into v[4:7] while consuming v[12:15]
+    G1250_S_WAIT_ALU 0x2f9f   ; gfx1250 hazard: va_vdst(2)
     R4_GLOBAL_LOAD_B128  4, 8, 8, 0
     R4_S_ADD_CO_U32      8, 8, 21
     R4_S_ADD_CO_CI_U32   9, 9, R_IMM(0)

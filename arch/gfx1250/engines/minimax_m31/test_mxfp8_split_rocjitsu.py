@@ -1,6 +1,9 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU loader panel-packing and Mirage ROCjitsu tests for MXFP8 split-K GEMM kernels."""
+
 import ctypes
-import os
 import struct
 import subprocess
 import tempfile
@@ -30,7 +33,7 @@ def _load_packer_lib(td: Path):
     asm.write_text(
         "bits 64\nsection .text\n"
         "%define MM_CHUNK_PREFILL 1\n"
-        "%include \"moe_pack.inc\"\n"
+        '%include "moe_pack.inc"\n'
         "global pack_dense_weights_strided, pack_expert_scales_strided\n"
     )
     subprocess.run(
@@ -144,9 +147,7 @@ def test_mxfp8_split_packed_wide_and_guards_rocjitsu():
         kfd.dispatch(k_lin_t4, ka_l48, grid_x=(N_g // 32) * (M_pad // 16) * 256, block_x=256, lds_bytes=16384)
         got_l48 = np.frombuffer(b_y48.read_bytes(M_pad * 6144 * 2), dtype=np.uint16).reshape(M_pad, 6144)[:, :N_g]
         for blk in range(3):
-            ka_l16 = struct.pack(
-                "<QQQQIIII", b_y16.va, b_w1.va, b_s1.va, b_x.va + blk * 16 * 6144 * 2, N_g, K_g, 16, 0
-            )
+            ka_l16 = struct.pack("<QQQQIIII", b_y16.va, b_w1.va, b_s1.va, b_x.va + blk * 16 * 6144 * 2, N_g, K_g, 16, 0)
             kfd.dispatch(k_lin_t4, ka_l16, grid_x=(N_g // 32) * 256, block_x=256, lds_bytes=16384)
             ref_l16 = np.frombuffer(b_y16.read_bytes(16 * 6144 * 2), dtype=np.uint16).reshape(16, 6144)[:, :N_g]
             np.testing.assert_array_equal(got_l48[blk * 16 : (blk + 1) * 16], ref_l16)
@@ -158,23 +159,17 @@ def test_mxfp8_split_packed_wide_and_guards_rocjitsu():
         np.testing.assert_array_equal(got_l8, got_l48[:8])
 
         # Packed SwiGLU gate+up at M=48 vs M=16 slices
-        ka_g48 = struct.pack(
-            "<QQQQQQIIII", b_y48.va, b_w1.va, b_s1.va, b_w2.va, b_s2.va, b_x.va, N_g, K_g, M_pad, 0
-        )
+        ka_g48 = struct.pack("<QQQQQQIIII", b_y48.va, b_w1.va, b_s1.va, b_w2.va, b_s2.va, b_x.va, N_g, K_g, M_pad, 0)
         kfd.dispatch(k_gate_t4, ka_g48, grid_x=(N_g // 16) * (M_pad // 16) * 256, block_x=256, lds_bytes=16384)
         got_g48 = np.frombuffer(b_y48.read_bytes(M_pad * 6144 * 2), dtype=np.uint16).reshape(M_pad, 6144)[:, :N_g]
-        ka_g16 = struct.pack(
-            "<QQQQQQIIII", b_y16.va, b_w1.va, b_s1.va, b_w2.va, b_s2.va, b_x.va, N_g, K_g, 16, 0
-        )
+        ka_g16 = struct.pack("<QQQQQQIIII", b_y16.va, b_w1.va, b_s1.va, b_w2.va, b_s2.va, b_x.va, N_g, K_g, 16, 0)
         kfd.dispatch(k_gate_t4, ka_g16, grid_x=(N_g // 16) * 256, block_x=256, lds_bytes=16384)
         ref_g16 = np.frombuffer(b_y16.read_bytes(16 * 6144 * 2), dtype=np.uint16).reshape(16, 6144)[:, :N_g]
         np.testing.assert_array_equal(got_g48[:16], ref_g16)
 
         # gate8 (UNROLL=2) rejects K!=6144 without writing, and matches gate_t4 bit-exact at K=6144
         b_y8.write_bytes(np.full((8, 6144), 0xBEEF, dtype=np.uint16).tobytes())
-        ka_g8_bad = struct.pack(
-            "<QQQQQQIIII", b_y8.va, b_w1.va, b_s1.va, b_w2.va, b_s2.va, b_x.va, N_g, K_g, 8, 0
-        )
+        ka_g8_bad = struct.pack("<QQQQQQIIII", b_y8.va, b_w1.va, b_s1.va, b_w2.va, b_s2.va, b_x.va, N_g, K_g, 8, 0)
         kfd.dispatch(k_gate8_t4, ka_g8_bad, grid_x=(N_g // 16) * 256, block_x=256, lds_bytes=16384)
         assert np.all(np.frombuffer(b_y8.read_bytes(8 * 6144 * 2), dtype=np.uint16) == 0xBEEF)
 

@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_qwen4_dflash2.inc - Zero-Linux Bare-Metal Qwen4-35B-A3B
 ; + DFlash2 (B=8 Block Drafting) Engine on AMD RDNA4 (gfx1201)
@@ -2268,6 +2272,24 @@ q4_tok_print:
 ; 4. Direct MEC HQD Batched PM4 Dispatch + GEMV / MoE / HC Helpers
 ; ============================================================================
 
+; q4_ring_put(rsi = PM4 dwords, ecx = count) and q4_ring_submit (the same, and kick): amd_m2_ring_append
+; and amd_m2_submit for this engine; a refused packet ends the run (see q4_ring_put in amd_qwen4.inc).
+; They preserve what amd_m2_ring_append preserves (everything but rax, rdx and rsi).
+q4_ring_put:
+    call amd_m2_ring_append
+    test eax,eax
+    jnz q4_ring_lost
+    ret
+q4_ring_submit:
+    call amd_m2_submit
+    test eax,eax
+    jnz q4_ring_lost
+    ret
+q4_ring_lost:
+    mov edi,[q4_queued_disps]
+    or edi,0xE0FE0000
+    jmp q4_fatal
+
 q4_flush_ring:
     cmp dword [q4_queued_disps],0
     je .ret
@@ -2305,7 +2327,7 @@ q4_flush_ring:
 
     mov rsi,rdi
     mov ecx,10
-    call amd_m2_submit
+    call q4_ring_submit                 ; (a fence that is not queued is not polled for)
 
     mov rbx,[gpu_bar0]
     add rbx,M2_VRAM_FENCE_OFF
@@ -2504,7 +2526,7 @@ q4_init_sh_state:
 
     mov rsi,rbx
     mov ecx,ebp
-    call amd_m2_ring_append
+    call q4_ring_put
     pop rbp
     pop rbx
     ret
@@ -2543,7 +2565,6 @@ q4_dispatch_b:
 .no_bar:
     cmp edi,[q4_last_kid]
     je .same_kid
-    mov [q4_last_kid],edi
     mov eax,edi
     shl rax,4
     lea r10,[q4_k_meta]
@@ -2581,7 +2602,6 @@ q4_dispatch_b:
 
     cmp ecx,[q4_last_block_x]
     je .same_bx
-    mov [q4_last_block_x],ecx
     Q4_DW 0xC0017602
     Q4_DW SH_COMPUTE_NUM_THREAD_X
     mov [rbx + rbp*4], ecx
@@ -2596,9 +2616,15 @@ q4_dispatch_b:
 
     cmp dword [q4_ib_rec_mode],0
     jne .ib_append
+    ; q4_last_kid, q4_last_block_x and q4_queued_disps change only once the packet is in the ring
+    ; (see q4_dispatch_b in amd_qwen4.inc).
     mov rsi,rbx
+    push rcx                            ; block_x
     mov ecx,ebp
-    call amd_m2_ring_append
+    call q4_ring_put
+    pop rax
+    mov [q4_last_block_x],eax
+    mov [q4_last_kid],edi
     inc dword [q4_queued_disps]
     ; Auto-kick BAR2 doorbell at dispatch #16 and every 32 thereafter for CPU/GPU overlap
     mov eax,[q4_queued_disps]
@@ -2608,6 +2634,9 @@ q4_dispatch_b:
     call amd_m2_ring_kick
     jmp .disp_ret
 .ib_append:
+    ; recorded into an indirect buffer, not queued: the register state is that of the recording
+    mov [q4_last_kid],edi
+    mov [q4_last_block_x],ecx
     push rdi
     push rsi
     push rcx
@@ -3624,7 +3653,7 @@ q4_verify_b8:
     mov [rdi+3*4], ecx                  ; ib_dw_cnt | (1 << 23)
     mov rsi,rdi
     mov ecx,4
-    call amd_m2_ring_append
+    call q4_ring_put
 
     mov dword [q4_queued_disps],1
     mov dword [q4_last_kid],-1
@@ -4509,7 +4538,7 @@ q4_gdn_sparse_replay:
     mov dword [rdi+9*4], 0x000101C0     ; SEQ_FORWARD|GLV_INV|GLK_INV|LOWER_WB
     mov rsi,rdi
     mov ecx,10
-    call amd_m2_submit
+    call q4_ring_submit
     jmp .rep_done
 .rep_sync_wait:
     call q4_flush_ring
@@ -4838,7 +4867,7 @@ df_draft_b8:
     mov dword [rdi+9*4], 0x000101C0     ; SEQ_FORWARD|GLV_INV|GLK_INV|LOWER_WB
     mov rsi,rdi
     mov ecx,10
-    call amd_m2_ring_append
+    call q4_ring_put
 .df_ib_no_prebar:
     pop rax                             ; mode (0..4)
     lea r8,[df_ib_dw_cnt]
@@ -4857,7 +4886,7 @@ df_draft_b8:
     mov [rdi+3*4], ecx                  ; ib_dw_cnt | (1 << 23)
     mov rsi,rdi
     mov ecx,4
-    call amd_m2_ring_append
+    call q4_ring_put
 
     mov dword [q4_queued_disps],1
     mov dword [q4_last_kid],-1

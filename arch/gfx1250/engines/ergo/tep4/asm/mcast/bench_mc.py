@@ -1,6 +1,14 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Check and time gen_gemm_mc.py kernels on gfx1250 via krun."""
-import argparse, subprocess, sys, tempfile
+
+import argparse
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
+
 import numpy as np
 
 ap = argparse.ArgumentParser()
@@ -19,12 +27,15 @@ TMP = Path(tempfile.mkdtemp(prefix="gemm_mc_"))
 CX, CY = args.cluster
 fails = 0
 
+
 def bf16(a):
     u = np.ascontiguousarray(a, dtype=np.float32).view(np.uint32)
     return ((u + 0x7FFF + ((u >> 16) & 1)) >> 16).astype(np.uint16)
 
+
 def f32(u16):
     return (u16.astype(np.uint32) << 16).view(np.float32)
+
 
 def grid(M, N):
     assert N % args.mt_n == 0, f"N={N} not multiple of mt_n={args.mt_n}"
@@ -36,6 +47,7 @@ def grid(M, N):
     assert gx % CX == 0, f"gx={gx} not divisible by CX={CX}"
     return gx, gy
 
+
 def spec(M, N, K, xp, wp, body):
     gx, gy = grid(M, N)
     return (
@@ -44,21 +56,24 @@ def spec(M, N, K, xp, wp, body):
         f"arg 0 ptr C\narg 8 ptr X\narg 16 ptr W\narg 24 u32 {M}\narg 28 u32 {N}\narg 32 u32 {K}\n" + body
     )
 
+
 def krun(s, timeout):
     p = TMP / "spec.txt"
     p.write_text(s)
-    r = subprocess.run([args.krun, str(p)], capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run([args.krun, str(p)], capture_output=True, text=True, timeout=timeout)  # noqa: PLW1510
     if r.returncode:
         print(r.stdout, r.stderr)
         raise SystemExit(f"krun failed ({r.returncode})")
     return r.stdout
+
 
 rng = np.random.default_rng(0)
 for M, N, K in args.check:
     X = bf16(rng.standard_normal((M, K), dtype=np.float32))
     W = bf16(rng.standard_normal((N, K), dtype=np.float32) * 0.05)
     xp, wp, cp = TMP / "x.bin", TMP / "w.bin", TMP / "c.bin"
-    X.tofile(xp); W.tofile(wp)
+    X.tofile(xp)
+    W.tofile(wp)
     krun(spec(M, N, K, xp, wp, f"run\ndump C {cp}\n"), 120)
     C = np.fromfile(cp, dtype=np.float32).reshape(M, N)
     ref = f32(X).astype(np.float64) @ f32(W).astype(np.float64).T

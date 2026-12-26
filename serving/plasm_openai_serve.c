@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /*
  * serving/plasm_openai_serve.c - native OpenAI-compatible HTTP/1.1 + SSE front for Plasm's persistent Qwen4
  * serve engines. C11 + serving/http_epoll.o (raw Linux syscalls: listen, accept4, epoll, read, write, shutdown,
@@ -17,6 +20,7 @@
  *   SERVE_CB (qwen4_kfd_cb): engine also prints "S:<hex>" (max slots). Front sends <IIII 1, rid, n, max_new>
  *     (greedy) or <IIIIffIfQ 3, rid, n, max_new, temperature, top_p, top_k, min_p, seed>, then the ids; cancel
  *     is <II 2, rid>. Engine prints "T:<rid>:<tid>" per token, "M:"/"F:" speculative stats and "D:<rid>:<cnt>".
+ *     Engines with prefix reuse report "P:<rid>:<cached prompt tokens>" before the first token.
  *   Both stop at <|im_end|> / <|endoftext|> (not printed) or after max_new tokens.
  *
  * Endpoints: GET /health, GET /v1/models, POST /v1/chat/completions (stream or not; tools, tool_choice,
@@ -151,8 +155,13 @@ struct Conn {
     int closed;
     int peer_eof; /* read() returned 0 */
     int continue_sent;
-    int ka;   /* keep-alive for the request being answered */
-    Req *req; /* response in progress */
+    /* Transfer-Encoding: chunked, for the request being read (see chunked_decode). A body arrives over as many
+       reads as the client likes, so the decoder's progress lives here; all three are back to 0 between requests. */
+    size_t te_in;   /* bytes of the chunked body consumed from c->in, counted from the end of the header block */
+    size_t te_out;  /* decoded bytes, written over the front of that same encoding */
+    int te_trailer; /* the last chunk is in: what is left is the trailer section */
+    int ka;         /* keep-alive for the request being answered */
+    Req *req;       /* response in progress */
     Conn *grave_next;
     int lingering;        /* the answer is out and our side is shut: discarding input until EOF (see conn_linger) */
     size_t linger_bytes;  /* input discarded while lingering */
@@ -174,7 +183,8 @@ struct Req {
     long created;
     PlasmIds prompt;
     uint32_t max_new;
-    int max_explicit; /* max_tokens was given (else max_new is the room left in the context) */
+    const char *max_param; /* explicit output limit, else max_new is the room left in the context */
+    const char *context_param; /* set only on context overflow */
     Sampling samp;
     char **stops;
     size_t nstops, max_stop;
@@ -185,6 +195,7 @@ struct Req {
     int nu8;
     size_t calls_sent;
     uint32_t n_tokens;
+    int prompt_tokens_cached; /* negative until the engine reports P:<rid>:<count> */
     double t0, t_first;
     int stopped;     /* a stop string matched */
     int responded;   /* the final response went out (or the client is gone) */
@@ -215,7 +226,7 @@ typedef struct {
     int wout;      /* EPOLLOUT armed on in_fd */
     Req *qhead, *qtail;
     Req *active;   /* SERVE_STDIN: the request in flight */
-    Req **slots;   /* SERVE_CB: requests in flight */
+    Req **slots;   /* SERVE_CB requests in flight, indexed independently of engine slots */
     uint32_t nslots;   /* slots the running engine advertised (S:) */
     uint32_t slot_cap; /* allocated entries of slots (never shrinks; nslots <= slot_cap) */
     uint32_t nqueued;
@@ -426,7 +437,6 @@ static const char *status_text(int code) {
     case 200: return "OK";
     case 400: return "Bad Request";
     case 404: return "Not Found";
-    case 411: return "Length Required";
     case 413: return "Payload Too Large";
     case 431: return "Request Header Fields Too Large";
     case 500: return "Internal Server Error";
@@ -451,14 +461,31 @@ static void send_json(Conn *c, int code, const char *body, size_t n, int keep_al
     conn_flush(c);
 }
 
-static void send_err(Conn *c, int code, const char *msg, int keep_alive) {
+static void send_req_error(Conn *c, int code, const char *msg, int keep_alive, int stream, const char *context_param) {
     PlasmBuf b = {0};
+    if (stream)
+        plasm_buf_puts(&b, "data: ");
     plasm_buf_puts(&b, "{\"error\":{\"message\":");
     plasm_buf_json_str(&b, msg, strlen(msg), 1); /* ASCII escapes: a cut-off UTF-8 tail becomes U+FFFD */
-    plasm_buf_printf(&b, ",\"type\":\"%s\",\"code\":%d}}", code >= 500 ? "server_error" : "invalid_request_error",
-                     code);
-    send_json(c, code, b.p, b.n, keep_alive);
+    if (context_param)
+        plasm_buf_printf(&b, ",\"type\":\"invalid_request_error\",\"param\":\"%s\",\"code\":\"context_length_exceeded\"}}",
+                         context_param);
+    else
+        plasm_buf_printf(&b, ",\"type\":\"%s\",\"code\":%d}}", code >= 500 ? "server_error" : "invalid_request_error",
+                         code);
+    if (stream) {
+        plasm_buf_puts(&b, "\n\ndata: [DONE]\n\n");
+        conn_send(c, b.p, b.n);
+        c->close_after = 1;
+        conn_flush(c);
+    } else {
+        send_json(c, code, b.p, b.n, keep_alive);
+    }
     plasm_buf_free(&b);
+}
+
+static void send_err(Conn *c, int code, const char *msg, int keep_alive) {
+    send_req_error(c, code, msg, keep_alive, 0, NULL);
 }
 
 /* ============================================================================ engine */
@@ -771,12 +798,16 @@ static void eng_line(const char *s, size_t n) {
         return;
     }
     uint64_t f[5];
-    if (n > 2 && s[1] == ':' && (s[0] == 'T' || s[0] == 'D' || s[0] == 'M' || s[0] == 'F')) {
+    if (n > 2 && s[1] == ':' && (s[0] == 'T' || s[0] == 'D' || s[0] == 'M' || s[0] == 'F' || s[0] == 'P')) {
         int k = hex_fields(s + 2, n - 2, f, 5);
         if (s[0] == 'T' && k == 2) {
             Req *r = cb_find((uint32_t)f[0], NULL);
             if (r)
                 req_token(r, (int32_t)f[1]);
+        } else if (s[0] == 'P' && k == 2 && f[0] <= UINT32_MAX) {
+            Req *r = cb_find((uint32_t)f[0], NULL);
+            if (r && f[1] <= r->prompt.n)
+                r->prompt_tokens_cached = (int)f[1];
         } else if (s[0] == 'D' && k == 2) {
             uint32_t slot;
             Req *r = cb_find((uint32_t)f[0], &slot);
@@ -873,22 +904,44 @@ static void eng_submit(Req *r) {
 
 static void req_fail_code(Req *r, int code, const char *msg);
 
+/* LiteLLM's code match requires a space after the colon. This phrase also matches compact JSON. */
+#define CONTEXT_LIMIT "This model's maximum context length is %u tokens. "
+
+static int prompt_overflow(Req *r, size_t n, char *err, size_t errn) {
+    r->context_param = r->chat ? "messages" : "prompt";
+    /* The bounded tokenizer stops early, so n == 0 means only the lower bound is known. */
+    snprintf(err, errn, CONTEXT_LIMIT "Your %s resulted in %s%zu tokens, leaving no room for a completion.",
+             G.eng.max_total, r->context_param, n ? "" : "more than ", n ? n : G.eng.max_total - 1);
+    return 400;
+}
+
+static int output_overflow(Req *r, const PlasmJson *mt, char *err, size_t errn) {
+    char value[44];
+    if (!mt) /* dispatch after an engine restart */
+        snprintf(value, sizeof(value), "%u", r->max_new);
+    else if (mt->len > 40)
+        snprintf(value, sizeof(value), "...%s", mt->str + mt->len - 40);
+    else
+        snprintf(value, sizeof(value), "%s", mt->str);
+    r->context_param = r->max_param;
+    snprintf(err, errn, CONTEXT_LIMIT "Your %s resulted in %zu token%s and %s was set to %s.",
+             G.eng.max_total, r->chat ? "messages" : "prompt", r->prompt.n, r->prompt.n == 1 ? "" : "s",
+             r->max_param, value);
+    return 400;
+}
+
 /* the limits a queued request was checked against may be from an engine that has since been replaced */
 static int req_fits_engine(Req *r, char *err, size_t errn) {
     Engine *e = &G.eng;
     if (r->prompt.n >= e->max_total) {
-        snprintf(err, errn, "the prompt is %zu tokens; this engine holds %u tokens per request (prompt + output)",
-                 r->prompt.n, e->max_total);
+        prompt_overflow(r, r->prompt.n, err, errn);
         return 0;
     }
     uint32_t room = e->max_total - (uint32_t)r->prompt.n;
-    if (!r->max_explicit) {
+    if (!r->max_param) {
         r->max_new = room;
     } else if (r->max_new > room) {
-        snprintf(err, errn,
-                 "the prompt is %zu tokens and max_tokens is %u; this engine holds %u tokens per request "
-                 "(prompt + output)",
-                 r->prompt.n, r->max_new, e->max_total);
+        output_overflow(r, NULL, err, errn);
         return 0;
     }
     return 1;
@@ -1173,8 +1226,11 @@ static void timings_json(Req *r, PlasmBuf *b, double t_end) {
 }
 
 static void usage_json(Req *r, PlasmBuf *b) {
-    plasm_buf_printf(b, "{\"prompt_tokens\":%zu,\"completion_tokens\":%u,\"total_tokens\":%zu}", r->prompt.n,
+    plasm_buf_printf(b, "{\"prompt_tokens\":%zu,\"completion_tokens\":%u,\"total_tokens\":%zu", r->prompt.n,
                      r->n_tokens, r->prompt.n + r->n_tokens);
+    if (r->prompt_tokens_cached >= 0)
+        plasm_buf_printf(b, ",\"prompt_tokens_details\":{\"cached_tokens\":%d}", r->prompt_tokens_cached);
+    plasm_buf_puts(b, "}");
 }
 
 /* the final chunk / JSON body. hit_length: the engine produced max_new tokens. */
@@ -1307,19 +1363,7 @@ static void req_fail_code(Req *r, int code, const char *msg) {
         if (c) {
             c->req = NULL;
             r->conn = NULL;
-            if (r->stream) {
-                PlasmBuf b = {0};
-                plasm_buf_puts(&b, "data: {\"error\":{\"message\":");
-                plasm_buf_json_str(&b, msg, strlen(msg), 1);
-                plasm_buf_printf(&b, ",\"type\":\"%s\",\"code\":%d}}\n\ndata: [DONE]\n\n",
-                                 code >= 500 ? "server_error" : "invalid_request_error", code);
-                conn_send(c, b.p, b.n);
-                plasm_buf_free(&b);
-                c->close_after = 1;
-                conn_flush(c);
-            } else {
-                send_err(c, code, msg, c->ka);
-            }
+            send_req_error(c, code, msg, c->ka, r->stream, r->context_param);
             req_maybe_free(r);
             conn_process(c); /* a pipelined request may be waiting */
             return;
@@ -1411,31 +1455,25 @@ static int parse_common(const PlasmJson *body, Req *r, char *err, size_t errn) {
     Engine *e = &G.eng;
     if (!r->prompt.n)
         BAD("the prompt has no tokens");
-    if (r->prompt.n >= e->max_total) {
-        snprintf(err, errn, "the prompt is %zu tokens; this engine holds %u tokens per request (prompt + output)",
-                 r->prompt.n, e->max_total);
-        return 400;
-    }
+    if (r->prompt.n >= e->max_total)
+        return prompt_overflow(r, r->prompt.n, err, errn);
     uint32_t room = e->max_total - (uint32_t)r->prompt.n;
     /* max_completion_tokens, else max_tokens (null = not given) */
-    const PlasmJson *mt = plasm_json_get(body, "max_completion_tokens");
-    if (!mt || mt->type == PLASM_JSON_NULL)
-        mt = plasm_json_get(body, "max_tokens");
+    const char *param = "max_completion_tokens";
+    const PlasmJson *mt = plasm_json_get(body, param);
+    if (!mt || mt->type == PLASM_JSON_NULL) {
+        param = "max_tokens";
+        mt = plasm_json_get(body, param);
+    }
     uint64_t m = room;
     if (mt && mt->type != PLASM_JSON_NULL) {
         int k = json_uint(mt, &m);
         if (k == 0 || (k == 1 && m < 1))
             BAD("max_tokens must be a positive integer");
+        r->max_param = param;
         /* compare against the room left before any narrowing: prompt.n + m can wrap */
-        if (k < 0 || m > room) {
-            snprintf(err, errn,
-                     "the prompt is %zu tokens and max_tokens is %s%.*s; this engine holds %u tokens per request "
-                     "(prompt + output)",
-                     r->prompt.n, mt->len > 40 ? "..." : "", (int)(mt->len > 40 ? 40 : mt->len),
-                     mt->str + (mt->len > 40 ? mt->len - 40 : 0), e->max_total);
-            return 400;
-        }
-        r->max_explicit = 1;
+        if (k < 0 || m > room)
+            return output_overflow(r, mt, err, errn);
     }
     r->max_new = (uint32_t)m;
     int rc = parse_sampling(body, r, err, errn);
@@ -1500,11 +1538,8 @@ static int build_chat(const PlasmJson *body, size_t json_left, Req *r, char *err
     /* the prompt must leave room for one output token: stop tokenizing as soon as it cannot */
     int erc = plasm_vocab_encode_prompt_max(G.vocab, &p, G.eng.max_total - 1, &r->prompt, err, errn);
     plasm_prompt_free(&p);
-    if (erc == -2) {
-        snprintf(err, errn, "the prompt is more than %u tokens; this engine holds %u tokens per request (prompt + output)",
-                 G.eng.max_total - 1, G.eng.max_total);
-        return 400;
-    }
+    if (erc == -2)
+        return prompt_overflow(r, 0, err, errn);
     if (erc != 0)
         return 500;
     PlasmToolParserConfig cfg;
@@ -1537,11 +1572,8 @@ static int build_completion(const PlasmJson *body, Req *r, char *err, size_t err
             if (p->items[i]->type != PLASM_JSON_NUMBER || strpbrk(p->items[i]->str, ".eE"))
                 all_int = 0;
         if (all_int) {
-            if (p->n >= G.eng.max_total) {
-                snprintf(err, errn, "the prompt is %zu tokens; this engine holds %u tokens per request (prompt + output)",
-                         p->n, G.eng.max_total);
-                return 400;
-            }
+            if (p->n >= G.eng.max_total)
+                return prompt_overflow(r, p->n, err, errn);
             for (size_t i = 0; i < p->n; i++) {
                 uint64_t x;
                 if (json_uint(p->items[i], &x) != 1 || x >= plasm_vocab_size(G.vocab))
@@ -1555,11 +1587,8 @@ static int build_completion(const PlasmJson *body, Req *r, char *err, size_t err
     }
     if (!p || p->type != PLASM_JSON_STRING)
         BAD("prompt must be a string or list of token IDs");
-    if (plasm_vocab_encode_max(G.vocab, (const uint8_t *)p->str, p->len, 1, G.eng.max_total - 1, &r->prompt) != 0) {
-        snprintf(err, errn, "the prompt is more than %u tokens; this engine holds %u tokens per request (prompt + output)",
-                 G.eng.max_total - 1, G.eng.max_total);
-        return 400;
-    }
+    if (plasm_vocab_encode_max(G.vocab, (const uint8_t *)p->str, p->len, 1, G.eng.max_total - 1, &r->prompt) != 0)
+        return prompt_overflow(r, 0, err, errn);
     return 0;
 }
 
@@ -1610,10 +1639,11 @@ static void handle_completion(Conn *c, int chat, const char *body, size_t blen, 
     plasm_json_free(d);
     if (rc) {
         r->responded = 1;
+        send_req_error(c, rc, err, keep_alive, 0, r->context_param);
         req_free(r);
-        send_err(c, rc, err, keep_alive);
         return;
     }
+    r->prompt_tokens_cached = -1;
     r->conn = c;
     c->req = r;
     c->ka = keep_alive;
@@ -1700,6 +1730,97 @@ static size_t body_limit(void) {
     return lim < MAX_BODY ? (size_t)lim : MAX_BODY;
 }
 
+/* A Transfer-Encoding value whose only transfer-coding is "chunked" (RFC 9112 6.1: a comma-separated list, empty
+   elements allowed). "gzip, chunked" and "chunked, chunked" are lists we cannot decode and are not this. */
+static int is_chunked_only(const char *v, size_t n) {
+    size_t i = 0, seen = 0;
+    while (i < n) {
+        while (i < n && (v[i] == ' ' || v[i] == '\t' || v[i] == ','))
+            i++;
+        size_t j = i;
+        while (j < n && v[j] != ',')
+            j++;
+        size_t e = j;
+        while (e > i && (v[e - 1] == ' ' || v[e - 1] == '\t'))
+            e--;
+        if (e > i && (++seen > 1 || e - i != 7 || strncasecmp(v + i, "chunked", 7)))
+            return 0;
+        i = j;
+    }
+    return seen == 1;
+}
+
+static int hex_val(unsigned char ch) {
+    if (ch >= '0' && ch <= '9')
+        return ch - '0';
+    if (ch >= 'a' && ch <= 'f')
+        return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F')
+        return ch - 'A' + 10;
+    return -1;
+}
+
+/* chunk-size and trailer lines. Long enough for any chunk extension a real client sends, short enough that an
+   unterminated line is an error instead of a buffer the connection sits on. */
+#define TE_LINE_MAX 1024u
+
+enum { TE_DONE = 0, TE_MORE, TE_BAD, TE_BIG };
+
+/* Decode a chunked request body (RFC 9112 7.1), in place over its own encoding: every chunk costs at least five
+   bytes of framing ("1\r\n" plus the data's own "\r\n"), so the decoded bytes always stay behind the cursor that
+   reads the encoding and no second buffer is needed. On TE_DONE the body is c->in.p[hlen .. hlen + c->te_out) and
+   the next request starts at hlen + c->te_in; on TE_MORE nothing is lost and the next call resumes where this one
+   stopped. c->in holds the whole request before it is dispatched, exactly as it does for Content-Length. */
+static int chunked_decode(Conn *c, size_t hlen) {
+    char *p = c->in.p + hlen; /* the encoding, and the decoded body written over its front */
+    size_t avail = c->in.n - hlen, limit = body_limit();
+    for (;;) {
+        const char *le = memmem(p + c->te_in, avail - c->te_in, "\r\n", 2);
+        if (!le) /* the line is still arriving - unless there is already more than a line and the CR ending it */
+            return avail - c->te_in > TE_LINE_MAX + 1 ? TE_BAD : TE_MORE;
+        size_t ll = (size_t)(le - (p + c->te_in)); /* the line, CRLF excluded */
+        if (ll > TE_LINE_MAX)
+            return TE_BAD;
+        /* a lone CR or LF is not a line end here, and a hop that takes it for one frames the same bytes
+           differently: refused, as it is in a header line */
+        if (memchr(p + c->te_in, '\r', ll) || memchr(p + c->te_in, '\n', ll))
+            return TE_BAD;
+        if (c->te_trailer) { /* trailer section: field lines we do not need, then an empty line ends the body */
+            c->te_in += ll + 2;
+            if (!ll)
+                return TE_DONE;
+            continue;
+        }
+        uint64_t size = 0;
+        size_t d = 0;
+        for (; d < ll; d++) {
+            int v = hex_val((unsigned char)p[c->te_in + d]);
+            if (v < 0)
+                break;
+            if (size > (UINT64_MAX - (uint64_t)v) / 16u) /* a size past what the protocol can even express */
+                return TE_BAD;
+            size = size * 16u + (uint64_t)v;
+        }
+        if (!d || (d < ll && p[c->te_in + d] != ';')) /* chunk-size, then a chunk-ext or the CRLF, nothing else */
+            return TE_BAD;
+        if (size > limit || c->te_out + (size_t)size > limit)
+            return TE_BIG;
+        size_t head = c->te_in + ll + 2; /* the chunk's data, or the trailer section after the last chunk */
+        if (!size) {
+            c->te_in = head;
+            c->te_trailer = 1;
+            continue;
+        }
+        if (avail - head < (size_t)size + 2)
+            return TE_MORE;
+        if (p[head + size] != '\r' || p[head + size + 1] != '\n')
+            return TE_BAD;
+        memmove(p + c->te_out, p + head, (size_t)size);
+        c->te_out += (size_t)size;
+        c->te_in = head + (size_t)size + 2;
+    }
+}
+
 static void conn_process_requests(Conn *c);
 
 /* handle complete requests in c->in, one at a time (a generation in flight blocks the next);
@@ -1720,6 +1841,8 @@ static void conn_process(Conn *c) {
 /* a framing error: answer, then close (the request boundary is unknown, so nothing after it is read) */
 static void conn_reject(Conn *c, int code, const char *msg) {
     c->in.n = 0;
+    c->te_in = c->te_out = 0;
+    c->te_trailer = 0;
     c->rd_eof = 1;
     send_err(c, code, msg, 0);
 }
@@ -1816,7 +1939,7 @@ static void conn_process_requests(Conn *c) {
                     keep_alive = 1;
             } else if (hdr_is(h, (size_t)(colon - h), "transfer-encoding")) {
                 n_te++;
-                if (!(vl == 7 && !strncasecmp(v, "chunked", 7)))
+                if (!is_chunked_only(v, vl))
                     chunked_only = 0;
             } else if (hdr_is(h, (size_t)(colon - h), "expect")) {
                 expect = has_token(v, vl, "100-continue");
@@ -1827,16 +1950,17 @@ static void conn_process_requests(Conn *c) {
             conn_reject(c, 400, "malformed header field");
             return;
         }
-        /* request framing must be unambiguous: one Content-Length, no Transfer-Encoding (and never both) */
+        /* request framing must be unambiguous: one Content-Length, or Transfer-Encoding: chunked alone (never both) */
         if (n_te && n_len) {
             conn_reject(c, 400, "both Transfer-Encoding and Content-Length");
             return;
         }
-        if (n_te) {
-            if (n_te == 1 && chunked_only)
-                conn_reject(c, 411, "chunked request bodies are not supported; send Content-Length");
-            else
-                conn_reject(c, 501, "unsupported Transfer-Encoding");
+        if (n_te && !(n_te == 1 && chunked_only)) {
+            conn_reject(c, 501, "unsupported Transfer-Encoding");
+            return;
+        }
+        if (n_te && http10) { /* chunked is HTTP/1.1 and later: through a 1.0 hop it is a smuggling primitive */
+            conn_reject(c, 400, "Transfer-Encoding is not allowed in an HTTP/1.0 request");
             return;
         }
         if (n_len > 1) {
@@ -1851,7 +1975,34 @@ static void conn_process_requests(Conn *c) {
             conn_reject(c, 413, "request body too large");
             return;
         }
-        if (c->in.n < hlen + clen) {
+        /* bytes of c->in the body occupies: for a chunked body, its encoding is longer than the body itself */
+        size_t raw = clen;
+        int more = c->in.n < hlen + clen;
+        if (n_te) {
+            switch (chunked_decode(c, hlen)) {
+            case TE_BAD:
+                conn_reject(c, 400, "malformed chunked request body");
+                return;
+            case TE_BIG:
+                conn_reject(c, 413, "request body too large");
+                return;
+            case TE_MORE:
+                /* the rest cannot arrive once the buffer is full, so say so rather than wait for a client
+                   that is already past any body we would accept */
+                if (c->in.n >= IN_CAP) {
+                    conn_reject(c, 413, "request body too large");
+                    return;
+                }
+                more = 1;
+                break;
+            default:
+                clen = c->te_out;
+                raw = c->te_in;
+                more = 0;
+                break;
+            }
+        }
+        if (more) {
             if (expect && !c->continue_sent) {
                 conn_send(c, "HTTP/1.1 100 Continue\r\n\r\n", 25);
                 c->continue_sent = 1;
@@ -1860,13 +2011,15 @@ static void conn_process_requests(Conn *c) {
             return;
         }
         c->continue_sent = 0;
+        c->te_in = c->te_out = 0;
+        c->te_trailer = 0;
         char *body = malloc(clen + 1);
         if (!body)
             abort();
         memcpy(body, s + hlen, clen);
         body[clen] = 0;
-        memmove(c->in.p, c->in.p + hlen + clen, c->in.n - hlen - clen);
-        c->in.n -= hlen + clen;
+        memmove(c->in.p, c->in.p + hlen + raw, c->in.n - hlen - raw);
+        c->in.n -= hlen + raw;
         if (!keep_alive)
             c->in.n = 0;
         c->ka = keep_alive;

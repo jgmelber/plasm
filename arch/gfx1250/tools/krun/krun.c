@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 /* krun - run plasm gfx1250 flat kernels from a text spec, over the kfd_mgpu runtime.
  *
  *   krun SPEC          (gcc -O2 -no-pie krun.c kfd_mgpu.o -lm; see engines/ergo/tep4/Makefile)
@@ -14,6 +17,7 @@
  *   stage                                record the current dispatch (GPU, kernel, grid, args) for timestaged
  *   timestaged <warmup> <iters>          every iteration enqueues all staged dispatches (each on its GPU),
  *                                        then one wait: wall time an iteration; 'stage clear' empties the list
+ *   nobar 0|1                            1: later staged dispatches carry no barrier bit (they start beside the one before)
  *   buf <name> <bytes> zero              VRAM buffer, zero-filled
  *   buf <name> <bytes> fill <byte>       ... filled with a byte
  *   buf <name> <bytes> u16 <value>       ... filled with a 16-bit pattern (bf16 -0.0 = 0x8000)
@@ -33,7 +37,7 @@
  *   run                                  dispatch once and wait
  *   time <warmup> <iters>                back-to-back dispatches (iters <= 4000), then wait;
  *                                        prints wall time a dispatch (includes dispatch overhead)
- *   dump <name> <path>                   write a buffer to a file
+ *   dump <name> <path> [<off> <bytes>]   write a buffer (or a byte range of it) to a file
  *   rotate <off> <buf> <buf> ...         ptr arg at <off> cycles through the buffers, one per
  *                                        dispatch of 'time' (defeats the MALL for weight streams);
  *                                        cleared by 'kargs'
@@ -57,6 +61,8 @@ extern void *kfd_mgpu_alloc_vram(int gpu, uint64_t size, uint32_t flags);
 extern void *kfd_mgpu_alloc_vram_p2p(int owner_gpu, uint64_t size);
 extern int64_t kfd_mgpu_enqueue(int gpu, void *kern_va, void *ka_va, uint32_t grid_x, uint32_t block_x,
                                 uint32_t lds_bytes);
+extern int64_t kfd_mgpu_enqueue_nobar(int gpu, void *kern_va, void *ka_va, uint32_t grid_x, uint32_t block_x,
+                                      uint32_t lds_bytes);
 extern void kfd_mgpu_set_grid_yz(uint32_t groups_y, uint32_t groups_z);
 extern void kfd_mgpu_set_cluster(uint32_t cx, uint32_t cy, uint32_t cz);
 extern int64_t kfd_mgpu_sync_all(void);
@@ -86,9 +92,9 @@ static int gpu = -1, line_no, n_open;
 static uint8_t *ka_arenas[MAX_GPUS];
 static uint8_t *ka_arena;
 static uint32_t ka_off;
-struct staged { int gpu; void *kern; uint32_t block_x, grid[3], cluster[3], lds, kargs; uint8_t ka[KA_MAX]; };
+struct staged { int gpu, nobar; void *kern; uint32_t block_x, grid[3], cluster[3], lds, kargs; uint8_t ka[KA_MAX]; };
 static struct staged stg[MAX_STAGED];
-static int n_stg;
+static int n_stg, nobar;
 static void *cur_kern;
 static uint32_t block_x, grid[3] = {1, 1, 1}, cluster[3] = {1, 1, 1}, lds, kargs;
 static uint8_t ka_tmpl[KA_MAX];
@@ -234,7 +240,7 @@ static void enqueue_one(uint64_t iter) {
 static void enqueue_staged(void) {
     for (int i = 0; i < n_stg; i++) {
         struct staged *st = &stg[i];
-        uint32_t sz = (st->kargs + 63) & ~63u;
+        uint32_t sz = (st->kargs + 127) & ~127u; /* no acquire fence with nobar: a 128 B line of its own */
         if (ka_off + sz > KA_ARENA) die("timestaged: kernarg arena full, lower iterations", NULL);
         uint8_t *ka = ka_arenas[st->gpu] + ka_off;
         memcpy(ka, st->ka, st->kargs);
@@ -242,7 +248,8 @@ static void enqueue_staged(void) {
         __sync_synchronize();
         kfd_mgpu_set_grid_yz(st->grid[1], st->grid[2]);
         kfd_mgpu_set_cluster(st->cluster[0], st->cluster[1], st->cluster[2]);
-        kfd_mgpu_enqueue(st->gpu, st->kern, ka, st->grid[0] * st->block_x, st->block_x, st->lds);
+        (st->nobar ? kfd_mgpu_enqueue_nobar : kfd_mgpu_enqueue)(st->gpu, st->kern, ka, st->grid[0] * st->block_x,
+                                                                st->block_x, st->lds);
     }
     kfd_mgpu_set_cluster(1, 1, 1);
 }
@@ -379,6 +386,7 @@ int main(int argc, char **argv) {
                 if (n_stg == MAX_STAGED) die("too many staged dispatches", NULL);
                 struct staged *st = &stg[n_stg++];
                 st->gpu = gpu;
+                st->nobar = nobar;
                 st->kern = cur_kern;
                 st->block_x = block_x;
                 memcpy(st->grid, grid, sizeof(grid));
@@ -417,6 +425,8 @@ int main(int argc, char **argv) {
             cluster[0] = (uint32_t)parse_u64(nt > 1 ? tok[1] : NULL);
             cluster[1] = nt > 2 ? (uint32_t)parse_u64(tok[2]) : 1;
             cluster[2] = nt > 3 ? (uint32_t)parse_u64(tok[3]) : 1;
+        } else if (!strcmp(d, "nobar")) {
+            nobar = parse_u64(nt > 1 ? tok[1] : NULL) != 0;
         } else if (!strcmp(d, "lds")) {
             lds = (uint32_t)parse_u64(nt > 1 ? tok[1] : NULL);
         } else if (!strcmp(d, "kargs")) {
@@ -465,7 +475,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(d, "dump")) {
             if (nt < 3) die("dump needs <name> <path>", NULL);
             struct buf *b = find_buf(tok[1]);
-            write_file(tok[2], b->va, b->size);
+            uint64_t off = nt > 4 ? parse_u64(tok[3]) : 0, n = nt > 4 ? parse_u64(tok[4]) : b->size;
+            if (off > b->size || n > b->size - off) die("dump range outside the buffer", tok[1]);
+            write_file(tok[2], (const uint8_t *)b->va + off, n);
         } else {
             die("unknown directive", d);
         }

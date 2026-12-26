@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gfx1250 8-wave (512-VGPR, 2 waves/SIMD) 256x256 BF16 GEMM with clusters, TDM multicast & split barriers.
 
   python3 gen_gemm_mc.py MT_M MT_N MT_K NST CX CY MC_A MC_B NT_B [NAME] [OUT_DIR]
@@ -35,8 +38,10 @@ CY = int(sys.argv[6]) if len(sys.argv) > 6 else 1
 MC_A = int(sys.argv[7]) if len(sys.argv) > 7 else 0
 MC_B = int(sys.argv[8]) if len(sys.argv) > 8 else 0
 NT_B = int(sys.argv[9]) if len(sys.argv) > 9 else 0
-NAME = sys.argv[10] if len(sys.argv) > 10 and sys.argv[10] else (
-    f"mc_m{MT_M}n{MT_N}k{MT_K}_s{NST}_c{CX}x{CY}_mc{MC_A}{MC_B}_nt{NT_B}"
+NAME = (
+    sys.argv[10]
+    if len(sys.argv) > 10 and sys.argv[10]
+    else (f"mc_m{MT_M}n{MT_N}k{MT_K}_s{NST}_c{CX}x{CY}_mc{MC_A}{MC_B}_nt{NT_B}")
 )
 OUT = Path(sys.argv[11]) if len(sys.argv) > 11 else Path(".")
 
@@ -45,23 +50,31 @@ SPLIT_CBAR = int(os.environ.get("SPLIT_CBAR", "1"))
 INTERLEAVE = int(os.environ.get("INTERLEAVE", "1"))
 DS_BATCH = int(os.environ.get("DS_BATCH", "6"))
 WM_BATCH = int(os.environ.get("WM_BATCH", "8"))
-WM_LEAD = int(os.environ.get("WM_LEAD", "0"))        # >0 = issue WM_LEAD WMMAs FIRST, then all DS loads, then remaining WMMAs!
-SPLIT_KH3 = int(os.environ.get("SPLIT_KH3", "0"))   # 0, 1 (16/16), 2 (24/8)
-EARLY_TDM = int(os.environ.get("EARLY_TDM", "1"))    # 1 = issue next TDM right after s_barrier (before kh=3 WMMAs -> 100% overlap!)
-OVERLAP_CBAR = int(os.environ.get("OVERLAP_CBAR", "0"))  # 1 = split cbar -3 across kh=3 first half + issue TDM(st) before wait_tensorcnt 2!
-NT_C = int(os.environ.get("NT_C", "0"))              # 1 = global_store_b32 th:TH_STORE_NT in epilogue
-REUSE = int(os.environ.get("REUSE", "0"))            # 1 = matrix_a_reuse on j>0
-PRIO_W0 = int(os.environ.get("PRIO_W0", "0"))        # 1 = s_setprio 1 on Wave 0
-PINGPONG = int(os.environ.get("PINGPONG", "0"))      # 1 = stagger waves 0..3 vs 4..7 (DS vs WMMA overlap)
-NT_A = int(os.environ.get("NT_A", "0"))              # 1 = TDM_FLAG_TH_NT on X
+WM_LEAD = int(os.environ.get("WM_LEAD", "0"))  # >0 = issue WM_LEAD WMMAs FIRST, then all DS loads, then remaining WMMAs
+SPLIT_KH3 = int(os.environ.get("SPLIT_KH3", "0"))  # 0, 1 (16/16), 2 (24/8)
+EARLY_TDM = int(
+    os.environ.get("EARLY_TDM", "1")
+)  # 1 = issue next TDM right after s_barrier (before kh=3 WMMAs -> 100% overlap)
+OVERLAP_CBAR = int(
+    os.environ.get("OVERLAP_CBAR", "0")
+)  # 1 = split cbar -3 across kh=3 first half + issue TDM(st) before wait_tensorcnt 2
+NT_C = int(os.environ.get("NT_C", "0"))  # 1 = global_store_b32 th:TH_STORE_NT in epilogue
+REUSE = int(os.environ.get("REUSE", "0"))  # 1 = matrix_a_reuse on j>0
+PRIO_W0 = int(os.environ.get("PRIO_W0", "0"))  # 1 = s_setprio 1 on Wave 0
+PINGPONG = int(os.environ.get("PINGPONG", "0"))  # 1 = stagger waves 0..3 vs 4..7 (DS vs WMMA overlap)
+NT_A = int(os.environ.get("NT_A", "0"))  # 1 = TDM_FLAG_TH_NT on X
 TH_A = os.environ.get("TH_A", "TDM_FLAG_TH_NT" if NT_A else "TDM_FLAG_DEFAULT")
 TH_B = os.environ.get("TH_B", "TDM_FLAG_TH_NT" if NT_B else "TDM_FLAG_DEFAULT")
-FAST_EPI = int(os.environ.get("FAST_EPI", "1"))      # 1 = hoist in-bounds check & single msb
-PERSIST_GY = int(os.environ.get("PERSIST_GY", "0"))  # >0 = persistent WGs stepping mblk by PERSIST_GY (e.g. 8 for N=8192)
+FAST_EPI = int(os.environ.get("FAST_EPI", "1"))  # 1 = hoist in-bounds check & single msb
+PERSIST_GY = int(
+    os.environ.get("PERSIST_GY", "0")
+)  # >0 = persistent WGs stepping mblk by PERSIST_GY (e.g. 8 for N=8192)
 NO_MID_WAITSTORE = int(os.environ.get("NO_MID_WAITSTORE", "0"))  # 1 = skip s_wait_storecnt 0 between persistent tiles
-PROF_CYC = int(os.environ.get("PROF_CYC", "0"))      # 1 = record per-phase HW_REG_SHADER_CYCLES_LO on Wave 0 into C[wg*8..+7]
-SWZ_G = int(os.environ.get("SWZ_G", "0"))            # cluster-level M-group swizzle (0, 2, 4, 8)
-XCD_SWZ = int(os.environ.get("XCD_SWZ", "0"))        # 1 = XCD-contiguous cluster remap (8 XCDs)
+PROF_CYC = int(
+    os.environ.get("PROF_CYC", "0")
+)  # 1 = record per-phase HW_REG_SHADER_CYCLES_LO on Wave 0 into C[wg*8..+7]
+SWZ_G = int(os.environ.get("SWZ_G", "0"))  # cluster-level M-group swizzle (0, 2, 4, 8)
+XCD_SWZ = int(os.environ.get("XCD_SWZ", "0"))  # 1 = XCD-contiguous cluster remap (8 XCDs)
 if DIAG:
     NAME += f"_{DIAG}"
 
@@ -73,18 +86,18 @@ assert NST >= 2 and NST <= 4
 # Wave layout: 8 waves = 4 (M) x 2 (N)
 WM, WN = 4, 2
 NWAVES = WM * WN  # 8
-WR = MT_M // WM   # rows per wave (64 for MT_M=256)
-WC = MT_N // WN   # cols per wave (128 for MT_N=256)
-MI = WR // 16     # 4
-NJ = WC // 16     # 8
+WR = MT_M // WM  # rows per wave (64 for MT_M=256)
+WC = MT_N // WN  # cols per wave (128 for MT_N=256)
+MI = WR // 16  # 4
+NJ = WC // 16  # 8
 assert WR % 16 == 0 and WC % 16 == 0
-assert MI * NJ * 8 <= 256, f"acc VGPRs {MI*NJ*8} > 256"
-assert (MI + NJ) * 8 <= 120, f"operand VGPRs {(MI+NJ)*8} > 120"
+assert MI * NJ * 8 <= 256, f"acc VGPRs {MI * NJ * 8} > 256"
+assert (MI + NJ) * 8 <= 120, f"operand VGPRs {(MI + NJ) * 8} > 120"
 
 KH_PER_ST = MT_K // 32  # 2 for K=64, 4 for K=128
-ROWB = MT_K * 2         # 128 B for K=64, 256 B for K=128
+ROWB = MT_K * 2  # 128 B for K=64, 256 B for K=128
 PADB = 16 if ROWB == 256 else 8
-STR = ROWB + PADB       # 272 B or 136 B
+STR = ROWB + PADB  # 272 B or 136 B
 TDM_D1_DW0 = 0x07500000 if ROWB == 256 else ((1 << 20) | (4 << 22) | (1 << 25))
 A_BYTES = MT_M * STR
 B_BYTES = MT_N * STR
@@ -105,7 +118,7 @@ V_B = [8, 9, 10, 11]
 V_ST = 13
 V_T0 = 14
 SET_SZ = (MI + NJ) * 8  # 96 for MI=4, NJ=8; 64 for MI=4, NJ=4
-NACC = MI * NJ * 8      # 256 for MI=4, NJ=8; 128 for MI=4, NJ=4
+NACC = MI * NJ * 8  # 256 for MI=4, NJ=8; 128 for MI=4, NJ=4
 SINGLE_BANK = (NACC <= 128) and (16 + 2 * SET_SZ + NACC <= 256)
 if SINGLE_BANK:
     # Pack A/B in v16..v143 (or v16..v111) and ACC in v128..v255 (Wait: 16 + 128 = 144 > 128! Let's check!)
@@ -140,24 +153,33 @@ WAIT_VA_VDST0 = "    G1250_S_WAIT_ALU 0x0f9f   ; depctr_va_vdst(0)"
 P_T0, P_PREV, P_CUR, P_DT = 70, 86, 88, 73
 P_PRO, P_KH012, P_WT, P_WBAR, P_CTDM, P_KH3, P_EPI, P_TOT = 74, 75, 76, 77, 78, 79, 80, 81
 
+
 def rd_cyc(sdst):
     assert (sdst & 1) == 0
-    e(f"    dd 0x{(0xbe804d83 | ((sdst & 0x7f) << 16)):08x}   ; s_sendmsg_rtn_b64 s[{sdst}:{sdst+1}], MSG_RTN_GET_REALTIME")
+    e(
+        f"    dd 0x{(0xBE804D83 | ((sdst & 0x7F) << 16)):08x}   ; s_sendmsg_rtn_b64 s[{sdst}:{sdst + 1}], MSG_RTN_GET_REALTIME"
+    )
     e("    dd 0xbfc70000   ; s_wait_kmcnt 0")
 
+
 _prof_lbl = 0
+
+
 def prof_mark():
     global _prof_lbl
-    if not PROF_CYC: return
+    if not PROF_CYC:
+        return
     _prof_lbl += 1
     e(f"    R4_S_CMP_EQ_U32 {S_WAVE}, R_IMM(0)")
     e(f"    R4_S_CBRANCH_SCC0 .pm_{_prof_lbl}")
     rd_cyc(P_PREV)
     e(f".pm_{_prof_lbl}:")
 
+
 def prof_add(acc_s):
     global _prof_lbl
-    if not PROF_CYC: return
+    if not PROF_CYC:
+        return
     _prof_lbl += 1
     e(f"    R4_S_CMP_EQ_U32 {S_WAVE}, R_IMM(0)")
     e(f"    R4_S_CBRANCH_SCC0 .pa_{_prof_lbl}")
@@ -167,19 +189,27 @@ def prof_add(acc_s):
     e(f"    R4_S_MOV_B32 {P_PREV}, {P_CUR}")
     e(f".pa_{_prof_lbl}:")
 
+
 out = []
+
+
 def e(s=""):
     out.append(s)
 
+
 mode = 0
+
+
 def msb(m):
     global mode
     if m != mode:
         e(f"    G1250_S_SET_VGPR_MSB 0x{(mode << 8) | m:x}")
         mode = m
 
+
 def acc_reg(i, j):
     return ACC + 8 * (i * NJ + j)
+
 
 def ds_loads_list(p, kh, st):
     """Return list of ds_load_b128 instructions for buffer p, sub-k kh, LDS stage st."""
@@ -195,7 +225,9 @@ def ds_loads_list(p, kh, st):
             ins.append(f"    R4_DS_LOAD_B128 {b0 + 8 * j + 4 * h}, {V_B[st]}, {j * 16 * STR + kh * 64 + h * 16}")
     return ins
 
+
 NLD = 2 * (MI + NJ)  # 24 loads for MI=4, NJ=8
+
 
 def wmma_list(p, i_range=None):
     """Return list of (r, a, b, mods) tuples for buffer p (all acc in bank 1!)."""
@@ -210,16 +242,19 @@ def wmma_list(p, i_range=None):
             res.append((acc_reg(i, j), a0 + 8 * i, b0 + 8 * j, mods))
     return res
 
+
 def emit_wmma_ins(r, a, b, mods):
     if mods:
         e(f"    G1250_V_WMMA_F32_16X16X32_BF16_M {r & 255}, R_VSRC({a}), R_VSRC({b}), R_VSRC({r & 255}), {mods}")
     else:
         e(f"    G1250_V_WMMA_F32_16X16X32_BF16 {r & 255}, {a}, {b}, {r & 255}")
 
+
 def emit_ds_set(p, kh, st):
     msb(0)
     for ins in ds_loads_list(p, kh, st):
         e(ins)
+
 
 def emit_wmma_set(p, i_range=None):
     wl = wmma_list(p, i_range=i_range)
@@ -232,7 +267,10 @@ def emit_wmma_set(p, i_range=None):
         emit_wmma_ins(r, a, b, mods)
     msb(0)
 
+
 _pp_id = 0
+
+
 def emit_interleaved(p_wmma, p_ds, kh_ds, st_ds, i_range=None):
     """Interleave ds_load_b128 for (p_ds, kh_ds, st_ds) with WMMAs for p_wmma!"""
     global _pp_id
@@ -249,7 +287,7 @@ def emit_interleaved(p_wmma, p_ds, kh_ds, st_ds, i_range=None):
         emit_wmma_set(p_wmma)
         e(f"    R4_S_BRANCH .pp_end_{pid}")
         e(f".pp_hi_{pid}:")
-        emit_wmma_set(p_wmma, i_range=range(0, MI // 2))
+        emit_wmma_set(p_wmma, i_range=range(MI // 2))
         emit_ds_set(p_ds, kh_ds, st_ds)
         emit_wmma_set(p_wmma, i_range=range(MI // 2, MI))
         e(f".pp_end_{pid}:")
@@ -306,6 +344,7 @@ def emit_interleaved(p_wmma, p_ds, kh_ds, st_ds, i_range=None):
                 wi += 1
     msb(0)
 
+
 def cbar_signal(label):
     if not (MC_A or MC_B):
         return
@@ -313,6 +352,7 @@ def cbar_signal(label):
     e(f"    R4_S_CBRANCH_SCC0 {label}")
     e("    G1250_S_BARRIER_SIGNAL 0xC3   ; s_barrier_signal -3 (split cluster barrier)")
     e(f"{label}:")
+
 
 def tdm_issue(st, label, wait_cbar_only=False):
     e(f"    R4_S_CMP_EQ_U32 {S_WAVE}, R_IMM(0)")
@@ -343,8 +383,11 @@ def tdm_issue(st, label, wait_cbar_only=False):
         e(f"    R4_S_ADD_CO_CI_U32 {d0 + 3}, {d0 + 3}, R_IMM(0)")
     e(f"{label}:")
 
+
 # --- Kernel Descriptor (512 VGPRs -> rsrc1=0xc00f001f, kernarg_preload=10 dwords) ---
-e(f"; {NAME}.asm - 8-wave 512-VGPR BF16 GEMM (MT_M={MT_M} MT_N={MT_N} MT_K={MT_K} NST={NST} C={CX}x{CY} MC={MC_A}{MC_B} NT_B={NT_B})")
+e(
+    f"; {NAME}.asm - 8-wave 512-VGPR BF16 GEMM (MT_M={MT_M} MT_N={MT_N} MT_K={MT_K} NST={NST} C={CX}x{CY} MC={MC_A}{MC_B} NT_B={NT_B})"
+)
 e("bits 64")
 e('%include "gfx1250_ext.inc"')
 e(f"    dd {LDS}  ; group_segment_fixed_size")
@@ -385,25 +428,26 @@ if SWZ_G > 1 or XCD_SWZ:
     # Assumes NCX = N / (MT_N * CX) and NCY = ceil(M / (MT_M * CY)) are powers of 2 or divisible by SWZ_G.
     # For general N, compute NCX = N / (MT_N * CX) via shift (MT_N*CX is power of 2).
     import math
+
     ncx_shift = int(math.log2(MT_N * CX))
     ncy_shift = int(math.log2(MT_M * CY))
     assert (1 << ncx_shift) == MT_N * CX and (1 << ncy_shift) == MT_M * CY
     # S_T0 = NCX, S_T1 = NCY (rounded up), s58 = cid = cy_id * NCX + cx_id
-    e(f"    R4_S_LSHR_B32 {S_T0}, {S_N}, R_IMM({ncx_shift})")         # NCX
+    e(f"    R4_S_LSHR_B32 {S_T0}, {S_N}, R_IMM({ncx_shift})")  # NCX
     e(f"    R4_S_ADD_CO_U32 {S_T1}, {S_M}, 255")
     out[-1] = f"    R4_S_MOV_B32_LIT 59, {MT_M * CY - 1}"
     e(f"    R4_S_ADD_CO_U32 {S_T1}, {S_M}, 59")
-    e(f"    R4_S_LSHR_B32 {S_T1}, {S_T1}, R_IMM({ncy_shift})")      # NCY
+    e(f"    R4_S_LSHR_B32 {S_T1}, {S_T1}, R_IMM({ncy_shift})")  # NCY
     e(f"    R4_S_MUL_I32 58, {S_MBLK}, {S_T0}")
-    e(f"    R4_S_ADD_CO_U32 58, 58, {S_TILE}")                      # cid = cy * NCX + cx
+    e(f"    R4_S_ADD_CO_U32 58, 58, {S_TILE}")  # cid = cy * NCX + cx
     if XCD_SWZ:
         # Remap round-robin 8-XCD dispatch: xcd = cid & 7; local = cid >> 3; total_per_xcd = (NCX * NCY) >> 3
         e(f"    R4_S_MUL_I32 59, {S_T0}, {S_T1}")
-        e(f"    R4_S_LSHR_B32 59, 59, R_IMM(3)")                    # per_xcd = total / 8
-        e(f"    R4_S_AND_B32 60, 58, R_IMM(7)")                     # xcd = cid & 7
-        e(f"    R4_S_LSHR_B32 61, 58, R_IMM(3)")                    # local = cid >> 3
-        e(f"    R4_S_MUL_I32 58, 60, 59")
-        e(f"    R4_S_ADD_CO_U32 58, 58, 61")                        # cid' = xcd * per_xcd + local
+        e("    R4_S_LSHR_B32 59, 59, R_IMM(3)")  # per_xcd = total / 8
+        e("    R4_S_AND_B32 60, 58, R_IMM(7)")  # xcd = cid & 7
+        e("    R4_S_LSHR_B32 61, 58, R_IMM(3)")  # local = cid >> 3
+        e("    R4_S_MUL_I32 58, 60, 59")
+        e("    R4_S_ADD_CO_U32 58, 58, 61")  # cid' = xcd * per_xcd + local
     if SWZ_G > 1:
         g_shift = int(math.log2(SWZ_G))
         assert (1 << g_shift) == SWZ_G
@@ -417,9 +461,9 @@ if SWZ_G > 1 or XCD_SWZ:
         # ALL of them are powers of 2 except N=2560 (NCX=5)!
         # Let's do an exact division by NCX using a tiny scalar loop (runs once in prologue, <= 16 iters, ~30 cycles!):
         # q = cid >> g_shift; mg = 0; while (q >= NCX) { q -= NCX; mg += 1; } -> cx = q, cy = (mg << g_shift) | (cid & (G-1))
-        e(f"    R4_S_AND_B32 60, 58, R_IMM({SWZ_G - 1})")           # pos_in_g
-        e(f"    R4_S_LSHR_B32 61, 58, R_IMM({g_shift})")            # q = cid >> g_shift
-        e(f"    R4_S_MOV_B32 62, R_IMM(0)")                         # mg = 0
+        e(f"    R4_S_AND_B32 60, 58, R_IMM({SWZ_G - 1})")  # pos_in_g
+        e(f"    R4_S_LSHR_B32 61, 58, R_IMM({g_shift})")  # q = cid >> g_shift
+        e("    R4_S_MOV_B32 62, R_IMM(0)")  # mg = 0
         e(".swz_div:")
         e(f"    R4_S_CMP_LT_U32 61, {S_T0}")
         e("    R4_S_CBRANCH_SCC1 .swz_done")
@@ -427,13 +471,13 @@ if SWZ_G > 1 or XCD_SWZ:
         e("    R4_S_ADD_CO_U32 62, 62, R_IMM(1)")
         e("    R4_S_BRANCH .swz_div")
         e(".swz_done:")
-        e(f"    R4_S_MOV_B32 {S_TILE}, 61")                         # new cx_id
+        e(f"    R4_S_MOV_B32 {S_TILE}, 61")  # new cx_id
         e(f"    R4_S_LSHL_B32 62, 62, R_IMM({g_shift})")
-        e(f"    R4_S_OR_B32 {S_MBLK}, 62, 60")                      # new cy_id
+        e(f"    R4_S_OR_B32 {S_MBLK}, 62, 60")  # new cy_id
     else:
         # Only XCD_SWZ: recover cx = cid % NCX, cy = cid / NCX
-        e(f"    R4_S_MOV_B32 61, 58")
-        e(f"    R4_S_MOV_B32 62, R_IMM(0)")
+        e("    R4_S_MOV_B32 61, 58")
+        e("    R4_S_MOV_B32 62, R_IMM(0)")
         e(".swz_div:")
         e(f"    R4_S_CMP_LT_U32 61, {S_T0}")
         e("    R4_S_CBRANCH_SCC1 .swz_done")
@@ -455,8 +499,8 @@ if CLUSTER:
 # Wave & lane coordinates (no va_sdst wait needed on gfx1250!)
 e(f"    R4_V_LSHRREV_B32_E32 {V_T0}, R_IMM(5), {V_TID}")
 e(f"    R4_V_READFIRSTLANE_B32 {S_WAVE}, {V_T0}")
-e(f"    R4_S_LSHR_B32 {S_WM}, {S_WAVE}, R_IMM(1)")       # wm = wave >> 1 (0..3)
-e(f"    R4_S_AND_B32 {S_WN}, {S_WAVE}, R_IMM(1)")        # wn = wave & 1  (0..1)
+e(f"    R4_S_LSHR_B32 {S_WM}, {S_WAVE}, R_IMM(1)")  # wm = wave >> 1 (0..3)
+e(f"    R4_S_AND_B32 {S_WN}, {S_WAVE}, R_IMM(1)")  # wn = wave & 1  (0..1)
 if PRIO_W0:
     e(f"    R4_S_CMP_EQ_U32 {S_WAVE}, R_IMM(0)")
     e("    R4_S_CBRANCH_SCC0 .no_prio")
@@ -469,6 +513,7 @@ e(f"    R4_V_AND_B32_E32 {V_HALF}, R_IMM(1), {V_HALF}")
 k_shift = 7 if MT_K == 128 else 6
 e(f"    R4_S_LSHR_B32 {S_NK}, {S_K}, R_IMM({k_shift})")
 e(f"    R4_S_LSHL_B32 {S_ROWB}, {S_K}, R_IMM(1)")
+
 
 def emit_x_desc():
     """Set X TDM descriptor (S_AD0+2..3 and S_AD1+2) for current S_MBLK."""
@@ -486,6 +531,7 @@ def emit_x_desc():
     e(f"    R4_S_MOV_B32_LIT {S_T0}, 0x80000000")
     e(f"    R4_S_OR_B32 {S_AD0 + 3}, {S_AD0 + 3}, {S_T0}")
     e(f"    R4_S_LSHL_B32 {S_AD1 + 2}, {S_T1}, R_IMM(16)")
+
 
 # X TDM descriptor: rows [MT_M * mblk, +MT_M), row width ROWB
 e(f"    R4_S_MOV_B32 {S_AD0}, R_IMM(1)")
@@ -630,7 +676,7 @@ if NST == 2 and OVERLAP_CBAR:
             e(f"    R4_S_CBRANCH_SCC0 .ocb_nosig_{st}")
             cbar_signal(f".ocb_nosig_{st}")
         # First half of kh=3 WMMAs (16 WMMAs) hides BOTH TDM(nx) AND cluster barrier (-3)!
-        emit_wmma_set(last_p, i_range=range(0, MI // 2))
+        emit_wmma_set(last_p, i_range=range(MI // 2))
         prof_add(P_KH3)
         e(f"    R4_S_ADD_CO_U32 {S_T0}, {S_KI}, R_IMM(1)")
         e(f"    R4_S_CMP_LT_U32 {S_T0}, {S_NK}")
@@ -700,7 +746,7 @@ elif NST == 2 and EARLY_TDM:
     e("    R4_S_BRANCH .k0")
 elif NST == 2:
     # For NST=2 (K=128): stage 0 is in LDS; at start of .k{st}, issue stage `nx` = st^1 (if ki+1 < NK)!
-    #Wait: when can stage `st` be overwritten? Only AFTER all WGs in the cluster have finished reading stage `st`!
+    # Wait: when can stage `st` be overwritten? Only AFTER all WGs in the cluster have finished reading stage `st`!
     # At end of .k{st}, after kh=3's ds_load finishes and s_barrier passes, NO wave in THIS WG reads stage `st` again!
     # So wave 0 can signal cluster_barrier (-3) right after s_barrier (BEFORE kh=3 WMMAs!),
     # and at the start of .k{nx}, wave 0 waits on cluster_barrier (-3) and issues TDM into stage `st`!
@@ -732,7 +778,7 @@ elif NST == 2:
         if SPLIT_KH3 == 1:
             # Run first half of kh=3 WMMAs (i=0,1 -> 16 WMMAs) BEFORE wait_tensorcnt 0!
             # Gives TDM(nx) 112 WMMAs instead of 96 to finish!
-            emit_wmma_set(last_p, i_range=range(0, MI // 2))
+            emit_wmma_set(last_p, i_range=range(MI // 2))
             e(f"    R4_S_ADD_CO_U32 {S_T0}, {S_KI}, R_IMM(1)")
             e(f"    R4_S_CMP_LT_U32 {S_T0}, {S_NK}")
             e("    R4_S_CBRANCH_SCC0 .last_rem")
@@ -746,7 +792,7 @@ elif NST == 2:
             e(f"    R4_S_ADD_CO_U32 {S_KI}, {S_KI}, R_IMM(1)")
         elif SPLIT_KH3 == 2:
             # Run first 3/4 of kh=3 WMMAs (i=0,1,2 -> 24 WMMAs) BEFORE wait_tensorcnt 0!
-            emit_wmma_set(last_p, i_range=range(0, MI - 1))
+            emit_wmma_set(last_p, i_range=range(MI - 1))
             e(f"    R4_S_ADD_CO_U32 {S_T0}, {S_KI}, R_IMM(1)")
             e(f"    R4_S_CMP_LT_U32 {S_T0}, {S_NK}")
             e("    R4_S_CBRANCH_SCC0 .last_rem")
@@ -900,14 +946,17 @@ e(f"    R4_S_MUL_I32 {S_LR}, {S_WM}, {S_T0}")
 e(f"    R4_S_MOV_B32_LIT {S_T0}, {MT_M}")
 e(f"    R4_S_MUL_I32 {S_T0}, {mblk_epi}, {S_T0}")
 e(f"    R4_S_ADD_CO_U32 {S_LR}, {S_LR}, {S_T0}")
+
+
 def emit_gstore_b32(vaddr, vdata, saddr, offset):
     if NT_C:
-        dw0 = 0xee068000 | (saddr & 0x7f)
-        dw1 = 0x00100000 | ((vdata & 0xff) << 23)
-        dw2 = (vaddr & 0xff) | ((offset & 0xffffff) << 8)
+        dw0 = 0xEE068000 | (saddr & 0x7F)
+        dw1 = 0x00100000 | ((vdata & 0xFF) << 23)
+        dw2 = (vaddr & 0xFF) | ((offset & 0xFFFFFF) << 8)
         e(f"    dd 0x{dw0:08x}, 0x{dw1:08x}, 0x{dw2:08x}   ; global_store_b32 th:TH_STORE_NT")
     else:
         e(f"    R4_GLOBAL_STORE_B32 {vaddr}, {vdata}, {saddr}, {offset}")
+
 
 e(f"    R4_S_MOV_B32 {S_SV}, S_EXEC_LO")
 if FAST_EPI:
@@ -992,7 +1041,7 @@ if PROF_CYC:
     # base = C + M * N * 4 (64-bit)
     e(f"    R4_S_MUL_I32 {S_T0}, {S_M}, {S_N}")
     e(f"    G1250_S_MUL_HI_U32 58, {S_M}, {S_N}")
-    e(f"    R4_S_LSHL_B32 59, 58, R_IMM(2)")
+    e("    R4_S_LSHL_B32 59, 58, R_IMM(2)")
     e(f"    R4_S_LSHR_B32 {S_T1}, {S_T0}, R_IMM(30)")
     e(f"    R4_S_OR_B32 59, 59, {S_T1}")
     e(f"    R4_S_LSHL_B32 {S_T0}, {S_T0}, R_IMM(2)")
@@ -1000,10 +1049,10 @@ if PROF_CYC:
     e(f"    R4_S_ADD_CO_CI_U32 61, {S_C + 1}, 59")
     e(f"    R4_S_LSHL_B32 {S_T0}, {S_MBLK}, R_IMM(6)")
     e(f"    R4_S_ADD_CO_U32 {S_T0}, {S_T0}, {S_TILE}")
-    e(f"    R4_S_LSHL_B32 {S_T0}, {S_T0}, R_IMM(5)")   # * 32 bytes
+    e(f"    R4_S_LSHL_B32 {S_T0}, {S_T0}, R_IMM(5)")  # * 32 bytes
     e(f"    R4_S_ADD_CO_U32 60, 60, {S_T0}")
     e("    R4_S_ADD_CO_CI_U32 61, 61, R_IMM(0)")
-    e("    R4_S_MOV_B32 S_EXEC_LO, R_IMM(1)")            # lane 0 only
+    e("    R4_S_MOV_B32 S_EXEC_LO, R_IMM(1)")  # lane 0 only
     e(f"    R4_V_MOV_B32_E32 {V_ST}, R_IMM(0)")
     for idx, sr in enumerate((P_PRO, P_KH012, P_WT, P_WBAR, P_CTDM, P_KH3, P_EPI, P_TOT)):
         e(f"    R4_V_MOV_B32_E32 {V_T0}, {sr}")

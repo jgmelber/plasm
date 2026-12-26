@@ -1,8 +1,12 @@
 #!/bin/bash
-# arch/gfx1151/tests/ctx/gates.sh [pr|all|build|link|unit|ids|gates|soak|ref REV]: the gates on a Strix Halo (gfx1151),
-# Linux.
-#   pr  = build, link, unit (kernels only), ids: everything a change must pass, no llama.cpp needed (REF required);
-#   all = build, link, unit, gates (+ ids when REF is set). Stages:
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
+# arch/gfx1151/tests/ctx/gates.sh [pr|all|build|link|unit|ids|dflash2|gates|soak|ref REV]: the gates on a Strix Halo
+# (gfx1151), Linux.
+#   pr  = build, link, unit (kernels only), ids, dflash2: everything a change must pass, no llama.cpp needed (REF
+#         required);
+#   all = build, link, unit, dflash2, gates (+ ids when REF is set). Stages:
 #   1. build: translated Plasm kernels (arch/gfx1151/translate), QSA blobs, chunked-prefill + pf_gemm blobs, decode
 #        kernels, serve engines:  b-pf  chunked prefill (PF=1, PF_C build default), MAX_SEQ 32768
 #                                 b-tok per-token prefill, MAX_SEQ 32768
@@ -14,6 +18,9 @@
 #        or bit-exact references, with planted failures);
 #        tokenizer vs llama.cpp (not in "pr")
 #   ids: idcheck.py: b-pf greedy ids on REF's 4 prompts (pN.ids.json) identical to REF's plasm.pN.r0.json
+#   dflash2: dflash2_ids.py: greedy ids of b-pf and b-tok with the DFlash-2 drafter (PLASM_DFLASH2=1, several
+#        PLASM_DF_B) identical to their MTP=3 ids. Needs the drafter files in MODELS/qwen4-dflash2/ (not in the
+#        repository): without them "pr" and "all" report the step as not run, the "dflash2" stage stops.
 #   3. gates: for N in 1024 4096 16384: llama.cpp greedy ids (p3_ctx.sh, same GGUF), then Plasm b-pf on the same
 #             prompt ids, timed (timed_serve.py): identical prefix, prefill tok/s, decode tok/s; per-token b-tok
 #             on 1K as the chunked-vs-per-token check. Each fails on a failed run or fewer than GATE_MIN_PREFIX
@@ -57,9 +64,9 @@ res() { # res NAME RC DETAIL: log a checked step and remember it for the summary
 }
 stage=${1:-all}
 case "$stage" in
-  pr|all|build|link|unit|ids|gates|soak|ref) ;;
-  -h|--help|help) sed -n '2,/^set -u/p' "$0" | sed '$d'; exit 0 ;;
-  *) echo "gates.sh: unknown stage '$stage' (pr|all|build|link|unit|ids|gates|soak|ref REV)" >&2; exit 2 ;;
+  pr|all|build|link|unit|ids|dflash2|gates|soak|ref) ;;
+  -h|--help|help) sed -n '5,/^set -u/p' "$0" | sed '$d'; exit 0 ;;
+  *) echo "gates.sh: unknown stage '$stage' (pr|all|build|link|unit|ids|dflash2|gates|soak|ref REV)" >&2; exit 2 ;;
 esac
 if [ "$stage" != build ] && [ "$stage" != link ] && [ "$stage" != unit ]; then
   for f in "$SHARD1" "$SHARD2"; do
@@ -71,6 +78,8 @@ REF=${REF:-${PLASM_GATES_REF:-}}
 if [ -n "${REF:-}" ]; then P1K=$REF/p1024.ids.json; P16K=$REF/p16384.ids.json
 else P1K=$WORK/p3ctx/g1024.ids.json; P16K=$WORK/p3ctx/g16384.ids.json; fi
 on pr ids && [ -z "${REF:-}" ] && { echo "stage $stage needs REF (dir with pN.ids.json and plasm.pN.r0.json; make one with: gates.sh ref <base rev>)" >&2; exit 2; }
+DRAFTER=$PLASM_MODEL_DIR/qwen4-dflash2
+on dflash2 && { [ -f "$DRAFTER/dflash2_q8_0.bin" ] && [ -f "$DRAFTER/dflash2_codebooks.bin" ] || { echo "stage dflash2 needs the drafter: $DRAFTER/dflash2_q8_0.bin and dflash2_codebooks.bin" >&2; exit 2; }; }
 build_all() { # build_all PORT WORK: kernels and the two serve engines of the tree PORT into WORK
   local P=$1 W=$2
   $L bash "$P/arch/gfx1151/translate/build_kernels.sh" -o "$W/isa" "$P/arch/gfx1151/translate/lists/qwen4_mtp3.txt" "$P/arch/gfx1151/translate/lists/qwen4_other.txt" > "$O/b-isa.log" 2>&1; res "build isa" $? ""
@@ -141,6 +150,18 @@ fi
 if on pr ids || { on all && [ -n "${REF:-}" ]; }; then
   python3 -I $PORT/arch/gfx1151/tests/ctx/idcheck.py $WORK/b-pf/qwen4/build/qwen4_kfd $REF --out $O/ids > $O/i-ids.log 2>&1
   res "4-prompt ids" $? "$(tail -1 $O/i-ids.log)"
+fi
+if on all pr dflash2; then
+  if [ -f "$DRAFTER/dflash2_q8_0.bin" ] && [ -f "$DRAFTER/dflash2_codebooks.bin" ]; then
+    D=$PORT/arch/gfx1151/tests/ctx/dflash2_ids.py
+    python3 -I $D $WORK/b-pf/qwen4/build/qwen4_kfd --out $O/dflash2-pf > $O/d-pf.log 2>&1
+    res "dflash2 ids, chunked prefill" $? "$(tail -1 $O/d-pf.log)"
+    python3 -I $D $WORK/b-tok/qwen4/build/qwen4_kfd --df-b 4,6 --long 0 --out $O/dflash2-tok > $O/d-tok.log 2>&1
+    res "dflash2 ids, per-token prefill" $? "$(tail -1 $O/d-tok.log)"
+  else
+    log "dflash2 ids: not run (no drafter in $DRAFTER)"
+    SUMMARY+=("INFO  dflash2 ids  not run (no drafter in $DRAFTER)")
+  fi
 fi
 if on all gates; then
   # Each N: llama.cpp reference ids (p3_ctx.sh), then Plasm b-pf timed on the same ids. The step fails when either run

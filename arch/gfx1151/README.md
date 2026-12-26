@@ -63,8 +63,8 @@ SERVE=1 PF=1 PF_C=2048 MAX_SEQ=1048576 bash arch/gfx1151/tools/build_qwen4.sh
 
 `DEC=0` builds the engine without the native small decode kernels (no `-DGFX1151_DEC`; the A/B reference; the
 native BF16 / Q8 GEMVs with `PLE_B4` / `HC_UP_MIX` stay):
-`k_dec_router_dedup` routes the verify step's tokens and deduplicates their experts in one dispatch, where Plasm
-queues `k_moe_router` and `k_moe_dedup_b6`, and the `dec_*.s` kernels from `gen_dec.py` take the place of the
+`k_dec_router_dedup` routes the MTP draft step's token (the verify passes route with Plasm's `k_router_dedup_b8`
+in every build: see the note at the top of `main.asm`), and the `dec_*.s` kernels from `gen_dec.py` take the place of the
 translated `k_hc_norm`, `k_hc_comb_norm`, `k_hc_pre_mix`, `k_scale_silu`, `k_swiglu` and `k_quant_q8_1` (same
 kernarg, launch and results; they issue their loads at once and reduce with DPP instead of LDS round trips).
 
@@ -115,7 +115,9 @@ TEST=1 bash arch/gfx1151/engines/qwen4ctx/gemv/build_gemv.sh && flock /tmp/qwen4
 LL=/path/to/llama.cpp/install bash arch/gfx1151/tests/ctx/gates.sh       # all of the above + tokenizer + 1K/4K/16K parity
 LL=/path/to/llama.cpp/install bash arch/gfx1151/tests/ctx/gates.sh ref <base rev>   # build <base rev>, write its REF dir
 REF=/path/to/ref BASE=<base rev> bash arch/gfx1151/tests/ctx/gates.sh pr   # a change's gate: build, link check, gfx1201
-                                                     # identical to BASE, kernel tests, ids on REF's 4 prompts (no llama.cpp)
+                                                     # identical to BASE, kernel tests, ids on REF's 4 prompts (no llama.cpp),
+                                                     # DFlash-2 ids = MTP=3 ids when MODELS holds the drafter
+python3 -I arch/gfx1151/tests/ctx/dflash2_ids.py <engine>   # that check alone: serve, continuous-batching or (--cli) plain build
 SOAK=1 REF=/path/to/ref bash arch/gfx1151/tests/ctx/gates.sh pr  # + 100 engine starts, 200-request serve soak, cold start
 ```
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gfx1250 BF16 prefill (large-M) GEMM with workgroup clusters, TDM multicast and kernarg preload (plasm asm).
 
   python3 gen_gemm_pf.py MT_M CX CY MC_A MC_B PRELOAD [NAME]
@@ -35,7 +38,9 @@ CY = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 MC_A = int(sys.argv[4]) if len(sys.argv) > 4 else 0
 MC_B = int(sys.argv[5]) if len(sys.argv) > 5 else 0
 PRELOAD = int(sys.argv[6]) if len(sys.argv) > 6 else 0
-NAME = sys.argv[7] if len(sys.argv) > 7 and sys.argv[7] else f"ergo_gemm_pf_m{MT_M}_c{CX}x{CY}_mc{MC_A}{MC_B}_p{PRELOAD}"
+NAME = (
+    sys.argv[7] if len(sys.argv) > 7 and sys.argv[7] else f"ergo_gemm_pf_m{MT_M}_c{CX}x{CY}_mc{MC_A}{MC_B}_p{PRELOAD}"
+)
 CLUSTER = CX * CY > 1
 # timing ablations (garbage results): "notdm" no TDM loads, "nowmma" no WMMA, "tdmonly" no WMMA and no LDS reads
 DIAG = __import__("os").environ.get("PF_DIAG", "")

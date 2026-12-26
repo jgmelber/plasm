@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Build (mode 'build') or check (mode 'check') the reduction self-test job."""
 
 import sys
@@ -53,8 +56,18 @@ def check():
         hi = slice(64 * g + 32, 64 * g + 64)
         a32[hi], b32[lo] = b[lo], a[hi]
     exp[:, 4], exp[:, 5], exp[:, 6], exp[:, 7] = a16, b16, a32, b32
-    names = ["row16_sum", "half32_sum", "wave64_sum", "wave64_max", "pl16_vdst", "pl16_vsrc", "pl32_vdst", "pl32_vsrc",
-             "row16_max", "half32_max"]
+    names = [
+        "row16_sum",
+        "half32_sum",
+        "wave64_sum",
+        "wave64_max",
+        "pl16_vdst",
+        "pl16_vsrc",
+        "pl32_vdst",
+        "pl32_vsrc",
+        "row16_max",
+        "half32_max",
+    ]
     ok = True
     for i, n in enumerate(names):
         bad = np.nonzero(got[:, i].view(np.uint32) != exp[:, i].view(np.uint32))[0]

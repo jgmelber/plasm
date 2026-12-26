@@ -1,0 +1,45 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+#
+# Builds every Plasm target (assemble, link, run the static ISA verifier) so that a commit which stops
+# compiling is caught on the PR. Nothing here needs a GPU. Each target is also a top-level `make verify-*`
+# rule, so a failure reproduces locally with the same command.
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify-${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - gfx950
+          - gfx942
+          - gfx90a
+          - gfx1201
+          - gfx1030
+          - gfx1250
+          - gfx1151
+          - gfx1100
+          - serving
+          - baremetal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-toolchain
+      - name: make verify-${{ matrix.target }}
+        run: make -j"$(nproc)" verify-${{ matrix.target }}

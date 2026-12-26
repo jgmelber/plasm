@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """check_lmh.py [--plant] <dump> - check a gpu_test_lmh dump (LM-head screen + exact candidate rescoring).
 
 1. Screen bytes EXACTLY equal to this file's build from the Q4_0 rows (layout of gen_lmh.py; the GPU test built
@@ -22,7 +24,6 @@ one step (3), the screen counter (3), a pick partial by 1 ulp (4), a candidate c
 ulp (5), the final argmax (6)."""
 
 import os
-import struct
 import sys
 from fractions import Fraction
 
@@ -61,25 +62,26 @@ def build_screen(W, M):
     for r0 in range(0, M, 16384):
         n = min(16384, M - r0)
         nch = n // 128
-        blk = W[r0 * 1152:(r0 + n) * 1152].reshape(n, 64, 18)
-        sc, _ = scales(blk)                                                  # [n, 64] u8
+        blk = W[r0 * 1152 : (r0 + n) * 1152].reshape(n, 64, 18)
+        sc, _ = scales(blk)  # [n, 64] u8
         qs = blk[:, :, 2:]
-        lo, hi = LUT[qs & 15], LUT[qs >> 4]                                  # codes of elements 0..15, 16..31
+        lo, hi = LUT[qs & 15], LUT[qs >> 4]  # codes of elements 0..15, 16..31
 
-        def pack(c):                                                         # [n, 64, 16] -> word [n, 64]
+        def pack(c):  # [n, 64, 16] -> word [n, 64]
             w = np.zeros(c.shape[:2], np.uint32)
             for q in range(4):
                 for b in range(4):
                     w |= c[:, :, 4 * q + b] << np.uint32(8 * b + 2 * q)
             return w
+
         out = np.zeros((nch, 16, 4608), np.uint8)
-        scr = sc.reshape(nch, 128, 16, 4).transpose(0, 2, 1, 3)              # [chunk, group, row, j]
+        scr = sc.reshape(nch, 128, 16, 4).transpose(0, 2, 1, 3)  # [chunk, group, row, j]
         out[:, :, :512] = np.ascontiguousarray(scr).reshape(nch, 16, 512)
-        cw = np.stack([pack(lo), pack(hi)], -1).reshape(nch, 128, 16, 2, 2, 2)   # [chunk, row, g, plane, j&1, w]
-        cw = np.ascontiguousarray(cw.transpose(0, 2, 3, 1, 4, 5))            # [chunk, g, plane, row, j&1, w]
+        cw = np.stack([pack(lo), pack(hi)], -1).reshape(nch, 128, 16, 2, 2, 2)  # [chunk, row, g, plane, j&1, w]
+        cw = np.ascontiguousarray(cw.transpose(0, 2, 3, 1, 4, 5))  # [chunk, g, plane, row, j&1, w]
         out[:, :, 512:] = cw.view(np.uint8).reshape(nch, 16, 4096)
         parts.append(out)
-    return np.ascontiguousarray(np.concatenate(parts).transpose(1, 0, 2)).reshape(-1)   # group-major
+    return np.ascontiguousarray(np.concatenate(parts).transpose(1, 0, 2)).reshape(-1)  # group-major
 
 
 def screen_ref(W, M, x):
@@ -88,14 +90,14 @@ def screen_ref(W, M, x):
     tref, tabs = np.empty(M), np.empty(M)
     for r0 in range(0, M, 16384):
         n = min(16384, M - r0)
-        blk = W[r0 * 1152:(r0 + n) * 1152].reshape(n, 64, 18)
+        blk = W[r0 * 1152 : (r0 + n) * 1152].reshape(n, 64, 18)
         _, dsc = scales(blk)
         qs = blk[:, :, 2:]
         codes = np.concatenate([LUT[qs & 15], LUT[qs >> 4]], 2).astype(np.int64)  # [n, 64, 32]
         dot = np.einsum("rbk,bk->rb", codes, qx)
         term = dsc.astype(np.float64) * (dx.astype(np.float64) * dot - 1.5 * sx.astype(np.float64))
-        tref[r0:r0 + n] = term.sum(1)
-        tabs[r0:r0 + n] = np.abs(term).sum(1)
+        tref[r0 : r0 + n] = term.sum(1)
+        tabs[r0 : r0 + n] = np.abs(term).sum(1)
     return tref, tabs
 
 
@@ -117,8 +119,8 @@ def f32r(q):
     e = q.numerator.bit_length() - q.denominator.bit_length()
     if Fraction(2) ** e > q:
         e -= 1
-    e = max(e, -126)                                   # subnormal range: fixed quantum 2^-149
-    m = q / Fraction(2) ** (e - 23)                    # in [2^23, 2^24) for normals
+    e = max(e, -126)  # subnormal range: fixed quantum 2^-149
+    m = q / Fraction(2) ** (e - 23)  # in [2^23, 2^24) for normals
     n, r = divmod(m.numerator, m.denominator)
     if 2 * r > m.denominator or (2 * r == m.denominator and n & 1):
         n += 1
@@ -130,7 +132,7 @@ def row_exact(row, dx, sx, qx):
     blk = np.frombuffer(row, np.uint8).reshape(64, 18)
     d = blk[:, :2].copy().view(np.float16)[:, 0].astype(np.float32)
     qs = blk[:, 2:].astype(np.int64)
-    q = np.concatenate([qs & 15, qs >> 4], 1)                                # elements 0..15, 16..31
+    q = np.concatenate([qs & 15, qs >> 4], 1)  # elements 0..15, 16..31
     dot = (q * qx).sum(1)
     n8 = (sx * np.float32(-8.0)).astype(np.float32)
     p = []
@@ -177,8 +179,8 @@ def check(d, plant=False, exact=True):
     # 2. screen scores and chunk maxima
     worst = 0.0
     for t in range(nt):
-        tref, tabs = screen_ref(W, M, d["x"][t * 2560:(t + 1) * 2560])
-        bound = 66 * 2.0 ** -24 * tabs * 4 + 1e-30
+        tref, tabs = screen_ref(W, M, d["x"][t * 2560 : (t + 1) * 2560])
+        bound = 66 * 2.0**-24 * tabs * 4 + 1e-30
         e = np.abs(T[t].astype(np.float64) - tref)
         if not np.all(np.isfinite(T[t])) or np.any(e > bound):
             i = int(np.argmax(e / bound))
@@ -201,12 +203,12 @@ def check(d, plant=False, exact=True):
     # 4./5. pick partials
     ncand = []
     for t in range(nt if exact else 0):
-        dx, sx, qx = xblocks(d["x"][t * 2560:(t + 1) * 2560])
+        dx, sx, qx = xblocks(d["x"][t * 2560 : (t + 1) * 2560])
         cand = np.nonzero(keys(T[t].copy()) >= thr[t])[0]
         ncand.append(len(cand))
         cache = {}
         for r in cand:
-            cache[int(r)] = row_exact(d["W"][r * 1152:(r + 1) * 1152], dx, sx, qx)
+            cache[int(r)] = row_exact(d["W"][r * 1152 : (r + 1) * 1152], dx, sx, qx)
         for g in range(256):
             bv, bi = np.float32(np.uint32(SENT).view(np.float32)), 0
             for c in range(g, nch, 256):
@@ -224,10 +226,12 @@ def check(d, plant=False, exact=True):
     for t in range(nt):
         if out_new[t] != out_ref[t]:
             errs.append(f"token {t}: screen path argmax {out_new[t]} != Q4_0 head argmax {out_ref[t]}")
-        if keys(T[t, out_ref[t]:out_ref[t] + 1].copy())[0] < thr[t]:
+        if keys(T[t, out_ref[t] : out_ref[t] + 1].copy())[0] < thr[t]:
             errs.append(f"token {t}: true argmax {out_ref[t]} is not a candidate")
-    print(f"lmh nt={nt} M={M} K={K} tie={tie}: candidates {ncand}, worst T error {worst:.3f} of bound, "
-          f"argmax {out_new} (ref {out_ref})")
+    print(
+        f"lmh nt={nt} M={M} K={K} tie={tie}: candidates {ncand}, worst T error {worst:.3f} of bound, "
+        f"argmax {out_new} (ref {out_ref})"
+    )
     return errs
 
 
@@ -243,7 +247,7 @@ def _up(v):
 
 def plants(d):
     """[(name, mutate(d), expected error substring, needs the exact sections 4/5)]"""
-    nt, M, K, _ = qsa_dump.u32s(d["params"])[:4]
+    nt, M, K, _ = qsa_dump.u32s(d["params"])[:4]  # noqa: RUF059
     nch = M // 128
     W = np.frombuffer(d["W"], np.uint8)
     T = np.frombuffer(d["T"], np.float32).reshape(nt, M)
@@ -252,15 +256,15 @@ def plants(d):
     k0 = keys(T[0].copy())
     cm = T[0].reshape(nch, 128).max(1)
     # 2: a row of token 0 below the threshold and below its chunk maximum, moved down by 20x its f32 bound
-    tref, tabs = screen_ref(W, M, d["x"][:2560])
-    bound = 66 * 2.0 ** -24 * tabs * 4
+    tref, tabs = screen_ref(W, M, d["x"][:2560])  # noqa: RUF059
+    bound = 66 * 2.0**-24 * tabs * 4
     rows = [r for r in range(M) if k0[r] < thr0 and T[0, r] < cm[r // 128] and bound[r] > 0]
     r = rows[len(rows) // 2]
     tdel = np.float32(20 * bound[r])
     # 5: a chunk of token 0 whose Q4_0-head winner is a candidate
     ridx = np.frombuffer(d["ridx"], np.uint32).reshape(nt, nch)
     c5 = next(c for c in range(nch) if k0[int(ridx[0, c])] >= thr0)
-    g4 = int(np.argmax(np.frombuffer(d["pval"], np.float32)[:256]))   # a workgroup with a real candidate
+    g4 = int(np.argmax(np.frombuffer(d["pval"], np.float32)[:256]))  # a workgroup with a real candidate
     out = [
         ("screen byte", lambda d: _set(d, "screen", np.uint8, 0, lambda v: v ^ 1), "screen:", False),
         ("T x20 bound", lambda d: _set(d, "T", np.float32, r, lambda v: np.float32(v - tdel)), "T token 0", False),
@@ -295,7 +299,7 @@ def plant_all(path):
 
 def main():
     if "--plant-all" in sys.argv:
-        sys.exit(plant_all([a for a in sys.argv[1:] if not a.startswith("--")][0]))
+        sys.exit(plant_all([a for a in sys.argv[1:] if not a.startswith("--")][0]))  # noqa: RUF015
     args = [a for a in sys.argv[1:] if a != "--plant"]
     errs = check(qsa_dump.read(args[0]), "--plant" in sys.argv)
     for e in errs[:20]:

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/radix_tree.asm
 ; Zero-Libc Arena-Allocated RadixAttention Prefix Tree (16-Token Page Granularity)
@@ -47,6 +50,7 @@ global radix_evict_lru_ex
 global radix_hash_block
 global radix_match_walk
 global radix_swa_trim
+global radix_swa_trim_span
 
 ; ============================================================================
 ; Internal Helpers
@@ -1862,6 +1866,102 @@ radix_swa_trim:
     ret
 
 .trim_zero:
+    xor     eax, eax
+    ret
+
+; ----------------------------------------------------------------------------
+; u32 radix_swa_trim_span(RadixTree *tree [rdi], u32 last_node [esi], u32 skip [edx], u32 n [ecx],
+;                         u32 idx [r8d], u32 ckpt [r9d]) -> eax = number of SWA pages released
+; Releases the tree's SWA pages on n consecutive nodes of the path ending at last_node, starting skip nodes
+; above it. Nodes without an SWA page are stepped over: a prefill chunk longer than the window leaves such a
+; gap in front of its live tail, and radix_swa_trim stops there, so every chunk's tail would stay until LRU.
+; idx is the page index of the first of the n nodes. With ckpt != 0 (a power of two > the window) the window
+; of pages in front of each multiple of ckpt stays: a prompt that changes before its last window resumes there.
+; Active requests hold their own references, as in radix_swa_trim.
+; ----------------------------------------------------------------------------
+radix_swa_trim_span:
+    test    rdi, rdi
+    jz      .span_zero
+    cmp     qword [rdi + RadixTree.swa_pool], 0
+    je      .span_zero
+    test    ecx, ecx
+    jz      .span_zero
+
+    push    rbx
+    push    rbp
+    push    r12
+    push    r13
+    push    r14
+    push    r15
+    sub     rsp, 8                          ; 6 pushes + 8B -> 16B aligned
+
+    mov     r12, rdi                        ; tree
+    mov     ebx, esi                        ; cur = last_node
+    mov     r13d, ecx                       ; nodes left
+    mov     r14d, r8d                       ; page index of cur after the skip
+    mov     r15d, r9d                       ; ckpt
+    mov     dword [rsp], 0                  ; released
+
+    mov     rax, [r12 + RadixTree.nodes]
+.span_skip:
+    test    edx, edx
+    jz      .span_lp
+    cmp     ebx, [r12 + RadixTree.max_nodes]
+    jae     .span_done                      ; includes RADIX_NULL
+    mov     rcx, rbx
+    shl     rcx, 6
+    mov     ebx, [rax + rcx + RadixNode.parent_idx]
+    dec     edx
+    jmp     .span_skip
+
+.span_lp:
+    cmp     ebx, [r12 + RadixTree.max_nodes]
+    jae     .span_done
+    mov     rbp, rbx
+    shl     rbp, 6
+    add     rbp, [r12 + RadixTree.nodes]    ; rbp = &nodes[cur]
+    cmp     dword [rbp + RadixNode.pid_swa], RADIX_NULL
+    je      .span_next
+    test    dword [rbp + RadixNode.flags], RADIX_NODE_PINNED_SYS
+    jnz     .span_next
+    test    r15d, r15d
+    jz      .span_drop
+    lea     eax, [r15 - 1]
+    and     eax, r14d                       ; idx mod ckpt
+    lea     ecx, [r15 - KV_SWA_WINDOW_PAGES]
+    cmp     eax, ecx
+    jae     .span_next                      ; inside a checkpoint window
+.span_drop:
+    test    dword [rbp + RadixNode.flags], RADIX_NODE_IN_SWA_LRU
+    jz      .span_rel
+    mov     rdi, r12
+    mov     esi, ebx
+    call    radix_swa_lru_unlink
+.span_rel:
+    mov     esi, [rbp + RadixNode.pid_swa]
+    mov     dword [rbp + RadixNode.pid_swa], RADIX_NULL
+    and     dword [rbp + RadixNode.flags], ~RADIX_NODE_SWA_LIVE
+    mov     rdi, [r12 + RadixTree.swa_pool]
+    call    kv_pool_release
+    inc     dword [rsp]
+.span_next:
+    mov     ebx, [rbp + RadixNode.parent_idx]
+    dec     r14d
+    dec     r13d
+    jnz     .span_lp
+
+.span_done:
+    mov     eax, [rsp]
+    add     rsp, 8
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rbp
+    pop     rbx
+    ret
+
+.span_zero:
     xor     eax, eax
     ret
 

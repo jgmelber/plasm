@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU unit tests for serving/http_epoll.asm TCP listener and byte-order encoding."""
+
 import shutil
 import subprocess
 import tempfile
@@ -87,10 +91,18 @@ def test_http_epoll_listen_and_canonical_encoding():
         obj = td / "http_epoll.o"
         subprocess.run(
             [
-                nasm, "-f", "elf64", "-Wall", "-Werror",
-                "-w-unknown-warning", "-w-reloc-rel", "-w-reloc-abs",
+                nasm,
+                "-f",
+                "elf64",
+                "-Wall",
+                "-Werror",
+                "-w-unknown-warning",
+                "-w-reloc-rel",
+                "-w-reloc-abs",
                 f"-I{SERVING_DIR}/",
-                str(SERVING_DIR / "http_epoll.asm"), "-o", str(obj),
+                str(SERVING_DIR / "http_epoll.asm"),
+                "-o",
+                str(obj),
             ],
             check=True,
         )
@@ -109,12 +121,21 @@ def test_http_epoll_listen_and_canonical_encoding():
         c_path.write_text(HARNESS_C)
         subprocess.run(
             [
-                gcc, "-O2", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                "-no-pie", "-Wl,-z,noexecstack",
-                str(c_path), str(obj), "-o", str(bin_path),
+                gcc,
+                "-O2",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-no-pie",
+                "-Wl,-z,noexecstack",
+                str(c_path),
+                str(obj),
+                "-o",
+                str(bin_path),
             ],
             check=True,
         )
-        res = subprocess.run([str(bin_path)], capture_output=True, text=True)
+        res = subprocess.run([str(bin_path)], capture_output=True, text=True)  # noqa: PLW1510
         assert res.returncode == 0, f"rc={res.returncode}\nstdout={res.stdout}\nstderr={res.stderr}"
         assert "HTTP_EPOLL_CPU_PASS" in res.stdout

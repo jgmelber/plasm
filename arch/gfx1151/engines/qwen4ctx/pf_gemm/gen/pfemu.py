@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """pfemu.py - CPU interpreter for the gfx1151 assembly subset that pfgen.py emits (wave32).
 
 It runs the same .s text that llvm-mc assembles. It is a functional model, not a timing model; it
@@ -626,8 +629,11 @@ class Emu:
             res = [B[l] if sel >> l & 1 else A[l] for l in range(32)]
         elif base in ("v_pk_add_f16", "v_pk_mul_f16", "v_pk_fma_f16"):
             U = [w.vread(o) for o in ops[1:]]
-            fn = {"v_pk_add_f16": lambda a, b: a + b, "v_pk_mul_f16": lambda a, b: a * b,
-                  "v_pk_fma_f16": lambda a, b, c: a * b + c}[base]
+            fn = {
+                "v_pk_add_f16": lambda a, b: a + b,
+                "v_pk_mul_f16": lambda a, b: a * b,
+                "v_pk_fma_f16": lambda a, b, c: a * b + c,
+            }[base]
             res = [pk16(fn, *[u[l] for u in U]) for l in range(32)]
         elif base == "v_pack_b32_f16":
             A, B = w.vread(ops[1]), w.vread(ops[2])

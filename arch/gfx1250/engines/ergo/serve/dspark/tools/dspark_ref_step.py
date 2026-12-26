@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU numpy reference of one DSpark draft step on the real checkpoints.
 
 Math (SGLang sglang_srt_models_dspark.py / sglang_srt_speculative_dspark_components_dspark_draft.py,
@@ -27,6 +30,7 @@ The target taps need 62 target layers on CPU (~5-6 min for a few tokens); --taps
 --dump-dir writes the intermediates (ctx, per-layer K/V, hidden, base logits top-k, drafts) as .npy for
 engine comparison.
 """
+
 import argparse
 import json
 import os
@@ -38,7 +42,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
-import ergo_ref_layers as er  # noqa: E402  (target reference: Ckpt, bf16r, rms, attention, moe, dense, blend)
+import ergo_ref_layers as er
 
 TAPS = [1, 16, 31, 46, 61]
 H, NQ, NKV, HD, INTER = 8192, 64, 8, 128, 16384
@@ -111,8 +115,13 @@ def target_taps(tokens, model, cache):
     for il in range(max(TAPS) + 1):
         p = f"layers.{il}."
         o = er.attention(ck, il, er.bf16r(x), pos)
-        res, x = er.blend(o, res, ck.f32(p + "post_attention_norm.weight"),
-                          ck.f32(p + "post_attention_residual.scale"), ck.f32(p + "ffn_norm.weight"))
+        res, x = er.blend(
+            o,
+            res,
+            ck.f32(p + "post_attention_norm.weight"),
+            ck.f32(p + "post_attention_residual.scale"),
+            ck.f32(p + "ffn_norm.weight"),
+        )
         f = er.dense(ck, il, er.bf16r(x)) if il == 0 else er.moe(ck, il, er.bf16r(x))
         nxt = ck.f32(f"layers.{il + 1}.attention_norm.weight")
         res, x = er.blend(f, res, ck.f32(p + "post_ffn_norm.weight"), ck.f32(p + "post_ffn_residual.scale"), nxt)
@@ -235,8 +244,10 @@ def main():
             tok = int(np.argmax(lg))
         conf = 1.0 / (1.0 + np.exp(-(float(np.concatenate([hidden[s], bf(e)]) @ cw) + cb)))
         top5 = np.argsort(-lg)[:5]
-        print(f"step {s}: prev {prev} -> draft {tok} (logit {lg[tok]:.3f} = base {base[s, tok]:.3f} + markov {bias[tok]:.3f}; base argmax {top_base} "
-              f"{base[s, top_base]:.3f}) conf {conf:.4f} top5 {[(int(i), round(float(lg[i]), 3)) for i in top5]}")
+        print(
+            f"step {s}: prev {prev} -> draft {tok} (logit {lg[tok]:.3f} = base {base[s, tok]:.3f} + markov {bias[tok]:.3f}; base argmax {top_base} "
+            f"{base[s, top_base]:.3f}) conf {conf:.4f} top5 {[(int(i), round(float(lg[i]), 3)) for i in top5]}"
+        )
         drafts.append(tok)
         confs.append(conf)
         prev = tok

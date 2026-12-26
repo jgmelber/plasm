@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Run the gen_probes.py kernels with krun and check them (gfx1250 host with /dev/kfd).
 
   python3 run_probes.py --krun <krun> --build <dir with k_*.bin> [--only preload,ids,cbar1,cbar2,mc]
@@ -6,7 +9,6 @@ PLASM_GPU_BASE selects the physical GPU (krun). Exits non-zero on the first fail
 """
 
 import argparse
-import os
 import struct
 import subprocess
 import sys
@@ -30,7 +32,7 @@ fails = 0
 def krun(spec, timeout=60):
     p = TMP / "spec.txt"
     p.write_text(spec)
-    r = subprocess.run([args.krun, str(p)], capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run([args.krun, str(p)], capture_output=True, text=True, timeout=timeout)  # noqa: PLW1510
     if r.returncode:
         print(r.stdout, r.stderr)
         raise SystemExit(f"krun failed ({r.returncode})")
@@ -79,8 +81,10 @@ if "ids" in only:
                 t9, t7, t6 = int(d[y, x, 0]), int(d[y, x, 1]), int(d[y, x, 2])
                 f = ttmp6_fields(t6)
                 if (y, x) in ((0, 0), (0, 1), (1, 0), (gy - 1, gx - 1)):
-                    print(f"  grid {gx}x{gy} cluster {cx}x{cy} wg ({x},{y}): ttmp9={t9} ttmp7={t7:08x} ttmp6={t6:08x} "
-                          f"fields={f} ttmp8={int(d[y, x, 3]):08x}")
+                    print(
+                        f"  grid {gx}x{gy} cluster {cx}x{cy} wg ({x},{y}): ttmp9={t9} ttmp7={t7:08x} ttmp6={t6:08x} "
+                        f"fields={f} ttmp8={int(d[y, x, 3]):08x}"
+                    )
                 exp_x, exp_y = (x % cx, y % cy) if cx * cy > 1 else (0, 0)
                 if t9 != x // cx or (t7 & 0xFFFF) != y // cy:  # with clusters ttmp9 / ttmp7 = cluster id
                     ok = False
@@ -107,7 +111,7 @@ for waves, key in ((1, "cbar1"), (2, "cbar2")):
         ok = bool(np.all(r0 == 1))
         detail = f"wave0 saw flag: {int(np.sum(r0 == 1))}/{gx}"
         if waves == 2:
-            r1 = d[gx:2 * gx]
+            r1 = d[gx : 2 * gx]
             ok = ok and bool(np.all(r1 == 1))
             detail += f", wave1 (wait only) saw flag: {int(np.sum(r1 == 1))}/{gx}"
         check(f"cluster barrier {waves} wave(s), cluster {cx} x {ncl} clusters", ok, detail + " | " + t.strip())
@@ -116,8 +120,15 @@ for waves, key in ((1, "cbar1"), (2, "cbar2")):
 if "mc" in only:
     rng = np.random.default_rng(1)
     TILE = 32 * 128
-    cases = ((0, 16, 1, 1, 1), (1, 16, 1, 2, 1), (1, 16, 1, 4, 1), (1, 16, 4, 4, 2),
-                                 (2, 16, 4, 4, 2), (2, 32, 8, 4, 4), (1, 16, 2, 2, 2))
+    cases = (
+        (0, 16, 1, 1, 1),
+        (1, 16, 1, 2, 1),
+        (1, 16, 1, 4, 1),
+        (1, 16, 4, 4, 2),
+        (2, 16, 4, 4, 2),
+        (2, 32, 8, 4, 4),
+        (1, 16, 2, 2, 2),
+    )
     sel = [int(i) for i in args.mc_cases.split(",")] if args.mc_cases else range(len(cases))
     for ci in sel:
         mode, gx, gy, cx, cy = cases[ci]
@@ -143,7 +154,11 @@ if "mc" in only:
                 tile = wg if mode == 0 else (cl if mode == 1 else cl * cy + (y % cy))
                 if not np.array_equal(o[y, x], s[tile]):
                     bad += 1
-        check(f"TDM multicast mode {mode} grid {gx}x{gy} cluster {cx}x{cy}", bad == 0, f"{nwg - bad}/{nwg} workgroups exact")
+        check(
+            f"TDM multicast mode {mode} grid {gx}x{gy} cluster {cx}x{cy}",
+            bad == 0,
+            f"{nwg - bad}/{nwg} workgroups exact",
+        )
 
 print(f"{'ALL PASS' if not fails else f'{fails} FAILED'} (tmp {TMP})")
 sys.exit(1 if fails else 0)

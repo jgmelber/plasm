@@ -58,7 +58,7 @@ make -C serving all
 The engine must speak the `SERVE_STDIN` or `SERVE_CB` protocol on stdin/stdout; the
 server detects which one from the engine's startup lines. Chat requests accept
 `tools`, `tool_choice` (`"auto"`/`"none"`), `parallel_tool_calls`, `reasoning_effort`
-(`off`/`low`/`high`/`xhigh`, default `off`; `none` means `off`; anything else is a 400),
+(`off`/`low`/`high`/`xhigh`, default `high`; `none` means `off`; anything else is a 400),
 `enable_thinking`, `preserve_thinking` and `chat_template_kwargs` (keys
 `enable_thinking`, `reasoning_effort` and `preserve_thinking` only). `openai_proxy.py` applies the same rules. Responses carry `reasoning_content`, `content` and
 `tool_calls`; a tool call cut off by `max_tokens` finishes with `"length"` and

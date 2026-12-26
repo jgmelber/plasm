@@ -1,6 +1,10 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Run the serving prefill metadata loop on CPU with a ring-tracking stub."""
-from pathlib import Path
+
 import subprocess
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -55,10 +59,24 @@ def test_draft_context_ring(tmp_path):
     start = src.index("; --- 5a. Prefill request ---", src.index("sv_cb_run_engine:"))
     stop = src.index("\n.pf_chk_final:", start)
     (tmp_path / "loop.asm").write_text(PRELUDE + src[start:stop] + END)
-    subprocess.run(["nasm", "-DMS_SPX_TP4", "-felf64", "-w-reloc-rel", "-w-reloc-abs",
-                    "-I" + str(ROOT / "serving") + "/", "loop.asm", "-o", "loop.o"],
-                   cwd=tmp_path, check=True)
-    subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-O2", "-no-pie",
-                    HERE / "draft_ring_cpu.c", "loop.o", "-o", "check"],
-                   cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "nasm",
+            "-DMS_SPX_TP4",
+            "-felf64",
+            "-w-reloc-rel",
+            "-w-reloc-abs",
+            "-I" + str(ROOT / "serving") + "/",
+            "loop.asm",
+            "-o",
+            "loop.o",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    subprocess.run(
+        ["cc", "-std=c11", "-Wall", "-Werror", "-O2", "-no-pie", HERE / "draft_ring_cpu.c", "loop.o", "-o", "check"],
+        cwd=tmp_path,
+        check=True,
+    )
     subprocess.run([tmp_path / "check"], cwd=tmp_path, check=True)

@@ -50,21 +50,25 @@ replaces the `k_cb_lmhead_screen_rescore_argmax` / `k_lmhead_softcap_argmax` lau
 ```python
 import numpy as np
 
+
 def ref_sample_topk(logits, temps, vocab_offset, K):
     """logits: float32 [R, 65536]; temps: float32 [R].
     Returns cand_y [R, K] f32, cand_id [R, K] u32, m [R] f32, Z [R] f32."""
     R, V = logits.shape
     assert V == 65536
-    cand_y = np.zeros((R, K), np.float32); cand_id = np.zeros((R, K), np.uint32)
-    m = np.zeros(R, np.float32); Z = np.zeros(R, np.float32)
+    cand_y = np.zeros((R, K), np.float32)
+    cand_id = np.zeros((R, K), np.uint32)
+    m = np.zeros(R, np.float32)
+    Z = np.zeros(R, np.float32)
     for r in range(R):
         T = np.float32(temps[r])
         s = np.float32(1.0) / T if T > np.float32(1e-4) else np.float32(1.0)  # GPU: v_rcp_f32 (<= 1 ulp)
-        y = logits[r] * s                                                      # F32 multiply
+        y = logits[r] * s  # F32 multiply
         m[r] = y.max()
         Z[r] = np.exp((y.astype(np.float64) - m[r])).sum()
         order = np.argsort(-y, kind="stable")[:K]
-        cand_y[r] = y[order]; cand_id[r] = order + vocab_offset
+        cand_y[r] = y[order]
+        cand_id[r] = order + vocab_offset
     return cand_y, cand_id, m, Z
 ```
 

@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """One-workgroup debug of attn_pf (PF_DEBUG builds): raw / scaled QK of the first tiles vs numpy."""
 
 import os
@@ -10,8 +12,8 @@ from types import SimpleNamespace
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import kernel_tests as kt  # noqa: E402
-import test_attn_pf as tp  # noqa: E402
+import kernel_tests as kt
+import test_attn_pf as tp
 
 F32 = np.float32
 dbg = int(sys.argv[1]) if len(sys.argv) > 1 else 1
@@ -32,19 +34,42 @@ if PROBE == "qd":  # q row m: one-hot at d = m % 128 (per token/head) -> S[m, ke
         for h in range(16):
             q[t, h, (t * 8 + h % 8) % 128] = 1.0
 work = Path(tempfile.mkdtemp(prefix="pfdbg_"))
-a = SimpleNamespace(build=str(kt.SERVE / "build"), krun=str(kt.ERGO / "tep4" / "build" / "krun"), time=False,
-                    dry_run=False, timeout=60, time_warmup=1, time_iters=1, work=work)
+a = SimpleNamespace(
+    build=str(kt.SERVE / "build"),
+    krun=str(kt.ERGO / "tep4" / "build" / "krun"),
+    time=False,
+    dry_run=False,
+    timeout=60,
+    time_warmup=1,
+    time_iters=1,
+    work=work,
+)
 import os
+
 tag = os.environ.get("PF_TAG", f"ergo_attn_pf_fp8_q16_n64_b2_w4_dbg{dbg}")
 sp = kt.Spec(work, "d")
-for k_, v_ in (("q", q), ("kp", pool["kc"]), ("vp", pool["vc"]), ("ks", pool["ks"]), ("vs", pool["vs"]), ("bt", b.bt),
-               ("tiles", b.tiles_arr)):
+for k_, v_ in (
+    ("q", q),
+    ("kp", pool["kc"]),
+    ("vp", pool["vc"]),
+    ("ks", pool["ks"]),
+    ("vs", pool["vs"]),
+    ("bt", b.bt),
+    ("tiles", b.tiles_arr),
+):
     sp.buf(k_, v_)
 sp.buf("O", nbytes=((1 << 20) + 4 * 128 * 64) * 4, fill=0x7FC00000)
 sp.buf("ml", nbytes=((1 << 16) + 8192) * 4, fill=0x7FC00000)
 lds = tp.lds_of(a, tag)
-sp.dispatch(a, tag, 128, 1, lds, 112, tp.pf_args("O", "ml", "q", "kp", "vp", "ks", "vs", "bt", "tiles", b.n_pool, b.mpr, 0,
-                                                 b.M, 1))
+sp.dispatch(
+    a,
+    tag,
+    128,
+    1,
+    lds,
+    112,
+    tp.pf_args("O", "ml", "q", "kp", "vp", "ks", "vs", "bt", "tiles", b.n_pool, b.mpr, 0, b.M, 1),
+)
 sp.dump("O", np.float32, ((1 << 20) + 4 * 128 * 64,))
 sp.dump("ml", np.float32, ((1 << 16) + 8192,))
 out = sp.run(a)
@@ -90,7 +115,7 @@ if dbg == 1:
         e = np.nanmax(np.abs(g - ref)) / np.abs(ref).max()
         print(f"  {name:40s} rel max err {e:.3g}")
 
-    kidx = lambda pg, r, kvh: (pg * 16 + r) * 2 + kvh  # noqa: E731
+    kidx = lambda pg, r, kvh: (pg * 16 + r) * 2 + kvh
     score("bt pages, kvh0 (intended)", kflat[kidx(pages, keys & 15, 0)])
     score("bt pages, kvh1", kflat[kidx(pages, keys & 15, 1)])
     score("linear pages, kvh0", kflat[kidx(keys >> 4, keys & 15, 0)])
@@ -100,11 +125,21 @@ if dbg == 1:
     score("head-major q rows", kflat[kidx(pages, keys & 15, 0)], q8h)
     # per 16x16 block correlation: which ref block best matches got block (0,0)
     ref = q8 @ kt.E4M3[kflat[kidx(pages, keys & 15, 0)]].T
-    for (bi, bj) in [(0, 0), (0, 1), (1, 0)]:
+    for bi, bj in [(0, 0), (0, 1), (1, 0)]:
         gb = g[16 * bi : 16 * bi + 16, 16 * bj : 16 * bj + 16]
-        best = min(((np.abs(ref[16 * x : 16 * x + 16, 16 * y : 16 * y + 16] - gb).max(), x, y) for x in range(8) for y in range(8)))
-        bestT = min(((np.abs(ref[16 * x : 16 * x + 16, 16 * y : 16 * y + 16].T - gb).max(), x, y) for x in range(8) for y in range(8)))
-        print(f"  got block {bi},{bj}: best ref block {best[1:]} err {best[0]:.3g}; transposed {bestT[1:]} err {bestT[0]:.3g}; block max {np.abs(gb).max():.3g}")
+        best = min(
+            (np.abs(ref[16 * x : 16 * x + 16, 16 * y : 16 * y + 16] - gb).max(), x, y)
+            for x in range(8)
+            for y in range(8)
+        )
+        bestT = min(
+            (np.abs(ref[16 * x : 16 * x + 16, 16 * y : 16 * y + 16].T - gb).max(), x, y)
+            for x in range(8)
+            for y in range(8)
+        )
+        print(
+            f"  got block {bi},{bj}: best ref block {best[1:]} err {best[0]:.3g}; transposed {bestT[1:]} err {bestT[0]:.3g}; block max {np.abs(gb).max():.3g}"
+        )
 
 if PROBE == "k1":
     g = np.concatenate([got[0], got[1]], 1)
@@ -113,11 +148,12 @@ if PROBE == "k1":
     print("  bad rows:", np.nonzero(re > 1)[0][:40], "count", (re > 1).sum())
     ce = np.abs(g - ref).max(0)
     print("  bad cols:", np.nonzero(ce > 1)[0][:40])
-    r = int(np.nonzero(re > 1)[0][0]); print("  row", r, "got", g[r, :6], "ref", ref[r, :6])
+    r = int(np.nonzero(re > 1)[0][0])
+    print("  row", r, "got", g[r, :6], "ref", ref[r, :6])
 if PROBE == "q1":
     g = np.concatenate([got[0], got[1]], 1)
     col0 = kt.E4M3[kflat[:, 0]] * 448  # every pool row's d=0 code * 440
-    for c in list(range(0, 20)) + [64, 65, 80]:
+    for c in list(range(20)) + [64, 65, 80]:
         hits = np.nonzero(np.abs(col0 - g[0, c]) < 1e-3)[0]
         dec = [(int(h // 2 // 16), int(h // 2 % 16), int(h % 2)) for h in hits[:6]]
         print(f"  col {c:3d} (key {c}, page {pages[c]} r {c & 15}): got {g[0, c]:9.1f} matches (page,r,kvh) {dec}")

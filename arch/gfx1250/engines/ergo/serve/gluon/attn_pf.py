@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Ergo serve prefill attention (gfx1250, Gluon): big query tiles over the engine's paged FP8 KV pool.
 
 One workgroup = one (query block, KV head, split): BLOCK_Q consecutive query tokens of one request times the
@@ -23,7 +26,6 @@ row) & ~15, cps = ceil(n_chunks / n_splits). An empty split writes m = -inf, l =
 Grid: 1-D, n_tiles * NKV * max(n_splits, 1) programs; program = (tile * NKV + kv_head) * ns + split.
 """
 
-import triton.language as tl
 from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
 
@@ -47,15 +49,30 @@ def _pids4(bt_row, kp, last_page):
 def _load4(desc, bufs, slab0, p0, p1, p2, p3, ok, ROW_MUL: gl.constexpr, WPP: gl.constexpr):
     """One fused TDM op: page p_j -> slab slab0 + j, loaded by warps [j * WPP, (j + 1) * WPP)."""
     H: gl.constexpr = (1 << WPP) - 1
-    gl.amd.gfx1250.tdm.async_load_fused([
-        (gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p0 * ROW_MUL, 0], pred=ok), bufs.index(slab0), H),
-        (gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p1 * ROW_MUL, 0], pred=ok), bufs.index(slab0 + 1),
-         H << WPP),
-        (gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p2 * ROW_MUL, 0], pred=ok), bufs.index(slab0 + 2),
-         H << (2 * WPP)),
-        (gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p3 * ROW_MUL, 0], pred=ok), bufs.index(slab0 + 3),
-         H << (3 * WPP)),
-    ])
+    gl.amd.gfx1250.tdm.async_load_fused(
+        [
+            (
+                gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p0 * ROW_MUL, 0], pred=ok),
+                bufs.index(slab0),
+                H,
+            ),
+            (
+                gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p1 * ROW_MUL, 0], pred=ok),
+                bufs.index(slab0 + 1),
+                H << WPP,
+            ),
+            (
+                gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p2 * ROW_MUL, 0], pred=ok),
+                bufs.index(slab0 + 2),
+                H << (2 * WPP),
+            ),
+            (
+                gl.amd.gfx1250.tdm.update_tensor_descriptor(desc, add_offsets=[p3 * ROW_MUL, 0], pred=ok),
+                bufs.index(slab0 + 3),
+                H << (3 * WPP),
+            ),
+        ]
+    )
 
 
 @gluon.jit
@@ -68,8 +85,9 @@ def _load4_single(desc, bufs, slab0, p0, p1, p2, p3, ok, ROW_MUL: gl.constexpr):
 
 
 @gluon.jit
-def _issue4(k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, slab0, p0, p1, p2, p3, ok,
-            WPP: gl.constexpr):
+def _issue4(
+    k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, slab0, p0, p1, p2, p3, ok, WPP: gl.constexpr
+):
     if WPP >= 1:
         _load4(k_desc, k_bufs, slab0, p0, p1, p2, p3, ok, 16, WPP)
         _load4(v_desc, v_bufs, slab0, p0, p1, p2, p3, ok, 16, WPP)
@@ -236,26 +254,72 @@ def ergo_attn_pf_fp8(
     for b in gl.static_range(NUM_BUFFERS - 1):
         kp0 = (a0 + b * TILE_N) >> 4
         q0, q1, q2, q3 = _pids4(bt_row, kp0, last_page)
-        _issue4(k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, b * PAGES, q0, q1, q2, q3,
-                b < n_iter, WPP)
+        _issue4(
+            k_desc,
+            v_desc,
+            ks_desc,
+            vs_desc,
+            k_bufs,
+            v_bufs,
+            ks_bufs,
+            vs_bufs,
+            b * PAGES,
+            q0,
+            q1,
+            q2,
+            q3,
+            b < n_iter,
+            WPP,
+        )
         if PAGES == 8:
             q4, q5, q6, q7 = _pids4(bt_row, kp0 + 4, last_page)
-            _issue4(k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, b * PAGES + 4, q4, q5, q6,
-                    q7, b < n_iter, WPP)
+            _issue4(
+                k_desc,
+                v_desc,
+                ks_desc,
+                vs_desc,
+                k_bufs,
+                v_bufs,
+                ks_bufs,
+                vs_bufs,
+                b * PAGES + 4,
+                q4,
+                q5,
+                q6,
+                q7,
+                b < n_iter,
+                WPP,
+            )
     kpn = (a0 + (NUM_BUFFERS - 1) * TILE_N) >> 4
     pn0, pn1, pn2, pn3 = _pids4(bt_row, kpn, last_page)
     if PAGES == 8:
         pn4, pn5, pn6, pn7 = _pids4(bt_row, kpn + 4, last_page)
 
-    for i in range(0, n_iter):
+    for i in range(n_iter):
         # issue tile i + NUM_BUFFERS - 1 (page ids loaded one iteration earlier), then fetch the next ids
         nb = (i + NUM_BUFFERS - 1) % NUM_BUFFERS
         okn = (i + NUM_BUFFERS - 1) < n_iter
-        _issue4(k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, nb * PAGES, pn0, pn1, pn2, pn3,
-                okn, WPP)
+        _issue4(
+            k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, nb * PAGES, pn0, pn1, pn2, pn3, okn, WPP
+        )
         if PAGES == 8:
-            _issue4(k_desc, v_desc, ks_desc, vs_desc, k_bufs, v_bufs, ks_bufs, vs_bufs, nb * PAGES + 4, pn4, pn5, pn6,
-                    pn7, okn, WPP)
+            _issue4(
+                k_desc,
+                v_desc,
+                ks_desc,
+                vs_desc,
+                k_bufs,
+                v_bufs,
+                ks_bufs,
+                vs_bufs,
+                nb * PAGES + 4,
+                pn4,
+                pn5,
+                pn6,
+                pn7,
+                okn,
+                WPP,
+            )
         kpn = (a0 + (i + NUM_BUFFERS) * TILE_N) >> 4
         pn0, pn1, pn2, pn3 = _pids4(bt_row, kpn, last_page)
         if PAGES == 8:
@@ -343,9 +407,7 @@ def ergo_attn_pf_fp8(
     else:
         live = n_iter > 0
         acc = gl.where(live, acc, 0.0)
-        gl.store(
-            O_ptr + (((split * M_total + tok) * NQ + head) * D)[:, None] + do[None, :], acc, mask=row_ok[:, None]
-        )
+        gl.store(O_ptr + (((split * M_total + tok) * NQ + head) * D)[:, None] + do[None, :], acc, mask=row_ok[:, None])
         m_out = gl.where(live, m_i, float("-inf"))
         l_out = gl.where(live, l_i, 0.0)
         rs_ok = (rs // G) < tile_m

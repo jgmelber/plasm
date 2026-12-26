@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_reduce_splitk.asm
 ; High-BW Split-K Reduction (F32 partials[split_k, total_elems] -> F32 or BF16)
@@ -66,6 +69,7 @@ times (256 - 64) db 0
 .sk_lp:
     R4_S_CMP_LT_U32      15, 9
     R4_S_CBRANCH_SCC0    .sk_done
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     R4_GLOBAL_LOAD_B128  8, 1, 6, 0
     R4_S_ADD_CO_U32      6, 6, 14
     R4_S_ADD_CO_CI_U32   7, 7, R_IMM(0)

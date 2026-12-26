@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """k_gqa_gate_fast -DLONG (standalone dense attention): correctness + timing jobs.
 
     make -C arch/gfx90a/engines/qwen4 build/k_gqa_gate_fast.bin build/k_gqa_gate_fast_long.bin
@@ -150,10 +153,7 @@ def prof(path):
     for i, (B, T) in enumerate(SHAPES):
         d = dur[i * per + 10 : (i + 1) * per]
         kv = T * 2 * 256 * 2 * 2
-        print(
-            f"  B={B} T={T:5d}: median {np.median(d):7.2f} us  min {d.min():7.2f}  "
-            f"KV {kv / 2**20:6.1f} MiB"
-        )
+        print(f"  B={B} T={T:5d}: median {np.median(d):7.2f} us  min {d.min():7.2f}  KV {kv / 2**20:6.1f} MiB")
 
 
 def main():

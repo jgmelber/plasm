@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gfx1250 probes for kernarg preload, workgroup clusters and TDM multicast (emits plasm .asm files).
 
   python3 gen_probes.py <outdir>     then nasm each <outdir>/*.asm (see Makefile), run with run_probes.py
@@ -29,6 +32,8 @@ def t6_select(flag_sreg=None):
     if flag_sreg is not None:
         L += [f"    R4_S_CMP_EQ_U32 {flag_sreg}, R_IMM(0)", f"    G1250_S_CSELECT_B32 {S_T6}, R_IMM(0), {S_T6}"]
     return L
+
+
 WAIT_VA = "    G1250_S_WAIT_ALU 0x0f9f   ; va_vdst(0)"
 WAIT_VSRC = "    G1250_S_WAIT_ALU 0xff83   ; vm_vsrc(0)"
 SCOPE_SYS = 6  # VGLOBAL flags: scope[2:1] = 3
@@ -102,8 +107,12 @@ def cluster_ids():
     L = desc(0, 16, 2, 0)
     L += ["    G1250_S_LOAD_B64 40, 0, 0", "    G1250_S_LOAD_B64 42, 0, 8", "    R4_S_WAIT_KMCNT 0"]
     L += t6_select(43)
-    L += wg_linear(43, 42, 44)   # uses s44, s45
-    L += ["    R4_S_LSHL_B32 43, 43, R_IMM(5)", "    R4_S_ADD_CO_U32 40, 40, 43", "    R4_S_ADD_CO_CI_U32 41, 41, R_IMM(0)"]
+    L += wg_linear(43, 42, 44)  # uses s44, s45
+    L += [
+        "    R4_S_LSHL_B32 43, 43, R_IMM(5)",
+        "    R4_S_ADD_CO_U32 40, 40, 43",
+        "    R4_S_ADD_CO_CI_U32 41, 41, R_IMM(0)",
+    ]
     L += ["    R4_S_MOV_B32 S_EXEC_LO, R_IMM(1)", "    R4_V_MOV_B32_E32 0, R_IMM(0)"]
     regs = [TTMP9, TTMP7, TTMP6, TTMP8]
     for i, r in enumerate(regs):
@@ -251,8 +260,13 @@ def mc_tdm():
     for it in range(TILE // 512):
         L.append(f"    G1250_GLOBAL_STORE_B128 1, {4 + 4 * it}, 42, {it * 512}")
     if True:  # keep the cluster alive until every peer's multicast into our LDS has landed
-        L += ["    R4_S_CMP_EQ_U32 44, R_IMM(0)", "    R4_S_CBRANCH_SCC1 .end",
-              "    G1250_S_BARRIER_SIGNAL 0xC3", "    G1250_S_BARRIER_WAIT 0xfffd", ".end:"]
+        L += [
+            "    R4_S_CMP_EQ_U32 44, R_IMM(0)",
+            "    R4_S_CBRANCH_SCC1 .end",
+            "    G1250_S_BARRIER_SIGNAL 0xC3",
+            "    G1250_S_BARRIER_WAIT 0xfffd",
+            ".end:",
+        ]
     return L + tail()
 
 

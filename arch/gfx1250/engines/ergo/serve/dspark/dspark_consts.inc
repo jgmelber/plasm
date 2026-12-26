@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/dspark/dspark_consts.inc
 ; Ergo DSpark drafter (Ergo-dspark, DSparkDraftModel, model_type qwen3, pure BF16) constants,
@@ -179,7 +182,8 @@ endstruc
 %define DSP_WS_ZERO_F32       0x1DB80000      ; f32[4096, 8192] zeros (identity-conv x_ar for plain RMSNorm) (131072 KiB)
 %define DSP_WS_ZERO_DYN       0x25B80000      ; f32[4096, 2, 2, 512] zeros (dyn conv kernel input) (32768 KiB)
 %define DSP_WS_IDENT_BASE     0x27B80000      ; bf16[2, 2, 8192]: base[1][0][:] = 1.0, rest 0 (identity conv) (64 KiB)
-%define DSP_WS_TOTAL_BYTES     0x27B90000      ; 635 MiB / GPU
+%define DSP_WS_SMD            0x27B90000      ; VRAM mirror of g_dsp_sm [0, 0x10800) (GPU-read metadata; 68 KiB)
+%define DSP_WS_TOTAL_BYTES     0x27BA1000      ; 635 MiB / GPU
 
 ; --- CPU-visible coherent GTT metadata (kfd_mgpu_alloc_shared, mapped to all GPUs) ---
 %define DSP_SM_CTX_IDX         0x000000        ; u32[4096]
@@ -188,6 +192,7 @@ endstruc
 %define DSP_SM_SLOTS           0x00C800        ; u64[64]
 %define DSP_SM_BASEPOS         0x00CA00        ; u64[64]
 %define DSP_SM_TEMPS           0x00CC00        ; f32[64]
+%define DSP_SM_DMAP            0x00D000        ; u32[64][8] work map of the --dsp-attn2 attention (dsp_build_map)
 %define DSP_SM_E_ROWS          0x010000        ; bf16[8 steps][64][256] Markov W1[prev] rows (256 KiB)
 %define DSP_SM_CAND            0x050000        ; per GPU: {f32,u32}[64][64] (32 KiB each)
 %define DSP_SM_STATS           0x090000        ; per GPU: {f32 m, f32 Z}[64]  (512 B each)

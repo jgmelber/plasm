@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Mirage ROCjitsu tests for the DSpark persistent TP4 Markov + confidence head kernels
 (single-sequence k_dspark_markov_conf.bin and 1..8-sequence batched k_dspark_markov_conf_t4.bin):
   - Bit-exact single-sequence vs batched parity AND independent NumPy FP32 Markov/confidence oracle
@@ -6,6 +9,7 @@
   - Fail-closed stage-4 (NaN/invalid token) and stage-2 (peer timeout) exits
   - Multi-WG (>32 WGs) parallel poll/reduction and live 2-WG broadcast
 """
+
 import struct
 from pathlib import Path
 
@@ -31,46 +35,124 @@ def _bf16_to_f32(u16: np.ndarray) -> np.ndarray:
 
 
 def _pack_single_mk_ka(
-    draft_tokens_ptr, conf_probs_ptr, base_logits_ptr,
-    markov_w1_ptr, markov_w2_ptr, head_hidden_ptr,
-    conf_w_ptr, conf_b_ptr,
-    inboxes, wg_sync_ptr, timeout_rec_ptr,
-    K, V_local, vocab_base, H, last_token,
-    my_rank, tp_size, n_wgs, cur_slot, clr_slot, poll_limit,
+    draft_tokens_ptr,
+    conf_probs_ptr,
+    base_logits_ptr,
+    markov_w1_ptr,
+    markov_w2_ptr,
+    head_hidden_ptr,
+    conf_w_ptr,
+    conf_b_ptr,
+    inboxes,
+    wg_sync_ptr,
+    timeout_rec_ptr,
+    K,
+    V_local,
+    vocab_base,
+    H,
+    last_token,
+    my_rank,
+    tp_size,
+    n_wgs,
+    cur_slot,
+    clr_slot,
+    poll_limit,
 ):
     p0, p1, p2, p3 = (inboxes + [0, 0, 0, 0])[:4]
     return struct.pack(
         "<QQQQQQQQQQQQQQIIIIIIIIIIII",
-        draft_tokens_ptr, conf_probs_ptr, base_logits_ptr,
-        markov_w1_ptr, markov_w2_ptr, head_hidden_ptr,
-        conf_w_ptr, conf_b_ptr,
-        p0, p1, p2, p3,
-        wg_sync_ptr, timeout_rec_ptr,
-        K, V_local, vocab_base, H, last_token,
-        my_rank, tp_size, n_wgs, cur_slot, clr_slot, poll_limit, 0,
+        draft_tokens_ptr,
+        conf_probs_ptr,
+        base_logits_ptr,
+        markov_w1_ptr,
+        markov_w2_ptr,
+        head_hidden_ptr,
+        conf_w_ptr,
+        conf_b_ptr,
+        p0,
+        p1,
+        p2,
+        p3,
+        wg_sync_ptr,
+        timeout_rec_ptr,
+        K,
+        V_local,
+        vocab_base,
+        H,
+        last_token,
+        my_rank,
+        tp_size,
+        n_wgs,
+        cur_slot,
+        clr_slot,
+        poll_limit,
+        0,
     )
 
 
 def _pack_batched_mk_ka(
-    draft_tokens_ptr, conf_probs_ptr, base_logits_ptr,
-    markov_w1_ptr, markov_w2_ptr, head_hidden_ptr,
-    conf_w_ptr, conf_b_ptr,
-    inboxes, wg_sync_ptr, timeout_rec_ptr,
-    K, V_local, vocab_base, H, last_tokens,
-    my_rank, tp_size, n_wgs, cur_slot, clr_slot, poll_limit, n_seqs,
+    draft_tokens_ptr,
+    conf_probs_ptr,
+    base_logits_ptr,
+    markov_w1_ptr,
+    markov_w2_ptr,
+    head_hidden_ptr,
+    conf_w_ptr,
+    conf_b_ptr,
+    inboxes,
+    wg_sync_ptr,
+    timeout_rec_ptr,
+    K,
+    V_local,
+    vocab_base,
+    H,
+    last_tokens,
+    my_rank,
+    tp_size,
+    n_wgs,
+    cur_slot,
+    clr_slot,
+    poll_limit,
+    n_seqs,
 ):
     p0, p1, p2, p3 = (inboxes + [0, 0, 0, 0])[:4]
     lt = (list(last_tokens) + [0] * 8)[:8]
     return struct.pack(
         "<QQQQQQQQQQQQQQIIIIIIIIIIIIIIIIIIII",
-        draft_tokens_ptr, conf_probs_ptr, base_logits_ptr,
-        markov_w1_ptr, markov_w2_ptr, head_hidden_ptr,
-        conf_w_ptr, conf_b_ptr,
-        p0, p1, p2, p3,
-        wg_sync_ptr, timeout_rec_ptr,
-        K, V_local, vocab_base, H, lt[0],
-        my_rank, tp_size, n_wgs, cur_slot, clr_slot, poll_limit, n_seqs,
-        lt[0], lt[1], lt[2], lt[3], lt[4], lt[5], lt[6], lt[7],
+        draft_tokens_ptr,
+        conf_probs_ptr,
+        base_logits_ptr,
+        markov_w1_ptr,
+        markov_w2_ptr,
+        head_hidden_ptr,
+        conf_w_ptr,
+        conf_b_ptr,
+        p0,
+        p1,
+        p2,
+        p3,
+        wg_sync_ptr,
+        timeout_rec_ptr,
+        K,
+        V_local,
+        vocab_base,
+        H,
+        lt[0],
+        my_rank,
+        tp_size,
+        n_wgs,
+        cur_slot,
+        clr_slot,
+        poll_limit,
+        n_seqs,
+        lt[0],
+        lt[1],
+        lt[2],
+        lt[3],
+        lt[4],
+        lt[5],
+        lt[6],
+        lt[7],
     )
 
 
@@ -141,8 +223,12 @@ def test_markov_batched_parity_and_reference(n_seqs, n_wgs):
             b.write_bytes(arr.tobytes())
             return b
 
-        b_w1 = _up(w1); b_w2 = _up(w2); b_bl = _up(base_logits)
-        b_hh = _up(head_hidden); b_cw = _up(conf_w); b_cb = _up(conf_b)
+        b_w1 = _up(w1)
+        b_w2 = _up(w2)
+        b_bl = _up(base_logits)
+        b_hh = _up(head_hidden)
+        b_cw = _up(conf_w)
+        b_cb = _up(conf_b)
 
         sent_wgs = np.full(262144 // 4, 0x80000000, dtype=np.uint32)
         sent_inb = np.full(16384 // 4, 0x80000000, dtype=np.uint32)
@@ -156,12 +242,28 @@ def test_markov_batched_parity_and_reference(n_seqs, n_wgs):
             b_dt = _up(np.zeros(K, dtype=np.uint32))
             b_cp = _up(np.zeros(K, dtype=np.float32))
             ka = _pack_single_mk_ka(
-                b_dt.va, b_cp.va, b_bl.va + s * K * V_local * 4,
-                b_w1.va, b_w2.va, b_hh.va + s * K * H * 2,
-                b_cw.va, b_cb.va,
-                [b_inb.va], b_wgs.va, b_to.va,
-                K, V_local, 0, H, anchors[s],
-                0, 1, 1, s % 3, (s + 2) % 3, 256,
+                b_dt.va,
+                b_cp.va,
+                b_bl.va + s * K * V_local * 4,
+                b_w1.va,
+                b_w2.va,
+                b_hh.va + s * K * H * 2,
+                b_cw.va,
+                b_cb.va,
+                [b_inb.va],
+                b_wgs.va,
+                b_to.va,
+                K,
+                V_local,
+                0,
+                H,
+                anchors[s],
+                0,
+                1,
+                1,
+                s % 3,
+                (s + 2) % 3,
+                256,
             )
             kfd.dispatch(k_single, ka, grid_x=128, block_x=128, lds_bytes=2048)
             to_rec = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)
@@ -175,12 +277,29 @@ def test_markov_batched_parity_and_reference(n_seqs, n_wgs):
         b_inb.write_bytes(sent_inb.tobytes())
         b_to.write_bytes(np.zeros(4, dtype=np.uint32).tobytes())
         ka_b = _pack_batched_mk_ka(
-            b_dt_b.va, b_cp_b.va, b_bl.va,
-            b_w1.va, b_w2.va, b_hh.va,
-            b_cw.va, b_cb.va,
-            [b_inb.va], b_wgs.va, b_to.va,
-            K, V_local, 0, H, anchors,
-            0, 1, n_wgs, 0, 2, 256, n_seqs,
+            b_dt_b.va,
+            b_cp_b.va,
+            b_bl.va,
+            b_w1.va,
+            b_w2.va,
+            b_hh.va,
+            b_cw.va,
+            b_cb.va,
+            [b_inb.va],
+            b_wgs.va,
+            b_to.va,
+            K,
+            V_local,
+            0,
+            H,
+            anchors,
+            0,
+            1,
+            n_wgs,
+            0,
+            2,
+            256,
+            n_seqs,
         )
         kfd.dispatch(k_batched, ka_b, grid_x=n_wgs * 128, block_x=128, lds_bytes=16384)
         to_rec = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)
@@ -219,8 +338,12 @@ def test_markov_batched_neg_zero_sentinel_and_tp4_lamport():
             b.write_bytes(arr.tobytes())
             return b
 
-        b_w1 = _up(w1); b_w2 = _up(w2); b_bl = _up(base_logits)
-        b_hh = _up(head_hidden); b_cw = _up(conf_w); b_cb = _up(conf_b)
+        b_w1 = _up(w1)
+        b_w2 = _up(w2)
+        b_bl = _up(base_logits)
+        b_hh = _up(head_hidden)
+        b_cw = _up(conf_w)
+        b_cb = _up(conf_b)
         b_dt = _up(np.zeros(n_seqs * K, dtype=np.uint32))
         b_cp = _up(np.zeros(n_seqs * K, dtype=np.float32))
         b_to = _up(np.zeros(4, dtype=np.uint32))
@@ -252,12 +375,29 @@ def test_markov_batched_neg_zero_sentinel_and_tp4_lamport():
         b_wgs = _up(np.full(262144 // 4, 0x80000000, dtype=np.uint32))
 
         ka = _pack_batched_mk_ka(
-            b_dt.va, b_cp.va, b_bl.va,
-            b_w1.va, b_w2.va, b_hh.va,
-            b_cw.va, b_cb.va,
-            [b.va for b in b_inbs], b_wgs.va, b_to.va,
-            K, V_local, 0, H, [1, 2, 3, 4, 5, 6, 7, 8],
-            0, tp_size, 1, cur_slot, clr_slot, 64, n_seqs,
+            b_dt.va,
+            b_cp.va,
+            b_bl.va,
+            b_w1.va,
+            b_w2.va,
+            b_hh.va,
+            b_cw.va,
+            b_cb.va,
+            [b.va for b in b_inbs],
+            b_wgs.va,
+            b_to.va,
+            K,
+            V_local,
+            0,
+            H,
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            0,
+            tp_size,
+            1,
+            cur_slot,
+            clr_slot,
+            64,
+            n_seqs,
         )
         kfd.dispatch(k_batched, ka, grid_x=128, block_x=128, lds_bytes=16384)
         to_rec = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)
@@ -313,12 +453,29 @@ def test_markov_batched_fail_closed_nan_and_peer_timeout():
         b_to = _up(np.zeros(4, dtype=np.uint32))
 
         ka_nan = _pack_batched_mk_ka(
-            b_dt.va, b_cp.va, b_bl.va,
-            b_w1.va, b_w2.va, b_hh.va,
-            b_cw.va, b_cb.va,
-            [b_inb.va], b_wgs.va, b_to.va,
-            K, V_local, 0, H, [0, 1, 2, 3, 4, 5, 6, 7],
-            0, 1, 1, 0, 2, 16, n_seqs,
+            b_dt.va,
+            b_cp.va,
+            b_bl.va,
+            b_w1.va,
+            b_w2.va,
+            b_hh.va,
+            b_cw.va,
+            b_cb.va,
+            [b_inb.va],
+            b_wgs.va,
+            b_to.va,
+            K,
+            V_local,
+            0,
+            H,
+            [0, 1, 2, 3, 4, 5, 6, 7],
+            0,
+            1,
+            1,
+            0,
+            2,
+            16,
+            n_seqs,
         )
         kfd.dispatch(k_batched, ka_nan, grid_x=128, block_x=128, lds_bytes=16384)
         to_nan = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)
@@ -328,12 +485,29 @@ def test_markov_batched_fail_closed_nan_and_peer_timeout():
         b_to.write_bytes(np.zeros(4, dtype=np.uint32).tobytes())
         b_inb.write_bytes(np.full(16384 // 4, 0x80000000, dtype=np.uint32).tobytes())
         ka_to = _pack_batched_mk_ka(
-            b_dt.va, b_cp.va, b_bl.va,
-            b_w1.va, b_w2.va, b_hh.va,
-            b_cw.va, b_cb.va,
-            [b_inb.va, b_inb.va, b_inb.va, b_inb.va], b_wgs.va, b_to.va,
-            K, V_local, 0, H, [0, 1, 2, 3, 4, 5, 6, 7],
-            0, 4, 1, 0, 2, 8, n_seqs,
+            b_dt.va,
+            b_cp.va,
+            b_bl.va,
+            b_w1.va,
+            b_w2.va,
+            b_hh.va,
+            b_cw.va,
+            b_cb.va,
+            [b_inb.va, b_inb.va, b_inb.va, b_inb.va],
+            b_wgs.va,
+            b_to.va,
+            K,
+            V_local,
+            0,
+            H,
+            [0, 1, 2, 3, 4, 5, 6, 7],
+            0,
+            4,
+            1,
+            0,
+            2,
+            8,
+            n_seqs,
         )
         kfd.dispatch(k_batched, ka_to, grid_x=128, block_x=128, lds_bytes=16384)
         to_peer = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)
@@ -397,8 +571,12 @@ def test_markov_batched_multi_wg_parallel_poll_and_bcast(n_wgs):
             b.write_bytes(arr.tobytes())
             return b
 
-        b_w1 = _up(w1); b_w2 = _up(w2); b_bl = _up(base_logits)
-        b_hh = _up(head_hidden); b_cw = _up(conf_w); b_cb = _up(conf_b)
+        b_w1 = _up(w1)
+        b_w2 = _up(w2)
+        b_bl = _up(base_logits)
+        b_hh = _up(head_hidden)
+        b_cw = _up(conf_w)
+        b_cb = _up(conf_b)
         b_dt = _up(np.zeros(n_seqs * K, dtype=np.uint32))
         b_cp = _up(np.zeros(n_seqs * K, dtype=np.float32))
         b_inb = _up(np.full(16384 // 4, 0x80000000, dtype=np.uint32))
@@ -406,12 +584,29 @@ def test_markov_batched_multi_wg_parallel_poll_and_bcast(n_wgs):
         b_to = _up(np.zeros(4, dtype=np.uint32))
 
         ka = _pack_batched_mk_ka(
-            b_dt.va, b_cp.va, b_bl.va,
-            b_w1.va, b_w2.va, b_hh.va,
-            b_cw.va, b_cb.va,
-            [b_inb.va], b_wgs.va, b_to.va,
-            K, V_local, 0, H, [1, 2, 3, 4, 5, 6, 7, 8],
-            0, 1, n_wgs, cur_slot, clr_slot, 64, n_seqs,
+            b_dt.va,
+            b_cp.va,
+            b_bl.va,
+            b_w1.va,
+            b_w2.va,
+            b_hh.va,
+            b_cw.va,
+            b_cb.va,
+            [b_inb.va],
+            b_wgs.va,
+            b_to.va,
+            K,
+            V_local,
+            0,
+            H,
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            0,
+            1,
+            n_wgs,
+            cur_slot,
+            clr_slot,
+            64,
+            n_seqs,
         )
         kfd.dispatch(k_batched, ka, grid_x=128, block_x=128, lds_bytes=16384)
         to_rec = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)
@@ -462,8 +657,12 @@ def test_markov_batched_non_wg0_live_bcast():
             b.write_bytes(arr.tobytes())
             return b
 
-        b_w1 = _up(w1); b_w2 = _up(w2); b_bl = _up(base_logits)
-        b_hh = _up(head_hidden); b_cw = _up(conf_w); b_cb = _up(conf_b)
+        b_w1 = _up(w1)
+        b_w2 = _up(w2)
+        b_bl = _up(base_logits)
+        b_hh = _up(head_hidden)
+        b_cw = _up(conf_w)
+        b_cb = _up(conf_b)
         b_dt = _up(np.zeros(n_seqs * K, dtype=np.uint32))
         b_cp = _up(np.zeros(n_seqs * K, dtype=np.float32))
         b_inb = _up(np.full(16384 // 4, 0x80000000, dtype=np.uint32))
@@ -471,12 +670,29 @@ def test_markov_batched_non_wg0_live_bcast():
         b_to = _up(np.zeros(4, dtype=np.uint32))
 
         ka = _pack_batched_mk_ka(
-            b_dt.va, b_cp.va, b_bl.va,
-            b_w1.va, b_w2.va, b_hh.va,
-            b_cw.va, b_cb.va,
-            [b_inb.va], b_wgs.va, b_to.va,
-            K, V_local, 0, H, [1, 2, 3, 4, 5, 6, 7],
-            0, 1, n_wgs, 0, 2, 65536, n_seqs,
+            b_dt.va,
+            b_cp.va,
+            b_bl.va,
+            b_w1.va,
+            b_w2.va,
+            b_hh.va,
+            b_cw.va,
+            b_cb.va,
+            [b_inb.va],
+            b_wgs.va,
+            b_to.va,
+            K,
+            V_local,
+            0,
+            H,
+            [1, 2, 3, 4, 5, 6, 7],
+            0,
+            1,
+            n_wgs,
+            0,
+            2,
+            65536,
+            n_seqs,
         )
         kfd.dispatch(k_batched, ka, grid_x=n_wgs * 128, block_x=128, lds_bytes=16384)
         to_rec = np.frombuffer(b_to.read_bytes(16), dtype=np.uint32)

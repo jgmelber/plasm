@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-only build, descriptor, disassembly, and persistent-loop checks for MoE TK512 kernels."""
+
 import os
 import re
 import shutil
@@ -22,7 +26,7 @@ def find_llvm_mc():
         "llvm-mc",
     ):
         if cand and shutil.which(cand):
-            info = subprocess.run(
+            info = subprocess.run(  # noqa: PLW1510
                 [cand, "--triple=amdgcn", "--mcpu=help"],
                 input="",
                 capture_output=True,
@@ -139,11 +143,7 @@ def test_moe_tk512_kernel(tmp_path, name, exp_lds, exp_ka, exp_vgprs, width, gri
     assert ins[end - 4] == "s_add_co_u32 s2, s2, s4"
     assert ins[end + 4].startswith("s_cmp_lt_u32 s4, ")
     bound = ins[end + 4].split(", ")[1]
-    assert any(
-        op == f"s_cmp_lt_u32 {slot}, {bound}"
-        for pc, op in ins.items()
-        if entry < pc <= entry + 40
-    )
+    assert any(op == f"s_cmp_lt_u32 {slot}, {bound}" for pc, op in ins.items() if entry < pc <= entry + 40)
     assert ins[end + 8].startswith("s_cbranch_scc1 ")
     offset = int(ins[end + 8].split()[-1], 0)
     if offset >= 32768:
@@ -210,7 +210,8 @@ def test_muse_batch_host_assembly_and_geometry(tmp_path, tp4_flags):
     assert "call" not in helper
     obj, binary = tmp_path / "dn.o", tmp_path / "dn"
     asm = tmp_path / "dn.asm"
-    asm.write_text("""bits 64
+    asm.write_text(
+        """bits 64
 default rel
 section .data
 cb_moe_tk512_mode: dd 1
@@ -236,7 +237,9 @@ _start:
 finish:
     mov eax, 60
     syscall
-""" + helper)
+"""
+        + helper
+    )
     subprocess.run([nasm, "-f", "elf64", *tp4_flags, asm, "-o", obj], check=True)
     subprocess.run(["ld", "-z", "noexecstack", "-o", binary, obj], check=True)
     subprocess.run([binary], check=True, timeout=3)

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_df_gqa_splitkv_merge_fp8.asm
 ; FlashDecoding LSE Merge for Batched DFlash2 GQA (d=128, n_q=8/16)
@@ -312,6 +315,7 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC1    .p2_next
 
     G1250_S_WAIT_ALU 0x6f9f   ; gfx1250 hazard: va_vdst(6)
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     R4_GLOBAL_LOAD_B128  12, 2, 18, 0
     R4_V_SUB_F32_E32     10, 26, 3
     R4_V_EXP_F32_E32     10, R_VSRC(10)             ; w_s = exp2(m_s - m_max)
@@ -396,9 +400,12 @@ times (256 - 64) db 0
     R4_V_MAX_NUM_F32_E32 14, R_VSRC(14), 16
     R4_V_MAX_NUM_F32_E32 9,  R_VSRC(9),  14         ; v9 = amax (waves 0..7)
 %ifdef MS_SPX_TP4
+    G1250_S_WAIT_ALU 0x6f9f   ; gfx1250 hazard: va_vdst(6)
     R4_DS_LOAD_B32       11, 10, 32
+    G1250_S_WAIT_ALU 0x2f9f   ; gfx1250 hazard: va_vdst(2)
     R4_DS_LOAD_B32       12, 10, 36
     R4_DS_LOAD_B32       13, 10, 40
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     R4_DS_LOAD_B32       14, 10, 44
     R4_DS_LOAD_B32       15, 10, 48
     R4_DS_LOAD_B32       16, 10, 52

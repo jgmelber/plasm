@@ -1,17 +1,20 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Speculative decoding (DSpark) checks against a running ergo_serve_kfd (token-id backend, /v1/completions).
 
-  spec_test.py greedy  --port 18080 --out a.json [--max-tokens 96] [--conc 8]
-        temperature 0, ignore_eos: the built-in token-id prompts; writes {name: [tokens]}
-  spec_test.py compare a.json b.json
-        greedy outputs with and without the drafter must be identical (real verification is exact)
-  spec_test.py al      --port 18080 [--conc 32] [--max-tokens 512] [--n 64] [--temp 1.0 --top-p 0.99]
-        real-verification acceptance length = 1 + accepted drafts / verify steps (engine /health deltas)
-        on long repetitive + natural token-id prompts (no tokenizer needed)
-  spec_test.py draftcheck LOG
-        the first DSPARK-DRAFT line after the 27-token reference prompt must be
-        anchor 9997 then 251334 1120 5339 544 8630 593 (dspark/DSPARK.md, numpy reference, greedy, K = 6)
+spec_test.py greedy  --port 18080 --out a.json [--max-tokens 96] [--conc 8]
+      temperature 0, ignore_eos: the built-in token-id prompts; writes {name: [tokens]}
+spec_test.py compare a.json b.json
+      greedy outputs with and without the drafter must be identical (real verification is exact)
+spec_test.py al      --port 18080 [--conc 32] [--max-tokens 512] [--n 64] [--temp 1.0 --top-p 0.99]
+      real-verification acceptance length = 1 + accepted drafts / verify steps (engine /health deltas)
+      on long repetitive + natural token-id prompts (no tokenizer needed)
+spec_test.py draftcheck LOG
+      the first DSPARK-DRAFT line after the 27-token reference prompt must be
+      anchor 9997 then 251334 1120 5339 544 8630 593 (dspark/DSPARK.md, numpy reference, greedy, K = 6)
 """
+
 import argparse
 import http.client
 import json
@@ -21,8 +24,8 @@ import sys
 import threading
 import time
 
-FRANCE = [1120, 5339, 544, 8630, 593]          # "The capital of France is"
-REP27 = [2] + (FRANCE + [9997, 251334]) * 3 + FRANCE   # dspark/DSPARK.md reference context (27 tokens)
+FRANCE = [1120, 5339, 544, 8630, 593]  # "The capital of France is"
+REP27 = [2] + (FRANCE + [9997, 251334]) * 3 + FRANCE  # dspark/DSPARK.md reference context (27 tokens)
 
 
 def prompts():
@@ -38,8 +41,15 @@ def prompts():
 
 
 def gen(port, ids, max_tokens, temp=0.0, top_p=1.0, seed=None, timeout=1800):
-    body = {"model": "ergo", "prompt_token_ids": ids, "max_tokens": max_tokens, "stream": True,
-            "ignore_eos": True, "temperature": temp, "top_p": top_p}
+    body = {
+        "model": "ergo",
+        "prompt_token_ids": ids,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "ignore_eos": True,
+        "temperature": temp,
+        "top_p": top_p,
+    }
     if seed is not None:
         body["seed"] = seed
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
@@ -97,16 +107,18 @@ def cmd_greedy(a):
         ps = {k: v for k, v in ps.items() if k in a.only.split(",")}
     t0 = time.time()
     res = run_pool(ps, a.conc, lambda k, v: gen(a.port, v, a.max_tokens)[0])
-    json.dump(res, open(a.out, "w"))
+    json.dump(res, open(a.out, "w"))  # noqa: SIM115
     n = sum(len(v) for v in res.values())
-    print(f"greedy: {len(res)} prompts, {n} tokens in {time.time() - t0:.1f} s -> {a.out}; first -> {next(iter(res.values()))[:8]}")
+    print(
+        f"greedy: {len(res)} prompts, {n} tokens in {time.time() - t0:.1f} s -> {a.out}; first -> {next(iter(res.values()))[:8]}"
+    )
 
 
 def cmd_compare(a):
     """Verify rows run through other attention kernels / split counts than 1-row decodes, so near-tie
     argmaxes can flip after a while even with exact verification: report common-prefix lengths and fail only
     when a prompt diverges within its first 8 tokens (what a verify / drafting bug looks like)."""
-    x, y = json.load(open(a.a)), json.load(open(a.b))
+    x, y = json.load(open(a.a)), json.load(open(a.b))  # noqa: SIM115
     early, same = 0, 0
     for k in sorted(x):
         p, q = x[k], y.get(k, [])
@@ -131,8 +143,10 @@ def cmd_al(a):
     drafts = h1["spec_accepted_drafts"] - h0["spec_accepted_drafts"]
     toks = sum(len(v[0]) for v in res.values())
     al = 1 + drafts / steps if steps else float("nan")
-    print(f"AL {al:.3f} ({drafts} accepted drafts / {steps} verify steps), {toks} tokens in {dt:.1f} s "
-          f"({toks / dt:.0f} tok/s, {len(res)} requests, conc {a.conc}, temp {a.temp}, top_p {a.top_p})")
+    print(
+        f"AL {al:.3f} ({drafts} accepted drafts / {steps} verify steps), {toks} tokens in {dt:.1f} s "
+        f"({toks / dt:.0f} tok/s, {len(res)} requests, conc {a.conc}, temp {a.temp}, top_p {a.top_p})"
+    )
     for k in sorted(ps):
         sub = [len(v[0]) / v[1] for kk, v in res.items() if kk.startswith(k + "_")]
         if sub:
@@ -141,7 +155,7 @@ def cmd_al(a):
 
 def cmd_draftcheck(a):
     want = [9997, 251334, 1120, 5339, 544, 8630, 593]
-    for ln in open(a.log, errors="ignore"):
+    for ln in open(a.log, errors="ignore"):  # noqa: SIM115
         m = re.match(r"DSPARK-DRAFT \d+: (.*)", ln.strip())
         if m:
             got = [int(x) for x in m.group(1).split()]

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 ROOT := ..
 NASM_INC := -I$(ROOT)/toolchain/isa/ -I$(ROOT)/tools/prof/ -I$(ROOT)/serving/
 NASM      ?= nasm
@@ -197,8 +200,8 @@ TOOL_LIBC := $(call NOSP,abort|calloc|free|malloc|realloc|qsort|memchr|memcmp|me
 # only the engine child process (fork, pipe2, dup2, execv, waitpid, kill), time, randomness and strings.
 SERVE_LIBC := $(call NOSP,_exit|abort|calloc|free|malloc|realloc|clock_gettime|time|gmtime_r|strftime|nanosleep|close|dup2|\
               execv|fcntl|fork|getenv|setenv|getpid|getrandom|kill|pipe2|sigaction|signal|waitpid|memchr|memcmp|\
-              memcpy|memmem|memmove|memset|snprintf|strchr|strcmp|strdup|strlen|strncasecmp|strpbrk|strtod|strtol|\
-              __isoc23_strtol|__isoc99_strtol|$(FORTIFY))
+              memcpy|memmem|memmove|memset|snprintf|vsnprintf|strchr|strcmp|strdup|strlen|strncasecmp|strpbrk|strtod|\
+              strtol|__isoc23_strtol|__isoc99_strtol|$(FORTIFY))
 
 verify-zero-libc: $(CORE_OBJS) $(TOOL_OBJS) plasm_openai_serve.o
 	@for f in $(CORE_OBJS); do \

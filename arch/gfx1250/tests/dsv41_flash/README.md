@@ -15,9 +15,10 @@ The oracle models a single text request on four logical ranks. Shapes follow the
 
 ```python
 from golden import Cache, Golden, Trace
+
 state = Cache()
 model = Golden(seed=41, trace=Trace("sample", r"^l2\.attn\.wq_b", include_weights=True))
-a = model.forward([5,77,130], state, compressed=[5,77,130], pad=2)
+a = model.forward([5, 77, 130], state, compressed=[5, 77, 130], pad=2)
 hidden, logits, taps = model.forward([81], state, compressed=[81], pad=2, head=True)
 ```
 

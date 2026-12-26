@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """emu_test.py - run every pf_* kernel's assembly in the CPU emulator (gen/pfemu.py) on chosen workgroups
 and compare against the float64 references in pf_ref.c (via ctypes). CPU only.
 
@@ -8,6 +11,9 @@ Usage: emu_test.py <build dir> <libpfref.so> [kernel-name-substring ...] [--plan
 Tolerances: iu8 kernels |y - ref| <= 1e-5 * sum_k |x_k w_k| (f32 epilogue sums; the int8 dots are exact);
 bf16 kernels 4e-5 * sum|x w| (x split into two bf16: |x - hi - lo| <= 2^-16 |x|); SwiGLU+Q8_1 output within
 half a quantization step plus 1e-4 of the block max; integer outputs (grouping) exact.
+Layouts come from the generator, not from a copy here: the einfo buffer and its M-tile lists from
+pfgen.EINFO_BYTES / EINFO_TILES, output row strides from the manifest's cfg "ldy". Outputs start as NaN or a fill
+byte, and whatever the dispatched workgroups do not own must still hold it afterwards.
 """
 
 import ctypes
@@ -42,6 +48,7 @@ class Ref:
         L.pf_ref_mm_bf16.argtypes = [P, I, I, P, I, P, I]
         L.pf_deq_q8_1.argtypes = [P, P, I]
         L.pf_ref_group.argtypes = [P, P, I, P, P, P, P]
+        L.pf_ref_tiles.argtypes = [P, I, P]
 
     def quant(self, xs):
         n = len(xs)
@@ -73,6 +80,12 @@ class Ref:
         ts = (ctypes.c_uint32 * (C * 8))()
         self.L.pf_ref_group(ib, wb, C, ei, st, sw, ts)
         return list(ei), list(st), list(sw), list(ts)
+
+    def tiles(self, ei, bm):
+        """The M-tile list for tile height bm: (e, first slot, rows, 0) per tile."""
+        out = (ctypes.c_uint32 * (4 * sum(ei[1::2])))()
+        n = self.L.pf_ref_tiles((ctypes.c_uint32 * 512)(*ei), bm, out)
+        return [tuple(out[4 * i : 4 * i + 4]) for i in range(n)]
 
 
 def silu(g):
@@ -158,6 +171,57 @@ def check_close(tag, got, ref, bnd, tol, extra_nan_ok=False):
     return worst, nbad
 
 
+def alloc_y(mem, cfg, C):
+    """NaN-filled f32 outputs of a dense or bf16 kernel, laid out as the engine does. Per segment (kernarg address,
+    buffer base, floats per row, first column): one [C][N] matrix each, or with cfg "ldy" one buffer of ldy-byte
+    rows that holds the segments side by side (prefill_qwen4.asm pf_hc_mix_body, pf_qsa_index_gemv)."""
+    segs, ld = cfg["segs"], cfg.get("ldy", 0) // 4
+    if not ld:
+        bases = [mem.alloc(NANB * (C * n), "Y%d" % i) for i, (_, n) in enumerate(segs)]
+        return [(b, b, n, 0) for b, (_, n) in zip(bases, segs)]
+    if sum(n for _, n in segs) > ld:
+        raise SystemExit("%s: the segments do not fit a row of %d floats" % (cfg["name"], ld))
+    base = mem.alloc(NANB * (C * ld), "Y")
+    return [(base + 4 * c, base, ld, c) for c in (sum(n for _, n in segs[:i]) for i in range(len(segs)))]
+
+
+def stray(mem, ys, C, own):
+    """Outputs that are no longer NaN outside own[buffer base], the columns of the tiles that ran."""
+    bad = 0
+    for base, ld in sorted({(y[1], y[2]) for y in ys}):
+        Yg = readf(mem, base, C * ld)
+        skip = own.get(base, set())
+        bad += sum(Yg[m * ld + c] == Yg[m * ld + c] for c in range(ld) if c not in skip for m in range(C))
+    return bad
+
+
+Q8_FILL = b"\xff" * 40
+
+
+def stray_q8(Hb, ran):
+    """Q8_1 blocks of an H buffer that started as Q8_FILL, at offsets not in ran, that no longer hold it."""
+    return sum(Hb[o : o + 40] != Q8_FILL for o in range(0, len(Hb), 40) if o not in ran)
+
+
+def einfo_image(ref, ei, cmax, fill=0):
+    """The einfo buffer pf_gemm_moe_group leaves for the routing ei (pfgen.EINFO_TILES): the expert table, then
+    per M-tile height the tile count and the tile list; every other byte is fill. A list is given room for the
+    most tiles a chunk of cmax rows can have, and no field may reach the next one or the end of the buffer."""
+    fields = [(0, 2048, struct.pack("<512I", *ei))]  # (offset, bytes reserved, content)
+    for bm, o in pfgen.EINFO_TILES.items():
+        tl = ref.tiles(ei, bm)
+        fields.append((o["cnt"], 4, struct.pack("<I", len(tl))))
+        fields.append((o["list"], 16 * pfgen.moe_max_tiles(cmax, bm), b"".join(struct.pack("<4I", *t) for t in tl)))
+    img = bytearray([fill]) * pfgen.EINFO_BYTES
+    end = 0
+    for off, room, data in sorted(fields):
+        if off < end or len(data) > room or off + room > len(img):
+            raise SystemExit("einfo layout: the field at 0x%x overlaps its neighbour or leaves the buffer" % off)
+        img[off : off + len(data)] = data
+        end = off + room
+    return bytes(img)
+
+
 # ------------------------------------------------------------------------------------------------
 def test_dense(name, man, text, ref, rng, quick):
     cfg = man["cfg"]
@@ -177,28 +241,29 @@ def test_dense(name, man, text, ref, rng, quick):
         wa = mem.alloc(W, "W%d" % i)
         Ws.append((f, n, W, wa))
     if epi == "swiglu":
-        H = mem.alloc(bytearray(C * (segs[0][1] // 32) * 40), "H")
+        H = mem.alloc(Q8_FILL * (C * (segs[0][1] // 32)), "H")
         vals.update(W0=Ws[0][3], W1=Ws[1][3], Y0=H, Y1=0)
     else:
+        Ys = alloc_y(mem, cfg, C)
         for i, (f, n, W, wa) in enumerate(Ws):
-            ya = mem.alloc(NANB * (C * n), "Y%d" % i)
-            Ys.append(ya)
             vals["W%d" % i] = wa
-            vals["Y%d" % i] = ya
+            vals["Y%d" % i] = Ys[i][0]
     emu = pfemu.Emu(text, mem)
     ka = pack_kargs(man, vals)
     NT = man["notes"]["NT"]
     # choose tiles: first, last, each segment start/end
     tiles = {0, NT - 1}
+    starts = {0}
     BN = 64 if epi == "swiglu" else 64 * cfg["TN"]
     t0 = 0
     if epi != "swiglu":
         for f, n in segs:
             nt = (n + BN - 1) // BN
             tiles |= {t0, t0 + nt - 1}
+            starts.add(t0)
             t0 += nt
     if quick:
-        tiles = set(sorted(tiles)[:2])
+        tiles = starts | {NT - 1}  # every segment once, and the last tile
     mbs = sorted({0, (C - 1) // BM})
     wgs = [t * MB + mb for t in sorted(tiles) for mb in mbs]
     emu.dispatch(ka, 128, wgs, order=OPTS["order"])
@@ -211,6 +276,7 @@ def test_dense(name, man, text, ref, rng, quick):
         Wu = Ws[1][2]
         rb = pfgen.rowbytes(f, K)
         Hb = bytes(mem.region(H))
+        ran = set()  # offsets of the Q8_1 blocks the dispatched workgroups own
         for t in sorted(tiles):
             c0, c1 = t * 64, min(n, t * 64 + 64)
             G = ref.mm(X, C, K, TID[f], Wg[c0 * rb : c1 * rb], c1 - c0)
@@ -221,33 +287,34 @@ def test_dense(name, man, text, ref, rng, quick):
                 for blk in range((c1 - c0) // 32):
                     sl = slice(32 * blk, 32 * blk + 32)
                     o = m * (n // 32) * 40 + (c0 // 32 + blk) * 40
+                    ran.add(o)
                     b_, w_ = check_q8_block(G[m][sl], U[m][sl], GB[m][sl], UB[m][sl], 0, Hb, o)
                     nbad += b_
                     worst = max(worst, w_)
                     ncheck += 32
+        nbad += stray_q8(Hb, ran)
         return worst, nbad, ncheck, len(wgs)
+    own = {}
     for i, (f, n, W, wa) in enumerate(Ws):
         rb = pfgen.rowbytes(f, K)
-        Yg = readf(mem, Ys[i], C * n)
+        _, base, ld, col0 = Ys[i]
+        Yg = readf(mem, base, C * ld)
         segt0 = sum((nn + BN - 1) // BN for _, nn in segs[:i])
         segt1 = segt0 + (n + BN - 1) // BN
         for t in range(segt0, segt1):
-            c0, c1 = (t - segt0) * BN, min(n, (t - segt0) * BN + BN)
             if t not in tiles:
-                # untouched: still NaN
-                for m in range(C):
-                    for cc in range(c0, c1):
-                        if Yg[m * n + cc] == Yg[m * n + cc]:
-                            nbad += 1
                 continue
+            c0, c1 = (t - segt0) * BN, min(n, (t - segt0) * BN + BN)
+            own.setdefault(base, set()).update(range(col0 + c0, col0 + c1))
             R = ref.mm(X, C, K, TID[f], W[c0 * rb : c1 * rb], c1 - c0)
             B = ref.mm(X, C, K, TID[f], W[c0 * rb : c1 * rb], c1 - c0, absv=True)
             for m in range(C):
-                got = Yg[m * n + c0 : m * n + c1]
+                got = Yg[m * ld + col0 + c0 : m * ld + col0 + c1]
                 w_, b_ = check_close(name, got, R[m], B[m], 1e-5)
                 worst = max(worst, w_)
                 nbad += b_
                 ncheck += c1 - c0
+    nbad += stray(mem, Ys, C, own)  # tiles that did not run, row padding
     return worst, nbad, ncheck, len(wgs)
 
 
@@ -261,7 +328,7 @@ def test_bf16(name, man, text, ref, rng, quick):
     X = struct.pack("<%df" % len(xs), *xs)
     xa = mem.alloc(X, "X")
     vals = {"X": xa, "C": C}
-    Ws, Ys = [], []
+    Ws, Ys = [], alloc_y(mem, cfg, C)
     for i, (f, n) in enumerate(segs):
         W = struct.pack(
             "<%dH" % (n * K),
@@ -269,8 +336,7 @@ def test_bf16(name, man, text, ref, rng, quick):
         )
         Ws.append((n, W))
         vals["W%d" % i] = mem.alloc(W, "W%d" % i)
-        Ys.append(mem.alloc(NANB * (C * n), "Y%d" % i))
-        vals["Y%d" % i] = Ys[-1]
+        vals["Y%d" % i] = Ys[i][0]
     emu = pfemu.Emu(text, mem)
     ka = pack_kargs(man, vals)
     NT = man["notes"]["NT"]
@@ -280,13 +346,16 @@ def test_bf16(name, man, text, ref, rng, quick):
     emu.dispatch(ka, 128, [t * MB + mb for t in tiles for mb in mbs], order=OPTS["order"])
     worst, nbad, ncheck = 0.0, 0, 0
     t0 = 0
+    own = {}
     for i, (n, W) in enumerate(Ws):
         nt = n // 64
-        Yg = readf(mem, Ys[i], C * n)
+        _, base, ld, col0 = Ys[i]
+        Yg = readf(mem, base, C * ld)
         for t in tiles:
             if not (t0 <= t < t0 + nt):
                 continue
             c0 = (t - t0) * 64
+            own.setdefault(base, set()).update(range(col0 + c0, col0 + c0 + 64))
             Wt = W[c0 * K * 2 : (c0 + 64) * K * 2]
             R = ref.mm_bf16(X, C, K, Wt, 64)
             # bound: sum |x w|
@@ -295,12 +364,13 @@ def test_bf16(name, man, text, ref, rng, quick):
                 xr = xs[m * K : (m + 1) * K]
                 for cc in range(64):
                     b = sum(abs(xr[k] * pfemu.bf2f(wv[cc * K + k])) for k in range(K))
-                    g = Yg[m * n + c0 + cc]
+                    g = Yg[m * ld + col0 + c0 + cc]
                     if math.isnan(g) or abs(g - R[m][cc]) > 4e-5 * b:
                         nbad += 1
                     worst = max(worst, abs(g - R[m][cc]) / (b + 1e-30) if not math.isnan(g) else 1)
                     ncheck += 1
         t0 += nt
+    nbad += stray(mem, Ys, C, own)
     return worst, nbad, ncheck, len(tiles) * len(mbs)
 
 
@@ -323,18 +393,19 @@ def routing(C, rng, hot=None, hot_n=0):
 
 def test_moe(name, man, text, ref, rng, quick):
     cfg = man["cfg"]
-    mode, K, f, _CMAX = cfg["mode"], cfg["K"], cfg["segs"][0][0], cfg["CMAX"]
+    mode, K, f, CMAX = cfg["mode"], cfg["K"], cfg["segs"][0][0], cfg["CMAX"]
     C = 48
     hot = 7
-    ids, w = routing(C, rng, hot=hot, hot_n=40)  # expert 7: 40+ rows -> two M-groups
+    ids, w = routing(C, rng, hot=hot, hot_n=40)  # expert 7: 40+ rows -> full M-tiles and a short last one
     ei, st, sw, _ts = ref.group(ids, w, C)
     one = next(e for e in range(256) if ei[2 * e + 1] == 1)
-    zero = next((e for e in range(256) if ei[2 * e + 1] == 0), None)
+    tl = ref.tiles(ei, man["notes"]["BM"])  # the list this kernel reads; workgroup = (tile, N-tile)
     mem = pfemu.Mem()
     NE = 512 if mode == "gu" else 2048
     rb = pfgen.rowbytes(f, K)
-    # weights for all 256 experts would be large; allocate the full tensor but fill only tested experts
-    exps = [hot, one] + ([zero] if zero is not None else [])
+    # weights for all 256 experts would be large; allocate the full tensor but fill only tested experts:
+    # the two above and the expert of the last tile, which a kernel reading too small a tile count skips
+    exps = list(dict.fromkeys([hot, one, tl[-1][0]]))
     bytearray(256 * NE * rb) if mode == "dn" else None
     tensors = []
     for g in range(2 if mode == "gu" else 1):
@@ -342,13 +413,14 @@ def test_moe(name, man, text, ref, rng, quick):
         for e in exps:
             buf[e * NE * rb : (e + 1) * NE * rb] = rand_matrix(f, NE, K, rng)
         tensors.append(bytes(buf))
-    eib = struct.pack("<512I", *ei)
-    ea = mem.alloc(eib, "einfo")
+    # past its count a list holds a fill, as the engine's buffer holds the tiles of an earlier layer there:
+    # a kernel that runs such an entry faults on it
+    ea = mem.alloc(einfo_image(ref, ei, CMAX, 0xA5), "einfo")
     if mode == "gu":
         xs = [rng.uniform(-2, 2) for _ in range(C * K)]
         X = ref.quant(xs)
         xa = mem.alloc(X, "X")
-        H = mem.alloc(bytearray(C * 8 * 16 * 40 + 64 * 40), "H")
+        H = mem.alloc(Q8_FILL * (C * 8 * 16 + 64), "H")
         sta = mem.alloc(struct.pack("<%dI" % (C * 8 + 64), *(st + [0] * 64)), "slot_tok")
         vals = {
             "X": xa,
@@ -370,12 +442,15 @@ def test_moe(name, man, text, ref, rng, quick):
     ka = pack_kargs(man, vals)
     NT = man["notes"]["NT"]
     nts = [0, NT - 1] if not quick else [0]
-    wgs = [e * NT + t for e in exps for t in nts]
+    wgs = [i * NT + t for i, tile in enumerate(tl) if tile[0] in exps for t in nts]
     emu.dispatch(ka, 128, wgs, order=OPTS["order"])
+    # the grid is max_tiles * NT workgroups: those past the list must exit without writing
+    emu.dispatch(ka, 128, [len(tl) * NT, man["notes"]["max_tiles"] * NT - 1], order=OPTS["order"])
     worst, nbad, ncheck = 0.0, 0, 0
     if mode == "gu":
         Hb = bytes(mem.region(H))
-        for e in exps[:2]:
+        ran = set()  # offsets of the Q8_1 blocks the dispatched workgroups own
+        for e in exps:
             off, cnt = ei[2 * e], ei[2 * e + 1]
             Xg = b"".join(X[st[s] * (K // 32 * 40) : (st[s] + 1) * (K // 32 * 40)] for s in range(off, off + cnt))
             for t in nts:
@@ -390,10 +465,12 @@ def test_moe(name, man, text, ref, rng, quick):
                     for blk in range(2):
                         sl = slice(32 * blk, 32 * blk + 32)
                         o = (off + m) * 640 + (c0 // 32 + blk) * 40
+                        ran.add(o)
                         b_, w_ = check_q8_block(G[m][sl], U[m][sl], GB[m][sl], UB[m][sl], 0, Hb, o)
                         nbad += b_
                         worst = max(worst, w_)
                         ncheck += 32
+        nbad += stray_q8(Hb, ran)
         return worst, nbad, ncheck, len(wgs)
     Yg = readf(mem, Yp, C * 8 * 2048)
     for e in exps:
@@ -402,8 +479,6 @@ def test_moe(name, man, text, ref, rng, quick):
             c0 = t * 64
             Wt = tensors[0][e * NE * rb + c0 * rb : e * NE * rb + (c0 + 64) * rb]
             Hs = Hq[off * (K // 32 * 40) : (off + cnt) * (K // 32 * 40)]
-            if cnt == 0:
-                continue
             R = ref.mm(Hs, cnt, K, TID[f], Wt, 64)
             B = ref.mm(Hs, cnt, K, TID[f], Wt, 64, absv=True)
             for m in range(cnt):
@@ -413,28 +488,29 @@ def test_moe(name, man, text, ref, rng, quick):
                 worst = max(worst, w_)
                 nbad += b_
                 ncheck += 64
-    # nothing written outside the tested experts' slots
+    # nothing written outside the tested experts' slots and the N-tiles that ran
     tested = set()
     for e in exps:
         tested |= set(range(ei[2 * e], ei[2 * e] + ei[2 * e + 1]))
+    cols = {c for t in nts for c in range(64 * t, 64 * t + 64)}
     for s in range(C * 8):
-        if s in tested:
-            continue
-        if any(Yg[s * 2048 + c] == Yg[s * 2048 + c] for c in range(0, 2048, 61)):
-            nbad += 1
+        row = Yg[s * 2048 : (s + 1) * 2048]
+        nbad += sum(not math.isnan(v) for c, v in enumerate(row) if not (s in tested and c in cols))
     return worst, nbad, ncheck, len(wgs)
 
 
 def test_group(name, man, text, ref, rng, quick):
-    C = man["cfg"]["CMAX"] - 3
+    CMAX = man["cfg"]["CMAX"]
+    C = CMAX - 3
     ids, w = routing(C, rng, hot=3, hot_n=C // 2)
     ei, st, sw, ts = ref.group(ids, w, C)
     mem = pfemu.Mem()
+    fill = 0xA5  # the kernel writes the expert table, the tile counts and the tiles; the rest must stay
     vals = {
         "topk_ids": mem.alloc(struct.pack("<%dI" % (C * 8), *ids)),
         "topk_w": mem.alloc(struct.pack("<%df" % (C * 8), *w)),
         "C": C,
-        "einfo": mem.alloc(bytearray(2048)),
+        "einfo": mem.alloc(bytes([fill]) * pfgen.EINFO_BYTES),
         "slot_tok": mem.alloc(bytearray(4 * C * 8)),
         "slot_w": mem.alloc(bytearray(4 * C * 8)),
         "tok_slot": mem.alloc(bytearray(4 * C * 8)),
@@ -443,7 +519,7 @@ def test_group(name, man, text, ref, rng, quick):
     emu.dispatch(pack_kargs(man, vals), 1024, [0], order=OPTS["order"])
     g = lambda k, n, fmt="I": list(struct.unpack("<%d%s" % (n, fmt), bytes(mem.region(vals[k]))[: 4 * n]))
     nbad = (
-        (g("einfo", 512) != ei)
+        (bytes(mem.region(vals["einfo"])) != einfo_image(ref, ei, CMAX, fill))
         + (g("slot_tok", C * 8) != st)
         + (g("tok_slot", C * 8) != ts)
         + (g("slot_w", C * 8, "f") != [pfemu.rf(x) for x in sw])

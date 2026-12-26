@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_qwen4.inc - Zero-Linux Bare-Metal Qwen4-35B-A3B Engine
 ;
@@ -1975,6 +1979,26 @@ q4_tok_print:
 ;    (CS_PARTIAL_FLUSH + ACQUIRE_MEM 0x381 before dependent dispatch)!
 ; ============================================================================
 
+; q4_ring_put(rsi = PM4 dwords, ecx = count) and q4_ring_submit (the same, and kick): amd_m2_ring_append
+; and amd_m2_submit for this engine. A packet the ring refuses (amd_m2.inc) is not queued, and nothing
+; may be built on it - no dispatch count, no register cache, no fence behind the hole whose arrival
+; would pass the batch off as complete. So a refused packet ends the run, like a fence that does not
+; arrive: they do not return then.
+; They preserve what amd_m2_ring_append preserves (everything but rax, rdx and rsi).
+q4_ring_put:
+    call amd_m2_ring_append
+    test eax,eax
+    jnz q4_ring_lost
+    ret
+q4_ring_submit:
+    call amd_m2_submit
+    test eax,eax
+    jnz q4_ring_lost
+    ret
+q4_ring_lost:
+    mov rdi,0xE0FE
+    jmp q4_fatal
+
 ; q4_flush_ring() - Trailing CS_PARTIAL_FLUSH + RELEASE_MEM + tight spin-poll!
 q4_flush_ring:
     cmp dword [q4_queued_disps],0
@@ -2014,7 +2038,7 @@ q4_flush_ring:
 
     mov rsi,rdi
     mov ecx,10
-    call amd_m2_submit
+    call q4_ring_submit                 ; (a fence that is not queued is not polled for)
 
     ; Sub-microsecond spin-poll on [gpu_bar0 + M2_VRAM_FENCE_OFF]
     mov rbx,[gpu_bar0]
@@ -2125,7 +2149,7 @@ q4_init_sh_state:
 
     mov rsi,rbx
     mov ecx,ebp
-    call amd_m2_ring_append
+    call q4_ring_put
     pop rbp
     pop rbx
     ret
@@ -2166,7 +2190,6 @@ q4_dispatch_b:
 .no_bar:
     cmp edi,[q4_last_kid]
     je .same_kid
-    mov [q4_last_kid],edi
     mov eax,edi
     shl rax,4
     lea r10,[q4_k_meta]
@@ -2204,7 +2227,6 @@ q4_dispatch_b:
 
     cmp ecx,[q4_last_block_x]
     je .same_bx
-    mov [q4_last_block_x],ecx
     Q4_DW 0xC0017602
     Q4_DW SH_COMPUTE_NUM_THREAD_X
     mov [rbx + rbp*4], ecx
@@ -2217,10 +2239,18 @@ q4_dispatch_b:
     Q4_DW 1
     Q4_DW 0x00008005                    ; Wave32, no ORDERED_APPEND_EN (hrx-loom)
 
+    ; Nothing of this dispatch is committed before its packet is in the ring (q4_ring_put does not
+    ; return for a packet the ring refuses): only then is the queue programmed with this kernel and
+    ; workgroup size (q4_last_kid, q4_last_block_x), and the dispatch counted (q4_queued_disps).
     mov rsi,rbx
+    push rcx                            ; block_x
     mov ecx,ebp
-    call amd_m2_ring_append
+    call q4_ring_put
+    pop rax
+    mov [q4_last_block_x],eax
+    mov [q4_last_kid],edi
     inc dword [q4_queued_disps]
+    xor eax,eax
     pop rbp
     pop rbx
     ret

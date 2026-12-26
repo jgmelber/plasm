@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_gqa_pair_fp8_ergo.asm
 ; Ergo (head_dim 128) FP8 WMMA (v_wmma_f32_16x16x64_fp8_fp8) split-KV mixed-batch
@@ -652,6 +655,7 @@ times (256 - 64) db 0
     WMMA_ZERO 88,80,16                              ; S1
     WMMA_ACC  88,160,112
 
+    G1250_S_WAIT_ALU 0xcf9f  ; gfx1250 hazard: va_vdst(12): the VALU still reads or writes these VGPRs
     %assign _r 0
     %rep 32
     G1250_DS_BPERMUTE_B32 (168+_r), 28, (26+_r/16), (4*(_r % 8)+64*((_r/8) % 2))

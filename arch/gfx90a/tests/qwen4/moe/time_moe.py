@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """time_moe.py - engine-realistic timing job for the b128 (B=4 verify) MoE kernels.
 
   python3 time_moe.py <job_dir> <reps> kind:fmt:bin [kind:fmt:bin ...]
@@ -84,7 +87,9 @@ def main():
                 ka = Kernarg().ptr(outd).ptr(b0).ptr(xd[n % 4]).ptr(tw).ptr(ua).ptr(um).ptr(us).u32(stride).u32(NB)
             job.launch(code, ka, *shp)
     job.write(Path(d) / "job.bin")
-    print(f"wrote {d}/job.bin: {len(job.launches)} launches, image {len(job.img) / 2**20:.1f} MiB + pool {POOL >> 20} MiB")
+    print(
+        f"wrote {d}/job.bin: {len(job.launches)} launches, image {len(job.img) / 2**20:.1f} MiB + pool {POOL >> 20} MiB"
+    )
     for i, (kind, fmt, code, shp) in enumerate(kern):
         print(f"  spec {i}: {specs[i]} code_off {code:#x}")
 

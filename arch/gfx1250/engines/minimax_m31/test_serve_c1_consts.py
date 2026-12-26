@@ -1,12 +1,16 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU check: the C1 HTTP server and the engine agree on the sequence limit,
 vocabulary and EOS ID in every build mode.
 
 serve_c1() returns 1 without a message when the engine passes a different
 value, so a mismatch would stop `--serve` after the weights load.
 """
+
 import re
-import subprocess
 import struct
+import subprocess
 from pathlib import Path
 
 import pytest

@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-only build and descriptor checks for batched-serial-load Muse serving kernels."""
+
 import re
 import shutil
 import struct
@@ -53,7 +57,10 @@ def test_serial_load_batch_kernel_desc(tmp_path, name, defs, exp_lds, exp_ka, ex
         hex_in = " ".join(f"0x{b:02x}" for b in data[256:])
         proc = subprocess.run(
             [LLVM_MC, "--triple=amdgcn", "--mcpu=gfx1250", "--disassemble"],
-            input=hex_in, text=True, capture_output=True, check=True,
+            input=hex_in,
+            text=True,
+            capture_output=True,
+            check=True,
         )
         assert not proc.stderr.strip()
         vs = [int(x) for x in re.findall(r"\bv(\d+)\b", proc.stdout)]

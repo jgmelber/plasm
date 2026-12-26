@@ -20,9 +20,78 @@
 ; +0x3C: u32 _pad
 ;
 ; Launch: block_x = 256, grid_x = M * 256, lds_bytes = 32, vgprs = 48
+;
+; -DGFOLD (k_cb_lamp_ag_preexp_norm_q4_gf.bin, [GFOLD], itl/GFOLD_PROPOSAL.md), mode 0 only, M_TILE = 16 only:
+;   the k_cb_moe_gather_persist work folded in. Kernarg grows to 128 B:
+;   +0x40: u64 tile_a_q4     (u8[slots, 2048], the gather's dst_a)
+;   +0x48: u64 tile_a_sc     (u8[slots, 128],  the gather's dst_s)
+;   +0x50: u64 tok_tile_slot (i32[M, 8], from k_cb_moe_bucket_fast_gf)
+;   +0x58: u64 tok_tile_pad  (i32[M, 8], from k_cb_moe_bucket_fast_gf: padding slots of the tile, for a tile's first slot)
+;   +0x60: u64 done_flag     (u32*, released by k_cb_moe_bucket_fast_gf with SCOPE_DEV)
+;   +0x68: u32 seq           (this call's value, never 0)
+;   +0x6C: u32 _pad
+;   +0x70: u32[2] LAMP_DBG timeout record (kid 105 = CK_LAMP_AG_PREEXP_Q4_GF), +0x78: u64 _pad
+;   moe_pre_q4 / moe_pre_sc rows are still written exactly as in the stock build. Acquire (all loads SCOPE_DEV: this packet
+;   has no acquire fence): flag read A is issued once the AG data is in; before the quant, if A == seq the slot loads are issued
+;   (they overlap the quant), else flag read B is issued; after the quant, if B == seq the slot loads are issued, else the
+;   bounded poll *done_flag == seq runs (LAMP_SPIN_BOUND, the Lamp polls' error path: LAMP_DBG_TIMEOUT kid 105, then end).
+;   The slot loads are issued only after a read returned seq, so they see the bucket's stores (released before the flag).
+;   The bucket packet precedes this one on the same AQL queue and has the barrier bit, so its single WG is dispatched
+;   before any WG of this (barrier-free) packet and never waits on it: the poll always terminates.
+;   WG m reads tok_tile_slot[m*8 .. m*8+7] and tok_tile_pad[m*8 .. m*8+7] and, for each slot >= 0, writes its row (the same
+;   q4 dwords and scale bytes it wrote to moe_pre) to the tile slot; when the slot is the first of its 16-slot tile it also
+;   writes the tile's last tok_tile_pad slots as padding: q4 0, scales 0x7F, exactly what the gather writes there. Every slot
+;   < total_tiles * 16 is written once (bucket invariants: tile_tok_ids[s] = m <=> s is in tok_tile_slot[m]; a tile's tokens
+;   fill its first min(16, end_e - first slot) slots, so slot 0 of every tile is a token and the rest are -1); slots beyond are
+;   untouched, as with the gather.
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
+%include "kernels/lamp_dbg.inc"
+
+%ifdef GFOLD
+%define KA_SIZE 128
+%define G1250_SCOPE_DEV     0x00080000
+
+%macro G1250_GLOBAL_LOAD_B32_DEV 4      ; vdst, vaddr, saddr, offset (R4_GLOBAL_LOAD_B32 + scope:SCOPE_DEV)
+    dd (0xEE050000 | ((%3) & 0x7F))
+    dd (G1250_SCOPE_DEV | ((%1) & 0xFF))
+    dd ((((%4) & 0xFFFFFF) << 8) | ((%2) & 0xFF))
+%endmacro
+
+%macro G1250_V_READLANE_B32_S 3         ; sdst, vsrc, lane_sgpr
+    dd (0xD7600000 | ((%1) & 0x7F))
+    dd ((((%3) & 0x1FF) << 9) | ((256 + (%2)) & 0x1FF))
+%endmacro
+
+; GF_ROW slot_sgpr, vq0, vq1, vsc0, vsc1: this wave's part of tile row `slot` (same lanes / offsets as the moe_pre row stores)
+;   q4:    tile_a_q4 + slot*2048 + p*256 + lane*4 + {0, 128}
+;   scale: tile_a_sc + slot*128  + p*16  + (lane >> 2) + {0, 8}, lanes 0 and 16 only (s46 mask)
+%macro GF_ROW 5
+    R4_S_LSHL_B32        60, %1, R_IMM(11)
+    R4_S_ADD_CO_U32      60, 60, 45
+    R4_S_ADD_CO_U32      60, 48, 60
+    R4_S_ADD_CO_CI_U32   61, 49, R_IMM(0)
+    R4_GLOBAL_STORE_B32  3, %2, 60, 0
+    R4_GLOBAL_STORE_B32  3, %3, 60, 128
+    R4_S_LSHL_B32        62, %1, R_IMM(7)
+    R4_S_ADD_CO_U32      62, 62, 44
+    R4_S_ADD_CO_U32      62, 50, 62
+    R4_S_ADD_CO_CI_U32   63, 51, R_IMM(0)
+    R4_S_AND_SAVEEXEC_B32 28, 46
+    R4_GLOBAL_STORE_B32  8, %4, 62, 0
+    R4_GLOBAL_STORE_B32  8, %5, 62, 8
+    R4_S_MOV_B32         S_EXEC_LO, 28
+%endmacro
+
+; GF_LOAD_SLOTS: v48 = tok_tile_slot[m*8 + (lane & 7)], v5 = tok_tile_pad[m*8 + (lane & 7)] (v49 = (lane & 7) * 4, bases += m*32)
+%macro GF_LOAD_SLOTS 0
+    G1250_GLOBAL_LOAD_B32_DEV 48, 49, 52, 0
+    G1250_GLOBAL_LOAD_B32_DEV 5, 49, 54, 0
+%endmacro
+%else
+%define KA_SIZE 64
+%endif
 
 %define LAMP_MEM_MOD 0x003C0000
 
@@ -65,13 +134,17 @@ bits 64
     R4_V_OR_B32_E32      (%1), R_VSRC(%1), 45
 %endmacro
 
-GFX1250_KERNEL_DESC 256, 64, 32, 64, 0, 0x80
+GFX1250_KERNEL_DESC 256, KA_SIZE, 32, 64, 0, 0x80
 times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = m
     R4_S_LOAD_B256       4,  0, 0                   ; s[4:5]=own_ag, s[6:7]=local_in, s[8:9]=dst_a, s[10:11]=dst_s
     R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=norm_w, s14=M, s15=eps, s16=mode, s17=my_rank, s18=ag_slot_off, s19=_pad
     R4_S_WAIT_KMCNT      0
+%ifdef GFOLD
+    R4_S_LOAD_B256       48, 0, 0x40                ; s[48:49]=tile_a_q4, s[50:51]=tile_a_sc, s[52:53]=tok_tile_slot, s[54:55]=tok_tile_pad
+    R4_S_LOAD_B128       56, 0, 0x60                ; s[56:57]=done_flag, s58=seq (waited for after the quant)
+%endif
 
     R4_S_CMP_LT_U32      2, 14
     R4_S_CBRANCH_SCC1    .in_bounds
@@ -183,6 +256,11 @@ times (256 - 64) db 0
     R4_S_ENDPGM
 
 .unpack_y:
+%ifdef GFOLD
+    R4_S_WAIT_KMCNT      0
+    R4_V_MOV_B32_E32     49, R_IMM(0)
+    G1250_GLOBAL_LOAD_B32_DEV 48, 49, 56, 0         ; [GFOLD] flag read A (in flight during the norm)
+%endif
     ; Unpack 8 dwords v[16..23] backwards -> 16 F32s in v[16..31]
     %assign _d 7
     %rep 8
@@ -249,6 +327,29 @@ times (256 - 64) db 0
     R4_S_CBRANCH_SCC0    .bf16_out
 
     ; --- Mode 0: OCP MXFP4 Quant ---
+%ifdef GFOLD
+    ; [GFOLD] slot-load addressing, then check flag read A: == seq -> issue the slot loads now (they overlap the quant),
+    ; else issue flag read B (checked after the quant). s42 = 1 once the slot loads are issued.
+    R4_S_MOV_B32         42, R_IMM(0)
+    R4_S_LSHL_B32        43, 2, R_IMM(5)
+    R4_S_ADD_CO_U32      52, 52, 43
+    R4_S_ADD_CO_CI_U32   53, 53, R_IMM(0)           ; s[52:53] = &tok_tile_slot[m*8]
+    R4_S_ADD_CO_U32      54, 54, 43
+    R4_S_ADD_CO_CI_U32   55, 55, R_IMM(0)           ; s[54:55] = &tok_tile_pad[m*8]
+    R4_S_WAIT_LOADCNT    0
+    R4_V_READFIRSTLANE_B32 43, 48
+    R4_V_AND_B32_E32     49, R_IMM(7), 1
+    R4_V_LSHLREV_B32_E32 49, R_IMM(2), 49           ; v49 = (lane & 7) * 4
+    R4_S_CMP_EQ_U32      43, 58
+    R4_S_CBRANCH_SCC0    .gf_a_no
+    GF_LOAD_SLOTS
+    R4_S_MOV_B32         42, R_IMM(1)
+    R4_S_BRANCH          .gf_a_done
+.gf_a_no:
+    R4_V_MOV_B32_E32     4, R_IMM(0)
+    G1250_GLOBAL_LOAD_B32_DEV 48, 4, 56, 0          ; flag read B
+.gf_a_done:
+%endif
     R4_S_LSHL_B32        25, 2,  R_IMM(11)
     R4_S_LSHL_B32        26, 24, R_IMM(8)
     R4_S_ADD_CO_U32      25, 25, 26
@@ -352,6 +453,9 @@ times (256 - 64) db 0
     %endrep
 
     R4_GLOBAL_STORE_B32  3, 14, 8, (_c * 128)
+%ifdef GFOLD
+    R4_V_MOV_B32_E32     (60 + _c), R_VSRC(14)      ; keep the q4 dword for the tile row(s)
+%endif
 
     ; Coalesce 4 scale bytes (lanes +0, +4, +8, +12) -> 1x B32 store on lanes 0 and 16!
     R4_DS_BPERMUTE_B32   45, 57, 12
@@ -364,6 +468,9 @@ times (256 - 64) db 0
     R4_V_OR_B32_E32      12, R_VSRC(12), 45
     R4_V_OR_B32_E32      12, R_VSRC(12), 46
     R4_V_OR_B32_E32      12, R_VSRC(12), 47
+%ifdef GFOLD
+    R4_V_MOV_B32_E32     (62 + _c), R_VSRC(12)      ; keep the scale dword for the tile row(s)
+%endif
 
     R4_V_CMP_EQ_U32_E32  R_IMM(0), 9
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
@@ -371,6 +478,68 @@ times (256 - 64) db 0
     R4_S_MOV_B32         S_EXEC_LO, 28
     %assign _c _c + 1
     %endrep
+
+%ifdef GFOLD
+    ; ---- [GFOLD] acquire (if not done before the quant): flag read B, else the bounded poll; then the slot loads ----
+    R4_S_CMP_EQ_U32      42, R_IMM(1)
+    R4_S_CBRANCH_SCC1    .gf_have
+    R4_S_WAIT_LOADCNT    0
+    R4_V_READFIRSTLANE_B32 38, 48
+    R4_S_CMP_EQ_U32      38, 58
+    R4_S_CBRANCH_SCC1    .gf_go
+    R4_V_MOV_B32_E32     4, R_IMM(0)
+    R4_S_MOV_B32_LIT     37, LAMP_SPIN_BOUND
+.gf_spin:
+    G1250_GLOBAL_LOAD_B32_DEV 6, 4, 56, 0
+    R4_S_WAIT_LOADCNT    0
+    R4_V_READFIRSTLANE_B32 38, 6
+    R4_S_CMP_EQ_U32      38, 58
+    R4_S_CBRANCH_SCC1    .gf_go
+    R4_S_NOP             15
+    R4_S_NOP             15
+    R4_S_NOP             15
+    R4_S_NOP             15
+    R4_S_SUB_CO_U32      37, 37, R_IMM(1)
+    R4_S_CMP_EQ_U32      37, R_IMM(0)
+    R4_S_CBRANCH_SCC0    .gf_spin
+    R4_S_MOV_B32         39, R_IMM(0)
+    LAMP_DBG_TIMEOUT 105, 0x70, 24, 39, 2, 4
+    R4_S_WAIT_STORECNT   0
+    R4_S_ENDPGM
+
+.gf_go:
+    GF_LOAD_SLOTS
+.gf_have:
+    ; ---- [GFOLD] tile rows: v48 lanes 0..7 = slot of k, v5 lanes 0..7 = padding count of that slot's tile ----
+    R4_V_CMP_EQ_U32_E32  R_IMM(0), 9
+    R4_S_MOV_B32         46, S_VCC_LO               ; s46 = lanes 0, 16 (scale writers)
+    R4_S_LSHL_B32        45, 24, R_IMM(8)           ; s45 = p * 256
+    R4_S_LSHL_B32        44, 24, R_IMM(4)           ; s44 = p * 16
+    R4_S_MOV_B32         41, R_IMM(0)               ; k
+    R4_S_WAIT_LOADCNT    0
+    R4_V_MOV_B32_E32     49, R_IMM(0)               ; padding q4
+    R4_V_MOV_B32_LIT     4, 0x7F7F7F7F              ; padding scales
+.gf_k:
+    G1250_V_READLANE_B32_S 40, 48, 41               ; s40 = slot k
+    R4_S_LSHR_B32        38, 40, R_IMM(31)
+    R4_S_CBRANCH_SCC1    .gf_k_next                 ; -1: expert k is not local
+    GF_ROW               40, 60, 61, 62, 63         ; the token row
+    R4_S_AND_B32         38, 40, R_IMM(15)
+    R4_S_CBRANCH_SCC1    .gf_k_next                 ; not slot 0 of its tile
+    G1250_V_READLANE_B32_S 39, 5, 41                ; s39 = padding slots at the tail of this tile
+    R4_S_SUB_CO_U32      38, R_IMM(16), 39          ; j = 16 - pad .. 15
+.gf_pad:
+    R4_S_CMP_LT_U32      38, R_IMM(16)
+    R4_S_CBRANCH_SCC0    .gf_k_next
+    R4_S_ADD_CO_U32      59, 40, 38                 ; slot + j
+    GF_ROW               59, 49, 49, 4, 4
+    R4_S_ADD_CO_U32      38, 38, R_IMM(1)
+    R4_S_BRANCH          .gf_pad
+.gf_k_next:
+    R4_S_ADD_CO_U32      41, 41, R_IMM(1)
+    R4_S_CMP_LT_U32      41, R_IMM(8)
+    R4_S_CBRANCH_SCC1    .gf_k
+%endif
 
     R4_S_WAIT_STORECNT   0
     R4_S_ENDPGM

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU unit tests for GLM-5.3 744B gfx90a (CDNA2) kernels via rocjitsu."""
 
 import math
@@ -285,8 +288,8 @@ def test_gfx90a_router_ties(kfd, tmp_path):
     # Case 2: Equal selection score (score + bias) across lanes with distinct unbiased scores
     logits = np.full(256, -6.0, dtype=np.float32)
     bias = np.zeros(256, dtype=np.float32)
-    logits[0] = 0.0   # sigmoid = 0.5
-    logits[1] = 2.0   # sigmoid ~ 0.880797
+    logits[0] = 0.0  # sigmoid = 0.5
+    logits[1] = 2.0  # sigmoid ~ 0.880797
     logits[2] = -2.0  # sigmoid ~ 0.119203
     s0 = np.float32(1.0 / (1.0 + np.exp(-0.0)))
     s1 = np.float32(1.0 / (1.0 + np.exp(-2.0)))

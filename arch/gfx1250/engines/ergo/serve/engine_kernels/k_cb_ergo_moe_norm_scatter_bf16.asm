@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_ergo_moe_norm_scatter_bf16.asm
 ; Tuned & hazard-fixed gfx1250 Ergo per-expert RMSNorm + weighted MoE combine -> BF16
@@ -101,6 +104,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
     R4_S_ADD_CO_U32      40, 12, 36
     R4_S_ADD_CO_CI_U32   41, 13, R_IMM(0)
 
+    G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): VALU of the route before still reads these VGPRs
     %assign _i 0
     %rep 8
     R4_GLOBAL_LOAD_B128  (16 + 4*_i), 1, 38, (4096 * _i)
@@ -131,6 +135,7 @@ G1250_KERNEL_DESC_FULL 64, 0, 64, 0xe00f0006, 0x00000084, 0x00000010, 0x0408, 0x
 .sk_st_%+_k:
     R4_S_MOV_B32         S_EXEC_LO, 43
     R4_S_BARRIER
+    G1250_S_WAIT_ALU 0x1f9f  ; gfx1250 hazard: va_vdst(1): the sum in v4
     R4_DS_LOAD_B32       4,  13, (_lds_off + 0)
     R4_DS_LOAD_B32       5,  13, (_lds_off + 4)
     R4_DS_LOAD_B32       6,  13, (_lds_off + 8)

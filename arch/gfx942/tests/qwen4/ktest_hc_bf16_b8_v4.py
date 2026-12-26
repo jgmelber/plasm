@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Comprehensive 20-iter back-to-back verification & 40-layer cold-HBM (338.2 MiB) benchmark
 for k_hc_fused_bf16_b8_v4.asm vs two k_hc_fused_bf16_b4.asm dispatches on MI300X (gfx942).
 
@@ -235,7 +238,7 @@ def build(out_dir: Path):
                 for half in range(2 if role == "ref" else 1):
 
                     def addr(base, half_bytes):
-                        return base + half * (h1 or half_bytes)
+                        return base + half * (h1 or half_bytes)  # noqa: B023
 
                     ka = Kernarg().ptr(addr(res_b, 131072))
                     ka = ka.ptr(addr(blk_b, 32768)) if m["has_blk"] else ka.u64(0)

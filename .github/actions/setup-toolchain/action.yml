@@ -1,0 +1,99 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+name: Set up the Plasm build toolchain
+description: >
+  gcc-14, NASM 3.02 (built from source, cached) and the ROCm LLVM tools plus HSA headers from a TheRock
+  release tarball (cached). Needs no GPU.
+
+inputs:
+  nasm-version:
+    description: NASM release to build (3.00 rejects the RIP-relative operands in the gfx1250 runtime)
+    default: "3.02"
+  rocm-version:
+    description: TheRock stable release of the ROCm tarball
+    default: "10.2.0"
+  rocm-family:
+    description: >
+      Per-family tarball to take the compiler from. Only the host-side LLVM tools and headers are used, so
+      any family works; gfx1151 is one of the smaller ones.
+    default: gfx1151
+
+runs:
+  using: composite
+  steps:
+    - name: System packages
+      shell: bash
+      run: |
+        # The ubuntu-24.04 image already has gcc-14, binutils and make; installing them again pulls ~90 MB of
+        # upgrades and was 10 minutes on a slow mirror. Install only what is missing, with no upgrades.
+        missing=()
+        command -v gcc-14 > /dev/null || missing+=(gcc-14)
+        command -v make > /dev/null || missing+=(make)
+        command -v readelf > /dev/null || missing+=(binutils)
+        python3 -c 'import numpy' 2> /dev/null || missing+=(python3-numpy)
+        if [ "${#missing[@]}" -gt 0 ]; then
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends --no-upgrade "${missing[@]}"
+        fi
+        echo "CC=gcc-14" >> "$GITHUB_ENV"
+        echo "PLASM_CPU_MARCH=znver4" >> "$GITHUB_ENV"
+
+    - name: Cache NASM
+      id: nasm-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/nasm
+        key: nasm-${{ inputs.nasm-version }}-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Build NASM
+      if: steps.nasm-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 --max-time 300 "https://www.nasm.us/pub/nasm/releasebuilds/${{ inputs.nasm-version }}/nasm-${{ inputs.nasm-version }}.tar.xz" | tar -xJ
+        cd "nasm-${{ inputs.nasm-version }}"
+        ./configure --prefix="$HOME/nasm" > /dev/null
+        make -j"$(nproc)" > /dev/null
+        make install > /dev/null
+
+    - name: Cache ROCm tools
+      id: rocm-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/rocm
+        key: rocm-therock-${{ inputs.rocm-version }}-${{ inputs.rocm-family }}-${{ runner.os }}-${{ runner.arch }}-v2
+
+    - name: Fetch ROCm tools (TheRock tarball)
+      if: steps.rocm-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # Stream the tarball and keep only what the build uses: the LLVM tools (llvm-mc, llvm-objdump,
+        # ld.lld) with their shared libraries, and the HSA headers and runtime for hsa_ref.c.
+        mkdir -p ~/rocm
+        # download to a file (retried, with timeouts) rather than piping, so a stalled connection fails fast
+        curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 --max-time 600 -o "$RUNNER_TEMP/rocm.tar.gz" \
+          "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-linux-${{ inputs.rocm-family }}-${{ inputs.rocm-version }}.tar.gz"
+        tar -xzf "$RUNNER_TEMP/rocm.tar.gz" -C ~/rocm --wildcards \
+          './lib/llvm/bin' './lib/llvm/lib/*.so*' './lib/rocm_sysdeps/lib' \
+          './include/hsa' './lib/libhsa-runtime64.so*' './lib/librocprofiler-register.so*'
+        rm -f "$RUNNER_TEMP/rocm.tar.gz"
+
+    - name: Environment
+      shell: bash
+      run: |
+        # arch/gfx1201 and arch/gfx1030 verify with the default /opt/rocm/llvm/bin/llvm-objdump
+        sudo mkdir -p /opt/rocm
+        sudo ln -sfn "$HOME/rocm/lib/llvm" /opt/rocm/llvm
+        {
+          echo "LLVM=/opt/rocm/llvm/bin"
+          echo "CPATH=$HOME/rocm/include"
+          echo "LIBRARY_PATH=$HOME/rocm/lib"
+          echo "LD_LIBRARY_PATH=$HOME/rocm/lib/rocm_sysdeps/lib:$HOME/rocm/lib"
+        } >> "$GITHUB_ENV"
+        echo "$HOME/nasm/bin" >> "$GITHUB_PATH"
+
+    - name: Toolchain versions
+      shell: bash
+      run: |
+        nasm --version
+        gcc-14 --version | head -1
+        "$LLVM/llvm-mc" --version | head -2

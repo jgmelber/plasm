@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/ergo_consts.inc
 ; Amazon Ergo (1.1T-A55B Native MXFP4) 4x gfx1250 SPX TP4/EP4 Constants & ABI
@@ -103,7 +106,12 @@ struc ErgoLayer
     ; Metadata & padding to 256 bytes
     .is_dense:                  resd 1          ; +0xD0 1 for L0, 0 for L1..63
     .is_full_attn:              resd 1          ; +0xD4 1 for (il+1)%4 == 0, else 0
-    ._pad:                      resq 5          ; +0xD8..0xFF
+    .shared_up_full:            resq 1          ; +0xD8 BF16 [8192, 8192] whole shared up (token-parallel shared expert;
+                                                ;       .shared_up = this GPU's 2048-row slice of it), or 0
+    .shared_dn_full:            resq 1          ; +0xE0 BF16 [8192, 8192] whole shared down (transposed), or 0
+    .sh8_up_s:                  resq 1          ; +0xE8 --sh8 1: scales of the MXFP8 shared up; .shared_up_full then points to its codes
+    .sh8_dn_s:                  resq 1          ; +0xF0 ... of the MXFP8 shared down (0: .shared_*_full are BF16)
+    ._pad:                      resq 1          ; +0xF8..0xFF
 endstruc
 ; ErgoLayer_size == 256
 

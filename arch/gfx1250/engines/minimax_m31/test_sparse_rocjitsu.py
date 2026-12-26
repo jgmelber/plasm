@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Run SPX sparse attention in the CPU ROCjitsu emulator with wait checking."""
 
 import os
@@ -29,7 +32,7 @@ def test_gqa_heads_vgpr_allocation_bounds():
     path = BUILD / "k_gqa_heads.bin"
     if not path.exists():
         pytest.skip("Build with make SPX_TP4=1 BF16_ACT=1 sparse-gqa-kernels")
-    rsrc1, = struct.unpack_from("<I", path.read_bytes(), 48)
+    (rsrc1,) = struct.unpack_from("<I", path.read_bytes(), 48)
     allocated = ((rsrc1 & 0x3F) + 1) * 16
     assert 192 <= allocated <= 256, (
         f"k_gqa_heads.bin RSRC1 allocates {allocated} VGPRs (expected 192..256; "
@@ -315,23 +318,41 @@ def test_gqa_heads_and_merge_padded_slot_guard(emulator):
     ref_f32 = probs @ v_f32
 
     n_splits = (pos >> 5) + 1
-    b_q = kfd.alloc(q_bf16.nbytes); b_q.write_array(q_bf16)
-    b_k = kfd.alloc(k_bf16.nbytes); b_k.write_array(k_bf16)
-    b_v = kfd.alloc(v_bf16.nbytes); b_v.write_array(v_bf16)
-    b_blk = kfd.alloc(2 * 64); b_blk.write_array(np.zeros(32, dtype=np.uint32))
+    b_q = kfd.alloc(q_bf16.nbytes)
+    b_q.write_array(q_bf16)
+    b_k = kfd.alloc(k_bf16.nbytes)
+    b_k.write_array(k_bf16)
+    b_v = kfd.alloc(v_bf16.nbytes)
+    b_v.write_array(v_bf16)
+    b_blk = kfd.alloc(2 * 64)
+    b_blk.write_array(np.zeros(32, dtype=np.uint32))
     b_part = kfd.alloc(2 * n_q * n_splits * 528)
-    b_status = kfd.alloc(64); b_status.zero()
+    b_status = kfd.alloc(64)
+    b_status.zero()
     b_out = kfd.alloc(q_bf16.nbytes)
     b_out.write_array(np.full(q_bf16.shape, 0xBEEF, dtype=np.uint16))
 
     meta = np.array([[pos, 0, 0, n_splits], [0xFFFFFFFF, 0xFFFFFFFF, 0, 1]], dtype=np.uint32)
-    b_meta = kfd.alloc(meta.nbytes); b_meta.write_array(meta)
+    b_meta = kfd.alloc(meta.nbytes)
+    b_meta.write_array(meta)
 
     ka = struct.pack(
         "<9Q6I",
-        b_out.va, b_q.va, b_k.va, b_v.va,
-        b_part.va, b_blk.va, b_meta.va, 0, b_status.va,
-        2, n_q, 1, n_splits, 6144 * 2, 0,
+        b_out.va,
+        b_q.va,
+        b_k.va,
+        b_v.va,
+        b_part.va,
+        b_blk.va,
+        b_meta.va,
+        0,
+        b_status.va,
+        2,
+        n_q,
+        1,
+        n_splits,
+        6144 * 2,
+        0,
     )
     kfd.dispatch(kfd.load_kernel(BUILD / "k_gqa_heads.bin"), ka, grid_x=2 * n_splits * 32, block_x=32, lds_bytes=8192)
     kfd.dispatch(kfd.load_kernel(BUILD / "k_gqa_merge_chunk.bin"), ka, grid_x=2 * n_q * 32, block_x=32, lds_bytes=0)

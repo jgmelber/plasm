@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1201/engines/qwen4/sampling_qwen4.asm - Zero-libc x86-64 SSE2
 ; Seeded Stochastic Sampling (temperature, top_k, min_p, top_p, splitmix64)
@@ -396,7 +400,7 @@ samp_sample_row:
 ; run_samp_topk(edi = n_rows in 1..8)
 ; Enqueues KSLOT_QSA_SAMP_TOPK on ACT_LOGITS -> [g_arena + HOST_SAMP_BUF].
 ; ----------------------------------------------------------------------------
-%ifdef QSA_CTX
+%if SAMP_TOPK
 run_samp_topk:
     push rbx
     mov rbx,[g_state]

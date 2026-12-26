@@ -1,13 +1,21 @@
-from pathlib import Path
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 import sys
-root=Path(sys.argv[1])
-s=(root/'serving/muse_batch_816b.asm').read_text()
-m=(root/'muse_main.asm').read_text()
-def between(x,a,b):
-    i=x.index(a)
-    return x[i:x.index(b,i)]
-test=s[:s.index('endstruc')+8].replace('extern cb_s3_mode','').replace('%include "plasm_prof.inc"','')
-test+="""
+from pathlib import Path
+
+root = Path(sys.argv[1])
+s = (root / "serving/muse_batch_816b.asm").read_text()
+m = (root / "muse_main.asm").read_text()
+
+
+def between(x, a, b):
+    i = x.index(a)
+    return x[i : x.index(b, i)]
+
+
+test = s[: s.index("endstruc") + 8].replace("extern cb_s3_mode", "").replace('%include "plasm_prof.inc"', "")
+test += """
 %define SYS_exit 60
 section .bss
 global cb_s3_plan, cb_max_seq_pos, packets, argcalls
@@ -26,9 +34,9 @@ cb_cur_bt_swa: dq 102
 section .text
 global cb_partition_s3, test_issue, s3_env
 """
-test+=between(m,'section .data\nalign 4\nglobal cb_s3_mode','%endif')
-test+=between(s,'cb_partition_s3:','%endif')
-test+="""
+test += between(m, "section .data\nalign 4\nglobal cb_s3_mode", "%endif")
+test += between(s, "cb_partition_s3:", "%endif")
+test += """
 cb_alloc_ka:
     mov eax, [argcalls]
     cmp eax,3
@@ -79,8 +87,8 @@ test_issue:
     mov r14d,7
     jmp .gqa_dispatch_fp8
 """
-test+=between(s,'.gqa_splitkv_merge:','.gqa_use_nosplit:')
-test+="""
+test += between(s, ".gqa_splitkv_merge:", ".gqa_use_nosplit:")
+test += """
 .gqa_done:
     mov eax,r13d
     add rsp,48
@@ -92,4 +100,4 @@ test+="""
     ret
 section .note.GNU-stack noalloc noexec nowrite progbits
 """
-Path('fixture.asm').write_text(test)
+Path("fixture.asm").write_text(test)

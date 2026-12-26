@@ -1,4 +1,8 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Portable CPU unit tests for IncrementalPrefixCache and fast JSON helpers in serving/openai_proxy.py."""
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -11,7 +15,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "serving"))
-import openai_proxy as op  # noqa: E402
+import openai_proxy as op
 
 
 def _make_word_encoder():
@@ -138,7 +142,7 @@ def test_request_preserves_large_tool_integers(monkeypatch):
     tok = object.__new__(op.CheckpointTokenizer)
     tok.chat_ids = capture
     handler = object.__new__(op.ProxyHandler)
-    handler.server = SimpleNamespace(tok=tok, model_name="test")
+    handler.server = SimpleNamespace(tok=tok, model_name="test", gen_defaults={})
     handler.path = "/v1/chat/completions"
     handler.headers = {"Content-Length": str(len(body))}
     handler.rfile = io.BytesIO(body)

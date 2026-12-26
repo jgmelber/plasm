@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Check and time gen_gemm_pf.py kernels (gfx1250 host with /dev/kfd; PLASM_GPU_BASE picks the GPU).
 
   python3 bench_pf.py --krun <krun> --bin <image.bin> --cluster CX CY [--check M N K] [--time M N K ...]
@@ -57,7 +60,7 @@ def spec(M, N, K, xp, wp, body):
 def krun(s, timeout):
     p = TMP / "spec.txt"
     p.write_text(s)
-    r = subprocess.run([args.krun, str(p)], capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run([args.krun, str(p)], capture_output=True, text=True, timeout=timeout)  # noqa: PLW1510
     if r.returncode:
         print(r.stdout, r.stderr)
         raise SystemExit(f"krun failed ({r.returncode})")

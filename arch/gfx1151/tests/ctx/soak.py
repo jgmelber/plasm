@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """soak.py <engine> <ids.json> [--n 200] [--seed 1] [--probe ids.json] [--out DIR]
    soak.py <engine> --whole a.ids.json,b.ids.json,... [--new 512] [--n 200] [--out DIR]
 Serve soak: ONE serve engine (SERVE=1 PF=1 build), --n sequential greedy requests, holding /tmp/qwen4-gpu.lock for
@@ -38,8 +40,15 @@ GROW_KIB = 64 * 1024
 
 
 def plan_whole(n, lens, new, max_total):
-    return [{"kind": "whole", "src": i % len(lens), "n_ids": lens[i % len(lens)],
-             "new": max(1, min(new, max_total - lens[i % len(lens)]))} for i in range(n)]
+    return [
+        {
+            "kind": "whole",
+            "src": i % len(lens),
+            "n_ids": lens[i % len(lens)],
+            "new": max(1, min(new, max_total - lens[i % len(lens)])),
+        }
+        for i in range(n)
+    ]
 
 
 def plan(n, seed, n_avail, n_probe, max_total):
@@ -52,8 +61,8 @@ def plan(n, seed, n_avail, n_probe, max_total):
             src = rng.choice([j for j in range(i) if reqs[j]["kind"] == "mix"] or [0])
             reqs.append(dict(reqs[src], kind="repeat", of=src))
         else:
-            n_ids = int(round(math.exp(rng.uniform(math.log(8), math.log(16384)))))
-            new = int(round(math.exp(rng.uniform(0, math.log(512)))))
+            n_ids = int(round(math.exp(rng.uniform(math.log(8), math.log(16384)))))  # noqa: RUF046
+            new = int(round(math.exp(rng.uniform(0, math.log(512)))))  # noqa: RUF046
             n_ids = max(8, min(n_ids, n_avail, max_total - 1))
             new = max(1, min(new, max_total - n_ids))
             reqs.append({"kind": "mix", "n_ids": n_ids, "new": new})
@@ -77,7 +86,7 @@ def main():
     ids = sc.load_ids(a.ids) if a.ids else []
     probe = sc.load_ids(a.probe) if a.probe else ids[:1024]
     os.makedirs(a.out, exist_ok=True)
-    log = open(os.path.join(a.out, "soak.jsonl"), "w")
+    log = open(os.path.join(a.out, "soak.jsonl"), "w")  # noqa: SIM115
     errs, rows, first = [], [], {}
     hang = False
     with sc.gpu_lock():
@@ -101,11 +110,14 @@ def main():
         for i, q in enumerate(reqs):
             deadline = 120 + q["n_ids"] / 100.0 + q["new"] / 5.0
             try:
-                prompt = (whole[q["src"]] if q["kind"] == "whole" else probe if q["kind"] == "probe"
-                          else ids[: q["n_ids"]])
+                prompt = (
+                    whole[q["src"]] if q["kind"] == "whole" else probe if q["kind"] == "probe" else ids[: q["n_ids"]]
+                )
                 r = e.request(prompt, q["new"], timeout=deadline)
             except sc.Hang:
-                errs.append("request %d (%d ids, %d new): no reply in %.0f s: HANG" % (i, q["n_ids"], q["new"], deadline))
+                errs.append(
+                    "request %d (%d ids, %d new): no reply in %.0f s: HANG" % (i, q["n_ids"], q["new"], deadline)
+                )
                 e.kill()
                 hang = True
                 break
@@ -113,8 +125,17 @@ def main():
                 errs.append("request %d: %s" % (i, x))
                 break
             rss, gtt = e.mem()
-            row = dict(q, i=i, n_tok=len(r["ids"]), ttft_s=r.get("ttft_s"), dec=r.get("decode_tok_s"),
-                       wall_s=r["wall_s"], rss_kib=rss, gtt_kib=gtt, stats=r["stats"])
+            row = dict(
+                q,
+                i=i,
+                n_tok=len(r["ids"]),
+                ttft_s=r.get("ttft_s"),
+                dec=r.get("decode_tok_s"),
+                wall_s=r["wall_s"],
+                rss_kib=rss,
+                gtt_kib=gtt,
+                stats=r["stats"],
+            )
             dec_line = next((l for l in r["stats"] if "Decoded tokens:" in l), None)
             if r["bad"]:
                 errs.append("request %d: malformed lines %s" % (i, r["bad"][:2]))
@@ -126,17 +147,31 @@ def main():
                 errs.append("request %d: stats %r vs %d T: lines" % (i, dec_line, len(r["ids"])))
             key = (q["kind"], q.get("src"), q["n_ids"], q["new"])
             if key in first and first[key] != r["ids"]:
-                k = next((j for j in range(min(len(first[key]), len(r["ids"]))) if first[key][j] != r["ids"][j]),
-                         min(len(first[key]), len(r["ids"])))
+                k = next(
+                    (j for j in range(min(len(first[key]), len(r["ids"]))) if first[key][j] != r["ids"][j]),
+                    min(len(first[key]), len(r["ids"])),
+                )
                 errs.append("request %d (%s of %s): ids differ from the first run at %d" % (i, q["kind"], key, k))
                 row["determinism"] = "DIFF@%d" % k
             first.setdefault(key, r["ids"])
             rows.append(row)
             log.write(json.dumps(row) + "\n")
             log.flush()
-            print("%3d %-6s %5d ids %3d new -> %3d tok  ttft %6.2f s  dec %6.1f tok/s  rss %d MiB%s" % (
-                i, q["kind"], q["n_ids"], q["new"], len(r["ids"]), r.get("ttft_s") or 0, r.get("decode_tok_s") or 0,
-                (rss or 0) // 1024, "" if gtt is None else "  gtt %d MiB" % (gtt // 1024)), flush=True)
+            print(
+                "%3d %-6s %5d ids %3d new -> %3d tok  ttft %6.2f s  dec %6.1f tok/s  rss %d MiB%s"
+                % (
+                    i,
+                    q["kind"],
+                    q["n_ids"],
+                    q["new"],
+                    len(r["ids"]),
+                    r.get("ttft_s") or 0,
+                    r.get("decode_tok_s") or 0,
+                    (rss or 0) // 1024,
+                    "" if gtt is None else "  gtt %d MiB" % (gtt // 1024),
+                ),
+                flush=True,
+            )
         if not hang:
             try:
                 rc = e.close()
@@ -147,18 +182,22 @@ def main():
         run_s = time.monotonic() - t_run
     n = len(rows)
     quarter = max(1, n // 4)
+
     def drift_of(sel):
         sel = [r for r in sel if r["dec"]]
         f = [r["dec"] for r in sel if r["i"] < quarter] or [r["dec"] for r in sel[:1]]
         l = [r["dec"] for r in sel if r["i"] >= n - quarter] or [r["dec"] for r in sel[-1:]]
         return f, l, ((sum(l) / len(l)) / (sum(f) / len(f)) if f and l else float("nan"))
+
     if whole:  # per prompt; report the worst
         per = {k: drift_of([r for r in rows if r.get("src") == k]) for k in range(len(whole))}
         wk = min(per, key=lambda k: per[k][2] if per[k][2] == per[k][2] else 9)
         p_first, p_last, drift = per[wk]
         for k, (f, l, d) in sorted(per.items()):
-            print("  prompt %d (%d ids): decode first/last quarter %.1f / %.1f tok/s (x%.3f)" % (
-                k, len(whole[k]), sum(f) / max(len(f), 1), sum(l) / max(len(l), 1), d))
+            print(
+                "  prompt %d (%d ids): decode first/last quarter %.1f / %.1f tok/s (x%.3f)"
+                % (k, len(whole[k]), sum(f) / max(len(f), 1), sum(l) / max(len(l), 1), d)
+            )
     else:
         p_first, p_last, drift = drift_of([r for r in rows if r["kind"] == "probe"])
     if p_first and p_last and drift < 0.95:
@@ -169,20 +208,32 @@ def main():
         for k in ("rss_kib", "gtt_kib"):
             if base[k] is None:
                 continue
-            top = max(r[k] for r in rows[n - quarter:])
+            top = max(r[k] for r in rows[n - quarter :])
             mem += " %s %+d MiB" % (k[:3], (top - base[k]) // 1024)
             if top - base[k] > GROW_KIB:
                 errs.append("%s grew %d MiB (after request 10: %d MiB)" % (k, (top - base[k]) // 1024, base[k] // 1024))
-    reps = (sum(1 for r in rows if r["kind"] == "repeat") if not whole
-            else max(0, n - len(whole)))
+    reps = sum(1 for r in rows if r["kind"] == "repeat") if not whole else max(0, n - len(whole))
     ntok = sum(r["n_tok"] for r in rows)
     for x in errs[:20]:
         print("  " + x)
-    print("SOAK %s: %d/%d requests in %.0f s, %d decoded tokens, %d repeats%s, %s decode first/last quarter %.1f / %.1f "
-          "tok/s (x%.3f), memory growth:%s" % (
-              "FAIL" if errs else "PASS", n, a.n, run_s, ntok, reps,
-              "" if not any("determinism" in r for r in rows) else " (DIFFERENT)",
-              "worst-prompt" if whole else "probe", sum(p_first) / max(len(p_first), 1), sum(p_last) / max(len(p_last), 1), drift, mem or " n/a"))
+    print(
+        "SOAK %s: %d/%d requests in %.0f s, %d decoded tokens, %d repeats%s, %s decode first/last quarter %.1f / %.1f "
+        "tok/s (x%.3f), memory growth:%s"
+        % (
+            "FAIL" if errs else "PASS",
+            n,
+            a.n,
+            run_s,
+            ntok,
+            reps,
+            "" if not any("determinism" in r for r in rows) else " (DIFFERENT)",
+            "worst-prompt" if whole else "probe",
+            sum(p_first) / max(len(p_first), 1),
+            sum(p_last) / max(len(p_last), 1),
+            drift,
+            mem or " n/a",
+        )
+    )
     return 2 if hang else (1 if errs else 0)
 
 

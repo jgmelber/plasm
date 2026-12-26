@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_gpu.c - GPU harness for the pf_* prefill kernels on gfx11.0, through the runtime's kfd.o
 // (arch/gfx1100/runtime/kfd.asm: kfd_init/kfd_alloc/kfd_enqueue/kfd_sync, the same calls the engine makes).
 // For each kernel: random inputs in Plasm's in-memory formats, the full grid at C = CMAX and at a
@@ -113,6 +116,45 @@ static int sel_col(int c, int n) { return c < 72 || c >= n - 72 || c % 97 == 0; 
 
 typedef struct { long checked, bad; double worst; } chk;
 
+// f32 outputs of a dense or bf16 kernel as the engine lays them out, CMAX rows filled with the sentinel:
+// one [CMAX][N] matrix per segment, or with k->ldy one buffer of ldy-byte rows holding the segments side
+// by side (prefill_qwen4.asm pf_hc_mix_body, pf_qsa_index_gemv). va: kernarg address of segment s,
+// y: row 0 of its buffer, ld: floats per row, col0: its first column in the row.
+typedef struct { uint64_t va[4]; const float *y[4]; int ld[4], col0[4], used; } ylay;
+
+static void alloc_y(const pf_kernel *k, ylay *L) {
+    int ld = k->ldy / 4;
+    uint64_t rows = 0;
+    L->used = 0;
+    for (int s = 0; s < k->nseg; s++) L->used += k->segn[s];
+    if (ld) {
+        if (L->used > ld) { fprintf(stderr, "%s: the segments do not fit a row of %d floats\n", k->name, ld); exit(2); }
+        rows = gpu_alloc((size_t)k->CMAX * ld * 4);
+        fill_sent(P(rows), (size_t)k->CMAX * ld);
+    }
+    for (int s = 0, c0 = 0; s < k->nseg; c0 += k->segn[s++]) {
+        uint64_t base = rows;
+        if (!ld) {
+            base = gpu_alloc((size_t)k->CMAX * k->segn[s] * 4);
+            fill_sent(P(base), (size_t)k->CMAX * k->segn[s]);
+        }
+        L->ld[s] = ld ? ld : k->segn[s];
+        L->col0[s] = ld ? c0 : 0;
+        L->va[s] = base + 4 * (uint64_t)L->col0[s];
+        L->y[s] = (const float *)P(base);
+    }
+}
+
+// the part of an ldy-byte row no segment owns must still hold the sentinel
+static void chk_row_pad(chk *c, const pf_kernel *k, const ylay *L) {
+    if (!k->ldy) return;
+    for (int m = 0; m < k->CMAX; m++)
+        for (int j = L->used; j < L->ld[0]; j++) {
+            c->checked++;
+            if (!is_sent(&L->y[0][(size_t)m * L->ld[0] + j])) c->bad++;
+        }
+}
+
 static void cmp_val(chk *c, double got, double ref, double bound, double tol) {
     c->checked++;
     double e = fabs(got - ref);
@@ -153,7 +195,8 @@ static int test_dense(const pf_kernel *k, uint64_t code, int C, double *us_out, 
     size_t xrow = (size_t)K / 32 * 40;
     uint64_t X = gpu_alloc(xrow * C);
     fill_q8_rows(P(X), C, K);
-    uint64_t W[4], Y[4];
+    uint64_t W[4];
+    ylay L;
     size_t wrb[4];
     int swiglu = (k->nseg == 2 && k->kind == 1 && strstr(k->name, "shexp_gu"));
     double bytes = xrow * C, flops = 0;
@@ -163,12 +206,9 @@ static int test_dense(const pf_kernel *k, uint64_t code, int C, double *us_out, 
         pf_rand_blocks(k->segt[s], P(W[s]), wrb[s] * k->segn[s] / pf_blk_bytes(k->segt[s]));
         bytes += wrb[s] * k->segn[s];
         flops += 2.0 * C * k->segn[s] * K;
-        if (!swiglu) {
-            Y[s] = gpu_alloc((size_t)k->CMAX * k->segn[s] * 4);
-            fill_sent(P(Y[s]), (size_t)k->CMAX * k->segn[s]);
-            bytes += (double)C * k->segn[s] * 4;
-        }
+        if (!swiglu) bytes += (double)C * k->segn[s] * 4;
     }
+    if (!swiglu) alloc_y(k, &L);
     uint64_t H = 0;
     if (swiglu) {
         H = gpu_alloc((size_t)k->CMAX * k->segn[0] / 32 * 40);
@@ -182,7 +222,7 @@ static int test_dense(const pf_kernel *k, uint64_t code, int C, double *us_out, 
         snprintf(f, sizeof f, "W%d", s);
         setk64(k, P(ka), f, W[s]);
         snprintf(f, sizeof f, "Y%d", s);
-        setk64(k, P(ka), f, swiglu ? (s == 0 ? H : 0) : Y[s]);
+        setk64(k, P(ka), f, swiglu ? (s == 0 ? H : 0) : L.va[s]);
     }
     double us = run(k, code, ka, k->grid_wg, g_time);
     chk c = {0, 0, 0};
@@ -222,16 +262,18 @@ static int test_dense(const pf_kernel *k, uint64_t code, int C, double *us_out, 
             double *R = malloc(sizeof(double) * C * nsel), *B = malloc(sizeof(double) * C * nsel);
             pf_ref_mm_q8(P(X), C, K, k->segt[s], ws, nsel, R, nsel);
             pf_ref_mm_q8_abs(P(X), C, K, k->segt[s], ws, nsel, B, nsel);
-            const float *y = (const float *)P(Y[s]);
+            const float *y = L.y[s] + L.col0[s];
+            size_t ld = L.ld[s];
             for (int m = 0; m < C; m++)
-                for (int i = 0; i < nsel; i++) cmp_val(&c, y[(size_t)m * n + cols[i]], R[m * nsel + i], B[m * nsel + i], 1e-5);
+                for (int i = 0; i < nsel; i++) cmp_val(&c, y[m * ld + cols[i]], R[m * nsel + i], B[m * nsel + i], 1e-5);
             for (int m = C; m < k->CMAX; m++)           // rows beyond C untouched
                 for (int j = 0; j < n; j += 13) {
                     c.checked++;
-                    if (!is_sent(&y[(size_t)m * n + j])) c.bad++;
+                    if (!is_sent(&y[m * ld + j])) c.bad++;
                 }
             free(cols); free(ws); free(R); free(B);
         }
+        chk_row_pad(&c, k, &L);
     }
     printf("  C %3d: %ld outputs checked, worst err/bound %.2e, %ld bad%s\n", C, c.checked, c.worst, c.bad,
            g_plant ? " (planted weight-bit flip in the reference copy)" : "");
@@ -246,7 +288,9 @@ static int test_bf16(const pf_kernel *k, uint64_t code, int C, double *us_out, d
     uint64_t X = gpu_alloc((size_t)C * K * 4);
     float *xf = (float *)P(X);
     for (size_t i = 0; i < (size_t)C * K; i++) xf[i] = pf_rand_f(-3, 3);
-    uint64_t W[4], Y[4];
+    uint64_t W[4];
+    ylay L;
+    alloc_y(k, &L);
     double bytes = (double)C * K * 4, flops = 0;
     uint64_t ka = new_ka();
     setk64(k, P(ka), "X", X);
@@ -255,22 +299,26 @@ static int test_bf16(const pf_kernel *k, uint64_t code, int C, double *us_out, d
         int n = k->segn[s];
         W[s] = gpu_alloc((size_t)n * K * 2);
         pf_rand_blocks(PF_BF16, P(W[s]), (size_t)n * K);
-        Y[s] = gpu_alloc((size_t)k->CMAX * n * 4);
-        fill_sent(P(Y[s]), (size_t)k->CMAX * n);
         bytes += (double)n * K * 2 + (double)C * n * 4;
         flops += 2.0 * C * n * K;
         char f[8];
         snprintf(f, sizeof f, "W%d", s);
         setk64(k, P(ka), f, W[s]);
         snprintf(f, sizeof f, "Y%d", s);
-        setk64(k, P(ka), f, Y[s]);
+        setk64(k, P(ka), f, L.va[s]);
     }
     double us = run(k, code, ka, k->grid_wg, g_time);
     chk c = {0, 0, 0};
     for (int s = 0; s < k->nseg; s++) {
         int n = k->segn[s];
         const uint16_t *w = (const uint16_t *)P(W[s]);
-        const float *y = (const float *)P(Y[s]);
+        const float *y = L.y[s] + L.col0[s];
+        size_t ld = L.ld[s];
+        for (int m = C; m < k->CMAX; m++)               // rows beyond C untouched
+            for (int j = 0; j < n; j += 13) {
+                c.checked++;
+                if (!is_sent(&y[m * ld + j])) c.bad++;
+            }
         for (int j = 0; j < n; j++) {
             if (!sel_col(j, n)) continue;
             for (int m = 0; m < C; m++) {
@@ -281,10 +329,11 @@ static int test_bf16(const pf_kernel *k, uint64_t code, int C, double *us_out, d
                     b += fabs(p);
                 }
                 if (g_plant && j == 3 && m == 1) r += 1e-3 * b;
-                cmp_val(&c, y[(size_t)m * n + j], r, b, 4e-5);
+                cmp_val(&c, y[m * ld + j], r, b, 4e-5);
             }
         }
     }
+    chk_row_pad(&c, k, &L);
     printf("  C %3d: %ld outputs checked, worst err/bound %.2e, %ld bad\n", C, c.checked, c.worst, c.bad);
     *us_out = us;
     *bytes_out = bytes;
@@ -325,21 +374,33 @@ static int test_moe(const pf_kernel *gu, const pf_kernel *dn, int C) {
              ccode = load_blob(ck->name);
     int K = 2048, ok = 1;
     int CM = gu->CMAX;
-    uint64_t ids = gpu_alloc(4 * CM * 8), tw = gpu_alloc(4 * CM * 8), ei = gpu_alloc(2048),
+    uint64_t ids = gpu_alloc(4 * CM * 8), tw = gpu_alloc(4 * CM * 8), ei = gpu_alloc(PF_EINFO_BYTES),
              st = gpu_alloc(4 * (CM * 8 + 64)), sw = gpu_alloc(4 * (CM * 8 + 64)), ts = gpu_alloc(4 * CM * 8);
     routing(C, (uint32_t *)P(ids), (float *)P(tw));
+    const uint8_t EFILL = 0xA5;     // the group kernel writes the expert table, the tile counts and the tiles
+    memset(P(ei), EFILL, PF_EINFO_BYTES);
     uint64_t ka = new_ka();
     setk64(gk, P(ka), "topk_ids", ids); setk64(gk, P(ka), "topk_w", tw); setk32(gk, P(ka), "C", C);
     setk64(gk, P(ka), "einfo", ei); setk64(gk, P(ka), "slot_tok", st); setk64(gk, P(ka), "slot_w", sw);
     setk64(gk, P(ka), "tok_slot", ts);
     double us_g = run(gk, gcode, ka, 1, g_time);
-    uint32_t *rei = malloc(2048), *rst = malloc(4 * C * 8), *rts = malloc(4 * C * 8);
+    uint32_t *rei = malloc(2048), *rst = malloc(4 * C * 8), *rts = malloc(4 * C * 8), *rtl = malloc(16 * C * 8);
     float *rsw = malloc(4 * C * 8);
     pf_ref_group((uint32_t *)P(ids), (float *)P(tw), C, rei, rst, rsw, rts);
-    int gb = memcmp(rei, P(ei), 2048) || memcmp(rst, P(st), 4 * C * 8) || memcmp(rts, P(ts), 4 * C * 8) ||
+    // the whole einfo buffer: expert table, then the M-tile lists moe_gu / moe_dn run from, else the fill
+    uint8_t *img = malloc(PF_EINFO_BYTES);
+    memset(img, EFILL, PF_EINFO_BYTES);
+    memcpy(img, rei, 2048);
+    for (int i = 0; i < PF_EINFO_NTILES; i++) {
+        uint32_t n = (uint32_t)pf_ref_tiles(rei, PF_EINFO_TILES[i].bm, rtl);
+        memcpy(img + PF_EINFO_TILES[i].cnt, &n, 4);
+        memcpy(img + PF_EINFO_TILES[i].list, rtl, 16 * (size_t)n);
+    }
+    int gb = memcmp(img, P(ei), PF_EINFO_BYTES) || memcmp(rst, P(st), 4 * C * 8) || memcmp(rts, P(ts), 4 * C * 8) ||
              memcmp(rsw, P(sw), 4 * C * 8);
-    printf("  %s C %d: einfo/slot_tok/slot_w/tok_slot %s (exact)\n", gk->name, C, gb ? "MISMATCH" : "match");
+    printf("  %s C %d: einfo and M-tile lists/slot_tok/slot_w/tok_slot %s (exact)\n", gk->name, C, gb ? "MISMATCH" : "match");
     ok &= !gb;
+    free(img); free(rtl);
     // gate/up
     int gt = gu->segt[0], dt = dn->segt[0];
     size_t grb = pf_row_bytes(gt, K), drb = pf_row_bytes(dt, 512);

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Portable CPU ROCjitsu regression tests for the four SPX grouped-MoE kernels:
 k_moe_group8, k_moe_w4a16, k_moe_w4a16_dn, and k_moe_fold.
 
@@ -633,8 +636,10 @@ def test_loader_packs_expert_panels(tmp_path):
     # Include row shards, column shards with a larger source pitch, and
     # the replicated index K. Scales use the same packer as the experts.
     for n, k, axis in [(128, 6144, None), (512, 6144, 0), (64, 8192, 1), (64, 3072, 1)]:
-        for pack, width, block in [(loader.pack_dense_weights_strided, k, 32),
-                                   (loader.pack_expert_scales_strided, k // 32, 4)]:
+        for pack, width, block in [
+            (loader.pack_dense_weights_strided, k, 32),
+            (loader.pack_expert_scales_strided, k // 32, 4),
+        ]:
             pack.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint]
             pack.restype = None
             raw = rng.integers(0, 256, size=n * width + 1, dtype=np.uint8)
@@ -722,7 +727,7 @@ def test_tensor_expert_pipeline(kfd):
 
         def run(name, args, groups, block, lds=0):
             kfd.dispatch(
-                kfd.load_kernel(root / ("k_moe_" + name + ".bin")),
+                kfd.load_kernel(root / ("k_moe_" + name + ".bin")),  # noqa: B023
                 args,
                 grid_x=groups * block,
                 block_x=block,

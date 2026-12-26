@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+// See LICENSE.
+
 /*
  * serving/tool_call.c - Qwen4 tool calling and reasoning: JSON DOM, chat template, streaming parser.
  * C11, libc only (allocation, memory and string functions, vsnprintf). See tool_call.h.
@@ -1821,7 +1825,7 @@ static int pick_field(const PlasmJson *body, const char *key, const PlasmJson **
 
 int plasm_chat_resolve_options(const PlasmJson *body, PlasmChatOptions *o, int check_effort, char *err,
                                size_t errn) {
-    PlasmChatOptions r = {PLASM_EFFORT_OFF, 0, 1, 1};
+    PlasmChatOptions r = {PLASM_EFFORT_HIGH, 0, 1, 1};
     if (!body || body->type != PLASM_JSON_OBJECT)
         return fail400(err, errn, "body must be a JSON object");
     const PlasmJson *kw = plasm_json_get(body, "chat_template_kwargs");
@@ -1941,7 +1945,7 @@ int plasm_chat_resolve_options(const PlasmJson *body, PlasmChatOptions *o, int c
         if (eff < 0)
             eff = PLASM_EFFORT_HIGH;
     }
-    r.effort = eff < 0 ? PLASM_EFFORT_OFF : eff;
+    r.effort = eff < 0 ? PLASM_EFFORT_HIGH : eff;
     const PlasmJson *pt = NULL;
     rc = pick_field(body, "preserve_thinking", &pt, err, errn);
     if (rc)

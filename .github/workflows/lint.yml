@@ -1,0 +1,38 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+#
+# ruff check and ruff format on every Python file, with the ruff version pinned in
+# .pre-commit-config.yaml. Only the two ruff hooks run here: the license-header hook rewrites files
+# with --fix, and tools/license_headers.py has its own workflow.
+name: lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ruff:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: pip install pre-commit
+      - name: ruff check
+        run: pre-commit run ruff-check --all-files --show-diff-on-failure
+      - name: ruff format
+        run: pre-commit run ruff-format --all-files --show-diff-on-failure

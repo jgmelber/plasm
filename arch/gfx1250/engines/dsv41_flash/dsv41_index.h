@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
 // SPDX-License-Identifier: MIT
 #ifndef DSV41_INDEX_H
 #define DSV41_INDEX_H
@@ -57,6 +58,32 @@ typedef struct {
     uint32_t tile_mask;  /* (1u << tile_shift) - 1 */
 } Dsv41ScoreArgs;
 
+/* k_dsv41_mqa_indexer kernargs: the score args plus the persistent split. A wave scores 1 << ushift
+ * consecutive tiles of one record; a WG of 32 << wshift lanes shares one LDS copy of the record's rows.
+ * Requires ushift + wshift <= tile_shift. The kernel uses 32-bit key offsets: every gid must be below
+ * 2^23 (key plane < 4 GB, scale plane < 256 MB), narrower than the 64-bit offsets described above. */
+typedef struct {
+    Dsv41ScoreArgs score;
+    uint32_t ushift, wshift;
+} Dsv41MqaIndexerArgs;
+#define DSV41_MQA_INDEXER_WSHIFT 2u     /* 4 waves a WG: block 128 */
+#define DSV41_MQA_INDEXER_WAVES 8192u   /* the split aims at no more waves than this */
+#define DSV41_MQA_INDEXER_LDS 13824u
+#define DSV41_MQA_INDEXER_MAX_GID (1u << 23)
+/* Fill the args from a score plan (score args and record count). Returns the grid in WGs, 0 if the
+ * records are too short for a 4-wave WG (tile_shift < 2) or there are none. */
+static inline uint32_t dsv41_mqa_indexer_args(const Dsv41ScoreArgs *s, uint32_t score_count,
+                                              Dsv41MqaIndexerArgs *out) {
+    const uint32_t w = DSV41_MQA_INDEXER_WSHIFT;
+    if (!s || !out || !score_count || s->tile_shift < w) return 0;
+    const uint32_t groups = score_count << s->tile_shift;
+    uint32_t u = 0;
+    while ((groups >> u) > DSV41_MQA_INDEXER_WAVES && u + w < s->tile_shift) u++;
+    *out = (Dsv41MqaIndexerArgs){*s, u, w};
+    return groups >> (u + w);
+}
+
 typedef char dsv41_record_size[(sizeof(Dsv41ScoreRecord)==96)?1:-1];
 typedef char dsv41_args_size[(sizeof(Dsv41ScoreArgs)==16)?1:-1];
+typedef char dsv41_mqa_args_size[(sizeof(Dsv41MqaIndexerArgs)==24)?1:-1];
 #endif

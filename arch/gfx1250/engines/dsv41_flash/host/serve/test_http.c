@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * See LICENSE. */
+
 /* SPDX-License-Identifier: MIT
  * CPU test of the DSv4.1 HTTP front: a forked client sends 6 concurrent token-id /v1/completions
  * requests (the openai_proxy.py backend protocol) to the server running the serving core on 4 fake
@@ -38,8 +41,7 @@ static int dial(uint16_t port) {
 }
 
 /* POST request q of the ground-truth set; returns the socket or -1 */
-static int send_req(uint16_t port, U q) {
-    const int f = dial(port);
+static int send_req(int f, U q) {
     if (f < 0) return -1;
     static char body[16384], req[20000];
     int n = snprintf(body, sizeof body, "{\"model\":\"m\",\"prompt_token_ids\":[");
@@ -88,9 +90,8 @@ static int expect_400(uint16_t port, const char *g) {
     return 0;
 }
 
-/* a long prompt (n ids, as AgentX's mean 219K): the body must be read and parsed whole (buffer growth),
- * then refused by the serve limits (400 "does not fit"), not by size; above HT_REQ_MAX it must be 413 */
-static int long_body(uint16_t port, U n, const char *want) {
+/* Even a multi-buffer prompt must be parsed before reporting the token counts. */
+static int long_body(uint16_t port, U n, const char *param) {
     const int f = dial(port);
     if (f < 0) return 1;
     const size_t cap = (size_t)n * 8 + 256;
@@ -106,7 +107,15 @@ static int long_body(uint16_t port, U n, const char *want) {
     size_t r = 0;   /* the reply may come in several writes (header, body): read to EOF */
     for (;;) { const ssize_t q = read(f, b + r, sizeof b - 1 - r); if (q <= 0) break; r += (size_t)q; }
     close(f);
-    if (!r || !strstr(b, want)) { printf("  client: %u-id body (%zu bytes): want %s, got %.200s\n", n, k, want, r ? b : "(no reply)"); bad = 1; }
+    char want[384];
+    snprintf(want, sizeof want,
+             "{\"error\":{\"message\":\"This model's maximum context length is 1008 tokens. "
+             "You requested %u input tokens and 8 output tokens.\",\"type\":\"invalid_request_error\","
+             "\"param\":\"%s\",\"code\":\"context_length_exceeded\"}}", n, param);
+    const char *json = strstr(b, "\r\n\r\n");
+    if (strncmp(b, "HTTP/1.1 400 ", 13) || !json || strcmp(json + 4, want)) {
+        printf("  client: %u-id body (%zu bytes): want %s, got %s\n", n, k, want, r ? b : "(no reply)"); bad = 1;
+    }
     free(body); free(req);
     return bad;
 }
@@ -114,18 +123,19 @@ static int long_body(uint16_t port, U n, const char *want) {
 static int client(uint16_t port) {
     enum { NC = 6 };
     int fd[NC], bad = 0;
-    for (U q = 0; q < NC; ++q) if ((fd[q] = send_req(port, q)) < 0) return 10;
+    for (U q = 0; q < NC; ++q) if ((fd[q] = send_req(dial(port), q)) < 0) return 10;
     for (U q = 0; q < NC; ++q) bad |= check_stream(fd[q], q);
     /* bad requests: no prompt, negative Content-Length */
     bad |= expect_400(port, "POST /v1/completions HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}");
     bad |= expect_400(port, "POST /v1/completions HTTP/1.1\r\nContent-Length: -5\r\n\r\n{}");
-    bad |= long_body(port, 300000, "does not fit");   /* ~2.1 MB: parsed (was 413 / reset at the old 1 MiB cap) */
+    bad |= long_body(port, 300000, "prompt_token_ids");   /* ~2.1 MB */
+    bad |= long_body(port, 1001, "max_tokens");            /* one token over the limit with output */
     /* above HT_REQ_MAX: refused from the header, before any body byte is buffered */
     bad |= expect_400(port, "POST /v1/completions HTTP/1.1\r\nContent-Length: 16777217\r\n\r\n{}");
     /* hang up mid-stream (request 3, 60 tokens), then a new client must get an exact stream while
      * the dropped request is still in its slot */
     {
-        const int f = send_req(port, 3);
+        const int f = send_req(dial(port), 3);
         if (f < 0) return 11;
         char b[4096];
         size_t n = 0;
@@ -136,7 +146,7 @@ static int client(uint16_t port) {
             if (strstr(b, "data: {")) break;
         }
         close(f);
-        const int g = send_req(port, 4);
+        const int g = send_req(dial(port), 4);
         if (g < 0) return 12;
         bad |= check_stream(g, 4);
     }
@@ -144,7 +154,9 @@ static int client(uint16_t port) {
     {
         enum { NB = 18 };
         int b[NB];
-        for (U q = 0; q < NB; ++q) if ((b[q] = send_req(port, q % 6)) < 0) return 13;
+        /* A fast simulated engine can finish a request during the next TCP handshake. */
+        for (U q = 0; q < NB; ++q) if ((b[q] = dial(port)) < 0) return 13;
+        for (U q = 0; q < NB; ++q) if (send_req(b[q], q % 6) < 0) return 13;
         for (U q = 0; q < NB; ++q) bad |= check_stream(b[q], q % 6);
     }
     return bad;
@@ -177,6 +189,7 @@ int main(int argc, char **argv) {
     fflush(stdout);
     const pid_t pid = fork();
     if (pid == 0) { const int rc = client(hs.port); fflush(stdout); _exit(rc); }
+    signal(SIGPIPE, SIG_IGN);  /* the hang-up races the next write, as in dsv41_server_main.c */
     int status = -1, polls = 0;
     for (; polls < 200000; ++polls) {
         if (dsv41_http_poll(&hs, 5, &why) < 0) {
@@ -194,8 +207,7 @@ int main(int argc, char **argv) {
     printf("http: port %u, %d polls, %llu streams served, %llu steps, acceptance %.2f\n", hs.port, polls,
            (unsigned long long)hs.served, (unsigned long long)sv.steps, sv.verify_runs ? (double)sv.accepted / sv.verify_runs : 0.0);
     CHECK(hs.served == 25, "served %llu streams (6 + 1 after the hang-up + 18 burst)", (unsigned long long)hs.served);
-    /* one refusal: the 300K-id prompt does not fit this test server (it must be parsed, then refused) */
-    CHECK(hs.queued >= 2 && hs.rejected == 1, "burst: %llu queued, %llu refused", (unsigned long long)hs.queued, (unsigned long long)hs.rejected);
+    CHECK(hs.queued >= 2 && hs.rejected == 2, "burst: %llu queued, %llu refused", (unsigned long long)hs.queued, (unsigned long long)hs.rejected);
     CHECK(hs.hangups == 1, "hang-ups %llu", (unsigned long long)hs.hangups);
     /* the 2.1 MB body: several reads in one poll, not one 64 KiB..1 MiB buffer per engine step */
     /* each extra read takes at least 1 byte of the budget: a 1-byte budget reaches 2 reads, 2+ bytes reach 3 */

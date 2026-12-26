@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """lmhead_test.py - GPU test of both layouts of the DFlash2 Q4_0 draft LM head
 and both the two-stage and single-dispatch exact top-16 kernels.
 
@@ -236,7 +239,9 @@ def check():
             Job.view(out, m["split_lg"], np.uint32, NT * M + 64),
         )
         single_ok = all(
-            np.array_equal(Job.view(out, m[key], np.uint32, NT * 16), Job.view(out, m["single_" + key], np.uint32, NT * 16))
+            np.array_equal(
+                Job.view(out, m[key], np.uint32, NT * 16), Job.view(out, m["single_" + key], np.uint32, NT * 16)
+            )
             for key in ("ov", "oi")
         )
         ref, mag = ref_logits(m["dw"], m["nib"], m["dx"], m["sx"], m["qx"])

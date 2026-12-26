@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ktest_gdn_lazy_v2.py - 10-step bit-exactness (0 ULP) and 30-layer cold-HBM benchmark harness
 for k_gdn_conv_delta_b8_lazy_v2.asm vs its SC1, late-store, early-load variant on MI300X (gfx942)."""
 
@@ -351,7 +354,9 @@ if __name__ == "__main__":
     if mode == "build_corr10":
         d.mkdir(parents=True, exist_ok=True)
         if len(sys.argv) <= 3:
-            assemble(KDIR / "k_gdn_conv_delta_b8_lazy_v2.asm", v1b, ["-DEP_SC0=0", "-DSTORE_S_EARLY=0", "-DLATE_D_LD=0"])
+            assemble(
+                KDIR / "k_gdn_conv_delta_b8_lazy_v2.asm", v1b, ["-DEP_SC0=0", "-DSTORE_S_EARLY=0", "-DLATE_D_LD=0"]
+            )
         if len(sys.argv) <= 4:
             assemble(KDIR / "k_gdn_conv_delta_b8_lazy_v2.asm", v2b)
         build_corr10(d, v1b, v2b)

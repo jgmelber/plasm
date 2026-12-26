@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """check_dec.py [--plant] <dump> - check a gpu_test_dec dump.
 
 1. Identity: every output of the native kernel (n_*) EQUALS the translated Plasm kernel's (t_*) byte for byte,
@@ -159,7 +161,9 @@ def check_elem(d, case, plant):
                 g = t * 4 + c
                 o = g * 2048
                 rref = [rin[o + i] + (blk[t * 2048 + i] + ws * sh[t * 2048 + i]) * wi for i in range(2048)]
-                scale = max(abs(rin[o + i]) + (abs(blk[t * 2048 + i]) + ws * abs(sh[t * 2048 + i])) * wi for i in range(2048))
+                scale = max(
+                    abs(rin[o + i]) + (abs(blk[t * 2048 + i]) + ws * abs(sh[t * 2048 + i])) * wi for i in range(2048)
+                )
                 close(errs, f"res[{t},{c}]", res[o : o + 2048], rref, scale)
                 inv = 1.0 / math.sqrt(sum(v * v for v in rref) / 2048.0 + 1e-6)
                 ref = [rref[i] * w[c * 2048 + i] * inv for i in range(2048)]
@@ -179,7 +183,10 @@ def check_elem(d, case, plant):
     elif case == "pre_mix":
         xn, gate, cur = F("xn"), F("gate"), F("n_cur")
         for t in range(n):
-            ref = [0.25 * sum(xn[t * 8192 + c * 2048 + i] * sig(gate[t * 8192 + c * 2048 + i]) for c in range(4)) for i in range(2048)]
+            ref = [
+                0.25 * sum(xn[t * 8192 + c * 2048 + i] * sig(gate[t * 8192 + c * 2048 + i]) for c in range(4))
+                for i in range(2048)
+            ]
             scale = max(sum(abs(xn[t * 8192 + c * 2048 + i]) for c in range(4)) for i in range(2048)) * 0.25
             close(errs, f"cur[{t}]", cur[t * 2048 : (t + 1) * 2048], ref, scale)
             check_q8(errs, f"q8[{t}]", d["n_q8"][t * 2560 : (t + 1) * 2560], cur[t * 2048 : (t + 1) * 2048])
@@ -216,11 +223,13 @@ def _both(d, k, fn):
 
 def _f32_bump(k, rel):
     """the element with the largest |value| of output k moves by rel * max |value|"""
+
     def go(d):
         x = qsa_dump.f32s(d["n_" + k])
         i = max(range(len(x)), key=lambda j: abs(x[j]) if math.isfinite(x[j]) else -1)
         v = x[i] + rel * abs(x[i])
         _both(d, k, lambda b: struct.pack_into("<f", b, 4 * i, v))
+
     return go
 
 
@@ -235,6 +244,7 @@ def _q8_d(k, rel):
         o = _q8_block(d, k)
         (v,) = struct.unpack_from("<f", d["n_" + k], o)
         _both(d, k, lambda b: struct.pack_into("<f", b, o, v * (1 + rel)))
+
     return go
 
 
@@ -243,12 +253,14 @@ def _q8_q(k):
         o = _q8_block(d, k)
         q = struct.unpack_from("<b", d["n_" + k], o + 8)[0]
         _both(d, k, lambda b: struct.pack_into("<b", b, o + 8, q + 2 if q < 100 else q - 2))
+
     return go
 
 
 def _word0(k, at=0):
     def go(d):
         _both(d, k, lambda b: struct.pack_into("<I", b, 4 * at, 0))
+
     return go
 
 
@@ -261,29 +273,37 @@ def plants(d):
         def weight(d):
             (v,) = struct.unpack_from("<f", d["n_w"], 0)
             _both(d, "w", lambda b: struct.pack_into("<f", b, 0, v * (1 + 1e-4)))
+
         out.append(("weight", weight, "tok 0 k 0: w"))
         x = qsa_dump.f32s(d["logits"])[:256]
         pick = qsa_dump.u32s(d["n_ids"])[:8]
         top = max(pick, key=lambda e: x[e])
         best = max((e for e in range(256) if e not in pick), key=lambda e: x[e])
-        if x[top] > x[best] + 1e-3:   # not a tie: swapping the top pick for the best unpicked expert is wrong
+        if x[top] > x[best] + 1e-3:  # not a tie: swapping the top pick for the best unpicked expert is wrong
 
             def swap(d):
                 j = pick.index(top)
                 _both(d, "ids", lambda b: struct.pack_into("<I", b, 4 * j, best))
+
             out.append(("pick", swap, "unpicked prob"))
         out.append(("ids sentinel", _word0("ids", 8 * n_tok), "ids written past"))
         if dedup:
-            out.append(("dedup", lambda d: _both(d, "uid", lambda b: b.__setitem__(0, b[0] ^ 1)), "dedup tables differ"))
+            out.append(
+                ("dedup", lambda d: _both(d, "uid", lambda b: b.__setitem__(0, b[0] ^ 1)), "dedup tables differ")
+            )
         else:
             out.append(("dedup sentinel", _word0("uid", 0), "dedup tables written"))
         return out
     case = next(c for c in ("comb_norm", "hc_norm", "pre_mix", "scale_silu", "quant", "swiglu") if c in d)
-    n, mode, _, _ = qsa_dump.u32s(d[case])
+    n, mode, _, _ = qsa_dump.u32s(d[case])  # noqa: RUF059
     outs = [k[2:] for k in d if k.startswith("n_")]
     out = [("identity", lambda d: _both_native_flip(d, outs[0]), "native differs")]
-    f32 = {"comb_norm": [("res", "res["), ("xn", "xn[")], "hc_norm": [("out", "out[")], "pre_mix": [("cur", "cur[")],
-           "swiglu": [] if mode else [("out", "out:")]}.get(case, [])
+    f32 = {
+        "comb_norm": [("res", "res["), ("xn", "xn[")],
+        "hc_norm": [("out", "out[")],
+        "pre_mix": [("cur", "cur[")],
+        "swiglu": [] if mode else [("out", "out:")],
+    }.get(case, [])
     for k, e in f32:
         out.append((f"{k} f32 x20 tol", _f32_bump(k, 4e-4), e))
     q8 = case in ("comb_norm", "pre_mix", "scale_silu", "quant") or (case in ("hc_norm", "swiglu") and mode)
@@ -333,9 +353,9 @@ def plant_all(path):
 
 def main():
     if "--plant-all" in sys.argv:
-        sys.exit(plant_all([a for a in sys.argv[1:] if not a.startswith("--")][0]))
+        sys.exit(plant_all([a for a in sys.argv[1:] if not a.startswith("--")][0]))  # noqa: RUF015
     plant = "--plant" in sys.argv
-    path = [a for a in sys.argv[1:] if a != "--plant"][0]
+    path = [a for a in sys.argv[1:] if a != "--plant"][0]  # noqa: RUF015
     d = qsa_dump.read(path)
     if "logits" in d:
         errs, what = check_router(d, plant)

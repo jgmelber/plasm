@@ -53,7 +53,7 @@ BASENAME_STYLES = (("Makefile", "#"),)  # Makefile, Makefile.gdn, Makefile_e2e .
 EXCLUDE = re.compile(r"(^|/)(opus_src|nasm-dl)/")
 
 HAS_SPDX = re.compile(r"SPDX-License-Identifier:\s*MIT\b")
-HAS_COPYRIGHT = re.compile(r"Copyright.*(Advanced Micro Devices|@amd\.com)", re.I)
+HAS_COPYRIGHT = re.compile(r"Copyright.*(Advanced Micro Devices|@amd\.com)", re.IGNORECASE)
 HEAD_LINES = 15
 
 
@@ -105,7 +105,7 @@ def fix_text(path, text):
                 # "/* SPDX-..." opens a multi-line block: keep the block open
                 lines[i : i + 1] = [lead + COPYRIGHT, " * " + line[len(lead) :]]
             elif lead.lstrip().startswith("/*"):
-                body = line[len(lead) :].rstrip()[: -2].rstrip()
+                body = line[len(lead) :].rstrip()[:-2].rstrip()
                 lines[i : i + 1] = header_lines("//", [COPYRIGHT, body])
             else:
                 lines[i : i + 1] = [lead + COPYRIGHT, line]
@@ -129,7 +129,10 @@ def tracked_files():
 def changed_files(ref):
     base = subprocess.run(["git", "merge-base", ref, "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     out = subprocess.run(
-        ["git", "diff", "--name-only", "--diff-filter=AM", "-z", base, "HEAD"], check=True, capture_output=True, text=True
+        ["git", "diff", "--name-only", "--diff-filter=AM", "-z", base, "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return [f for f in out.split("\0") if f]
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-executable rocjitsu numerical unit tests for MiniMax M3.1 Flash kernels.
 
 Tests every kernel against an FP64 NumPy reference on BOTH:
@@ -445,11 +448,16 @@ def test_mlp_gu_swigluoai_mxfp8(kfd):
 
     kern = kfd.load_kernel(BIN_DIR / "k_mlp_gu_swigluoai_mxfp8.bin")
     ob = kfd.alloc(M * 4)
-    wgb = kfd.alloc(wg_u8.nbytes); wgb.write_bytes(wg_u8.tobytes())
-    sgb = kfd.alloc(sg_u8.nbytes); sgb.write_bytes(sg_u8.tobytes())
-    wub = kfd.alloc(wu_u8.nbytes); wub.write_bytes(wu_u8.tobytes())
-    sub = kfd.alloc(su_u8.nbytes); sub.write_bytes(su_u8.tobytes())
-    xb = kfd.alloc(x.nbytes); xb.write_array(x)
+    wgb = kfd.alloc(wg_u8.nbytes)
+    wgb.write_bytes(wg_u8.tobytes())
+    sgb = kfd.alloc(sg_u8.nbytes)
+    sgb.write_bytes(sg_u8.tobytes())
+    wub = kfd.alloc(wu_u8.nbytes)
+    wub.write_bytes(wu_u8.tobytes())
+    sub = kfd.alloc(su_u8.nbytes)
+    sub.write_bytes(su_u8.tobytes())
+    xb = kfd.alloc(x.nbytes)
+    xb.write_array(x)
 
     ka = struct.pack("<QQQQQQII", ob.va, wgb.va, sgb.va, wub.va, sub.va, xb.va, M, K)
     kfd.dispatch(kern, ka, grid_x=M * 128, block_x=128, lds_bytes=32)
@@ -490,12 +498,18 @@ def test_moe_fused_indirect_mxfp4(kfd):
 
     k_gu = kfd.load_kernel(BIN_DIR / "k_moe_gu_swigluoai_mxfp4.bin")
     hb = kfd.alloc(4 * M_gu * 4)
-    wgb = kfd.alloc(wg_u8.nbytes); wgb.write_bytes(wg_u8.tobytes())
-    sgb = kfd.alloc(sg_u8.nbytes); sgb.write_bytes(sg_u8.tobytes())
-    wub = kfd.alloc(wu_u8.nbytes); wub.write_bytes(wu_u8.tobytes())
-    sub = kfd.alloc(su_u8.nbytes); sub.write_bytes(su_u8.tobytes())
-    xb = kfd.alloc(x.nbytes); xb.write_array(x)
-    ids_b = kfd.alloc(16); ids_b.write_array(np.array([0, -1, -1, -1], dtype=np.int32))
+    wgb = kfd.alloc(wg_u8.nbytes)
+    wgb.write_bytes(wg_u8.tobytes())
+    sgb = kfd.alloc(sg_u8.nbytes)
+    sgb.write_bytes(sg_u8.tobytes())
+    wub = kfd.alloc(wu_u8.nbytes)
+    wub.write_bytes(wu_u8.tobytes())
+    sub = kfd.alloc(su_u8.nbytes)
+    sub.write_bytes(su_u8.tobytes())
+    xb = kfd.alloc(x.nbytes)
+    xb.write_array(x)
+    ids_b = kfd.alloc(16)
+    ids_b.write_array(np.array([0, -1, -1, -1], dtype=np.int32))
 
     ka_gu = struct.pack("<QQQQQQQ", hb.va, wgb.va, sgb.va, wub.va, sub.va, xb.va, ids_b.va)
     kfd.dispatch(k_gu, ka_gu, grid_x=rows_test * 32, block_x=32, lds_bytes=0)
@@ -513,11 +527,16 @@ def test_moe_fused_indirect_mxfp4(kfd):
     y_ref = y_init.astype(np.float64) + 1.25 * (deq_fp4(wd_u8, sd_u8) @ h_in[0].astype(np.float64))
 
     k_dn = kfd.load_kernel(BIN_DIR / "k_moe_dn_accum_mxfp4.bin")
-    yb = kfd.alloc(M_dn * 4); yb.write_array(y_init)
-    wdb = kfd.alloc(wd_u8.nbytes); wdb.write_bytes(wd_u8.tobytes())
-    sdb = kfd.alloc(sd_u8.nbytes); sdb.write_bytes(sd_u8.tobytes())
-    hin_b = kfd.alloc(h_in.nbytes); hin_b.write_array(h_in.ravel())
-    wb = kfd.alloc(16); wb.write_array(w_slot)
+    yb = kfd.alloc(M_dn * 4)
+    yb.write_array(y_init)
+    wdb = kfd.alloc(wd_u8.nbytes)
+    wdb.write_bytes(wd_u8.tobytes())
+    sdb = kfd.alloc(sd_u8.nbytes)
+    sdb.write_bytes(sd_u8.tobytes())
+    hin_b = kfd.alloc(h_in.nbytes)
+    hin_b.write_array(h_in.ravel())
+    wb = kfd.alloc(16)
+    wb.write_array(w_slot)
 
     ka_dn = struct.pack("<QQQQQQ", yb.va, wdb.va, sdb.va, hin_b.va, ids_b.va, wb.va)
     kfd.dispatch(k_dn, ka_dn, grid_x=rows_test * 32, block_x=32, lds_bytes=0)
@@ -544,9 +563,7 @@ def test_moe_fused_indirect_mxfp4(kfd):
     kfd.dispatch(k_gu, ka_gu, grid_x=rows_test * 32, block_x=32, lds_bytes=0)
     np.testing.assert_allclose(hb.read_array(np.float32, rows_test), h_ref, atol=2e-3, rtol=2e-3)
     yb.write_array(y_init)
-    ka_dn = struct.pack(
-        "<6Q", yb.va, wdb.va - weights_offset, sdb.va - scales_offset, hin_b.va, ids_b.va, wb.va
-    )
+    ka_dn = struct.pack("<6Q", yb.va, wdb.va - weights_offset, sdb.va - scales_offset, hin_b.va, ids_b.va, wb.va)
     kfd.dispatch(k_dn, ka_dn, grid_x=rows_test * 32, block_x=32, lds_bytes=0)
     np.testing.assert_allclose(yb.read_array(np.float32, rows_test), y_ref, atol=2e-3, rtol=2e-3)
 
@@ -585,8 +602,10 @@ def test_lamport_ar_8gpu_res(kfd):
     ib0_u32[clr_off : clr_off + ranks * N] = np.uint32(0x3F800000)
     inboxes[0].write_array(ib0_u32)
 
-    res_b = kfd.alloc(N * 4); res_b.write_array(res)
-    in0_b = kfd.alloc(N * 4); in0_b.write_array(parts[0])
+    res_b = kfd.alloc(N * 4)
+    res_b.write_array(res)
+    in0_b = kfd.alloc(N * 4)
+    in0_b.write_array(parts[0])
 
     kern = kfd.load_kernel(BIN_DIR / "k_lamport_ar_8gpu_res.bin")
     ka = struct.pack(

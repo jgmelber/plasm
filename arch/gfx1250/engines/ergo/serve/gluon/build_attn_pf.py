@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Compile the Ergo serve prefill attention (attn_pf.py) for gfx1250 and import it as a plasm image.
 
     python3 build_attn_pf.py [BQ:TILE_N:BUFS:WARPS ...]      (default: the production config)
@@ -29,7 +32,12 @@ FASTP = int(os.environ.get("PF_FASTP", "0"))
 
 
 def tag_of(bq, tn, nb, nw):
-    return f"ergo_attn_pf_fp8_q{bq}_n{tn}_b{nb}_w{nw}" + ("" if PAD else "_nopad") + ("_fp" if FASTP else "") + (f"_dbg{DEBUG}" if DEBUG else "")
+    return (
+        f"ergo_attn_pf_fp8_q{bq}_n{tn}_b{nb}_w{nw}"
+        + ("" if PAD else "_nopad")
+        + ("_fp" if FASTP else "")
+        + (f"_dbg{DEBUG}" if DEBUG else "")
+    )
 
 
 def compile_one(bq, tn, nb, nw, out):
@@ -71,8 +79,17 @@ def compile_one(bq, tn, nb, nw, out):
 
 def import_one(tag, out, objdump):
     subprocess.run(
-        [sys.executable, str(TOOLS / "hsaco2plasm.py"), tag, "--build", str(out), "--out", str(SERVE / "build"),
-         "--objdump", objdump],
+        [
+            sys.executable,
+            str(TOOLS / "hsaco2plasm.py"),
+            tag,
+            "--build",
+            str(out),
+            "--out",
+            str(SERVE / "build"),
+            "--objdump",
+            objdump,
+        ],
         check=True,
     )
 
@@ -97,7 +114,9 @@ if __name__ == "__main__":
                 e = ex
                 while e.__cause__ is not None or e.__context__ is not None:
                     e = e.__cause__ or e.__context__
-                print(f"== {tag}: FAILED {type(ex).__name__}: {str(ex)[:1500]}\n   root: {type(e).__name__}: {str(e)[:800]}")
+                print(
+                    f"== {tag}: FAILED {type(ex).__name__}: {str(ex)[:1500]}\n   root: {type(e).__name__}: {str(e)[:800]}"
+                )
                 continue
         if do_import or only_import:
             import_one(tag, out, objdump)

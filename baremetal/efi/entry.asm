@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; baremetal/efi/entry.asm - Plasm (pl.asm) Clean-Room AMD-Only UEFI Entry Point
 ;
@@ -145,7 +149,9 @@ efi_main:
     jmp acpi_shutdown
 
 k_plasm_banner:
-%ifdef QWEN4_EXL3_INT8_B16
+%ifdef HOTSWAP_TEST
+    db 13,10,'=== Plasm (pl.asm) Bare-Metal RDNA4 (gfx1201) Live Kernel Hot-Swap Test ===',13,10,0
+%elifdef QWEN4_EXL3_INT8_B16
     db 13,10,'=== Plasm (pl.asm) Bare-Metal RDNA4 (gfx1201) Qwen4-35B-A3B EXL3-INT8 + DFlash2 (B=16 Full-WMMA) ===',13,10,0
 %elifdef QWEN4_EXL3_INT8
     db 13,10,'=== Plasm (pl.asm) Bare-Metal RDNA4 (gfx1201) Qwen4-35B-A3B EXL3-INT8 + DFlash2 (B=8) ===',13,10,0
@@ -179,7 +185,9 @@ k_plasm_smp_end:
 %include "drivers/amd_gfx12/amd_probe.inc"
 %include "drivers/amd_gfx12/amd_m1.inc"
 %include "drivers/amd_gfx12/amd_m2.inc"
-%ifdef QWEN4_EXL3_INT8_B16
+%ifdef HOTSWAP_TEST
+%include "drivers/amd_gfx12/amd_hotswap.inc"
+%elifdef QWEN4_EXL3_INT8_B16
 %include "drivers/amd_gfx12/amd_qwen4_exl3_int8_b16.inc"
 %elifdef QWEN4_EXL3_INT8
 %include "drivers/amd_gfx12/amd_qwen4_exl3_int8.inc"

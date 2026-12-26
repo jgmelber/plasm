@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_moedn.py - gfx1151 decode MoE down-reduce for the 4-token verify batch (dec_moe_dn_q5k_b128.s,
 dec_moe_dn_q6k_b128.s; LLVM AMDGPU assembly, built by build_dec.sh).
 
@@ -23,11 +26,11 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_pf import K, check_vopd  # noqa: E402
+from gen_pf import K, check_vopd
 
 BLOCKS = {
-    'q5k': {
-        'setup': '''
+    "q5k": {
+        "setup": """
 s_mov_b32 s40, s6
 s_mov_b32 s41, s7
 s_mov_b32 s17, 0x160
@@ -66,13 +69,13 @@ v_lshlrev_b32_e32 v6, 4, v6
 v_add_nc_u32_e32 v7, 8, v6
 v_lshlrev_b32_e32 v9, 1, v8
 v_add_nc_u32_e32 v10, 1, v9
-''',
-        'wloads': '''
+""",
+        "wloads": """
 global_load_b128 v[11:14], v1, s[6:7]
 global_load_b64 v[20:21], v2, s[6:7]
 global_load_b64 v[22:23], v3, s[6:7]
-''',
-        'unpack': '''
+""",
+        "unpack": """
 v_cvt_f32_f16_e32 v40, v11.l
 v_lshrrev_b32_e32 v11, 16, v11
 v_cvt_f32_f16_e32 v41, v11.l
@@ -124,14 +127,14 @@ v_lshrrev_b32_e32 v40, v10, v23
 v_and_b32_e32 v40, s54, v40
 v_lshlrev_b32_e32 v40, 4, v40
 v_or_b32_e32 v27, v27, v40
-''',
-        'xloads': '''
+""",
+        "xloads": """
 global_load_b64 v[28:29], v4, s[48:49]
 global_load_b64 v[36:37], v5, s[48:49]
 global_load_b64 v[30:31], v4, s[48:49] offset:40
 global_load_b64 v[38:39], v5, s[48:49] offset:40
-''',
-        'tok': '''
+""",
+        "tok": """
 v_dot4_i32_iu8 v40, v36, v24, 0 neg_lo:[1,1,0]
 v_dot4_i32_iu8 v40, v37, v25, v40 neg_lo:[1,1,0]
 v_cvt_f32_i32_e32 v40, v40
@@ -147,8 +150,8 @@ v_fmac_f32_e32 v42, v41, v40
 v_mul_f32_e32 v41, v19, v31
 v_fmac_f32_e32 v42, s53, v41
 v_fmac_f32_e32 v32, s47, v42
-''',
-        'red': '''
+""",
+        "red": """
 v_add_f32_dpp v32, v32, v32 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v32, v32, v32 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v32, v32, v32 row_xmask:4 row_mask:0xf bank_mask:0xf
@@ -165,10 +168,10 @@ v_add_f32_dpp v35, v35, v35 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v35, v35, v35 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v35, v35, v35 row_xmask:4 row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v35, v35, v35 row_xmask:8 row_mask:0xf bank_mask:0xf
-''',
+""",
     },
-    'q6k': {
-        'setup': '''
+    "q6k": {
+        "setup": """
 s_mov_b32 s40, s6
 s_mov_b32 s41, s7
 s_mov_b32 s17, 0x1a4
@@ -217,14 +220,14 @@ v_mul_lo_u32 v30, v30, 40
 v_add_nc_u32_e32 v5, v5, v30
 v_add_nc_u32_e32 v8, 8, v31
 v_add_nc_u32_e32 v8, v5, v8
-''',
-        'wloads': '''
+""",
+        "wloads": """
 global_load_b128 v[12:15], v1, s[6:7]
 global_load_b128 v[16:19], v2, s[6:7]
 global_load_i8 v9, v3, s[6:7]
 global_load_u16 v10, v4, s[6:7]
-''',
-        'unpack': '''
+""",
+        "unpack": """
 v_cvt_f32_f16_e32 v10, v10.l
 v_cvt_f32_i32_e32 v9, v9
 v_mul_f32_e32 v9, v10, v9
@@ -284,12 +287,12 @@ v_lshlrev_b32_e32 v24, 2, v24
 v_or_b32_e32 v24, v25, v24
 v_and_b32_e32 v15, s53, v15
 v_or_b32_e32 v15, v15, v24
-''',
-        'xloads': '''
+""",
+        "xloads": """
 global_load_b32 v10, v5, s[48:49]
 global_load_b128 v[20:23], v8, s[48:49]
-''',
-        'tok': '''
+""",
+        "tok": """
 v_dot4_i32_iu8 v24, v12, v20, 0 neg_lo:[1,1,0]
 v_dot4_i32_iu8 v24, v13, v21, v24 neg_lo:[1,1,0]
 v_dot4_i32_iu8 v24, v14, v22, v24 neg_lo:[1,1,0]
@@ -298,8 +301,8 @@ v_cvt_f32_i32_e32 v24, v24
 v_mul_f32_e32 v25, v9, v10
 v_mul_f32_e32 v25, s47, v25
 v_fmac_f32_e32 v32, v25, v24
-''',
-        'red': '''
+""",
+        "red": """
 v_add_f32_dpp v32, v32, v32 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v32, v32, v32 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v32, v32, v32 row_xmask:4 row_mask:0xf bank_mask:0xf
@@ -316,15 +319,15 @@ v_add_f32_dpp v35, v35, v35 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v35, v35, v35 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v35, v35, v35 row_xmask:4 row_mask:0xf bank_mask:0xf
 v_add_f32_dpp v35, v35, v35 row_xmask:8 row_mask:0xf bank_mask:0xf
-''',
+""",
     },
 }
 
 
 # per type: weight registers renamed in unpack / in the token block, x registers of one token, loads per expert
 TYPES = {
-    "q5k": dict(w_unpack=[11, 12, 13, 14, 20, 21, 22, 23], w_tok=[], x=[28, 29, 30, 31, 36, 37, 38, 39]),
-    "q6k": dict(w_unpack=[9, 10, 12, 13, 14, 15, 16, 17, 18, 19], w_tok=[9, 12, 13, 14, 15], x=[10, 20, 21, 22, 23]),
+    "q5k": dict(w_unpack=[11, 12, 13, 14, 20, 21, 22, 23], w_tok=[], x=[28, 29, 30, 31, 36, 37, 38, 39]),  # noqa: C408
+    "q6k": dict(w_unpack=[9, 10, 12, 13, 14, 15, 16, 17, 18, 19], w_tok=[9, 12, 13, 14, 15], x=[10, 20, 21, 22, 23]),  # noqa: C408
 }
 TAB = (44, 45, 46, 47)  # uniq_ids, uniq_mask, uniq_slots, topk_w (lane i = entry i)
 BUF0 = 48
@@ -364,7 +367,7 @@ def gen(t):
     nload = nload_w + 4 * nload_x
     lines = lambda s: [l for l in s.split("\n") if l]
 
-    k("s_load_b256 s[4:11], s[0:1], 0x0")    # out, W, x, topk_w
+    k("s_load_b256 s[4:11], s[0:1], 0x0")  # out, W, x, topk_w
     k("s_load_b256 s[28:35], s[0:1], 0x20")  # uniq_ids, uniq_mask, uniq_slots, exp_stride
     k("v_lshlrev_b32_e32 v%d, 2, v0" % TAB[0])
     k("s_waitcnt lgkmcnt(0)")

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+// See LICENSE.
+
 /*
  * serving/tool_call.h - Qwen4 tool calling and reasoning for the OpenAI-compatible fronts (C11, libc only).
  *
@@ -105,7 +109,7 @@ typedef struct {
 
 /* Validate tools / tool_choice / parallel_tool_calls / chat_template_kwargs and resolve the reasoning effort
  * from reasoning_effort and enable_thinking (top level or chat_template_kwargs; both places must agree).
- * Effort: "off" (default), "low", "high", "xhigh"; "none" means "off"; enable_thinking alone means "high";
+ * Effort: "off", "low", "high" (default), "xhigh"; "none" means "off"; enable_thinking alone means "high";
  * anything else is a 400. Returns 0, or 400 with a message in err: tool_choice "required", a named
  * tool_choice and strict schemas need constrained decoding, which the engine does not do yet.
  * check_effort = 0 accepts any reasoning_effort string (non-"off" maps to "high"); both fronts pass 1. */

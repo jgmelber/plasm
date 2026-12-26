@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/ergo_serve_main.asm
 ; Entry point of ergo_serve_kfd: Ergo (Amazon-FMR/Ergo) TP4/EP4 serving on
@@ -43,6 +46,27 @@ extern sv_slog_fd
 extern ergo_kstamp_period
 extern ergo_kstamp_path
 extern ergo_attn_pf
+extern ergo_dense_gl
+extern ergo_shtp_min_m
+extern ergo_attn_verify
+extern ergo_embed_gpu
+extern g_dsp_smd_on
+extern g_dsp_attn2
+extern ergo_blend_f32
+extern ergo_pf_overlap
+extern ergo_pf_split_cap
+extern ergo_moe_v3, ergo_moe_df, ergo_moe_fused, ergo_moe_fused_c4
+extern ergo_pf16
+extern ergo_attn_bf16
+extern ergo_attn_bf16kv
+extern ergo_fast_topk, g_dsp_fast_markov, g_dsp_lm_rows, g_dsp_fast_norm, ergo_lm_dense
+extern ergo_ar_ov, ergo_sh_q2, ergo_shq2_max, ergo_swa1_min, ergo_router_fused, ergo_qkv_fused, ergo_swa_fused, ergo_swa_wave, ergo_qkv_tiles, ergo_router_big, ergo_scat_shadd, ergo_attn_gl
+extern ergo_sh8
+extern sched_fast_radix, sched_h1, sched_h1_limit, sched_mixed_cap, sched_pd_interval, sched_swa_trim_keep
+extern sched_swa_ckpt, sched_swa_radix_commit_first, sched_evict_batch
+extern ergo_gw, ergo_gw_tgt, ergo_gw_pf_tgt, ergo_gw_ord, ergo_sm_ov, ergo_ar_tail, ergo_ar1w_max
+extern ergo_ar_push_attn, ergo_ar_push_ffn, ergo_ar_push_sh, ergo_ar_own_attn, ergo_ar_own_ffn, ergo_ar_own_img
+extern g_q2_want
 extern ergo_cb_dspark_init
 extern g_dsp_k
 extern ergo_lamp_err_read
@@ -54,6 +78,7 @@ extern ergo_cb_init
 extern ergo_cb_forward
 extern ergo_cb_get_hidden
 extern ergo_cb_debug_layers
+extern ergo_mono, ergo_mono_cut, ergo_mono_sliding, ergo_mono_global, ergo_mono_reqs, ergo_mono_off
 extern muse_serve_loop
 
 %define SYS_readlink        89
@@ -109,10 +134,127 @@ s_step_log:     db '--step-log',0
 s_kstamp:       db '--kstamp',0
 s_fault_lamp:   db '--fault-lamp-skip',0
 s_attn_pf:      db '--attn-pf',0
+s_dense_gl:     db '--dense-gl',0
+s_shtp:         db '--shtp-min-m',0
+s_attn_verify:  db '--attn-verify',0
+s_embed_gpu:    db '--embed-gpu',0
+s_dsp_smd:      db '--dsp-smd',0
+s_blend_f32:    db '--blend-f32',0
+s_pf_ovl:       db '--pf-overlap',0
+s_pf_cap:       db '--pf-split-cap',0
+s_moe_v3:       db '--moe-v3',0
+s_pf16:         db '--pf16',0
+s_attn_bf16:    db '--attn-bf16',0
+s_attn_bf16kv:  db '--attn-bf16kv',0
+s_ar_ov:        db '--ar-ov',0
 s_dspark:       db '--dspark',0
 s_spec_k:       db '--spec-k',0
 s_spec_al:      db '--spec-al',0
 s_spec_dbg:     db '--spec-debug',0
+; --flag <u32>: stored as is (int_flag_tbl)
+s_fast_radix:   db '--fast-radix',0
+s_sched_h1:     db '--sched-h1',0
+s_h1_limit:     db '--h1-limit',0
+s_mixed_cap:    db '--mixed-cap',0
+s_pd_int:       db '--pd-interval',0
+s_swa_keep:     db '--swa-keep',0
+s_swa_ckpt:     db '--swa-ckpt',0
+s_swa_cf:       db '--swa-commit-first',0
+s_evict_b:      db '--evict-batch',0
+s_gw:           db '--attn-maps',0
+s_gw_tgt:       db '--attn-maps-wg',0
+s_gw_pf_tgt:    db '--attn-maps-pf-wg',0
+s_gw_ord:       db '--attn-maps-order',0
+s_sm_ov:        db '--small-overlap',0
+s_ar_tail:      db '--ar-tail',0
+s_ar1w_max:     db '--ar1w-max',0
+s_moe_df:       db '--moe-df',0
+s_ar_push_a:    db '--ar-push-attn',0
+s_ar_push_f:    db '--ar-push-ffn',0
+s_ar_push_s:    db '--ar-push-sh',0
+s_ar_own_a:     db '--ar-own-attn',0
+s_ar_own_f:     db '--ar-own-ffn',0
+s_ar_own_i:     db '--ar-own-img',0
+s_sh_q2:        db '--sh-q2',0
+s_sh8:          db '--sh8',0
+s_router_fused: db '--router-fused',0
+s_router_big:   db '--router-big',0
+s_scat_shadd:   db '--scat-shadd',0
+s_attn_gl:      db '--attn-gl',0
+s_shq2_max:     db '--sh-q2-max',0
+s_swa1_min:     db '--swa-one-split',0
+s_dsp_attn2:    db '--dsp-attn2',0
+s_fast_topk:    db '--fast-topk',0
+s_dsp_mk:       db '--dsp-fast-markov',0
+s_dsp_lmr:      db '--dsp-lm-rows',0
+s_dsp_fnorm:    db '--dsp-fast-norm',0
+s_lm_dense:     db '--lm-dense',0
+s_qkvf:         db '--qkv-fused',0
+s_swaf:         db '--swa-fused',0
+s_swaw:         db '--swa-wave',0
+s_qkvt:         db '--qkv-tiles',0
+s_moe_fused:    db '--moe-fused',0
+s_moe_fused_c4: db '--moe-fused-c4',0
+s_mono:         db '--mono',0
+s_mono_cut:     db '--mono-cut',0
+s_mono_sl:      db '--mono-sliding',0
+s_mono_gl:      db '--mono-global',0
+s_mono_reqs:    db '--mono-reqs',0
+s_mono_off:     db '--mono-off',0
+s_attn:         db 'attn',0
+s_ffn:          db 'ffn',0
+s_all:          db 'all',0
+align 8
+int_flag_tbl:
+    dq s_fast_radix, sched_fast_radix   ; 1: radix appends resume at the request's tail node, 0: walk from the root
+    dq s_sched_h1,   sched_h1           ; 1: prefill shortest-remaining-first with aging, 0: slot order
+    dq s_h1_limit,   sched_h1_limit     ; steps a prefill may be passed over before it goes first
+    dq s_mixed_cap,  sched_mixed_cap    ; rows of a step while any request decodes
+    dq s_pd_int,     sched_pd_interval  ; decode-only steps after a prefill step (0 = none)
+    dq s_swa_keep,   sched_swa_trim_keep ; SWA pages kept before a cached prompt end (0 = all)
+    dq s_swa_ckpt,   sched_swa_ckpt     ; strict SWA trim with a kept window in front of every N-th page (power of two), 0: legacy trim
+    dq s_swa_cf,     sched_swa_radix_commit_first ; 1: commit a prefill's SWA pages before eviction (needed by --swa-ckpt)
+    dq s_evict_b,    sched_evict_batch  ; extra pages every eviction frees
+    dq s_gw,         ergo_gw            ; 1: balanced splits on the global layers (work maps), 0: one split count for all tiles
+    dq s_gw_tgt,     ergo_gw_tgt        ; workgroups of the decode / verify tiles
+    dq s_gw_pf_tgt,  ergo_gw_pf_tgt     ; workgroups of the prefill tiles
+    dq s_gw_ord,     ergo_gw_ord        ; prefill map order: 0 = tile by tile, 1 = split by split
+    dq s_sm_ov,      ergo_sm_ov         ; 1: small steps overlap the shared expert with the router
+    dq s_ar_tail,    ergo_ar_tail       ; 1: all-reduce, residual blend and norms in one kernel, 0: separate kernels
+    dq s_sh_q2,      ergo_sh_q2         ; 1: token-parallel steps run the shared expert on a second AQL queue, beside the experts
+    dq s_sh8,        ergo_sh8           ; shared expert of token-parallel steps: 1: MXFP8 (weights converted at start), 2: BF16, k_cb_sh16_* at 65 - 256 rows a GPU
+    dq s_router_fused, ergo_router_fused ; 1: small steps (<= 224 rows) run router GEMM, top-8 and expert buckets as one dispatch
+    dq s_router_big, ergo_router_big    ; larger steps of up to this many rows (at most 2,048; 0 = off) do so too, with 64-row router tiles
+    dq s_scat_shadd, ergo_scat_shadd    ; steps of up to this many rows with the shared expert on the second queue (0 = off): one kernel scatters and adds it
+    dq s_shq2_max,   ergo_shq2_max      ; ... in steps of up to this many rows
+    dq s_swa1_min,   ergo_swa1_min      ; sliding-window layers take one KV split in steps of more rows than this (0 = never)
+    dq s_fast_topk,  ergo_fast_topk     ; 1: one-pass top-K sampling kernel for the target and the drafter
+    dq s_dsp_mk,     g_dsp_fast_markov  ; 1: the drafter's Markov bias on the matrix units
+    dq s_dsp_lmr,    g_dsp_lm_rows      ; 1: the drafter's final norm and LM head run on the K drafted rows of a request, 0: on all 8
+    dq s_dsp_fnorm,  g_dsp_fast_norm    ; 1: the drafter's residual add + norm with all loads in flight at once (same bits)
+    dq s_lm_dense,   ergo_lm_dense      ; 1: LM heads of 17..48 / 49..96 rows through k_cb_lmhead_m48 / m96_ergo, larger ones through ergo_dense_lmhead
+    dq s_qkvf,       ergo_qkv_fused     ; 1: steps of up to 224 rows compute QKV, norms, RoPE and the KV write in one kernel
+    dq s_attn_gl,    ergo_attn_gl       ; N > 0: global-layer attention of decode / verify tiles through k_cb_attn_gl_bf16 in about N workgroups (at most 512)
+    dq s_swaf,       ergo_swa_fused     ; 1: small steps without prefill tiles run sliding-window attention as one kernel, without a merge
+    dq s_qkvt,       ergo_qkv_tiles     ; other steps of up to this many rows, but not 1,025..1,920: the same in row tiles (0 = off)
+    dq s_swaw,       ergo_swa_wave      ; other steps of up to this many rows: sliding-window attention as one kernel without key splits (0 = off)
+    dq s_ar1w_max,   ergo_ar1w_max      ; ... with the one-hop single-wave kernel for steps of up to this many rows
+    dq s_moe_df,     ergo_moe_df        ; 1: expert down GEMM without a barrier behind the up GEMM (per-tile flags), 0: with one
+    dq s_moe_fused,  ergo_moe_fused     ; steps of at least this many rows run the expert up and down GEMMs as one dispatch (0 = off)
+    dq s_moe_fused_c4, ergo_moe_fused_c4 ; 1: with --moe-fused, workgroups in clusters of 4 that share weight reads
+    dq s_dsp_attn2,  g_dsp_attn2        ; 1: drafter attention by one-wave splits (k_dsp_attn_bf16), 0: k_dsp_gqa_splitkv
+    dq s_ar_push_a,  ergo_ar_push_attn  ; steps of up to this many rows: o_proj pushes its partials to all GPUs (0 = off)
+    dq s_ar_push_s,  ergo_ar_push_sh    ; ... the shared expert's down projection does (small steps, 0 = off)
+    dq s_ar_push_f,  ergo_ar_push_ffn   ; ... the expert scatter does, fused with the all-reduce and the tail (0 = off)
+    dq s_ar_own_a,   ergo_ar_own_attn   ; larger steps of up to this many rows: o_proj pushes quarter r of its partials to GPU r (0 = off)
+    dq s_ar_own_f,   ergo_ar_own_ffn    ; ... the expert scatter does, with the shared expert's rows added (0 = off)
+    dq s_ar_own_i,   ergo_ar_own_img    ; GEMM image of --ar-own-attn (test only, 0 = by rows)
+    dq s_mono,       ergo_mono          ; steps of up to this many rows (at most 16) run a layer as one resident kernel (0 = off)
+    dq s_mono_sl,    ergo_mono_sliding  ; ... on sliding-window layers
+    dq s_mono_gl,    ergo_mono_global   ; ... on global layers
+    dq s_mono_reqs,  ergo_mono_reqs     ; ... steps of up to this many requests
+    dq s_mono_off,   ergo_mono_off      ; ... bit M set: not at M rows
+    dq 0
 msg_dsp_ok:     db '[ERGO-SERVE] DSpark drafter on: verify rows = K + 1',10,0
 msg_dsp_syn:    db '[ERGO-SERVE] synthetic acceptance (--spec-al): accepted positions emit the drafts',10,0
 msg_dsp_err:    db '[ERGO-SERVE] ERR: ergo_cb_dspark_init failed',10,0
@@ -752,6 +894,14 @@ _start:
     lea     rax, [def_model_dir]
     mov     [g_model_dir], rax
     call    set_default_kern_dir
+    ; Ergo defaults of the shared scheduler's options (flags below override)
+    mov     dword [sched_fast_radix], 1
+    mov     dword [sched_h1], 1
+    mov     dword [sched_h1_limit], 200
+    mov     dword [sched_swa_trim_keep], (KV_SWA_WINDOW_DEFAULT / 16 + 64) ; window + 64-page margin
+    mov     dword [sched_swa_ckpt], 256         ; a resume point every 4096 tokens of a cached prompt
+    mov     dword [sched_swa_radix_commit_first], 1
+    mov     dword [sched_evict_batch], 1024
 
     ; positional: model_dir, n_shards (ignored), n_gpus; then flags
     mov     ebx, 1                  ; argv index
@@ -886,7 +1036,7 @@ _start:
     lea     rsi, [s_attn_pf]
     call    streq
     test    eax, eax
-    jz      .f_dspark
+    jz      .f_densegl
     inc     rbx                     ; --attn-pf <0|1>: prefill tiles through k_cb_gqa_pf (default 1)
     cmp     rbx, r12
     jge     .usage
@@ -895,7 +1045,244 @@ _start:
     mov     [ergo_attn_pf], eax
     inc     rbx
     jmp     .arg_lp
+.f_densegl:
+    mov     rdi, r14
+    lea     rsi, [s_dense_gl]
+    call    streq
+    test    eax, eax
+    jz      .f_shtp
+    inc     rbx                     ; --dense-gl <0|1>: dense GEMMs through the Gluon images (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_dense_gl], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_shtp:
+    mov     rdi, r14
+    lea     rsi, [s_shtp]
+    call    streq
+    test    eax, eax
+    jz      .f_attnv
+    inc     rbx                     ; --shtp-min-m <M>: token-parallel shared expert from M rows up (0 = off)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_shtp_min_m], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_attnv:
+    mov     rdi, r14
+    lea     rsi, [s_attn_verify]
+    call    streq
+    test    eax, eax
+    jz      .f_embg
+    inc     rbx                     ; --attn-verify <0|1>: global-layer verify tiles through k_cb_gqa_verify (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_attn_verify], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_embg:
+    mov     rdi, r14
+    lea     rsi, [s_embed_gpu]
+    call    streq
+    test    eax, eax
+    jz      .f_dsmd
+    inc     rbx                     ; --embed-gpu <0|1>: F32 embedding table in VRAM + gather kernel (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_embed_gpu], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_dsmd:
+    mov     rdi, r14
+    lea     rsi, [s_dsp_smd]
+    call    streq
+    test    eax, eax
+    jz      .f_blf
+    inc     rbx                     ; --dsp-smd <0|1>: drafter step metadata via a VRAM mirror (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [g_dsp_smd_on], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_blf:
+    mov     rdi, r14
+    lea     rsi, [s_blend_f32]
+    call    streq
+    test    eax, eax
+    jz      .f_pfo
+    inc     rbx                     ; --blend-f32 <0|1>: blend_norm also writes the F32 normed input (default 0)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_blend_f32], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_pfo:
+    mov     rdi, r14
+    lea     rsi, [s_pf_ovl]
+    call    streq
+    test    eax, eax
+    jz      .f_pfc
+    inc     rbx                     ; --pf-overlap <0|1>: prefill attention overlaps the verify tiles (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_pf_overlap], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_pfc:
+    mov     rdi, r14
+    lea     rsi, [s_pf_cap]
+    call    streq
+    test    eax, eax
+    jz      .f_mv3
+    inc     rbx                     ; --pf-split-cap <n>: mixed-step prefill attention splits (default 8, 0 = the step's)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_pf_split_cap], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_mv3:
+    mov     rdi, r14
+    lea     rsi, [s_moe_v3]
+    call    streq
+    test    eax, eax
+    jz      .f_pf16
+    inc     rbx                     ; --moe-v3 <0|1>: BM 64 MoE tier through the agy v3 images (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_moe_v3], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_pf16:
+    mov     rdi, r14
+    lea     rsi, [s_pf16]
+    call    streq
+    test    eax, eax
+    jz      .f_abf16
+    inc     rbx                     ; --pf16 <0|1>: prefill attention in 16-token tiles, k_cb_gqa_pf16 (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_pf16], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_abf16:
+    mov     rdi, r14
+    lea     rsi, [s_attn_bf16]
+    call    streq
+    test    eax, eax
+    jz      .f_abf16kv
+    inc     rbx                     ; --attn-bf16 <0|1>: BF16-compute attention (AgentX rule, default 1); 0: FP8 kernels
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+%ifndef ERGO_SWA_KV_FP8
+    test    eax, eax
+    jz      .usage                  ; the FP8 attention kernels cannot read the BF16 sliding-window pool
+%endif
+    mov     [ergo_attn_bf16], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_abf16kv:
+    mov     rdi, r14
+    lea     rsi, [s_attn_bf16kv]
+    call    streq
+    test    eax, eax
+    jz      .f_arov
+    inc     rbx                     ; --attn-bf16kv <0|1>: global prefill tiles via dequant + bf16kv (default 1)
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_attn_bf16kv], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_arov:
+    mov     rdi, r14
+    lea     rsi, [s_ar_ov]
+    call    streq
+    test    eax, eax
+    jz      .f_dspark
+    inc     rbx                     ; --ar-ov <0|1>: second AQL queue; FFN all-reduce overlaps the shared expert
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     [ergo_ar_ov], eax
+    mov     [g_q2_want], eax
+    inc     rbx
+    jmp     .arg_lp
 .f_dspark:
+    mov     rdi, r14                ; --mono-cut attn|ffn|all: the half of a layer the monokernel replaces
+    lea     rsi, [s_mono_cut]
+    call    streq
+    test    eax, eax
+    jz      .f_int
+    inc     rbx
+    cmp     rbx, r12
+    jge     .usage
+%assign mono_i 1
+%macro CB_CUT_ARG 1
+    mov     rdi, [r13 + rbx*8]
+    lea     rsi, [%1]
+    call    streq
+    mov     ecx, mono_i
+    test    eax, eax
+    jnz     .cut_set
+%assign mono_i mono_i + 1
+%endmacro
+    CB_CUT_ARG s_attn
+    CB_CUT_ARG s_ffn
+    CB_CUT_ARG s_all
+%unmacro CB_CUT_ARG 1
+    jmp     .usage
+.cut_set:
+    mov     [ergo_mono_cut], ecx
+    inc     rbx
+    jmp     .arg_lp
+.f_int:
+    lea     rbp, [int_flag_tbl]
+.it_lp:
+    mov     rsi, [rbp]
+    test    rsi, rsi
+    jz      .f_dspark_s
+    mov     rdi, r14
+    call    streq
+    test    eax, eax
+    jnz     .it_hit
+    add     rbp, 16
+    jmp     .it_lp
+.it_hit:
+    inc     rbx
+    cmp     rbx, r12
+    jge     .usage
+    mov     rdi, [r13 + rbx*8]
+    call    atoi_u32
+    mov     rcx, [rbp + 8]
+    mov     [rcx], eax
+    inc     rbx
+    jmp     .arg_lp
+.f_dspark_s:
     mov     rdi, r14
     lea     rsi, [s_dspark]
     call    streq
@@ -1012,6 +1399,10 @@ _start:
     lea     rdi, [msg_nl]
     call    muse_print_str
 
+    cmp     dword [ergo_sh_q2], 0   ; --sh-q2 1: second AQL queue on every GPU
+    je      .q2_ok
+    mov     dword [g_q2_want], 1
+.q2_ok:
     mov     edi, 4
     call    kfd_mgpu_init
     test    rax, rax

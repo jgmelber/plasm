@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """cdna4_verify.py - check NASM ISA encoders against LLVM (default: gfx950).
 
 Test formats (toolchain/isa/tests):
@@ -40,7 +43,9 @@ def nasm_bytes(inc: Path, body: str, tmp: Path) -> bytes:
     src.write_text(f'bits 64\n%include "{inc}"\n{body}\nt_next:\n')
     subprocess.run(
         [tool("nasm"), f"-I{inc.parent}/", f"-I{HERE / 'isa'}/", "-f", "bin", str(src), "-o", str(out)],
-        check=True, capture_output=True, text=True,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return out.read_bytes()
 
@@ -130,6 +135,34 @@ k:
     return elf_section(obj.read_bytes(), ".rodata")[:64]
 
 
+def unused_src2_only(got: bytes, want: bytes, ref: str) -> bool:
+    """True when `want` differs from `got` only by LLVM >= 24 encoding the unused src2 of a two-source
+    VOP3/VOP3P instruction as inline constant 0 (src2 = 0x80) where NASM, and older LLVM, leave 0.
+    Hardware ignores the field, so the encodings are equivalent."""
+    # VOP3, VOP3P, optionally followed by a literal dword that must match
+    if len(got) not in (8, 12) or len(want) != len(got) or want[3] not in (0xD5, 0xCC) or got[8:] != want[8:]:
+        return False
+    if len(ref.split(",")) > 3:  # dst + two sources at most: a three-source op really uses src2
+        return False
+    g, w = int.from_bytes(got[:8], "little"), int.from_bytes(want[:8], "little")
+    return (g >> 50) & 0x1FF == 0 and g ^ w == 0x80 << 50
+
+
+def same_encoding(got: bytes, encs, refs, mcpu: str) -> bool:
+    want = b"".join(encs)
+    if got == want:
+        return True
+    if mcpu != "gfx1030" or len(got) != len(want):  # only the RDNA2 table is checked this loosely
+        return False
+    pos = 0
+    for enc, ref in zip(encs, refs):
+        part = got[pos : pos + len(enc)]
+        pos += len(enc)
+        if part != enc and not unused_src2_only(part, enc, ref):
+            return False
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mcpu", choices=("gfx950", "gfx942", "gfx90a", "gfx1030"), default="gfx950")
@@ -139,7 +172,9 @@ def main():
     a = ap.parse_args()
     stem = {"gfx1030": "rdna2_gfx1030", "gfx942": "cdna3_gfx942", "gfx90a": "cdna2_gfx90a"}.get(a.mcpu, "cdna4_gfx950")
     inc = a.inc.resolve() if a.inc else HERE / "isa" / f"{stem}.inc"
-    tests = a.tests or HERE / "isa" / "tests" / ("rdna2_gfx1030_tests.asm" if a.mcpu == "gfx1030" else "cdna4_gfx950_tests.asm")
+    tests = a.tests or HERE / "isa" / "tests" / (
+        "rdna2_gfx1030_tests.asm" if a.mcpu == "gfx1030" else "cdna4_gfx950_tests.asm"
+    )
 
     ins, descs, rejects = [], [], []
     includes = ""
@@ -184,9 +219,10 @@ def main():
         tmp = Path(td)
         encs = iter(llvm_encodings([ref for _, _, refs in ins for ref in refs], tmp, a.mcpu))
         for n, mac, refs in ins:
-            want = b"".join(next(encs) for _ in refs)
+            parts = [next(encs) for _ in refs]
+            want = b"".join(parts)
             got = nasm_bytes(inc, includes + mac, tmp)
-            ok = got == want
+            ok = same_encoding(got, parts, refs, a.mcpu)
             fails += not ok
             if a.verbose or not ok:
                 print(f"{'ok  ' if ok else 'FAIL'} {n:4d} {mac:44s} {'; '.join(refs)}")

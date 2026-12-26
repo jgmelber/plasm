@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_ar1hop_8k_f32_fused_tp4.asm
 ; Fused 1-Hop Direct 4-GPU Lamport BF16 8K Broadcast + Parallel 3-Peer Poll
@@ -26,6 +29,7 @@ bits 64
 %define LAMP_MEM_MOD 0x003C0000
 
 %macro G1250_GLOBAL_LOAD_B128_SYS 4
+    G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
     dd (0xEE05C000 | ((%3) & 0x7F))
     dd (LAMP_MEM_MOD | ((%1) & 0xFF))
     dd ((((%4) & 0xFFFFFF) << 8) | ((%2) & 0xFF))

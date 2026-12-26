@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/safetensors_ergo.asm
 ; Zero-libc x86-64 NASM 65-Shard Safetensors Loader for Amazon Ergo (1.1T MXFP4)
@@ -13,6 +16,12 @@
 ;   g_ergo_final_norm[4]    u64 (F32 [8192])
 ;   g_ergo_embed_host       u64 (host mmap ptr to F32 [262144, 8192])
 ;   g_ergo_vram_per_gpu[4]  u64
+;
+; -DERGO_MOE_TEP4 (ergo/serve MOE_TEP4=1): the routed-expert weights and
+; scales are relayouted on the host while copying (serve/ergo_moe_shuffle.inc):
+; W 16x16 byte-tile preshuffle, scales GFX1250 n32k4 swizzle, the layouts of
+; the tep4 A8W4 expert GEMMs (serve/MOE_TEP4.md). Without it they are copied
+; as stored (the A4W4 serve kernels and ergo_kfd read the raw layout).
 ; ============================================================================
 bits 64
 default rel
@@ -140,6 +149,10 @@ g_job_quit:         resq 1
 g_job_dst:          resq 4
 g_job_src:          resq 4
 g_job_len:          resq 4
+%ifdef ERGO_MOE_TEP4
+g_job_kind:         resq 1          ; 0 = memcpy, 1 = ergo_shuffle_w16, 2 = ergo_shuffle_ws
+g_job_rowb:         resq 1          ; source row bytes (KB or KS) for kinds 1, 2
+%endif
 alignb 4096
 g_wstack_1:         resb 16384
 g_wstack_2:         resb 16384
@@ -260,6 +273,28 @@ memcpy_fast:
     pop     rcx
     ret
 
+%ifdef ERGO_MOE_TEP4
+; --- copy_job(rdi=dst, rsi=src, rdx=bytes): g_job_kind 0 memcpy, 1 W preshuffle, 2 scale swizzle ---
+copy_job:
+    mov     rax, [g_job_kind]
+    test    rax, rax
+    jz      memcpy_fast
+    mov     rcx, [g_job_rowb]
+    cmp     rax, 1
+    je      ergo_shuffle_w16
+    jmp     ergo_shuffle_ws
+
+%include "ergo_moe_shuffle.inc"
+
+; --- load_ep4_layer_field_kind(rdi, rsi, edx, ecx as load_ep4_layer_field; r8d = kind, r9d = row bytes) ---
+load_ep4_layer_field_kind:
+    mov     [g_job_rowb], r9
+    mov     [g_job_kind], r8
+    call    load_ep4_layer_field
+    mov     qword [g_job_kind], 0
+    ret
+%endif
+
 ; --- 4-GPU parallel copy worker thread (r12 = worker_id in 1..3) ---
 worker_entry:
     xor     r13, r13                        ; seen_gen = 0
@@ -278,7 +313,11 @@ worker_entry:
     mov     rsi, [rcx + r12*8]
     lea     rcx, [g_job_len]
     mov     rdx, [rcx + r12*8]
+%ifdef ERGO_MOE_TEP4
+    call    copy_job
+%else
     call    memcpy_fast
+%endif
     lock inc qword [g_job_done]
     jmp     .wait_lp
 .w_exit:
@@ -372,7 +411,11 @@ load_ep4_layer_field:
     mov     rdi, [g_job_dst]
     mov     rsi, [g_job_src]
     mov     rdx, [g_job_len]
+%ifdef ERGO_MOE_TEP4
+    call    copy_job
+%else
     call    memcpy_fast
+%endif
 
     ; 3. Wait for workers 1..3
 .wait_done:
@@ -388,6 +431,81 @@ load_ep4_layer_field:
     ret
 
 ; --- Helper: alloc_vram_tracked(edi=gpu, rsi=bytes) -> rax=va ---
+;; sh_full_load_t(rdi = checkpoint BF16 [k 8192, n 8192], esi = layer, edx = ErgoLayer field offset)
+;; Every GPU gets dst[n, k] = src[k, n] (BF16 [8192, 8192], 128 MiB), built in four 2048-row chunks
+;; through g_stage_buf; the field of each GPU's layer record points at its copy.
+sh_full_load_t:
+    push    rbx
+    push    rbp
+    push    r12
+    push    r13
+    push    r14
+    push    r15
+    sub     rsp, 40                         ; [rsp + 8 r] = GPU r's copy
+    mov     r14, rdi
+    mov     r13d, esi
+    mov     r15d, edx
+    xor     ebx, ebx
+.al:
+    mov     edi, ebx
+    mov     rsi, (8192 * 8192 * 2)
+    call    alloc_vram_tracked
+    mov     [rsp + rbx*8], rax
+    mov     edi, ebx
+    mov     esi, r13d
+    call    ergo_get_layer
+    mov     rcx, [rsp + rbx*8]
+    mov     [rax + r15], rcx
+    inc     ebx
+    cmp     ebx, ERGO_TP_SIZE
+    jl      .al
+    xor     r12d, r12d                      ; chunk c: dst rows n = c*2048 ..
+.ch:
+    lea     rbp, [g_stage_buf]
+    mov     r9, r12
+    shl     r9, 12                          ; c * 2048 * 2 (byte column offset in a src row)
+    xor     r8d, r8d                        ; k = 0..8191
+.k:
+    mov     rax, r8
+    shl     rax, 14                         ; k * 8192 * 2
+    add     rax, r9
+    lea     rsi, [r14 + rax]                ; &src[k, c*2048]
+    lea     rdx, [rbp + r8*2]               ; &stage[0, k]
+    xor     ecx, ecx
+.n:
+    movzx   eax, word [rsi + rcx*2]
+    mov     [rdx], ax
+    add     rdx, (8192 * 2)
+    inc     ecx
+    cmp     ecx, 2048
+    jl      .n
+    inc     r8d
+    cmp     r8d, 8192
+    jl      .k
+    xor     ebx, ebx
+.cp:
+    mov     rdi, [rsp + rbx*8]
+    mov     rax, r12
+    shl     rax, 25                         ; c * 2048 * 8192 * 2
+    add     rdi, rax
+    lea     rsi, [g_stage_buf]
+    mov     rdx, (2048 * 8192 * 2)
+    call    memcpy_fast
+    inc     ebx
+    cmp     ebx, ERGO_TP_SIZE
+    jl      .cp
+    inc     r12d
+    cmp     r12d, 4
+    jl      .ch
+    add     rsp, 40
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rbp
+    pop     rbx
+    ret
+
 alloc_vram_tracked:
     push    rbx
     push    r12
@@ -947,7 +1065,13 @@ dispatch_tensor:
     mov     rsi, r15
     mov     edx, r13d
     mov     ecx, ErgoLayer.exp_up_w
+%ifdef ERGO_MOE_TEP4
+    mov     r8d, 1
+    mov     r9d, (ERGO_HIDDEN / 2)
+    call    load_ep4_layer_field_kind
+%else
     call    load_ep4_layer_field
+%endif
     jmp     .d_done
 
 .d_exp_up_s:
@@ -955,7 +1079,13 @@ dispatch_tensor:
     mov     rsi, r15
     mov     edx, r13d
     mov     ecx, ErgoLayer.exp_up_s
+%ifdef ERGO_MOE_TEP4
+    mov     r8d, 2
+    mov     r9d, (ERGO_HIDDEN / 32)
+    call    load_ep4_layer_field_kind
+%else
     call    load_ep4_layer_field
+%endif
     jmp     .d_done
 
 .d_exp_dn_w:
@@ -963,7 +1093,13 @@ dispatch_tensor:
     mov     rsi, r15
     mov     edx, r13d
     mov     ecx, ErgoLayer.exp_dn_w
+%ifdef ERGO_MOE_TEP4
+    mov     r8d, 1
+    mov     r9d, (ERGO_MOE_INTER / 2)
+    call    load_ep4_layer_field_kind
+%else
     call    load_ep4_layer_field
+%endif
     jmp     .d_done
 
 .d_exp_dn_s:
@@ -971,7 +1107,13 @@ dispatch_tensor:
     mov     rsi, r15
     mov     edx, r13d
     mov     ecx, ErgoLayer.exp_dn_s
+%ifdef ERGO_MOE_TEP4
+    mov     r8d, 2
+    mov     r9d, (ERGO_MOE_INTER / 32)
+    call    load_ep4_layer_field_kind
+%else
     call    load_ep4_layer_field
+%endif
     jmp     .d_done
 
 .d_exp_out_norm:
@@ -983,6 +1125,28 @@ dispatch_tensor:
     jmp     .d_done
 
 .d_shared_up:
+%ifdef ERGO_SHARED_TOKPAR
+    ; Whole transposed shared up [n 8192, k 8192] on every GPU (see ergo_shtp_min_m);
+    ; .shared_up = GPU r's TP4 slice = rows r*2048.. of it (the same bytes the sliced load writes)
+    mov     rdi, r14
+    mov     esi, r13d
+    mov     edx, ErgoLayer.shared_up_full
+    call    sh_full_load_t
+    xor     ebx, ebx
+.suf_gpu:
+    mov     edi, ebx
+    mov     esi, r13d
+    call    ergo_get_layer
+    mov     rcx, [rax + ErgoLayer.shared_up_full]
+    mov     rdx, rbx
+    shl     rdx, 25                         ; r * 2048 * 8192 * 2
+    add     rcx, rdx
+    mov     [rax + ErgoLayer.shared_up], rcx
+    inc     ebx
+    cmp     ebx, ERGO_TP_SIZE
+    jl      .suf_gpu
+    jmp     .d_done
+%endif
     ; Checkpoint is BF16 [K=8192, N=8192] -> transpose + TP4 row-shard:
     ; GPU r gets dst[n_loc=0..2047, k=0..8191] = src[k, r*2048 + n_loc] (32 MiB/GPU)
     xor     ebx, ebx
@@ -1069,6 +1233,12 @@ dispatch_tensor:
     inc     ebx
     cmp     ebx, ERGO_TP_SIZE
     jl      .sd_gpu
+%ifdef ERGO_SHARED_TOKPAR
+    mov     rdi, r14                        ; + whole transposed shared down [n 8192, k 8192] on every GPU
+    mov     esi, r13d
+    mov     edx, ErgoLayer.shared_dn_full
+    call    sh_full_load_t
+%endif
     jmp     .d_done
 
 .d_shared_out_norm:

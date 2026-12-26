@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_pf_route.py - generate the chunked-prefill MoE routing kernels (gfx1151 LLVM AMDGPU assembly).
 
 Usage: python3 -I gen_pf_route.py <out_dir>
@@ -20,7 +23,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_pf import K, add64, check_vopd  # noqa: E402
+from gen_pf import K, add64, check_vopd
 
 LOG2E = "0x3fb8aa3b"
 NEG1 = "-1.0"
@@ -142,7 +145,8 @@ G_LDS = 0xD000
 def gen_moe_group():
     """Drop-in for pf_gemm_moe_group_c<C> (same kernarg, same outputs bit for bit) for any C <= 16384."""
     k = K("pf_moe_group")
-    doc = """
+    doc = (
+        """
 pf_moe_group - (token, expert) pairs of the top-8 -> per-expert contiguous slots for the routed expert GEMMs
 (gen_pf_route.py). Same kernarg and the same outputs as pf_gemm_moe_group_c<C> (pf_gemm/gen/pfgen.py build_group):
 slots of expert e are off[e] .. off[e] + cnt[e] - 1 in ascending token order, off = exclusive prefix of cnt.
@@ -161,8 +165,12 @@ Kernarg (56 B):
   +0x28 u64 slot_w    f32 [C * 8]
   +0x30 u64 tok_slot  u32 [C][8]
 Launch: block_x = 1024, grid_x = 1024, lds_bytes = %d
-""" % G_LDS
-    k("s_load_b512 s[4:19], s[0:1], 0x0")  # ids 4:5, w 6:7, C 8, einfo 10:11, slot_tok 12:13, slot_w 14:15, tok_slot 16:17
+"""
+        % G_LDS
+    )
+    k(
+        "s_load_b512 s[4:19], s[0:1], 0x0"
+    )  # ids 4:5, w 6:7, C 8, einfo 10:11, slot_tok 12:13, slot_w 14:15, tok_slot 16:17
     k("v_lshlrev_b32_e32 v1, 2, v0")  # tid * 4
     k("v_lshrrev_b32_e32 v2, 5, v0")
     k("v_readfirstlane_b32 s20, v2")  # wave

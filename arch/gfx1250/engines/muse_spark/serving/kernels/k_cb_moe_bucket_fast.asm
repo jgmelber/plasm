@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_moe_bucket_fast.asm
 ; 8-Wave32 (256-thread, 1024B LDS) 4x-Unrolled Prefetched MoE Token Bucketing
@@ -11,18 +14,48 @@
 ; * Exact same deterministic per-expert token order as 1-wave and 4-wave versions!
 ;
 ; Kernarg (64B):
-; +0x00: u64 topk_ids (i32[M, 8])
-; +0x08: u64 tile_local_e (i32[max_tiles])
-; +0x10: u64 tile_tok_ids (i32[max_tiles * 16])
-; +0x18: u64 tok_tile_slot (i32[M, 8])
-; +0x20: u64 meta_out (u32[4])
-; +0x28: u32 M (1..1024)
-; +0x2C: u32 max_tiles
-; +0x30: u64 _pad
+;   +0x00: u64 topk_ids       (i32[M, 8])
+;   +0x08: u64 tile_local_e   (i32[max_tiles])
+;   +0x10: u64 tile_tok_ids   (i32[max_tiles * 16])
+;   +0x18: u64 tok_tile_slot  (i32[M, 8])
+;   +0x20: u64 meta_out       (u32[4])
+;   +0x28: u32 M              (1..1024)
+;   +0x2C: u32 max_tiles
+;   +0x30: u64 _pad           (-DGFOLD build: u64 done_flag, u32* in VRAM)
+;   +0x38: u64 _pad           (-DGFOLD build: u32 seq at +0x38, u32 _pad at +0x3C)
 ; Launch: block_x = 256, grid_x = 256, lds_bytes = 1024, vgprs = 24
+;
+; -DGFOLD (k_cb_moe_bucket_fast_gf.bin, [GFOLD], itl/GFOLD_PROPOSAL.md): same outputs, plus a done flag for
+;   k_cb_lamp_ag_preexp_norm_q4_gf, which runs CONCURRENTLY (its packet has no barrier bit) and scatters its rows into the
+;   expert tiles itself. Every tile_tok_ids and tok_tile_slot store (the -1 fills and the pass-2 scatter) is SCOPE_DEV, so it
+;   is visible device-wide (all XCCs) once STORECNT drains; after the final s_wait_storecnt 0 + s_barrier (all 8 waves'
+;   stores acknowledged) wave 0 lane 0 stores seq to *done_flag with SCOPE_DEV. seq is a per-call value from the host
+;   (never 0; the flag is zeroed at init), so a flag left by an earlier call never equals the seq being polled for.
+;   It also writes tok_tile_pad[m*8 + k] = 16 - min(16, end_e - slot) for every local hit (end_e = tile_off_e*16 + cnt_e), i.e. for the
+;   first slot of a tile the number of padding slots at the tail of that tile (SCOPE_DEV, at tok_tile_slot + GF_PAD_OFF: the slice is
+;   128 KiB and tok_tile_slot uses at most CB_MAX_M * 32 B = 64 KiB), so the preexp WG gets its slots and padding counts in one load.
+;   meta_out and tile_local_e keep their plain stores: only gu (behind a barrier packet) reads them.
 ; ============================================================================
 bits 64
 %include "gfx1250_strict.inc"
+
+%define G1250_SCOPE_DEV     0x00080000
+%define GF_PAD_OFF          0x00010000      ; tok_tile_pad = tok_tile_slot + GF_PAD_OFF (same constant in muse_batch_816b.asm)
+
+%macro G1250_GLOBAL_STORE_B32_DEV 4     ; vaddr, vdata, saddr, offset (R4_GLOBAL_STORE_B32 + scope:SCOPE_DEV)
+    dd (0xEE068000 | ((%3) & 0x7F))
+    dd (G1250_SCOPE_DEV | (((%2) & 0xFF) << 23))
+    dd ((((%4) & 0xFFFFFF) << 8) | ((%1) & 0xFF))
+%endmacro
+
+; TT_STORE_B32: stores to tile_tok_ids / tok_tile_slot (SCOPE_DEV in the GFOLD build, plain otherwise)
+%macro TT_STORE_B32 4
+%ifdef GFOLD
+    G1250_GLOBAL_STORE_B32_DEV %1, %2, %3, %4
+%else
+    R4_GLOBAL_STORE_B32  %1, %2, %3, %4
+%endif
+%endmacro
 
 %macro G1250_V_READLANE_B32_IMM 3 ; sdst, vsrc, lane_imm (0..31)
     dd (0xD7600000 | ((%1) & 0x7F))
@@ -132,6 +165,7 @@ times (256 - 64) db 0
     R4_V_MOV_B32_E32     18, R_IMM(0)
     %assign _w 0
     %rep 8
+    G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): v17, v19 of the step before
     R4_DS_LOAD_B32       17, 14, (_w * 256)
     R4_DS_LOAD_B32       19, 14, (_w * 256 + 128)
     R4_S_WAIT_DSCNT      0
@@ -504,10 +538,10 @@ times (256 - 64) db 0
     R4_S_CBRANCH_EXECZ   .p2_sk_%2_%[_k]
     R4_V_LSHLREV_B32_E32 8, R_IMM(2), 7
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0)
-    R4_GLOBAL_STORE_B32  8, 9, 8, 0                 ; tile_tok_ids[slot] = m
+    TT_STORE_B32         8, 9, 8, 0                 ; tile_tok_ids[slot] = m
     R4_V_MOV_B32_E32     10, 27
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0)
-    R4_GLOBAL_STORE_B32  10, 7, 10, (_k * 4)        ; tok_tile_slot[m*8 + k] = slot
+    TT_STORE_B32         10, 7, 10, (_k * 4)        ; tok_tile_slot[m*8 + k] = slot
     G1250_S_WAIT_ALU 0xff83  ; gfx1250 hazard: vm_vsrc(0)
     R4_V_ADD_NC_U32_E32  7, R_IMM(1), 7
 .p2_sk_%2_%[_k]:
@@ -679,7 +713,7 @@ times (256 - 64) db 0
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_V_LSHLREV_B32_E32 5, R_IMM(2), 4
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0)
-    R4_GLOBAL_STORE_B32  5, 11, 8, 0
+    TT_STORE_B32         5, 11, 8, 0
     R4_S_MOV_B32         S_EXEC_LO, 28
     R4_S_ADD_CO_U32      24, 24, 30
     R4_S_BRANCH          .init_tt_lp
@@ -697,7 +731,7 @@ times (256 - 64) db 0
     R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
     R4_V_LSHLREV_B32_E32 5, R_IMM(2), 4
     G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0)
-    R4_GLOBAL_STORE_B32  5, 11, 10, 0
+    TT_STORE_B32         5, 11, 10, 0
     R4_S_MOV_B32         S_EXEC_LO, 28
     R4_S_ADD_CO_U32      24, 24, 30
     R4_S_BRANCH          .init_ts_lp
@@ -729,6 +763,14 @@ times (256 - 64) db 0
     ; --- Pass 2 (8x parallel, 4-token batched prefetch): scatter tokens ---
     R4_V_LSHLREV_B32_E32 7, R_IMM(4), 3
     R4_V_ADD_NC_U32_E32  7, R_VSRC(7), 16
+%ifdef GFOLD
+    R4_V_LSHLREV_B32_E32 18, R_IMM(4), 3
+    R4_V_ADD_NC_U32_E32  18, R_VSRC(18), 1          ; v18 = end_e = tile_off_e*16 + cnt_e
+    R4_V_MOV_B32_E32     20, R_IMM(16)
+    R4_S_MOV_B32_LIT     66, GF_PAD_OFF
+    R4_S_ADD_CO_U32      64, 10, 66
+    R4_S_ADD_CO_CI_U32   65, 11, R_IMM(0)           ; s[64:65] = tok_tile_pad
+%endif
     R4_S_MOV_B32         4, 20
     R4_S_MOV_B32         5, 21
     R4_S_MOV_B32         24, 18
@@ -762,5 +804,21 @@ times (256 - 64) db 0
 .p2_done:
 
     R4_S_WAIT_STORECNT   0
+%ifdef GFOLD
+    ; Release: every wave's SCOPE_DEV stores are acknowledged (STORECNT 0) before the barrier; then one store of seq.
+    R4_S_BARRIER
+    R4_S_CMP_EQ_U32      16, R_IMM(0)
+    R4_S_CBRANCH_SCC0    .gf_done
+    R4_S_LOAD_B128       20, 0, 0x30                ; s[20:21] = done_flag, s22 = seq
+    R4_S_WAIT_KMCNT      0
+    R4_V_CMP_EQ_U32_E32  R_IMM(0), 12
+    R4_S_AND_SAVEEXEC_B32 28, S_VCC_LO
+    R4_V_MOV_B32_E32     4, R_IMM(0)
+    R4_V_MOV_B32_E32     5, 22
+    G1250_GLOBAL_STORE_B32_DEV 4, 5, 20, 0          ; *done_flag = seq
+    R4_S_MOV_B32         S_EXEC_LO, 28
+    R4_S_WAIT_STORECNT   0
+.gf_done:
+%endif
     R4_S_ENDPGM
 %endif

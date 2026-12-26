@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_m3.inc - M3-AMD Zero-Linux Bare-Metal Qwen3-0.6B Q8_0
 ;
@@ -653,6 +657,10 @@ amd_m3_forward:
     lea rsi,[amd_m3_pm4_buf]
     mov ecx,r13d
     call amd_m2_ring_append
+    ; A stream the ring refused is not queued: no fence is put behind the hole, and what the
+    ; state page holds is not this token's result.
+    test eax,eax
+    jnz .err
 
     ; Single doorbell kick + single trailing RELEASE_MEM fence wait!
     mov edi,15000

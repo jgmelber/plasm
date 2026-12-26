@@ -78,6 +78,8 @@ flowchart TD
 
 ## 3. Double-Buffered Kernel Registry (`KSlot`)
 
+> **Implementation status (GPU, `gfx1201`).** The GPU side of this section and the static gate of section 5 are implemented in pure assembly for Linux `/dev/kfd` and bare-metal UEFI: see [HOTSWAP.md](HOTSWAP.md). Where the sketch below proved unsafe, the implementation supersedes it: the registry has 256 slots instead of 64; code, `RSRC1`, `RSRC2`, `RSRC3`, LDS and launch shape form one immutable kernel bundle that is published through a single pointer to an epoch table, instead of three fields updated in turn; and no queued or pre-baked PM4 packet is patched in place.
+
 Every performance-critical CPU and GPU kernel in Plasm is invoked through a fixed-size registry (`KSlot[64]`, 64-byte cacheline-aligned entries):
 
 ```c

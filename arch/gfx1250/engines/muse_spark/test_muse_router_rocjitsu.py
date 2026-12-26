@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU rocjitsu tie-handling regression tests for all 8 gfx1250 Muse Spark routers.
 
 Run via:
@@ -102,7 +104,9 @@ def _check_direct_router(
     ref = _ref_weights(logits, expected_all)
     for idx, w in zip(ids_got.tolist(), w_got.astype(np.float64)):
         if idx >= 0:
-            np.testing.assert_allclose(w, ref[idx], atol=2e-4, rtol=2e-4, err_msg=f"{tag}: weight mismatch for expert {idx}")
+            np.testing.assert_allclose(
+                w, ref[idx], atol=2e-4, rtol=2e-4, err_msg=f"{tag}: weight mismatch for expert {idx}"
+            )
         else:
             assert w == 0.0, f"{tag}: remote slot expected weight 0.0, got {w}"
 
@@ -162,28 +166,46 @@ def test_k_moe_router_muse_ties(kfd, tmp_path, with_remap):
             for remap_va, mode in ((0, "contig"), (remap_buf.va, "remap")):
                 ka = struct.pack(
                     "<QQQIIfIQQQ",
-                    ids_buf.va, w_buf.va, logits_buf.va,
-                    0, 32, float(OUT_MULT), 1,
-                    bias_buf.va, remap_va, 0,
+                    ids_buf.va,
+                    w_buf.va,
+                    logits_buf.va,
+                    0,
+                    32,
+                    float(OUT_MULT),
+                    1,
+                    bias_buf.va,
+                    remap_va,
+                    0,
                 )
                 kfd.dispatch(kbuf, ka, grid_x=32, block_x=32, lds_bytes=0)
                 _check_direct_router(
                     ids_buf.read_array(np.int32, 8),
                     w_buf.read_array(np.float32, 8),
-                    logits, expected_all, expected_local, f"{name}[{cname},{mode}]",
+                    logits,
+                    expected_all,
+                    expected_local,
+                    f"{name}[{cname},{mode}]",
                 )
         else:
             ka = struct.pack(
                 "<QQQIIfIQ",
-                ids_buf.va, w_buf.va, logits_buf.va,
-                0, 32, float(OUT_MULT), 1,
+                ids_buf.va,
+                w_buf.va,
+                logits_buf.va,
+                0,
+                32,
+                float(OUT_MULT),
+                1,
                 bias_buf.va,
             )
             kfd.dispatch(kbuf, ka, grid_x=32, block_x=32, lds_bytes=0)
             _check_direct_router(
                 ids_buf.read_array(np.int32, 8),
                 w_buf.read_array(np.float32, 8),
-                logits, expected_all, expected_local, f"{name}[{cname}]",
+                logits,
+                expected_all,
+                expected_local,
+                f"{name}[{cname}]",
             )
 
 
@@ -227,8 +249,17 @@ def test_k_reduce_router_dedup_ties(kfd, tmp_path, kernel_name, kind):
 
             base = struct.pack(
                 "<QQQQQIIfIII",
-                c_ids.va, c_w.va, sk_buf.va, bias_buf.va, n_act_buf.va,
-                0, 32, float(OUT_MULT), 1, 1, row_stride,
+                c_ids.va,
+                c_w.va,
+                sk_buf.va,
+                bias_buf.va,
+                n_act_buf.va,
+                0,
+                32,
+                float(OUT_MULT),
+                1,
+                1,
+                row_stride,
             )
             if kind == "b8_remap":
                 ka = base + struct.pack("<QQ", remap_va, 0)
@@ -241,8 +272,14 @@ def test_k_reduce_router_dedup_ties(kfd, tmp_path, kernel_name, kind):
             got_w = c_w.read_array(np.float32, 32 * b_stride)
             got_n = int(n_act_buf.read_array(np.uint32, 1)[0])
             _check_dedup_router(
-                got_ids, got_w, got_n, logits, expected_all, expected_local,
-                f"{kernel_name}[{cname},{mode}]", b_stride=b_stride
+                got_ids,
+                got_w,
+                got_n,
+                logits,
+                expected_all,
+                expected_local,
+                f"{kernel_name}[{cname},{mode}]",
+                b_stride=b_stride,
             )
 
 
@@ -288,9 +325,21 @@ def test_k_reduce_router_dedup_preexp_33wg_ties(kfd, tmp_path, kernel_name, ka_s
             # B=1, split_k=1, row_stride=768, col_offset=256, my_rank=0, cur_slot=0, clr_slot=8192, eps=1e-5
             struct.pack_into(
                 "<QQQQQIIIIIIIf",
-                ka, 0x00,
-                0, 0, 0, sk_buf.va, 0,
-                1, 1, row_stride, 256, 0, 0, 8192, 1e-5,
+                ka,
+                0x00,
+                0,
+                0,
+                0,
+                sk_buf.va,
+                0,
+                1,
+                1,
+                row_stride,
+                256,
+                0,
+                0,
+                8192,
+                1e-5,
             )
             # +0x50..+0x8F: inbox_p0..inbox_p7
             for p in range(8):
@@ -300,8 +349,14 @@ def test_k_reduce_router_dedup_preexp_33wg_ties(kfd, tmp_path, kernel_name, ka_s
             # +0xA0..+0xC7: compact_ids_out, compact_w_out, router_bias, ep_remap_layer, epg=32, out_mult
             struct.pack_into(
                 "<QQQQIf",
-                ka, 0xA0,
-                c_ids.va, c_w.va, bias_buf.va, remap_va, 32, float(OUT_MULT),
+                ka,
+                0xA0,
+                c_ids.va,
+                c_w.va,
+                bias_buf.va,
+                remap_va,
+                32,
+                float(OUT_MULT),
             )
             # (+0xD0..+0xDF left 0 for dev_b8 -> skip producer wait)
 
@@ -309,6 +364,5 @@ def test_k_reduce_router_dedup_preexp_33wg_ties(kfd, tmp_path, kernel_name, ka_s
             got_ids = c_ids.read_array(np.int32, 32)
             got_w = c_w.read_array(np.float32, 32 * 8)
             _check_dedup_router(
-                got_ids, got_w, None, logits, expected_all, expected_local,
-                f"{kernel_name}[{cname},{mode}]", b_stride=8
+                got_ids, got_w, None, logits, expected_all, expected_local, f"{kernel_name}[{cname},{mode}]", b_stride=8
             )

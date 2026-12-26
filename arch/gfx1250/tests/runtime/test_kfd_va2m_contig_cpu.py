@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-only unit tests for gfx1250 2 MiB VA alignment and contiguous VRAM allocation.
 
 Tests the live assembly in arch/gfx1250/runtime/kfd_mgpu.asm and kfd_consts.inc
@@ -294,9 +297,7 @@ def test_kfd_mgpu_assembles_clean_and_zero_libc(tmp_path: Path) -> None:
     nm_undef = subprocess.run(["nm", "-u", str(obj)], capture_output=True, text=True, check=True)
     assert nm_undef.stdout.strip() == "", f"unexpected external symbols:\n{nm_undef.stdout}"
 
-    nm_def = subprocess.run(
-        ["nm", "--defined-only", "-g", str(obj)], capture_output=True, text=True, check=True
-    )
+    nm_def = subprocess.run(["nm", "--defined-only", "-g", str(obj)], capture_output=True, text=True, check=True)
     globals_set = {line.split()[-1] for line in nm_def.stdout.splitlines() if line.strip()}
     for expected in ("kfd_mgpu_init", "kfd_mgpu_alloc_vram", "kfd_mgpu_alloc_vram_p2p"):
         assert expected in globals_set

@@ -1,9 +1,13 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Mirage ROCjitsu tests for DSpark draft backbone kernels:
-  - k_aux_capture_bf16 (FP32 -> BF16 RNE ring capture + seq_slot == -1 guard)
-  - k_dspark_fc_bf16 (BF16 WMMA FC GEMM, contiguous & indirect row pointers)
-  - k_dspark_rope_ring (GemmaRMSNorm + partial NeoX RoPE + ring KV update & query prep)
-  - k_dspark_attn_4096 + k_dspark_attn_merge (non-causal 4096-window split-KV GQA + merge)
+- k_aux_capture_bf16 (FP32 -> BF16 RNE ring capture + seq_slot == -1 guard)
+- k_dspark_fc_bf16 (BF16 WMMA FC GEMM, contiguous & indirect row pointers)
+- k_dspark_rope_ring (GemmaRMSNorm + partial NeoX RoPE + ring KV update & query prep)
+- k_dspark_attn_4096 + k_dspark_attn_merge (non-causal 4096-window split-KV GQA + merge)
 """
+
 import struct
 from pathlib import Path
 
@@ -31,10 +35,18 @@ def _bf16_to_f32(u16: np.ndarray) -> np.ndarray:
 def _pack_fc_ka(y_ptr, w_ptr, x_ptr, M, N, K, y_stride_b, w_stride_b, x_stride_b, flags):
     return struct.pack(
         "<QQQIIIIIIIQQ",
-        y_ptr, w_ptr, x_ptr,
-        M, N, K,
-        y_stride_b, w_stride_b, x_stride_b,
-        flags, 0, 0,
+        y_ptr,
+        w_ptr,
+        x_ptr,
+        M,
+        N,
+        K,
+        y_stride_b,
+        w_stride_b,
+        x_stride_b,
+        flags,
+        0,
+        0,
     )
 
 
@@ -84,8 +96,10 @@ def test_aux_capture_bf16_paged_and_slot_guard():
 
     with RocjitsuKFD(expected_arch="gfx1250") as kfd:
         kern = kfd.load_kernel(kpath)
-        b_src = kfd.alloc(src.nbytes); b_src.write_array(src)
-        b_meta = kfd.alloc(meta.nbytes); b_meta.write_array(meta)
+        b_src = kfd.alloc(src.nbytes)
+        b_src.write_array(src)
+        b_meta = kfd.alloc(meta.nbytes)
+        b_meta.write_array(meta)
         ring_shape = (n_slots, ring_slots, n_taps, dim)
         b_dst = kfd.alloc(n_slots * aux_ring_stride_b)
         b_dst.write_array(np.full(ring_shape, 0xA5A5, dtype=np.uint16))
@@ -146,15 +160,19 @@ def test_dspark_fc_indirect_and_reference(M, N, K):
         k_base = kfd.load_kernel(fc_base_path)
         k_t4 = kfd.load_kernel(fc_t4_path)
 
-        b_aux = kfd.alloc(aux_rings.nbytes); b_aux.write_bytes(aux_rings.tobytes())
-        b_x = kfd.alloc(x_contig.nbytes); b_x.write_bytes(x_contig.tobytes())
-        b_w = kfd.alloc(w_bf16.nbytes); b_w.write_bytes(w_bf16.tobytes())
+        b_aux = kfd.alloc(aux_rings.nbytes)
+        b_aux.write_bytes(aux_rings.tobytes())
+        b_x = kfd.alloc(x_contig.nbytes)
+        b_x.write_bytes(x_contig.tobytes())
+        b_w = kfd.alloc(w_bf16.nbytes)
+        b_w.write_bytes(w_bf16.tobytes())
 
         ptrs = np.array(
             [b_aux.va + s * ring_stride_b + p * row_stride_b for (s, p) in row_coords],
             dtype=np.uint64,
         )
-        b_ptrs = kfd.alloc(max(64, ptrs.nbytes)); b_ptrs.write_bytes(ptrs.tobytes())
+        b_ptrs = kfd.alloc(max(64, ptrs.nbytes))
+        b_ptrs.write_bytes(ptrs.tobytes())
 
         b_y_base = kfd.alloc(M * y_stride_b)
         b_y_t4_c = kfd.alloc(M * y_stride_b)
@@ -193,7 +211,7 @@ def test_dspark_rope_ring_ctx_and_query():
     positions = np.array([0, 15, 16, 21], dtype=np.uint32)
     max_pos = int(positions.max()) + 1
 
-    inv_freq = (10_000_000.0 ** (-2.0 * np.arange(32, dtype=np.float64) / 64.0))
+    inv_freq = 10_000_000.0 ** (-2.0 * np.arange(32, dtype=np.float64) / 64.0)
     angles = np.outer(positions.astype(np.float64), inv_freq)
     cos_tab = np.zeros((max_pos, 32), dtype=np.float32)
     sin_tab = np.zeros((max_pos, 32), dtype=np.float32)
@@ -219,14 +237,22 @@ def test_dspark_rope_ring_ctx_and_query():
 
     with RocjitsuKFD(expected_arch="gfx1250") as kfd:
         kern = kfd.load_kernel(kpath)
-        b_qi = kfd.alloc(q_in.nbytes); b_qi.write_array(q_in)
-        b_ki = kfd.alloc(k_in.nbytes); b_ki.write_array(k_in)
-        b_vi = kfd.alloc(v_in.nbytes); b_vi.write_array(v_in)
-        b_qw = kfd.alloc(qn_w.nbytes); b_qw.write_array(qn_w)
-        b_kw = kfd.alloc(kn_w.nbytes); b_kw.write_array(kn_w)
-        b_cos = kfd.alloc(cos_tab.nbytes); b_cos.write_array(cos_tab)
-        b_sin = kfd.alloc(sin_tab.nbytes); b_sin.write_array(sin_tab)
-        b_pos = kfd.alloc(positions.nbytes); b_pos.write_array(positions)
+        b_qi = kfd.alloc(q_in.nbytes)
+        b_qi.write_array(q_in)
+        b_ki = kfd.alloc(k_in.nbytes)
+        b_ki.write_array(k_in)
+        b_vi = kfd.alloc(v_in.nbytes)
+        b_vi.write_array(v_in)
+        b_qw = kfd.alloc(qn_w.nbytes)
+        b_qw.write_array(qn_w)
+        b_kw = kfd.alloc(kn_w.nbytes)
+        b_kw.write_array(kn_w)
+        b_cos = kfd.alloc(cos_tab.nbytes)
+        b_cos.write_array(cos_tab)
+        b_sin = kfd.alloc(sin_tab.nbytes)
+        b_sin.write_array(sin_tab)
+        b_pos = kfd.alloc(positions.nbytes)
+        b_pos.write_array(positions)
 
         b_kr = kfd.alloc(ring_slots * n_kv * d * 2)
         b_vr = kfd.alloc(ring_slots * n_kv * d * 2)
@@ -236,9 +262,23 @@ def test_dspark_rope_ring_ctx_and_query():
         # Mode 0: context KV ring update (pos 16 wraps to slot 0, overwriting pos 0!)
         ka0 = struct.pack(
             "<11Q6I",
-            0, b_kr.va, b_vr.va, 0, b_ki.va, b_vi.va, 0, b_kw.va,
-            b_cos.va, b_sin.va, b_pos.va,
-            M, n_q, n_kv, ring_mask, 0, 0,
+            0,
+            b_kr.va,
+            b_vr.va,
+            0,
+            b_ki.va,
+            b_vi.va,
+            0,
+            b_kw.va,
+            b_cos.va,
+            b_sin.va,
+            b_pos.va,
+            M,
+            n_q,
+            n_kv,
+            ring_mask,
+            0,
+            0,
         )
         assert len(ka0) == 112
         kfd.dispatch(kern, ka0, grid_x=M * n_kv * 32, block_x=32, lds_bytes=0)
@@ -250,9 +290,23 @@ def test_dspark_rope_ring_ctx_and_query():
         b_ko = kfd.alloc(k_in.nbytes)
         ka1 = struct.pack(
             "<11Q6I",
-            b_qo.va, b_ko.va, 0, b_qi.va, b_ki.va, 0, b_qw.va, b_kw.va,
-            b_cos.va, b_sin.va, b_pos.va,
-            M, n_q, n_kv, ring_mask, 1, 0,
+            b_qo.va,
+            b_ko.va,
+            0,
+            b_qi.va,
+            b_ki.va,
+            0,
+            b_qw.va,
+            b_kw.va,
+            b_cos.va,
+            b_sin.va,
+            b_pos.va,
+            M,
+            n_q,
+            n_kv,
+            ring_mask,
+            1,
+            0,
         )
         kfd.dispatch(kern, ka1, grid_x=M * (n_q + n_kv) * 32, block_x=32, lds_bytes=0)
         got_qo = b_qo.read_array(np.uint16, (M, n_q, d))
@@ -261,7 +315,9 @@ def test_dspark_rope_ring_ctx_and_query():
     # Check ring slots for rows 1, 2, 3 (row 2 at pos 16 overwrote row 0 at slot 0).
     for row in (1, 2, 3):
         slot = int(positions[row]) & ring_mask
-        np.testing.assert_allclose(_bf16_to_f32(got_kr[slot, 0]), _ref(k_in[row, 0], kn_w, int(positions[row])), atol=2e-2, rtol=2e-2)
+        np.testing.assert_allclose(
+            _bf16_to_f32(got_kr[slot, 0]), _ref(k_in[row, 0], kn_w, int(positions[row])), atol=2e-2, rtol=2e-2
+        )
         np.testing.assert_array_equal(got_vr[slot, 0], v_in[row, 0])
     # Untouched slot 7 remains sentinel.
     assert np.all(got_kr[7] == 0xDEAD) and np.all(got_vr[7] == 0xDEAD)
@@ -303,8 +359,22 @@ def test_dspark_attn_split32_merge_and_reference():
     def _pack_attn_ka(out_p, q_p, kr_p, vr_p, kq_p, vq_p, M_, nq, nkv, ctx, qstart, win, rmask, nsp, part_p, desc_p):
         return struct.pack(
             "<QQQQQQIIIIIIIIQQ",
-            out_p, q_p, kr_p, vr_p, kq_p, vq_p,
-            M_, nq, nkv, ctx, qstart, win, rmask, nsp, part_p, desc_p,
+            out_p,
+            q_p,
+            kr_p,
+            vr_p,
+            kq_p,
+            vq_p,
+            M_,
+            nq,
+            nkv,
+            ctx,
+            qstart,
+            win,
+            rmask,
+            nsp,
+            part_p,
+            desc_p,
         )
 
     with RocjitsuKFD(expected_arch="gfx1250") as kfd:
@@ -318,7 +388,9 @@ def test_dspark_attn_split32_merge_and_reference():
             b.write_bytes(arr.tobytes())
             return b
 
-        b_q = _up(q); b_kq = _up(k_q); b_vq = _up(v_q)
+        b_q = _up(q)
+        b_kq = _up(k_q)
+        b_vq = _up(v_q)
         b_kr = [_up(k_rings[s]) for s in range(n_seqs)]
         b_vr = [_up(v_rings[s]) for s in range(n_seqs)]
         b_part = kfd.alloc(n_seqs * M * n_q * n_splits * 528)
@@ -330,9 +402,22 @@ def test_dspark_attn_split32_merge_and_reference():
             q_off = s * M * n_q * head_dim * 2
             kv_off = s * M * n_kv * head_dim * 2
             ka = _pack_attn_ka(
-                b_out_s.va, b_q.va + q_off, b_kr[s].va, b_vr[s].va,
-                b_kq.va + kv_off, b_vq.va + kv_off,
-                M, n_q, n_kv, ctx_lens[s], ctx_lens[s], window, ring_mask, n_splits, b_part.va, 0,
+                b_out_s.va,
+                b_q.va + q_off,
+                b_kr[s].va,
+                b_vr[s].va,
+                b_kq.va + kv_off,
+                b_vq.va + kv_off,
+                M,
+                n_q,
+                n_kv,
+                ctx_lens[s],
+                ctx_lens[s],
+                window,
+                ring_mask,
+                n_splits,
+                b_part.va,
+                0,
             )
             kfd.dispatch(k_at_base, ka, grid_x=M * n_q * n_splits * 32, block_x=32, lds_bytes=0)
             kfd.dispatch(k_mg_base, ka, grid_x=M * n_q * 32, block_x=32, lds_bytes=0)
@@ -340,13 +425,27 @@ def test_dspark_attn_split32_merge_and_reference():
         base_all = np.concatenate(base_outs)
 
         desc_bytes = b"".join(
-            struct.pack("<QQIIII", b_kr[s].va, b_vr[s].va, 0, ctx_lens[s], ctx_lens[s], 1)
-            for s in range(n_seqs)
+            struct.pack("<QQIIII", b_kr[s].va, b_vr[s].va, 0, ctx_lens[s], ctx_lens[s], 1) for s in range(n_seqs)
         )
-        b_descs = kfd.alloc(len(desc_bytes)); b_descs.write_bytes(desc_bytes)
+        b_descs = kfd.alloc(len(desc_bytes))
+        b_descs.write_bytes(desc_bytes)
         ka_t4 = _pack_attn_ka(
-            b_out_t4.va, b_q.va, 0, 0, b_kq.va, b_vq.va,
-            M, n_q, n_kv, n_seqs, 0, window, ring_mask, n_splits, b_part.va, b_descs.va,
+            b_out_t4.va,
+            b_q.va,
+            0,
+            0,
+            b_kq.va,
+            b_vq.va,
+            M,
+            n_q,
+            n_kv,
+            n_seqs,
+            0,
+            window,
+            ring_mask,
+            n_splits,
+            b_part.va,
+            b_descs.va,
         )
         kfd.dispatch(k_at_t4, ka_t4, grid_x=n_seqs * M * n_q * n_splits * 32, block_x=32, lds_bytes=0)
         kfd.dispatch(k_mg_t4, ka_t4, grid_x=n_seqs * M * n_q * 32, block_x=32, lds_bytes=0)

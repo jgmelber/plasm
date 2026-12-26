@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/gguf_dflash2.asm
 ; Zero-Libc GGUF v3 Loader + CPU Selector Walk for Muse Glimmer DFlash-2 Drafter
@@ -147,6 +151,7 @@ df_cond_vec:        resd DF_SEL_RANK        ; float[256] = prev[prev_id] * gate[
 section .text
 global dflash_load_model
 global dflash_select_walk
+global dflash_select_walk_n
 
 df_fatal:
     push rdi
@@ -677,23 +682,14 @@ dflash_load_model:
     jmp df_fatal
 
 ; ============================================================================
-; dflash_select_walk(edi = anchor_tok, rsi = u32* cand[15,16],
-;                    rdx = f32* unary[15,16], rcx = f32* gates[15,256],
-;                    r8  = u32* out_draft[15])
-;
-; Exact greedy walk matching llama.cpp dflash2.cpp + speculative.cpp:
-;   prev_id = anchor_tok
-;   for p = 0..14:
-;     cond[r] = bf16_to_f32(sel_prev[prev_id, r]) * gates[p, r]  (r = 0..255)
-;     best_s = -inf, best_k = 0
-;     for k = 0..15:
-;       cid = cand[p, k]
-;       s = unary[p, k] + sum_{r=0..255} bf16_to_f32(sel_next[cid, r]) * cond[r]
-;       if s > best_s: best_s = s, best_k = k
-;     out_draft[p] = cand[p, best_k]
-;     prev_id = out_draft[p]
+; dflash_select_walk(edi = anchor_tok, rsi = u32* cand[DF_N_DRAFT,16],
+;                    rdx = f32* unary[DF_N_DRAFT,16], rcx = f32* gates[DF_N_DRAFT,256],
+;                    r8  = u32* out_draft[DF_N_DRAFT])
+; dflash_select_walk_n(..., r9d = n_draft): variable-length selector walk (1..DF_MAX_B-1)
 ; ============================================================================
 dflash_select_walk:
+    mov r9d,DF_N_DRAFT
+dflash_select_walk_n:
     push rbx
     push rbp
     push r12
@@ -705,11 +701,12 @@ dflash_select_walk:
     mov r13,rsi                 ; r13  = cand[p, k]
     mov r14,rdx                 ; r14  = unary[p, k]
     mov r15,rcx                 ; r15  = gates[p, r]
-    push r8                     ; [rsp] = out_draft
+    push r9                     ; [rsp+8] = n_draft
+    push r8                     ; [rsp]   = out_draft
 
-    xor ebp,ebp                 ; p = 0..14
+    xor ebp,ebp                 ; p = 0..n_draft-1
 .pos_lp:
-    cmp ebp,DF_N_DRAFT
+    cmp ebp,[rsp+8]
     jae .walk_done
 
     ; Build cond[0..255] = bf16(sel_prev[prev_id, r]) * gates[p, r]
@@ -779,6 +776,7 @@ dflash_select_walk:
 
 .walk_done:
     pop r8
+    pop r9
     pop r15
     pop r14
     pop r13

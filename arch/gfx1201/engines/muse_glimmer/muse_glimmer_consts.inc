@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/muse_glimmer_consts.inc
 ; Model constants, state layout & per-layer descriptors for Muse-Glimmer-1.5-30B
@@ -178,15 +182,23 @@ endstruc
 ; O partials = n_splits * rows * 2 KV heads * 8 KiB at ACT_FFN_GU, ml partials = n_splits * rows
 ; * 256 B at ACT_FFN_GU + MG_DEC_ML_OFF. Worst case: n_splits = every chunk of [0, MG_MAX_SEQ)
 ; (a global layer at the last position); rows = one per decoding slot (CB, capped at DF_MAX_B),
-; DF_B (DFlash-2 verify) or MG_MAX_B (--tf blocks).
+; DF_B (solo DFlash-2 verify), MG_DF_BATCH_MAX_B (batched DFlash-2 verify) or MG_MAX_B (--tf blocks).
+%assign MG_DF_BATCH_MAX_B   DF_MAX_B
 %ifndef GFX1151
 %assign MG_DEC_MAX_SPLITS   (((MG_MAX_SEQ - 1) >> MG_DEC_LOG2_CHUNK) + 1)
+%assign MG_DEC_ROW_CAP      (MG_DEC_ML_OFF / (MG_DEC_MAX_SPLITS * 2 * 8192))
+%if MG_DEC_ROW_CAP < MG_DF_BATCH_MAX_B
+%assign MG_DF_BATCH_MAX_B   MG_DEC_ROW_CAP
+%endif
 %assign MG_DEC_MAX_ROWS     MG_MAX_B
 %if DF_B > MG_DEC_MAX_ROWS
 %assign MG_DEC_MAX_ROWS     DF_B
 %endif
 %if MG_MAX_SLOTS > MG_DEC_MAX_ROWS
 %assign MG_DEC_MAX_ROWS     MG_MAX_SLOTS
+%endif
+%if MG_DF_BATCH_MAX_B > MG_DEC_MAX_ROWS
+%assign MG_DEC_MAX_ROWS     MG_DF_BATCH_MAX_B
 %endif
 %if MG_DEC_MAX_ROWS > DF_MAX_B
 %assign MG_DEC_MAX_ROWS     DF_MAX_B
@@ -196,6 +208,13 @@ endstruc
 %endif
 %if MG_DEC_ML_OFF + MG_DEC_MAX_SPLITS * MG_DEC_MAX_ROWS * 256 > ACT_FFN_GU_BYTES
 %fatal "Split-KV decode ml partials do not fit in ACT_FFN_GU: raise MG_DEC_LOG2_CHUNK"
+%endif
+%else
+%if (32 * MG_DF_BATCH_MAX_B * 16384) > 0x4000000
+%fatal "GFX1151 Split-KV O partials exceed 64 MiB ml_part base"
+%endif
+%if (0x4000000 + 32 * MG_DF_BATCH_MAX_B * 256) > ACT_FFN_GU_BYTES
+%fatal "GFX1151 Split-KV ml partials exceed ACT_FFN_GU_BYTES"
 %endif
 %endif
 

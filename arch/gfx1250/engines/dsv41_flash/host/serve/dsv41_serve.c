@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * See LICENSE. */
+
 /* SPDX-License-Identifier: MIT
  * DSv4.1 Flash serving core. See dsv41_serve.h.
  */
@@ -133,10 +136,8 @@ int dsv41_serve_submit_ex(Dsv41Serve *s, uint64_t req_id, const uint32_t *prompt
                           uint32_t flags) {
     if (!prompt || !len || !max_new || !req_id || len > (1u << 24) || max_new > (1u << 24)) return -1;
     for (uint32_t k = 0; k < len; ++k) if (prompt[k] >= SV_VOCAB) return -1;   /* the Engram LUT and the embedding */
+    if (len + max_new > dsv41_serve_context_limit(s)) return -1;
     const uint32_t cap = len + max_new + 16;
-    /* the whole request must fit the block table (the scheduler skips a decode that does not, 05:19)
-     * and the RoPE tables */
-    if (cap > SV_PAGE * s->max_pages_req || cap > s->cfg.rot_rows) return -1;
     uint32_t *t = calloc(cap, 4);
     if (!t) return -2;
     memcpy(t, prompt, 4ull * len);

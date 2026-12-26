@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """emu_test.py - run every pf_* kernel's assembly in the CPU emulator (gen/pfemu.py) on chosen workgroups
 and compare against the float64 references in pf_ref.c (via ctypes). CPU only.
 
@@ -401,8 +404,15 @@ def test_moe16(name, man, text, ref, rng, quick):
         X = ref.quant(xs)
         H = mem.alloc(NAN16 * ((C * 8 + 64) * 512), "H")
         sta = mem.alloc(struct.pack("<%dI" % (C * 8 + 64), *(st + [0] * 64)), "slot_tok")
-        vals = {"X": mem.alloc(X, "X"), "C": C, "Wgate": mem.alloc(tensors[0]), "Wup": mem.alloc(tensors[1]),
-                "H": H, "einfo": ea, "slot_tok": sta}
+        vals = {
+            "X": mem.alloc(X, "X"),
+            "C": C,
+            "Wgate": mem.alloc(tensors[0]),
+            "Wup": mem.alloc(tensors[1]),
+            "H": H,
+            "einfo": ea,
+            "slot_tok": sta,
+        }
     else:
         hv = [pfemu.f2h(rng.uniform(-1, 1)) for _ in range(C * 8 * K)]
         ha = mem.alloc(struct.pack("<%dH" % len(hv), *hv), "H")
@@ -446,7 +456,9 @@ def test_moe16(name, man, text, ref, rng, quick):
         # untouched: every other (slot, col) of H must still be the NaN canary
         for s_ in range(C * 8):
             for p_ in range(512):
-                if (s_, p_) not in tested and not any(ei[2 * e] <= s_ < ei[2 * e] + ei[2 * e + 1] and (p_ // 64) in nts for e in exps):
+                if (s_, p_) not in tested and not any(  # noqa: SIM102
+                    ei[2 * e] <= s_ < ei[2 * e] + ei[2 * e + 1] and (p_ // 64) in nts for e in exps
+                ):
                     if Hb[2 * (s_ * 512 + p_) : 2 * (s_ * 512 + p_) + 2] != NAN16:
                         nbad += 1
         return worst, nbad, ncheck, len(wgs)
@@ -456,7 +468,7 @@ def test_moe16(name, man, text, ref, rng, quick):
         Yg = [h16(v) for v in struct.unpack("<%dH" % (C * 8 * 2048), raw)]
     else:
         Yg = readf(mem, Yp, C * 8 * 2048)
-    hb = struct.pack("<%dH" % len(hv), *hv)
+    hb = struct.pack("<%dH" % len(hv), *hv)  # noqa: F841
     for e in exps:
         off, cnt = ei[2 * e], ei[2 * e + 1]
         if cnt == 0:

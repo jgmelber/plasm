@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Generate k_cb_gqa_verify_fp8_ergo.asm: split-KV paged FP8 GQA for tiles of up to 8 rows
 (DSpark verify, prefill tails, decode), one wave holding all 64 (8 heads x 8 queries) columns.
 cld 12-19 (CPU-only bring-up: emulated, not yet run on a GPU).
@@ -64,7 +67,9 @@ ap.add_argument(
 )
 ap.add_argument("--listing", default=None, help="also write the LLVM-syntax listing here")
 ap.add_argument("--llvm", default=os.environ.get("LLVM_BIN", "/opt/rocm/llvm/bin"))
-ap.add_argument("--dump-virtual", default=None, help="write the instruction stream with unlowered VGPR numbers (emulator input)")
+ap.add_argument(
+    "--dump-virtual", default=None, help="write the instruction stream with unlowered VGPR numbers (emulator input)"
+)
 args = ap.parse_args()
 
 NST = args.nst
@@ -277,7 +282,7 @@ def sum_tree(pairs, dst, tsbase):
         nxt, ti = [], 0
         for i in range(0, len(cur) - 1, 2):
             t = tsbase + 2 * ti
-            ti += 1
+            ti += 1  # noqa: SIM113
             I("v_pk_add_f32 {d}, {a}, {b}", d=(t, 2), a=(cur[i], 2), b=(cur[i + 1], 2))
             nxt.append(t)
         if len(cur) % 2:
@@ -751,14 +756,14 @@ raw("s_mov_b32 s33, exec_lo")
 raw("s_mov_b32 s35, 0")
 for qq in range(4):
     raw(f"s_cmp_lt_u32 {qq}, s23")
-    raw(f"s_cselect_b32 s36, 0x{0xff << (8 * qq):x}, 0")
+    raw(f"s_cselect_b32 s36, 0x{0xFF << (8 * qq):x}, 0")
     raw("s_or_b32 s35, s35, s36")
 raw("s_mov_b32 exec_lo, s35")
 I("global_store_b64 {a}, {b}, s[12:13]", allzero=True, a=V_ST, b=(V_ML, 2))
 raw("s_mov_b32 s35, 0")
 for qq in range(4):
     raw(f"s_cmp_lt_u32 {qq + 4}, s23")
-    raw(f"s_cselect_b32 s36, 0x{0xff << (8 * qq):x}, 0")
+    raw(f"s_cselect_b32 s36, 0x{0xFF << (8 * qq):x}, 0")
     raw("s_or_b32 s35, s35, s36")
 raw("s_mov_b32 exec_lo, s35")
 I("global_store_b64 {a}, {b}, s[12:13]", allzero=True, a=V_ST2, b=(V_ML, 2))
@@ -1019,9 +1024,11 @@ if args.dump_virtual:
             vl.append(it[1])
         else:
             _, fmt, ops, _ = it
+
             def vv(x):
                 r, n = x if isinstance(x, tuple) else (x, 1)
                 return f"v{r}" if n == 1 else f"v[{r}:{r + n - 1}]"
+
             vl.append(fmt.format(**{n: vv(x) for n, x in ops.items()}))
     Path(args.dump_virtual).write_text("\n".join(vl) + "\n")
 lines = lower()
@@ -1031,8 +1038,16 @@ with tempfile.TemporaryDirectory() as td:
     s_path = Path(td) / "k.s"
     o_path = Path(td) / "k.o"
     s_path.write_text(src)
-    r = subprocess.run(
-        [str(llvm / "llvm-mc"), "--triple=amdgcn-amd-amdhsa", "--mcpu=gfx1250", "-filetype=obj", str(s_path), "-o", str(o_path)],
+    r = subprocess.run(  # noqa: PLW1510
+        [
+            str(llvm / "llvm-mc"),
+            "--triple=amdgcn-amd-amdhsa",
+            "--mcpu=gfx1250",
+            "-filetype=obj",
+            str(s_path),
+            "-o",
+            str(o_path),
+        ],
         capture_output=True,
         text=True,
     )

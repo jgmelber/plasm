@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+
 // pf_ref.c - float64 references for the qwen4 prefill matrix kernels. See pf_ref.h.
 // Block layouts follow ggml/src/ggml-common.h and the dequantize_row_* functions of
 // ggml/src/ggml-quants.c (llama.cpp 3a4d3041): Q4_0 {f16 d; u8 qs[16]}, Q8_0 {f16 d; i8 qs[32]},
@@ -255,6 +258,20 @@ void pf_ref_group(const uint32_t *ids, const float *w, int C, uint32_t *einfo, u
             slot_w[s] = w[t * 8 + j];
             tok_slot[t * 8 + j] = s;
         }
+}
+
+int pf_ref_tiles(const uint32_t *einfo, int bm, uint32_t *tiles) {
+    int n = 0;
+    for (uint32_t e = 0; e < 256; e++) {
+        uint32_t off = einfo[2 * e], cnt = einfo[2 * e + 1];
+        for (uint32_t r = 0; r < cnt; r += (uint32_t)bm, n++) {
+            tiles[4 * n] = e;
+            tiles[4 * n + 1] = off + r;
+            tiles[4 * n + 2] = cnt - r < (uint32_t)bm ? cnt - r : (uint32_t)bm;
+            tiles[4 * n + 3] = 0;
+        }
+    }
+    return n;
 }
 
 // ---- deterministic test data (shared by pf_selftest.c and pf_gpu.c)

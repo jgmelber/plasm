@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root.
+
 """Parallel decode (continuous batching) parity & scaling test for Qwen4-35B-A3B (qwen4_kfd_cb).
 
 Tests:
@@ -9,6 +13,10 @@ Tests:
      - Measures Prefill tok/s, Decode tok/s (aggregate & per-req), TTFT, Wall time, Peak memory (GiB)
   3. Staggered completion (max_new = 16, 48, 64) + mid-batch join (4th request injected mid-decode)
   4. Solo-MTP -> mid-batch join -> parallel CB transition (1 request starts solo MTP=3, a 2nd joins mid-decode!)
+  5. Mixed context lengths across the 512-position boundary (needs 3 slots):
+     - streams that stay at or below 512 positions decode next to a stream past 512
+     - streams pass position 512 while they decode in one batch
+     Every stream must still equal its N=1 solo-MTP tokens.
 """
 
 import argparse
@@ -22,6 +30,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKDIR = os.path.abspath(os.path.join(HERE, "..", "..", "tests", "tok"))
 SYSTEM_OFF = "Reasoning effort is set to off."
+# Phase 5. A decode row at pos + 1 <= SHORT_CELLS takes the dense short-context attention kernel, any other row
+# split-K (QSA_SHORT_CELLS in qwen4_ctx.inc). The two round differently, so a stream equals its solo run only if
+# the kernel of a row depends on that row's position alone, not on the other streams of the pass.
+SHORT_CELLS = 512
+MIXED_NEW = 200  # tokens per stream of the short-next-to-long batch: the short streams stay below SHORT_CELLS
+CROSS_NEW = 600  # tokens per stream of the crossing batch: every stream ends past SHORT_CELLS
 
 
 def render_qwen4_chat(user_prompt):
@@ -65,7 +79,7 @@ def read_gpu_mem_gib(pid):
     return vram / (1024**3), gtt / (1024**3), rss_kb / (1024**2)
 
 
-def run_cb_test(engine_path, model_dir, prompt_ids_list, max_new=64):
+def run_cb_test(engine_path, model_dir, prompt_ids_list, max_new=64, boundary=None):
     env = os.environ.copy()
     env["PLASM_MODEL_DIR"] = model_dir
     proc = subprocess.Popen(
@@ -310,6 +324,68 @@ def run_cb_test(engine_path, model_dir, prompt_ids_list, max_new=64):
     if not solo_join_ok:
         all_pass = False
 
+    # 5. Mixed context lengths across the 512-position boundary
+    if boundary is not None:
+        print("\n=== Phase 5: Mixed Context Lengths Across the 512-Position Boundary ===", flush=True)
+    if boundary is not None and max_slots < 3:
+        # 2 active slots normally decode with per-slot MTP steps: a 3rd stream makes every pass a fused one
+        print("  SKIPPED: needs 3 slots", flush=True)
+    elif boundary is not None:
+        short_ids, long_ids = boundary
+
+        def solo_ref(ids, mn):
+            nonlocal rid_counter
+            res, _ = submit_batch([(rid_counter, ids, mn)])
+            rid_counter += 1
+            return res[rid_counter - 1][0]
+
+        def mixed_batch(label, streams):
+            """streams: [(prompt ids, max_new, solo reference)] submitted together, each compared with its reference."""
+            nonlocal rid_counter, all_pass
+            t0 = time.monotonic()
+            reqs = [(rid_counter + k, ids, mn) for k, (ids, mn, _) in enumerate(streams)]
+            rid_counter += len(reqs)
+            res, _ = submit_batch(reqs)
+            ok = True
+            for (rid, ids, _), (_, _, want) in zip(reqs, streams):
+                got = res[rid][0]
+                if got == want:
+                    continue
+                ok = False
+                for pos_i, (x, y) in enumerate(zip(got, want)):
+                    if x != y:
+                        print(f"    MISMATCH pt={len(ids)} at out[{pos_i}]: got={x} ref={y}", flush=True)
+                        break
+                else:
+                    print(f"    MISMATCH pt={len(ids)} len={len(got)} ref_len={len(want)}", flush=True)
+            print(f"  {label}: {'EXACT PASS' if ok else 'FAIL'} (wall={time.monotonic() - t0:.2f}s)", flush=True)
+            if not ok:
+                all_pass = False
+
+        # The crossing references are the solo runs of the short prompts; their first MIXED_NEW tokens are the
+        # references of the short-next-to-long batch.
+        cross_ref = [solo_ref(ids, CROSS_NEW) for ids in short_ids]
+        long_ref = solo_ref(long_ids, MIXED_NEW)
+        # A stream that stops early would leave the batch before it tests anything
+        setup_ok = len(long_ref) == MIXED_NEW and all(len(r) == CROSS_NEW for r in cross_ref)
+        if not setup_ok:
+            print(
+                f"  FAIL: a solo stream stopped early (long {len(long_ref)}/{MIXED_NEW}, "
+                f"short {[len(r) for r in cross_ref]}/{CROSS_NEW})",
+                flush=True,
+            )
+            all_pass = False
+        else:
+            mixed_batch(
+                f"2 streams at <= {SHORT_CELLS} positions next to a {len(long_ids)}-token prompt",
+                [(ids, MIXED_NEW, ref[:MIXED_NEW]) for ids, ref in zip(short_ids[:2], cross_ref)]
+                + [(long_ids, MIXED_NEW, long_ref)],
+            )
+            mixed_batch(
+                f"3 streams passing position {SHORT_CELLS} mid-decode",
+                [(ids, CROSS_NEW, ref) for ids, ref in zip(short_ids, cross_ref)],
+            )
+
     print(
         f"\nPeak Memory: VRAM={peak_vram:.2f} GiB, GTT={peak_gtt:.2f} GiB, Total GPU={peak_vram + peak_gtt:.2f} GiB, RSS={peak_rss:.2f} GiB",
         flush=True,
@@ -344,4 +420,31 @@ if __name__ == "__main__":
         "Summarize the difference between stack allocation and heap allocation in C.",
     ]
     prompt_ids_list = [ref.tokenize(render_qwen4_chat(p).encode("utf-8")) for p in user_prompts]
-    run_cb_test(a.engine, a.model_dir, prompt_ids_list, a.max_new)
+    # Phase 5: three short prompts whose answers run past 512 positions, and one prompt longer than that
+    long_answer_prompts = [
+        (
+            "Write a detailed essay of at least 1500 words on the history of computing, from mechanical "
+            "calculators to modern GPUs. Do not stop early."
+        ),
+        (
+            "Write a long, detailed tutorial (at least 1500 words) explaining how TCP congestion control works, "
+            "covering slow start, congestion avoidance, fast retransmit and fast recovery."
+        ),
+        (
+            "Write a 1500-word short story about a lighthouse keeper who discovers a message in a bottle. "
+            "Include dialogue."
+        ),
+    ]
+    log_lines = "\n".join(
+        f"Log entry {i:04d}: station {i % 17} reported {3 * i + 5} units inspected and {i % 9} units returned "
+        f"on day {i % 365}."
+        for i in range(40)
+    )
+    long_prompt = (
+        f"Below is an operations log.\n\n{log_lines}\n\nSummarize the log above in detail in at least 400 words."
+    )
+    short_ids = [ref.tokenize(render_qwen4_chat(p).encode("utf-8")) for p in long_answer_prompts]
+    long_ids = ref.tokenize(render_qwen4_chat(long_prompt).encode("utf-8"))
+    assert all(len(ids) + MIXED_NEW <= SHORT_CELLS for ids in short_ids), [len(ids) for ids in short_ids]
+    assert len(long_ids) > SHORT_CELLS, len(long_ids)
+    run_cb_test(a.engine, a.model_dir, prompt_ids_list, a.max_new, boundary=(short_ids, long_ids))

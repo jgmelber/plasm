@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; qwen4-dflash2/bench_dflash2.asm - Zero-Libc gfx1201 DFlash2 Validator & Benchmark
 ;
@@ -919,6 +923,8 @@ _start:
     mov esi,16
     call run_draft_b8
     call kfd_sync
+    test rax,rax
+    js .fatal                   ; fence timeout, or a dispatch of the batch was refused (full ring)
 
     ; Write GPU outputs: rows 1..7 of ST_X (offset +8192) and ST_HP (offset +1024)
     lea rdi,[p_out_xf]
@@ -945,6 +951,8 @@ _start:
     xor esi,esi
     call run_absorb_8
     call kfd_sync
+    test rax,rax
+    js .fatal                   ; fence timeout, or a dispatch of the batch was refused (full ring)
     dec r15d
     jnz .w_abs
 
@@ -958,6 +966,8 @@ _start:
     xor esi,esi
     call run_absorb_8
     call kfd_sync
+    test rax,rax
+    js .fatal                   ; fence timeout, or a dispatch of the batch was refused (full ring)
     dec r15d
     jnz .b_abs
     lea rdi,[g_ts1]
@@ -983,6 +993,8 @@ _start:
     mov esi,%1
     call run_draft_b8
     call kfd_sync
+    test rax,rax
+    js .fatal                   ; fence timeout, or a dispatch of the batch was refused (full ring)
     dec r15d
     jnz .w_%1
 
@@ -995,6 +1007,8 @@ _start:
     mov esi,%1
     call run_draft_b8
     call kfd_sync
+    test rax,rax
+    js .fatal                   ; fence timeout, or a dispatch of the batch was refused (full ring)
     dec r15d
     jnz .b_%1
     lea rdi,[g_ts1]

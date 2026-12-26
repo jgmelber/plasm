@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_q4gemv.py - generate the gfx1151 decode Q4_0 x Q8_1 GEMV kernel for B = 4 token rows (LLVM AMDGPU asm).
 
 k_gemv_q4_0_b4_fast: drop-in for the gfx1201 kernel of the same name (arch/gfx1201/engines/qwen4/kernels/
@@ -50,13 +53,13 @@ def gen(rows, rows4k):
 
     # ---- register map ----
     V_WOFF, V_XOFF, V_YOFF, V_LANE = 1, 2, 3, 4
-    V_OUT = 5            # 4 output collectors (K=2048: tokens 0..3; K=4096: tokens tb, tb+1)
-    V_X = 10             # 80: x[tok][seg]: 20 dwords {d0, s0, q0[8], d1, s1, q1[8]} per (token, segment)
-    V_A = 90             # 18: weights of the current row (seg 0: 9 dwords, seg 1: 9 dwords)
-    V_B = 108            # 18: prefetch buffer (row i+1)
-    V_U = 126            # 18: unpacked segment: lo0[4] hi0[4] lo1[4] hi1[4] dw0 dw1
-    V_T = 144            # 8: dot / fv temporaries
-    V_P = 152            # 8: per (token, block) partials
+    V_OUT = 5  # 4 output collectors (K=2048: tokens 0..3; K=4096: tokens tb, tb+1)
+    V_X = 10  # 80: x[tok][seg]: 20 dwords {d0, s0, q0[8], d1, s1, q1[8]} per (token, segment)
+    V_A = 90  # 18: weights of the current row (seg 0: 9 dwords, seg 1: 9 dwords)
+    V_B = 108  # 18: prefetch buffer (row i+1)
+    V_U = 126  # 18: unpacked segment: lo0[4] hi0[4] lo1[4] hi1[4] dw0 dw1
+    V_T = 144  # 8: dot / fv temporaries
+    V_P = 152  # 8: per (token, block) partials
     NV = 160
     S_MASK, S_NEG8, S_SEL0, S_SEL1 = 21, 22, 23, 24
 
@@ -90,10 +93,10 @@ def gen(rows, rows4k):
         hi = [V_U + 4, V_U + 12]
         dw = [V_U + 16, V_U + 17]
         for g in range(0, len(pairs), 2):
-            grp = pairs[g:g + 2]
+            grp = pairs[g : g + 2]
             regs = []
             for n, (ts, j, p, first) in enumerate(grp):
-                xr = xb(ts) + 10 * j          # {d, s, q[8]}
+                xr = xb(ts) + 10 * j  # {d, s, q[8]}
                 regs.append((xr, V_T + n, j, p, first))
             for k in range(8):
                 for xr, t, j, p, first in regs:
@@ -190,8 +193,8 @@ def gen(rows, rows4k):
 
     # ================= K = 2048: 4 tokens, ROWS/2 rows per wave =================
     rw = rows // 2
-    e(f"    s_lshl_b32 s15, s2, 1")
-    e(f"    s_add_u32 s15, s15, s14")
+    e("    s_lshl_b32 s15, s2, 1")
+    e("    s_add_u32 s15, s15, s14")
     e(f"    s_mul_i32 s15, s15, {rw}                  // row0")
     e("    s_sub_u32 s16, s10, s15")
     e("    s_cmp_le_i32 s16, 0")
@@ -212,7 +215,9 @@ def gen(rows, rows4k):
         for t in range(4):
             xr = V_X + 20 * t
             for k in range(5):
-                e(f"    global_load_b128 v[{xr + 4 * k}:{xr + 4 * k + 3}], v{V_XOFF}, s[{26 + 2 * t}:{27 + 2 * t}] offset:{16 * k}")
+                e(
+                    f"    global_load_b128 v[{xr + 4 * k}:{xr + 4 * k + 3}], v{V_XOFF}, s[{26 + 2 * t}:{27 + 2 * t}] offset:{16 * k}"
+                )
 
     def c2048():
         unpack(V_A)
@@ -262,7 +267,9 @@ def gen(rows, rows4k):
             for c in range(2):
                 xr = V_X + 40 * tt + 20 * c
                 for k in range(5):
-                    e(f"    global_load_b128 v[{xr + 4 * k}:{xr + 4 * k + 3}], v{V_XOFF}, s[{26 + 2 * tt}:{27 + 2 * tt}] offset:{2560 * c + 16 * k}")
+                    e(
+                        f"    global_load_b128 v[{xr + 4 * k}:{xr + 4 * k + 3}], v{V_XOFF}, s[{26 + 2 * tt}:{27 + 2 * tt}] offset:{2560 * c + 16 * k}"
+                    )
 
     def c4096():
         unpack(V_A)

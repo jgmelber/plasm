@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
 """Comprehensive hardening, real-prompt prefill, and CB scaling suite for Qwen4-35B-A3B.
 
 Covers:
   1. Real-prompt prefill benchmark & parity on 34-tok, 1024-tok, and 4096-tok prompts
      (measured on loaded server: Prefill tok/s, Decode tok/s, TTFT, Wall, Spec-decode %, Peak mem)
   2. N = 1, 2, 4, 6, 8 concurrent CB decode scaling + 100% EXACT token-for-token batch invariance
-  3. 8/8 full-load immediate CANCEL (proves CANCEL is never starved when all 8 slots are active)
+  3. Immediate CANCEL with every slot occupied, with exact tokens for the surviving requests
   4. Bad binary frames (n_prompt=0, max_new=0, n_prompt>max_ctx, bad vocab id) + 0xFFFFFFFF clamp
   5. 24-request slot churn (100% exact vs N=1)
   6. State-migration transitions: Solo-MTP (N=1) -> N=2 RR-MTP -> N=4 CB -> N=8 CB (100% exact;
@@ -224,6 +226,42 @@ class CBClient:
         rc = self.proc.wait(timeout=15)
         if rc != 0:
             raise RuntimeError(f"CB engine exited with rc={rc}")
+
+
+def check_prefill_scheduling(cb, long_ids, long_ref, short_ids, short_ref):
+    mixed, _ = cb.run_batch([(1, long_ids, 1), (2, short_ids, 2)])
+    long_tokens, _, _, long_first, _ = mixed[1]
+    short_tokens, _, _, _, short_last = mixed[2]
+    assert long_tokens == long_ref[:1] and short_tokens == short_ref[:2]
+    assert len(short_tokens) == 2 and short_last < long_first, "short stream queued behind long prefill"
+
+    # Keep refilling the lower slots with strictly shorter prompts until the last slot gets a turn.
+    cb.send_cancel(1)  # Discard the long prompt's checkpoint so it needs multiple fairness turns.
+    last = cb.max_slots - 1
+    pending = set(range(cb.max_slots))
+    for rid in range(cb.max_slots):
+        cb.send_add(rid, long_ids if rid == last else short_ids, 1)
+    seen = set()
+    next_id = cb.max_slots
+    # Even the per-token prefill build consumes up to 32 prompt tokens per turn.
+    limit = 8 * cb.max_slots * ((len(long_ids) + 31) // 32)
+    while pending:
+        parts = cb.readline().split(":")
+        if parts[0] not in ("T", "D"):
+            continue
+        rid, value = (int(field, 16) for field in parts[1:])
+        assert rid in pending
+        if parts[0] == "T":
+            assert rid not in seen and value == (long_ref if rid == last else short_ref)[0]
+            seen.add(rid)
+            continue
+        assert rid in seen and value == 1
+        pending.remove(rid)
+        if last in pending:
+            assert next_id - cb.max_slots < limit, "prefill starved by slot reuse"
+            cb.send_add(next_id, short_ids, 1)
+            pending.add(next_id)
+            next_id += 1
 
 
 def run_cli_spec_stats(cli_path, model_dir, prompt_text, max_new):
@@ -515,10 +553,14 @@ def main():
     n1_ref = {}
     n1_ref32 = {}
     for i, ids in enumerate(short_ids):
-        res, _ = cb.run_batch([(rid_gen, ids, a.max_new)])
+        res, _ = cb.run_batch([(rid_gen, ids, max(64, a.max_new))])
         n1_ref[i] = res[rid_gen][0]
         n1_ref32[i] = decode_ids(n1_ref[i][:32])
         rid_gen += 1
+
+    if cb.max_slots >= 2:
+        check_prefill_scheduling(cb, p1k_ids, pf_samples["1024-tok"][0], short_ids[0], n1_ref[0])
+        print("  Mixed prefill, decode interleaving and progress under slot churn: PASS", flush=True)
 
     # --- Suite 2: N = 1, 2, 4, 6, 8 CB Parallel Decode Scaling & 100% Exact Parity ---
     print(f"\n=== Suite 2: CB Parallel Decode Scaling N=1,2,4,6,8 (max_new={a.max_new}) ===", flush=True)
@@ -547,7 +589,7 @@ def main():
         max_ttft = max(v[1] for v in res.values())
         for rid, (toks, _ttft, _rw, _tf, _tl) in res.items():
             pidx = rid_to_p[rid]
-            if toks != n1_ref[pidx]:
+            if toks != n1_ref[pidx][: a.max_new]:
                 mismatches += 1
                 print(f"    MISMATCH N={N} pidx={pidx}: got={toks[:8]} ref={n1_ref[pidx][:8]}", flush=True)
             total_dt += max(0, len(toks) - 1)
@@ -562,23 +604,22 @@ def main():
         )
         assert mismatches == 0, f"Batch invariance failed at N={N}"
 
-    # --- Suite 3: 8/8 Full-Load Immediate CANCEL ---
-    print("\n=== Suite 3: 8/8 Full-Load Immediate CANCEL ===", flush=True)
-    reqs8 = [(rid_gen + k, short_ids[k % len(short_ids)], 64) for k in range(cb.max_slots)]
-    cancel_rid = reqs8[3][0]
+    print(f"\n=== Suite 3: Immediate CANCEL at capacity (N={cb.max_slots}) ===", flush=True)
+    full_batch = [(rid_gen + k, short_ids[k % len(short_ids)], 64) for k in range(cb.max_slots)]
+    cancel_rid = full_batch[-1][0]
     rid_gen += cb.max_slots
     t0 = time.monotonic()
-    for rid, ids, mn in reqs8:
+    for rid, ids, mn in full_batch:
         cb.send_add(rid, ids, mn)
     cb.send_cancel(cancel_rid)
-    pending = {r[0] for r in reqs8}
-    toks8 = {r[0]: [] for r in reqs8}
+    pending = {r[0] for r in full_batch}
+    full_tokens = {r[0]: [] for r in full_batch}
     cancel_done_t = None
     while pending:
         line = cb.readline()
         if line.startswith("T:"):
             _, rh, th = line.split(":")
-            toks8[int(rh, 16)].append(int(th, 16))
+            full_tokens[int(rh, 16)].append(int(th, 16))
         elif line.startswith("D:"):
             _, rh, _ = line.split(":")
             drid = int(rh, 16)
@@ -586,14 +627,14 @@ def main():
             if drid == cancel_rid:
                 cancel_done_t = time.monotonic() - t0
     assert cancel_done_t is not None and cancel_done_t < 5.0, f"CANCEL starved or slow: {cancel_done_t}"
-    for k, (rid, _, mn) in enumerate(reqs8):
+    for k, (rid, _, mn) in enumerate(full_batch):
         if rid == cancel_rid:
-            assert len(toks8[rid]) < mn, f"cancelled req emitted all {mn} tokens!"
+            assert len(full_tokens[rid]) < mn, f"cancelled req emitted all {mn} tokens!"
         else:
-            assert toks8[rid] == n1_ref[k % len(short_ids)][:mn], f"survivor {rid} parity mismatch"
+            assert full_tokens[rid] == n1_ref[k % len(short_ids)][:mn], f"survivor {rid} parity mismatch"
     print(
-        f"  8/8 CANCEL completed in {cancel_done_t:.3f}s (emitted={len(toks8[cancel_rid])}), "
-        f"all 7 survivors EXACT: PASS",
+        f"  CANCEL completed in {cancel_done_t:.3f}s (emitted={len(full_tokens[cancel_rid])}), "
+        f"survivors with exact tokens={len(full_batch) - 1}: PASS",
         flush=True,
     )
 
@@ -669,60 +710,37 @@ def main():
     )
 
     # --- Suite 6: Solo-MTP (N=1) -> N=2 RR-MTP -> N=4 CB -> N=8 CB Transitions ---
-    n8 = cb.max_slots >= 8  # default make cb builds 8 slots (Q4_MAX_SLOTS=8 MAX_SEQ=32768)
-    print(f"\n=== Suite 6: Solo-MTP -> N=2 RR-MTP -> N=4 CB{' -> N=8 CB' if n8 else ''} Transitions ===", flush=True)
+    print("\n=== Suite 6: Mid-decode joins ===", flush=True)
     r0 = rid_gen
     rid_gen += 1
     cb.send_add(r0, short_ids[0], 64)
     pending = {r0}
     toks_tr = {r0: []}
     exp_tr = {r0: n1_ref[0][:64]}
-    stage = 1
+    # Map the first stream's token count to the target batch size and output budget for new requests.
+    joins = {8: (2, 48), 20: (4, 36), 32: (8, 24)}
     while pending:
         line = cb.readline()
         if line.startswith("T:"):
             _, rh, th = line.split(":")
             rid, tid = int(rh, 16), int(th, 16)
             toks_tr[rid].append(tid)
-            if stage == 1 and len(toks_tr[r0]) >= 8:
-                # Join 2nd request -> enters N=2 RR-MTP!
-                r1 = rid_gen
-                rid_gen += 1
-                cb.send_add(r1, short_ids[1], 48)
-                pending.add(r1)
-                toks_tr[r1] = []
-                exp_tr[r1] = n1_ref[1][:48]
-                stage = 2
-            elif stage == 2 and len(toks_tr[r0]) >= 20:
-                # Join 2 more -> enters N=4 B=4 parallel CB!
-                for k in (2, 3):
+            if rid == r0 and len(toks_tr[r0]) in joins:
+                target, max_new = joins[len(toks_tr[r0])]
+                for k in range(len(toks_tr), min(target, cb.max_slots)):
                     rk = rid_gen
                     rid_gen += 1
-                    cb.send_add(rk, short_ids[k], 36)
+                    cb.send_add(rk, short_ids[k], max_new)
                     pending.add(rk)
                     toks_tr[rk] = []
-                    exp_tr[rk] = n1_ref[k][:36]
-                stage = 4
-            elif stage == 4 and n8 and len(toks_tr[r0]) >= 32:
-                # Join 4 more -> enters N=8 B=8 parallel CB!
-                for k in (4, 5, 6, 7):
-                    rk = rid_gen
-                    rid_gen += 1
-                    cb.send_add(rk, short_ids[k], 24)
-                    pending.add(rk)
-                    toks_tr[rk] = []
-                    exp_tr[rk] = n1_ref[k][:24]
-                stage = 8
+                    exp_tr[rk] = n1_ref[k][:max_new]
         elif line.startswith("D:"):
             _, rh, _ = line.split(":")
             pending.discard(int(rh, 16))
     for rid, exp in exp_tr.items():
         assert toks_tr[rid] == exp, f"transition parity mismatch for rid={rid}"
-    print(
-        f"  N=1 -> N=2 RR-MTP -> N=4 B=4{' -> N=8 B=8' if n8 else ''} transitions: "
-        f"{len(exp_tr)}/{len(exp_tr)} EXACT: PASS",
-        flush=True,
-    )
+    assert len(exp_tr) == min(8, cb.max_slots)
+    print(f"  Stream parity at N={len(exp_tr)}: EXACT", flush=True)
 
     cb.close()
 

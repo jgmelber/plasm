@@ -1,0 +1,5 @@
+big_build/*_big.s
+big_build/*_big.asm
+serve/dsv41_server
+attn_test/test_attn_gpu
+loader/engram_lut.u32

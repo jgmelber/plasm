@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """ci/check_comment_slop.py - flag comment slop in a diff.
 
 Two kinds of slop are flagged:
@@ -42,6 +45,7 @@ DENSITY_WARN_PCT = 50
 TEST_PATH_RE = re.compile(r"(^|/)tests?(/|_|\.)|(^|/)testing(/|_)|_tests?\.|(^|/)test_")
 # The same kernel ported to several arch/<gfx>/ trees carries the same header in each port.
 ARCH_RE = re.compile(r"^arch/[^/]+/")
+LICENSE_LINE_RE = re.compile(r"(Copyright \(C\) .*Advanced Micro Devices|SPDX-License-Identifier:)")
 
 # ---------------------------------------------------------------------------------------------
 # Claim rules. Each is (category, advice, pattern); the pattern is matched against the text of
@@ -441,7 +445,7 @@ def collect(diff):
         dialect = dialect_of(path)
         if dialect == "inc":
             dialect = inc_dialect([t for _, t, _ in rows])
-        current, in_block, expected, seen_comment = None, False, None, False
+        current, in_block, expected, seen_comment, seen_code = None, False, None, False, False
         for lineno, text, new_file in rows:
             # Whether a line sits inside /* */ depends on the lines before it, which is only
             # known across contiguous added lines; over a gap the comment may have closed.
@@ -453,10 +457,16 @@ def collect(diff):
             in_block, has_code, comment = scan_line(text, in_block, dialect)
             if comment is not None and not has_code:
                 stripped = strip_comment_markers(comment)
+                if not stripped and not seen_comment and not seen_code:
+                    continue
+                if LICENSE_LINE_RE.match(stripped):
+                    # tools/license_headers.py adds this to every file a PR touches; it is not prose.
+                    current = None
+                    continue
                 if current and current.line + len(current.lines) == lineno:
                     current.lines.append(stripped)
                 else:
-                    header = new_file and not seen_comment and lineno <= 3
+                    header = new_file and not seen_comment and not seen_code
                     current = Block(path, lineno, [stripped], header=header)
                     blocks.append(current)
                 seen_comment = True
@@ -464,6 +474,7 @@ def collect(diff):
             current = None
             if has_code:
                 code += 1
+                seen_code = True
             if comment is not None and (stripped := strip_comment_markers(comment)):
                 blocks.append(Block(path, lineno, [stripped], trailing=True))
     return blocks, code

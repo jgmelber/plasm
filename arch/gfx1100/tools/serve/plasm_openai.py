@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# See LICENSE.
+
+# SPDX-License-Identifier: MIT
+
 """plasm_openai.py: OpenAI-compatible HTTP front for Plasm's persistent serve engine (qwen4_kfd built with
 build_qwen4.sh SERVE=1). Python stdlib only.
 
@@ -45,6 +50,17 @@ SYSTEM_OFF = "Reasoning effort is set to off."
 
 class BadRequest(Exception):
     pass
+
+
+class ContextLengthExceeded(BadRequest):
+    def __init__(self, limit, n, chat, param=None, value=None):
+        prompt = "messages" if chat else "prompt"
+        self.param = param or prompt
+        msg = f"This model's maximum context length is {limit} tokens. Your {prompt} resulted in {n} token"
+        if n != 1:
+            msg += "s"
+        msg += f" and {param} was set to {value}." if param else ", leaving no room for a completion."
+        super().__init__(msg)
 
 
 def content_text(c):
@@ -230,16 +246,16 @@ class App:
         if not ids:
             raise BadRequest("the prompt has no tokens")
         room = self.eng.max_total - len(ids)
+        if room <= 0:
+            raise ContextLengthExceeded(self.eng.max_total, len(ids), chat)
         mt = body.get("max_completion_tokens", body.get("max_tokens"))
         if mt is None:
             mt = room
         if not isinstance(mt, int) or mt < 1:
             raise BadRequest("max_tokens must be a positive integer")
         if len(ids) + mt > self.eng.max_total:
-            raise BadRequest(
-                "the prompt is %d tokens and max_tokens is %d; this engine holds %d tokens per request "
-                "(prompt + output)" % (len(ids), mt, self.eng.max_total)
-            )
+            param = "max_completion_tokens" if body.get("max_completion_tokens") is not None else "max_tokens"
+            raise ContextLengthExceeded(self.eng.max_total, len(ids), chat, param, mt)
         stop = body.get("stop") or []
         if isinstance(stop, str):
             stop = [stop]
@@ -321,7 +337,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def err(self, code, msg, typ="invalid_request_error"):
-        self.send_json(code, {"error": {"message": msg, "type": typ, "code": code}})
+        error = {"message": str(msg), "type": typ, "code": code}
+        if isinstance(msg, ContextLengthExceeded):
+            error.update(param=msg.param, code="context_length_exceeded")
+        self.send_json(code, {"error": error})
 
     def do_GET(self):
         if self.path == "/health":
@@ -357,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise BadRequest("body must be a JSON object")
             ids, mt, stop = self.app.prepare(body, chat)
         except (BadRequest, ValueError) as e:
-            return self.err(400, str(e))
+            return self.err(400, e)
         rid = ("chatcmpl-" if chat else "cmpl-") + uuid.uuid4().hex[:24]
         created = int(time.time())
         model = self.app.a.model_id

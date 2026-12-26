@@ -1,3 +1,6 @@
+/* Copyright (C) 2026 Advanced Micro Devices, Inc.
+ * See LICENSE. */
+
 /* SPDX-License-Identifier: MIT
  * DSv4.1 token-id HTTP front. See dsv41_http.h.
  */
@@ -120,6 +123,19 @@ static void request(Dsv41Http *h, Dsv41HttpConn *c) {
     const char *body = strstr(c->in, "\r\n\r\n");
     const int n = body ? ids(body, h->ids, HT_REQ_MAX / 2) : -1;
     const long max_tokens = body ? num(body, "max_tokens", 256) : 0;
+    const uint32_t limit = dsv41_serve_context_limit(h->sv);
+    if (n > 0 && max_tokens > 0 && (uint64_t)n + max_tokens > limit) {
+        char json[384];
+        snprintf(json, sizeof json,
+                 "{\"error\":{\"message\":\"This model's maximum context length is %u tokens. "
+                 "You requested %d input token%s and %ld output token%s.\",\"type\":\"invalid_request_error\","
+                 "\"param\":\"%s\",\"code\":\"context_length_exceeded\"}}",
+                 limit, n, n == 1 ? "" : "s", max_tokens, max_tokens == 1 ? "" : "s",
+                 (uint32_t)n >= limit ? "prompt_token_ids" : "max_tokens");
+        h->rejected++;
+        reply(c, "400 Bad Request", json);
+        conn_free(h, c); return;
+    }
     if (n <= 0 || max_tokens <= 0 || max_tokens > 65536) { reply(c, "400 Bad Request", "{\"error\":\"bad request\"}"); conn_free(h, c); return; }
     const uint64_t id = h->next_id + 1;
     const uint32_t flags = num(body, "ignore_eos", 0) != 0 ? SV_SUBMIT_IGNORE_EOS : 0;

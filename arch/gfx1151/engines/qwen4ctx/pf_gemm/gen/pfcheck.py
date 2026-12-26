@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """pfcheck.py - register, LDS, occupancy and launch checks for the built pf_* blobs (gfx1151).
 
 gfx1151 facts used: 40 CUs (20 WGPs), 2 SIMD32 per CU, 1536 VGPRs per SIMD lane for wave32
@@ -65,12 +68,22 @@ def main(out):
         bad += not ok
         print(
             "%-28s %5d %5d %6d %6d %5d %5d %7s %7s%s"
-            % (name, e["vgpr"], e["sgpr"], lds, code, w_v, w_l, grid, wgcu, "" if ok else "  <-- FAIL " + "; ".join(kd_bad))
+            % (
+                name,
+                e["vgpr"],
+                e["sgpr"],
+                lds,
+                code,
+                w_v,
+                w_l,
+                grid,
+                wgcu,
+                "" if ok else "  <-- FAIL " + "; ".join(kd_bad),
+            )
         )
     print(
         "checks: %d kernels, %d failing (kernarg <= 128 B, TGID_X + 2 user SGPRs, LDS <= 64 KiB, VGPR <= 256, "
-        "descriptor VGPRs / LDS == manifest)"
-        % (len(man), bad)
+        "descriptor VGPRs / LDS == manifest)" % (len(man), bad)
     )
     sys.exit(1 if bad else 0)
 

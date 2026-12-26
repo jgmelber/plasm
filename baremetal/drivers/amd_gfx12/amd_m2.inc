@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; drivers/amd_gfx12/amd_m2.inc - M2-AMD Direct MEC HQD + 2 GiB GPUVM + k_smoke
 ;
@@ -103,6 +107,10 @@
 %define M2_RING_SIZE                262144      ; 256 KiB = 65,536 dwords (QUEUE_SIZE = 15)
 %define M2_RING_DWORDS              (M2_RING_SIZE / 4)
 %define M2_RING_QUEUE_SIZE_LOG2     15          ; log2(65536) - 1 = 15
+%define M2_RING_RESERVE             32          ; dwords every append leaves free for the fence that reclaims the
+                                                ; ring (its padding to the ring end, at most 9, and its 10 dwords)
+%define M2_RING_SPIN                20000       ; polls of that fence before sleeping
+%define M2_RING_WAIT_MS             15000       ; then one-millisecond sleeps: how long a full ring waits for its fence
 %define M2_DOORBELL_IDX             0x006       ; DOORBELL_MEC_RING_START
 
 ; GPUVM virtual address space base (flat 2 GiB VRAM window at +0x0200_0000)
@@ -177,30 +185,86 @@ amd_gc1_r:
     jmp amd_rreg32_ip
 
 ; ----------------------------------------------------------------------------
-; amd_m2_ring_append(rsi = pm4_dwords_ptr, ecx = num_dwords)
-; Appends PM4 dwords into 64 KiB VRAM ring with TYPE-3 NOP wrap-pad guard so
-; a packet never straddles the end of the ring. Does NOT kick doorbell yet.
+; amd_m2_ring_append(rsi = pm4_dwords_ptr, ecx = num_dwords) -> eax (0 appended, -1 ring full)
+; Appends PM4 dwords to the ring with a TYPE-3 NOP wrap-pad guard, so that a packet
+; never straddles the end of the ring. Does NOT kick the doorbell.
+; An append is placed only if
+;     (wptr - rfloor) + padding + dwords + M2_RING_RESERVE <= ring - 1
+; where amd_m2_rfloor is a position a completed fence proved read (amd_m2_mark_*, or a
+; fence of the writer's own: amd_m2_ring_reclaim, M2_RING_WAIT_MS at most). A refused
+; append writes nothing and latches amd_m2_batch_err: every later append fails, the
+; fence of the batch included, until amd_m2_batch_reset. The whole rule: see
+; docs/HOTSWAP.md, "Bare-metal UEFI" (Ring space, Lost packets).
+; Preserves every register except rax, rdx and rsi (advanced past the dwords).
 ; ----------------------------------------------------------------------------
+amd_m2_ring_refused:
+    mov eax,-1
+    ret
 amd_m2_ring_append:
+    cmp dword [amd_m2_batch_err],0
+    jne amd_m2_ring_refused     ; the batch lost a packet: nothing more goes in
+    mov edx,M2_RING_RESERVE
+; amd_m2_ring_put(rsi, ecx, edx = dwords to keep free behind the packet) -> eax
+; edx = 0 is for the reclaiming fence itself: it may use the reserve, and it does not reclaim.
+amd_m2_ring_put:
     push rbx
     push r12
     push r13
     push r14
+    push r15
+    push rbp
+    mov ebp,edx                 ; reserve
 
     mov r12,[gpu_bar0]
     lea r13,[r12+M2_VRAM_RING_OFF]
+.again:
     mov r14,[amd_m2_wptr]
 
-    ; Check space remaining before ring wrap (M2_RING_DWORDS - (wptr & mask))
+    ; a fence number issued since the last append: its packet goes in here or later
+    mov rax,[amd_m2_fence_seq]
+    cmp rax,[amd_m2_mark_seq]
+    je .marked
+    mov [amd_m2_mark_seq],rax
+    mov [amd_m2_mark_wptr],r14
+.marked:
+
+    ; padding: the dwords up to the ring end, if the packet does not fit in front of it
     mov eax,r14d
     and eax,(M2_RING_DWORDS - 1)
     mov edx,M2_RING_DWORDS
     sub edx,eax                 ; edx = dwords remaining until wrap
     cmp ecx,edx
-    jbe .copy_dw
+    ja .sized
+    xor edx,edx                 ; it fits: no padding
+.sized:
+    ; room, counted against the position the command processor is known to have passed
+    mov rbx,r14
+    sub rbx,[amd_m2_rfloor]
+    add rbx,rdx
+    mov r15d,ecx
+    add rbx,r15
+    add rbx,rbp
+    cmp rbx,M2_RING_DWORDS - 1
+    jbe .pad_chunk
+    test ebp,ebp
+    jz .full                    ; the reclaiming fence itself: never recurse
+    cmp r14,[amd_m2_rfloor]
+    je .full                    ; nothing is unread and it still does not fit: larger than the ring
+    call amd_m2_ring_reclaim
+    test eax,eax
+    jz .again
+.full:
+    test ebp,ebp
+    jz .refused                 ; the reclaiming fence: the append it was to make room for reports
+    mov dword [amd_m2_batch_err],1      ; a packet of the batch is not in the ring
+.refused:
+    mov eax,-1
+    jmp .out
 
     ; Pad tail of ring with TYPE-3 NOPs (max 16384 dwords per NOP packet) so next packet starts at 0
 .pad_chunk:
+    mov eax,r14d
+    and eax,(M2_RING_DWORDS - 1)
     test edx,edx
     jz .copy_dw
     cmp edx,1
@@ -244,12 +308,166 @@ amd_m2_ring_append:
     rep movsd
     pop rcx
     pop rdi
-.copy_done:
     mov [amd_m2_wptr],r14
+    xor eax,eax
+.out:
+    pop rbp
+    pop r15
     pop r14
     pop r13
     pop r12
     pop rbx
+    ret
+
+; ----------------------------------------------------------------------------
+; amd_m2_ring_reclaim() -> eax (0 the floor moved up, -1 the GPU does not consume the ring)
+; Bounded backpressure for a full ring (see amd_m2_ring_append). Preserves everything but rax.
+; Frame: [rsp+0] a fence packet (10 dwords), [rsp+40] milliseconds left.
+; ----------------------------------------------------------------------------
+amd_m2_ring_reclaim:
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push r12
+    sub rsp,48
+    mov rbx,[gpu_bar0]
+    add rbx,M2_VRAM_FENCE_OFF
+
+    ; 1. a fence of the engine that has arrived: everything below its mark was read
+    mov rax,[amd_m2_mark_seq]
+    test rax,rax
+    jz .own
+    cmp [rbx],rax
+    jb .own
+    mov rax,[amd_m2_mark_wptr]
+    cmp rax,[amd_m2_rfloor]
+    jbe .own
+    mov [amd_m2_rfloor],rax
+    xor eax,eax
+    jmp .out
+
+.own:
+    ; 2. a fence of our own behind everything queued (one at a time), and a bounded wait for it
+    mov r12,[amd_m2_force_seq]
+    test r12,r12
+    jnz .wait
+    mov r12,[amd_m2_fence_seq]
+    inc r12
+    mov [amd_m2_fence_seq],r12
+    mov dword [rsp+0*4],0xC0004600
+    mov dword [rsp+1*4],0x80000407          ; CS_PARTIAL_FLUSH | OFFLOAD_ENABLE
+    mov dword [rsp+2*4],0xC0064900          ; RELEASE_MEM: end-of-pipe timestamp event, L2 write-back,
+    mov dword [rsp+3*4],0x06600514          ; 64-bit value to memory (the fence of the Linux gfx12 driver)
+    mov dword [rsp+4*4],0x40000000
+    mov rax,[amd_fb_start]
+    add rax,M2_VRAM_FENCE_OFF
+    mov [rsp+5*4],eax
+    shr rax,32
+    mov [rsp+6*4],eax
+    mov [rsp+7*4],r12d
+    mov rax,r12
+    shr rax,32
+    mov [rsp+8*4],eax
+    mov dword [rsp+9*4],0
+    mov rsi,rsp
+    mov ecx,10
+    xor edx,edx
+    call amd_m2_ring_put
+    test eax,eax
+    jnz .dead                               ; (every append leaves room for this fence)
+    mov [amd_m2_force_seq],r12
+    mov rax,[amd_m2_wptr]
+    mov [amd_m2_force_wptr],rax
+    call amd_m2_ring_kick
+.wait:
+    cmp dword [amd_m2_ring_dead],0
+    jne .look                               ; it timed out before: look, do not wait again
+    mov ecx,M2_RING_SPIN
+.spin:
+    cmp [rbx],r12
+    jae .arrived
+    pause
+    dec ecx
+    jnz .spin
+    mov dword [rsp+40],M2_RING_WAIT_MS
+.sleep:
+    cmp [rbx],r12
+    jae .arrived
+    mov edi,1
+    call amd_delay_ms
+    dec dword [rsp+40]
+    jnz .sleep
+.look:
+    cmp [rbx],r12
+    jae .arrived
+.dead:
+    mov dword [amd_m2_ring_dead],1
+    mov eax,-1
+    jmp .out
+.arrived:
+    mov rax,[amd_m2_force_wptr]             ; the fence behind everything queued arrived
+    cmp rax,[amd_m2_rfloor]
+    jbe .kept                               ; (a later fence of the engine already proved more)
+    mov [amd_m2_rfloor],rax
+.kept:
+    mov qword [amd_m2_force_seq],0
+    mov dword [amd_m2_ring_dead],0
+    xor eax,eax
+.out:
+    add rsp,48
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    ret
+
+; ----------------------------------------------------------------------------
+; amd_m2_batch_reset() -> eax (0 the ring takes packets again, -1 not yet)
+; Ends a batch that lost a packet to a full ring (amd_m2_batch_err, see
+; amd_m2_ring_append). For the owner of the queue, once it has taken note of the
+; failure. It only succeeds when nothing queued is unread: the fence the ring writer
+; put behind everything it had queued has arrived (it was the last packet to go in),
+; so the next batch starts on an empty ring. It looks and does not wait. Otherwise
+; -1, and the latch stays. Clobbers rax, rdx.
+; ----------------------------------------------------------------------------
+amd_m2_batch_reset:
+    cmp dword [amd_m2_batch_err],0
+    je .clear
+    mov rax,[amd_m2_force_seq]
+    test rax,rax
+    jz .floor
+    mov rdx,[gpu_bar0]
+    cmp [rdx+M2_VRAM_FENCE_OFF],rax
+    jb .unread
+    mov rax,[amd_m2_force_wptr]         ; as in amd_m2_ring_reclaim: everything below that fence was read
+    cmp rax,[amd_m2_rfloor]
+    jbe .kept
+    mov [amd_m2_rfloor],rax
+.kept:
+    mov qword [amd_m2_force_seq],0
+    mov dword [amd_m2_ring_dead],0
+.floor:
+    mov rax,[amd_m2_wptr]
+    cmp rax,[amd_m2_rfloor]
+    jne .unread
+    mov dword [amd_m2_batch_err],0
+.clear:
+    xor eax,eax
+    ret
+.unread:
+    mov eax,-1
     ret
 
 ; ----------------------------------------------------------------------------
@@ -289,10 +507,16 @@ amd_m2_ring_kick:
     pop r12
     ret
 
-; amd_m2_submit(rsi = pm4_dwords_ptr, ecx = num_dwords)
+; amd_m2_submit(rsi = pm4_dwords_ptr, ecx = num_dwords) -> eax (0 appended and kicked, -1 not appended:
+; the ring is full, or the batch lost a packet before)
 amd_m2_submit:
     call amd_m2_ring_append
-    jmp amd_m2_ring_kick
+    test eax,eax
+    jnz .full
+    call amd_m2_ring_kick
+    xor eax,eax
+.full:
+    ret
 
 ; ----------------------------------------------------------------------------
 ; amd_m2_wait_fence(rdi = expected_seq, esi = timeout_ms) -> eax (1=ok, 0=to)
@@ -441,7 +665,8 @@ amd_m2_queue_dispatch:
     pop rbx
     ret
 
-; amd_m2_fence_kick_wait(edi = timeout_ms) -> eax (1=ok, 0=timeout)
+; amd_m2_fence_kick_wait(edi = timeout_ms) -> eax (1=ok, 0=timeout, or the fence was not queued:
+; amd_m2_ring_append refused it. Then there is no fence to wait for, and the batch has failed)
 ; Increments amd_m2_fence_seq, appends RELEASE_MEM, kicks ring, polls fence!
 amd_m2_fence_kick_wait:
     push rbx
@@ -469,13 +694,19 @@ amd_m2_fence_kick_wait:
     mov rsi,rdi
     mov ecx,8
     call amd_m2_submit
+    test eax,eax
+    jnz .not_queued
 
     mov rdi,r12
     mov esi,ebx
     call amd_m2_wait_fence
+.out:
     pop r12
     pop rbx
     ret
+.not_queued:
+    xor eax,eax
+    jmp .out
 
 ; ----------------------------------------------------------------------------
 ; amd_m2_enable_mec() - Mirrors ring_init.py::init_gfx_for_compute()
@@ -668,6 +899,13 @@ amd_m2_activate_hqd:
     rep stosq
     mov qword [amd_m2_wptr],0
     mov qword [amd_m2_fence_seq],0
+    mov qword [amd_m2_rfloor],0
+    mov qword [amd_m2_mark_seq],0
+    mov qword [amd_m2_mark_wptr],0
+    mov qword [amd_m2_force_seq],0
+    mov qword [amd_m2_force_wptr],0
+    mov dword [amd_m2_ring_dead],0
+    mov dword [amd_m2_batch_err],0
 
     ; Populate v12_compute_mqd in VRAM
     lea rbx,[r12+M2_VRAM_MQD_OFF]
@@ -1210,7 +1448,10 @@ amd_m2_init:
     call amd_field_reg
     call nl
 
-%ifdef HAVE_QWEN4
+%ifdef HOTSWAP_TEST
+    ; Queue and GPUVM are up: run the live kernel hot-swap test (amd_hotswap.inc)
+    call amd_hotswap_run
+%elifdef HAVE_QWEN4
     ; Proceed directly into Bare-Metal Qwen4-35B-A3B Inference if GGUF shards loaded!
     call amd_qwen4_run
 %else

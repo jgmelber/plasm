@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_dec.py - generate the native gfx1151 decode small kernels (LLVM AMDGPU assembly).
 
 Usage: python3 -I gen_dec.py [out_dir]

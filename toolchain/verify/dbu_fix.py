@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """dbu_fix.py (Agent T) - lean def-before-use checker: per-basic-block bitset fixpoint, NO path enumeration, NO symbolic facts.
 
   dbu_fix.py [--json OUT] [--max-per-kernel N] [--mem-gb G] [--fail-undef-all] BIN_OR_DIR [...]
@@ -9,7 +12,17 @@ Memory is O(blocks x registers) bits.  Two forward dataflows over the CFG (workl
 A read of r at pc with r not in W is UNDEF-ALL (r not in M: no path writes it) or UNDEF-PATH (some path writes it, another
 does not - the e1e9078 s32 class).  Dispatch-initialised registers (s[0:nuser), the sys SGPRs after them, v0, exec) are
 treated as written.  Self-imposed RLIMIT_AS guard (--mem-gb, default 4) so a bug cannot take the host down."""
-import argparse, json, os, re, resource, shutil, struct, subprocess, sys, tempfile
+
+import argparse
+import json
+import os
+import re
+import resource
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
 
 _TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 _TOOLCHAIN_DIR = os.path.abspath(os.path.join(_TOOLS_DIR, "..", "..", "..", "toolchain"))
@@ -18,8 +31,12 @@ if _TOOLCHAIN_DIR not in sys.path:
 from amdgpu import wrap_amdgpu_elf
 
 OBJDUMP = os.environ.get("LLVM_OBJDUMP") or shutil.which("llvm-objdump") or "/opt/rocm/llvm/bin/llvm-objdump"
-LINE = re.compile(r"^\s+([a-z_0-9]+)\s*(.*?)\s*//\s*([0-9A-Fa-f]+):\s*((?:[0-9A-Fa-f]{8}\s*)+)(?:<k(?:\+0x([0-9a-f]+))?>)?\s*$")
-REG = re.compile(r"(?<![\w])([vs])(\d+)(?![\d\w:])|(?<![\w])([vs])\[(\d+):(\d+)\]|\b(vcc_lo|vcc_hi|vcc|exec_lo|exec_hi|exec|m0|scc)\b")
+LINE = re.compile(
+    r"^\s+([a-z_0-9]+)\s*(.*?)\s*//\s*([0-9A-Fa-f]+):\s*((?:[0-9A-Fa-f]{8}\s*)+)(?:<k(?:\+0x([0-9a-f]+))?>)?\s*$"
+)
+REG = re.compile(
+    r"(?<![\w])([vs])(\d+)(?![\d\w:])|(?<![\w])([vs])\[(\d+):(\d+)\]|\b(vcc_lo|vcc_hi|vcc|exec_lo|exec_hi|exec|m0|scc)\b"
+)
 MODS = (
     r"\s+(?:row_|quad_perm|row_mask|bank_mask|offset|op_sel|neg_|neg:|clamp|bound_ctrl|fi:|th:|scope:|nv|idxen|offen|"
     r"matrix_|index_key|reuse|byte_sel|lds|dlc|glc|slc|format|dmask|dim|unorm|a16|r128|tfe|d16|wait_|row_share|row_xmask|dpp8)"
@@ -32,8 +49,22 @@ SCC_W = re.compile(
 SCC_R = re.compile(r"^s_(cselect|cmov|cmovk|addc|subb|add_co_ci|sub_co_ci|cbranch_scc)")
 TERM = ("s_endpgm", "s_endpgm_saved", "s_endpgm_ordered_ps_done", "s_rfe_b64", "s_trap")
 NOREG_SOPP = (
-    "s_nop", "s_wait", "s_delay_alu", "s_sleep", "s_barrier", "s_setprio", "s_set_inst_prefetch", "s_clause",
-    "s_icache", "s_dcache", "s_waitcnt", "s_ttrace", "s_sendmsg ", "s_code_end", "s_singleuse", "s_version",
+    "s_nop",
+    "s_wait",
+    "s_delay_alu",
+    "s_sleep",
+    "s_barrier",
+    "s_setprio",
+    "s_set_inst_prefetch",
+    "s_clause",
+    "s_icache",
+    "s_dcache",
+    "s_waitcnt",
+    "s_ttrace",
+    "s_sendmsg ",
+    "s_code_end",
+    "s_singleuse",
+    "s_version",
     "s_inst_prefetch",
 )
 
@@ -95,8 +126,13 @@ def vector_du(mn, ops):
         d = R(p[:2])
         u = R(p[2:])
     elif re.match(r"^v_pk_(fma|mul|add|mov|min|max|minimum|maximum)_[bf]?\w*32$", mn) and any("[" in x for x in p[1:]):
-        osel = [int(x) for x in (re.search(r"op_sel:\[([\d,]+)\]", ops).group(1).split(",") if "op_sel:[" in ops else [])]
-        oshi = [int(x) for x in (re.search(r"op_sel_hi:\[([\d,]+)\]", ops).group(1).split(",") if "op_sel_hi:[" in ops else [])]
+        osel = [
+            int(x) for x in (re.search(r"op_sel:\[([\d,]+)\]", ops).group(1).split(",") if "op_sel:[" in ops else [])
+        ]
+        oshi = [
+            int(x)
+            for x in (re.search(r"op_sel_hi:\[([\d,]+)\]", ops).group(1).split(",") if "op_sel_hi:[" in ops else [])
+        ]
         d = R(p[:1])
         u = set()
         for i, x in enumerate(p[1:]):
@@ -118,12 +154,15 @@ def vector_du(mn, ops):
     d.discard("exec_lo")
     if re.search(r"fmac|^v_mac|dot2c|dot4c|dot8c|dot2acc|^v_swmmac|^v_pk_fmac", mn):
         u |= d
-    if mn.startswith("v_div_fmas") or mn.startswith("v_cndmask_b32_e32"):
+    if mn.startswith("v_div_fmas") or mn.startswith("v_cndmask_b32_e32"):  # noqa: PIE810
         u.add("vcc_lo")
     if "_dpp" in mn or " row_" in ops or "quad_perm" in ops or "dpp8" in ops:
         full = ("row_mask:0xf" in ops or "row_mask" not in ops) and ("bank_mask:0xf" in ops or "bank_mask" not in ops)
         if not full or (
-            "bound_ctrl" not in ops and "dpp8" not in ops and "fi:1" not in ops and "row_" in ops
+            "bound_ctrl" not in ops
+            and "dpp8" not in ops
+            and "fi:1" not in ops
+            and "row_" in ops
             and not re.search(r"row_(mirror|half_mirror|share|xmask)", ops)
         ):
             u |= d
@@ -194,7 +233,7 @@ def disasm(code):
         f.write(wrap_amdgpu_elf(code, "k", "gfx1250"))
         path = f.name
     try:
-        r = subprocess.run([OBJDUMP, "-d", "--mcpu=gfx1250", path], capture_output=True, text=True)
+        r = subprocess.run([OBJDUMP, "-d", "--mcpu=gfx1250", path], capture_output=True, text=True)  # noqa: PLW1510
     finally:
         os.unlink(path)
     insts = {}
@@ -217,9 +256,18 @@ def descriptor(blob):
     nuser = (rsrc2 >> 1) & 0x1F
     sysx = [b for b in (7, 8, 9, 10) if rsrc2 >> b & 1]
     vgpr_alloc = ((rsrc1 & 0x3F) + 1) * (16 if (kcp & (1 << 10)) else 8)
-    return dict(
-        lds=lds, scratch=scratch, kernarg=kas, entry=entry, rsrc1=rsrc1, rsrc2=rsrc2, rsrc3=rsrc3, kcp=kcp,
-        nuser=nuser, sys_bits=sysx, vgpr_alloc=vgpr_alloc,
+    return dict(  # noqa: C408
+        lds=lds,
+        scratch=scratch,
+        kernarg=kas,
+        entry=entry,
+        rsrc1=rsrc1,
+        rsrc2=rsrc2,
+        rsrc3=rsrc3,
+        kcp=kcp,
+        nuser=nuser,
+        sys_bits=sysx,
+        vgpr_alloc=vgpr_alloc,
     )
 
 
@@ -231,10 +279,10 @@ def sum_mask(table, pcs):
 
 
 def analyse(path):
-    blob = open(path, "rb").read()
+    blob = open(path, "rb").read()  # noqa: SIM115
     D = descriptor(blob)
     insts = disasm(blob[256:])
-    res = dict(file=path, nuser=D["nuser"], vgpr_alloc=D["vgpr_alloc"], findings=[], notes=[])
+    res = dict(file=path, nuser=D["nuser"], vgpr_alloc=D["vgpr_alloc"], findings=[], notes=[])  # noqa: C408
     entry = D["entry"] - 256
     if entry not in insts:
         res["notes"].append(f"entry 0x{entry:x} not decoded")
@@ -320,7 +368,7 @@ def analyse(path):
         for s in bsucc[L]:
             nw, nm = W[s] & wo, M[s] | mo
             if s == entry:
-                nw, nm = nw & m0, nm
+                nw, nm = nw & m0, nm  # noqa: PLW0127
             if nw != W[s] or nm != M[s]:
                 W[s], M[s] = nw, nm
                 wl.append(s)
@@ -335,8 +383,9 @@ def analyse(path):
                         seen_f.add((r, pc))
                         mn, ops, _, _ = insts[pc]
                         res["findings"].append(
-                            dict(
-                                reg=r, addr=pc,
+                            dict(  # noqa: C408
+                                reg=r,
+                                addr=pc,
                                 kind="UNDEF-PATH" if m >> idx[r] & 1 else "UNDEF-ALL",
                                 inst=f"{mn} {ops}".strip(),
                             )
@@ -346,7 +395,7 @@ def analyse(path):
     for pc in seen:
         for r in defuse.get(pc, (set(), set()))[0] | defuse.get(pc, (set(), set()))[1]:
             if r[0] == "v" and r[1:].isdigit() and int(r[1:]) >= D["vgpr_alloc"]:
-                res["findings"].append(dict(reg=r, addr=pc, kind="VGPR-OOB", inst=insts[pc][0]))
+                res["findings"].append(dict(reg=r, addr=pc, kind="VGPR-OOB", inst=insts[pc][0]))  # noqa: C408
     res["nblocks"] = len(blocks)
     res["iters"] = it
     res["ninsts"] = len(seen)
@@ -392,7 +441,7 @@ def main():
         out.append(r)
     print(f"# {len(files)} kernels: {nflag} with findings ({nall} with UNDEF-ALL, {npath} UNDEF-PATH info)")
     if a.json:
-        json.dump(out, open(a.json, "w"), indent=1)
+        json.dump(out, open(a.json, "w"), indent=1)  # noqa: SIM115
     if a.fail_undef_all and nall > 0:
         sys.exit(1)
 

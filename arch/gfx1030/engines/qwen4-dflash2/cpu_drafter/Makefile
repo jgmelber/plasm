@@ -1,7 +1,13 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 ROOT := ../../../../..
 NASM_INC := -I$(ROOT)/toolchain/isa/ -I$(ROOT)/arch/gfx1030/runtime/ -I$(ROOT)/tools/prof/ -I$(ROOT)/serving/
+ifeq ($(origin CC),default)
 CC      := gcc
-CFLAGS  := -O3 -march=native -std=gnu11 -Wall -Wextra -Wno-unused-function -pthread
+endif
+PLASM_CPU_MARCH ?= native
+CFLAGS  := -O3 -march=$(PLASM_CPU_MARCH) -std=gnu11 -Wall -Wextra -Wno-unused-function -pthread
 LDFLAGS := -pthread -lm
 NASM    := nasm
 

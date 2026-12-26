@@ -32,7 +32,23 @@ bits 64
 %define P_LDS_BASE      8704
 %define LDS_TOTAL_BYTES 12800
 
+%ifdef DF_RNE_PACK
+%macro DF_V_ADD3_U32 4 ; vdst, src0, src1, src2
+    dd (0xD6550000 | ((%1) & 0xFF))
+    dd ((((%4) & 0x1FF) << 18) | (((%3) & 0x1FF) << 9) | ((%2) & 0x1FF))
+%endmacro
+%endif
+
 %macro PACK_2F32_BF16 3 ; vdst, vlo, vhi
+%ifdef DF_RNE_PACK
+    ; Round each word with x + 0x7fff + bit16(x) modulo 2^32. Select the
+    ; upper two bytes of each result in little-endian order, low lane first.
+    R4_V_BFE_U32         14, R_VSRC(%2), R_IMM(16), R_IMM(1)
+    R4_V_BFE_U32         15, R_VSRC(%3), R_IMM(16), R_IMM(1)
+    DF_V_ADD3_U32        14, 36, R_VSRC(%2), R_VSRC(14)
+    DF_V_ADD3_U32        15, 36, R_VSRC(%3), R_VSRC(15)
+    R4_V_PERM_B32        (%1), R_VSRC(15), R_VSRC(14), 37
+%else
     R4_V_LSHRREV_B32_E32 14, R_IMM(16), (%2)
     R4_V_AND_B32_E32     14, R_IMM(1), 14
     R4_V_ADD_NC_U32_E32  15, 36, (%2)
@@ -45,6 +61,7 @@ bits 64
     R4_V_ADD_NC_U32_E32  (%1), R_VSRC(14), (%1)
     R4_V_AND_B32_E32     (%1), 37, (%1)
     R4_V_OR_B32_E32      (%1), R_VSRC(%1), 15
+%endif
 %endmacro
 
 GFX1250_KERNEL_DESC 256, 96, LDS_TOTAL_BYTES, 128, 0, 0x80
@@ -218,7 +235,11 @@ times (256 - 64) db 0
     R4_S_ADD_CO_U32      38, 38, 29
 
     R4_S_MOV_B32_LIT     36, 0x00007FFF
+%ifdef DF_RNE_PACK
+    R4_S_MOV_B32_LIT     37, 0x07060302
+%else
     R4_S_MOV_B32_LIT     37, 0xFFFF0000
+%endif
 
     ; Ring bounds & Split-KV range [k_start (s35) .. k_end (s34))
     R4_S_MOV_B32_LIT     31, 2048
@@ -561,12 +582,28 @@ times (256 - 64) db 0
     R4_V_ADD_NC_U32_E32  11, 38, 11
     R4_DS_LOAD_B128      56, 11, 0
     R4_DS_LOAD_B128      60, 11, 16
+%ifdef DF_P_GROUP
+ %ifndef DF_VT2
+  %error "DF_P_GROUP requires the second PV B register bank (DF_VT2)"
+ %endif
+    ; Borrow the second PV B bank until Step 5 clears it. Read the full
+    ; probability row before waiting, keeping the original active lanes.
+    R4_DS_LOAD_B128      DF_B1_REG, 11, 32
+    R4_DS_LOAD_B128      (DF_B1_REG + 4), 11, 48
+%endif
     R4_S_WAIT_DSCNT      0
     PACK_2F32_BF16       48, 56, 57
     PACK_2F32_BF16       49, 58, 59
     PACK_2F32_BF16       50, 60, 61
     PACK_2F32_BF16       51, 62, 63
 
+%ifdef DF_P_GROUP
+    %assign _p 0
+    %rep 4
+    PACK_2F32_BF16       (52 + _p), (DF_B1_REG + 2 * _p), (DF_B1_REG + 2 * _p + 1)
+    %assign _p _p + 1
+    %endrep
+%else
     R4_DS_LOAD_B128      56, 11, 32
     R4_DS_LOAD_B128      60, 11, 48
     R4_S_WAIT_DSCNT      0
@@ -574,6 +611,7 @@ times (256 - 64) db 0
     PACK_2F32_BF16       53, 58, 59
     PACK_2F32_BF16       54, 60, 61
     PACK_2F32_BF16       55, 62, 63
+%endif
 .p_a_done:
     R4_S_MOV_B32         S_EXEC_LO, 45
 

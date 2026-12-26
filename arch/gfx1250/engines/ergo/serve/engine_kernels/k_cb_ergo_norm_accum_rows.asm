@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; k_cb_ergo_norm_accum_rows.asm
 ; Tuned & hazard-fixed gfx1250 row-batched RMSNorm + scaled accumulate (dim = 8192):
@@ -77,6 +80,7 @@ G1250_KERNEL_DESC_FULL 32, 0, 32, 0xe00f0005, 0x00000084, 0x00000010, 0x0408, 0x
 .sk_st:
     R4_S_MOV_B32         S_EXEC_LO, 20
     R4_S_BARRIER
+    G1250_S_WAIT_ALU 0x1f9f   ; gfx1250 hazard: va_vdst(1)
     R4_DS_LOAD_B32       4,  13, 0
     R4_DS_LOAD_B32       5,  13, 4
     R4_DS_LOAD_B32       6,  13, 8

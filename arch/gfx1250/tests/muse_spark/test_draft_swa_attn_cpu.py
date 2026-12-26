@@ -1,6 +1,10 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """CPU-only build, descriptor, gfx1250 disassembly, and WMMA hazard checks
 for the optimized draft and SWA attention kernels.
 """
+
 import os
 import re
 import runpy
@@ -25,7 +29,7 @@ def find_llvm_mc():
         "llvm-mc",
     ):
         if cand and shutil.which(cand):
-            info = subprocess.run(
+            info = subprocess.run(  # noqa: PLW1510
                 [cand, "--triple=amdgcn", "--mcpu=help"],
                 input="",
                 capture_output=True,
@@ -46,9 +50,7 @@ def check_kdesc(data: bytes, exp_lds: int, exp_ka: int, exp_vgprs: int):
     assert w[4] == 256 and w[5] == 0, f"entry offset mismatch: {w[4]}, {w[5]}"
     assert w[13] == 0x84 and (w[14] & 0xFFFF) == 0x0408
     gran = w[12] & 0x3F
-    assert (gran + 1) * 8 == exp_vgprs, (
-        f"VGPR gran mismatch: {(gran + 1) * 8} != {exp_vgprs}"
-    )
+    assert (gran + 1) * 8 == exp_vgprs, f"VGPR gran mismatch: {(gran + 1) * 8} != {exp_vgprs}"
 
 
 # (filename, expected_lds, expected_ka, expected_vgprs, required_patterns)
@@ -98,9 +100,7 @@ CASES = [
     CASES,
     ids=[c[0] for c in CASES],
 )
-def test_draft_swa_attn_kernel(
-    tmp_path, tp4, name, exp_lds, exp_ka, exp_vgprs, req_patterns
-):
+def test_draft_swa_attn_kernel(tmp_path, tp4, name, exp_lds, exp_ka, exp_vgprs, req_patterns):
     nasm = shutil.which("nasm")
     if not nasm:
         pytest.skip("requires nasm")
@@ -153,9 +153,7 @@ def test_draft_swa_attn_kernel(
 
     for pattern, min_count in req_patterns:
         hits = len(re.findall(pattern, proc.stdout))
-        assert hits >= min_count, (
-            f"{name}: expected >= {min_count} matches for {pattern}, got {hits}"
-        )
+        assert hits >= min_count, f"{name}: expected >= {min_count} matches for {pattern}, got {hits}"
 
     vs = [int(x) for x in re.findall(r"\bv(\d+)\b", proc.stdout)]
     for lo, hi in re.findall(r"\bv\[(\d+):(\d+)\]", proc.stdout):

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1250/engines/ergo/serve/dspark/dspark_runner.asm
 ; Batched DSpark drafter step for the Ergo TP4 serving engine (4x gfx1250). Zero-libc NASM.
@@ -73,7 +76,6 @@ default rel
 %define DSP_MAX_GPUS            8
 %define DSP_DRAFT_SEED_XOR      0x5D5A9C0F3B1E7D29 ; draft RNG domain (differs from target sampling)
 %define DSP_ROW_BYTES           (DSP_VOCAB_PER_GPU * 4)          ; 262144
-%define DSP_SLOT_ROW_STRIDE     (DSP_BLOCK_SLOT * DSP_ROW_BYTES) ; 2 MiB
 %define DSP_EMBED_BYTES         (DSP_VOCAB * DSP_HIDDEN * 2)     ; 4 GiB
 %define DSP_SM_PREV             DSP_SM_E_ROWS   ; u32[8 steps][64] Markov prev ids
 %define DSP_SM_SPLITS_MAX       32
@@ -88,7 +90,22 @@ default rel
 %define DSK_MARKOV_BIAS         6
 %define DSK_SAMPLE_TOPK         7
 %define DSK_EMBED_LOOKUP        8
-%define DSK_COUNT               9
+%define DSK_REQUIRED            9               ; ids below: always loaded; the others with their switch
+%define DSK_ATTN2               9
+%define DSK_ATTN2_MERGE         10
+%define DSK_MARKOV_WMMA         11
+%define DSK_FINAL_NORM          12
+%define DSK_TRUNK_NORM          13
+%define DSK_COUNT               14
+
+; --dsp-attn2 (dsp_build_map)
+%define DSP_AT_WG               1024            ; attention workgroups a step, at most
+%define DSP_AT_TMIN             8               ; tiles of 32 keys a split, at least
+%define DSP_AT_MCH              20              ; splits a merge wave loads at once (CH in gen_dsp_attn_bf16.py)
+%define DSP_AT_NW_MAX           8               ; waves a merge workgroup, at most
+%if DSP_AT_WG * 32768 > DSP_WS_MLPART - DSP_WS_OPART
+%error "DSP_WS_OPART holds fewer partials than DSP_AT_WG"
+%endif
 
 extern cb_get_ws
 extern cb_alloc_ka
@@ -103,6 +120,7 @@ extern g_ergo_output_w
 extern g_ergo_embed_host
 extern muse_print_str
 extern ergo_sample_merge_host
+extern ergo_fast_topk
 extern dsp_st_load_model_dir
 extern dsp_st_get_layer
 extern g_dsp_fc
@@ -111,6 +129,7 @@ extern g_dsp_final_norm
 extern g_dsp_markov_w1
 extern g_dsp_markov_w2
 extern kfd_mgpu_alloc_vram
+extern kfd_mgpu_set_inst_pref
 extern kfd_mgpu_alloc_vram_p2p
 extern kfd_mgpu_alloc_shared
 extern kfd_mgpu_enqueue
@@ -129,11 +148,24 @@ dk_05: db 'k_df_swiglu_gu_bf16.bin',0
 dk_06: db 'k_dsp_markov_bias.bin',0
 dk_07: db 'k_cb_lmhead_sample_topk_ergo.bin',0
 dk_08: db 'k_cb_embed_lookup.bin',0
+dk_09: db 'k_dsp_attn_bf16.bin',0
+dk_10: db 'k_dsp_attn_merge_bf16.bin',0
+dk_11: db 'k_dsp_markov_wmma.bin',0
+dk_12: db 'k_dsp_final_norm.bin',0
+dk_13: db 'k_dsp_trunk_norm.bin',0
+dk_07_hist: db 'k_cb_lmhead_topk_hist_ergo.bin',0
 align 8
-dsp_kname_tbl: dq dk_00, dk_01, dk_02, dk_03, dk_04, dk_05, dk_06, dk_07, dk_08
+dsp_kname_tbl: dq dk_00, dk_01, dk_02, dk_03, dk_04, dk_05, dk_06, dk_07, dk_08, dk_09, dk_10, dk_11, dk_12, dk_13
+dsp_opt_tbl:   dq g_dsp_fast_markov, DSK_MARKOV_WMMA    ; switch, the image it needs
+               dq g_dsp_lm_rows, DSK_FINAL_NORM
+               dq g_dsp_fast_norm, DSK_TRUNK_NORM
+               dq 0
 s_dsp_dir2:    db 'build/',0
 m_dsp_ok:      db 'DSPARK: drafter ready (5 layers, window ', DSP_WINDOW_TEXT, ', TP4)',10,0
 m_dsp_kerr:    db 'DSPARK FATAL: missing kernel: ',0
+m_dsp_a2on:    db 'DSPARK: attention by k_dsp_attn_bf16 (--dsp-attn2)',10,0
+m_dsp_a2off:   db 'DSPARK: --dsp-attn2 has no effect, its kernels did not load',10,0
+m_dsp_kwarn:   db 'DSPARK WARNING: kernel not loaded, its switch is off: ',0
 m_dsp_err:     db 'DSPARK FATAL: init failed',10,0
 m_dsp_nl:      db 10,0
 
@@ -151,6 +183,7 @@ g_dsp_embed_bf16:  resq 1
 g_dsp_inited:      resd 1
 global g_dsp_taps
 global g_dsp_k
+global g_dsp_smd_on
 g_dsp_taps:        resq DSP_MAX_GPUS   ; bf16[4096, 40960] tap rows of the current target forward
 g_dsp_k:           resd 1              ; drafts per request for the CbDfArgs entry (0 = 6)
 dsp_ovl_done:      resd 1
@@ -160,13 +193,49 @@ dsp_df_temps:      resd DSP_MAX_REQS
 dsp_df_top_p:      resd DSP_MAX_REQS
 dsp_df_seeds:      resq DSP_MAX_REQS
 alignb 8
+global dsp_kern
 dsp_kern:          resq (DSP_MAX_GPUS * DSK_COUNT)
+dsp_attn2_ok:      resd 1              ; both --dsp-attn2 kernels are loaded on every GPU
 dsp_ids:           resd DSP_MAX_REQS
 dsp_sargs:         resb ErgoSampleArgs_size
 dsp_path:          resb 512
 dsp_stat:          resb STAT_BUF_SIZE
 
+section .data
+; 1: kernels read the step metadata (ctx idx/meta, tok ids, slots, base pos, temps, Markov prev ids)
+; from a per-GPU VRAM mirror the host fills over the BAR (DSP_WS_SMD); 0: from the GTT block, over
+; PCIe. --dsp-smd 0|1.
+g_dsp_smd_on:      dd 1
+; 1: context attention by k_dsp_attn_bf16 + k_dsp_attn_merge_bf16, 0: by k_dsp_gqa_splitkv + its merge. --dsp-attn2 0|1, read
+; at init (loads the kernels) and at every step.
+global g_dsp_attn2
+g_dsp_attn2:       dd 1
+; 1: k_dsp_markov_wmma adds the Markov bias, 0: k_dsp_markov_bias. Read by ergo_cb_dspark_init, which
+; clears it when the image is missing.
+global g_dsp_fast_markov
+g_dsp_fast_markov: dd 1
+; 1: the final norm and the LM head run on the K drafted rows of a request, packed; the logit rows of a
+; request are then K rows apart. 0: on all 8 slot rows. Cleared like g_dsp_fast_markov.
+global g_dsp_lm_rows
+g_dsp_lm_rows:     dd 1
+; 1: dsp_norm runs k_dsp_trunk_norm, 0: k_df_dyn_conv_res_rmsnorm. Same bits. Cleared like g_dsp_fast_markov.
+global g_dsp_fast_norm
+g_dsp_fast_norm:   dd 1
+dsp_topk_lds:      dd 1536                      ; LDS bytes of the DSK_SAMPLE_TOPK image
+global dsp_kern_count
+dsp_kern_count:    dd DSK_COUNT                 ; dsp_kern entries a GPU, for the kernel stamps
+
 section .text
+
+; rdx = metadata base for GPU-side reads of GPU ebx (VRAM mirror or GTT)
+%macro SMB_RDX 0
+    mov     rdx, [g_dsp_sm]
+    cmp     dword [g_dsp_smd_on], 0
+    je      %%h
+    mov     rdx, [g_dsp_ws + rbx*8]
+    add     rdx, DSP_WS_SMD
+%%h:
+%endmacro
 global ergo_cb_dspark_init
 global ergo_cb_dspark_step
 global ergo_cb_dspark_step_df
@@ -174,6 +243,12 @@ global ergo_cb_dspark_capture
 
 ; ----------------------------------------------------------------------------
 ; helpers
+; kernel-stamp phase of the dispatches that follow (0x60 + n; ergo_kstamp_dsp)
+extern g_stamp_tag
+%macro DTAG 1
+    mov     dword [g_stamp_tag], (0xFF60 + %1)
+%endmacro
+
 ; ----------------------------------------------------------------------------
 ; dsp_ka(edi = g, esi = bytes) -> rax = zeroed VRAM kernarg block
 dsp_ka:
@@ -229,6 +304,8 @@ dsp_norm:
     mov     r14, rcx
     mov     r15, r8
     mov     ebp, r9d
+    cmp     dword [g_dsp_fast_norm], 0
+    jne     .trunk
     mov     esi, 96
     call    dsp_ka
     mov     [rax + 0x00], r12
@@ -242,8 +319,9 @@ dsp_norm:
     mov     [rax + 0x30], r15
     mov     [rax + 0x38], ebp
     mov     dword [rax + 0x3C], DSP_RMS_EPS_F32
-    mov     edi, ebx
     mov     esi, DSK_RES_RMSNORM
+.enq:
+    mov     edi, ebx
     mov     rdx, rax
     mov     ecx, ebp
     shl     ecx, 8                  ; B * 256
@@ -258,6 +336,16 @@ dsp_norm:
     pop     r12
     pop     rbx
     ret
+.trunk:
+    mov     esi, 48
+    call    dsp_ka
+    mov     [rax + 0x00], r12
+    mov     [rax + 0x08], r13
+    mov     [rax + 0x10], r14
+    mov     [rax + 0x18], r15
+    mov     dword [rax + 0x28], DSP_RMS_EPS_F32
+    mov     esi, DSK_TRUNK_NORM
+    jmp     .enq
 
 ; dsp_br(edi = g) -> rax = Ergo ws br_f32 of GPU g (all-reduce destination)
 dsp_br:
@@ -326,10 +414,32 @@ dsp_load_kern:
     mov     r15d, edi
     lea     rax, [dsp_kname_tbl]
     mov     r12, [rax + rdi*8]
+    cmp     edi, DSK_SAMPLE_TOPK
+    jne     .open
+    cmp     dword [ergo_fast_topk], 0
+    je      .open
+    mov     r14, r12
+    lea     r12, [dk_07_hist]
+    call    dsp_open_kern
+    mov     dword [dsp_topk_lds], ERGO_TOPK_HIST_LDS
+    test    rax, rax
+    jns     .opened
+    lea     rdi, [m_dsp_kwarn]
+    call    muse_print_str
+    mov     rdi, r12
+    call    muse_print_str
+    lea     rdi, [m_dsp_nl]
+    call    muse_print_str
+    mov     dword [dsp_topk_lds], 1536      ; the table's image has the same interface
+    mov     r12, r14
+.open:
     call    dsp_open_kern
     test    rax, rax
     jns     .opened
     lea     rdi, [m_dsp_kerr]
+    lea     rax, [m_dsp_kwarn]
+    cmp     r15d, DSK_REQUIRED
+    cmovae  rdi, rax
     call    muse_print_str
     mov     rdi, r12
     call    muse_print_str
@@ -377,6 +487,9 @@ dsp_load_kern:
     syscall
     cmp     rax, r13
     jne     .err
+    mov     rdi, r14
+    mov     rsi, r13
+    call    kfd_mgpu_set_inst_pref
     sfence
     imul    eax, ebx, DSK_COUNT
     add     eax, r15d
@@ -428,7 +541,7 @@ ergo_cb_dspark_init:
     ; kernels
     xor     ebx, ebx
 .k:
-    cmp     ebx, DSK_COUNT
+    cmp     ebx, DSK_REQUIRED
     jge     .k_done
     mov     edi, ebx
     call    dsp_load_kern
@@ -437,6 +550,44 @@ ergo_cb_dspark_init:
     inc     ebx
     jmp     .k
 .k_done:
+    cmp     dword [g_dsp_attn2], 0
+    je      .k2_done
+%if DSP_KV_PER_GPU == 2 && DSP_Q_PER_GPU == 16
+.k2:
+    cmp     ebx, DSK_ATTN2_MERGE + 1
+    jge     .k2_ok
+    mov     edi, ebx
+    call    dsp_load_kern
+    test    eax, eax
+    js      .k2_off
+    inc     ebx
+    jmp     .k2
+.k2_ok:
+    mov     dword [dsp_attn2_ok], 1
+    lea     rdi, [m_dsp_a2on]
+    jmp     .k2_msg
+%endif
+.k2_off:
+    lea     rdi, [m_dsp_a2off]
+.k2_msg:
+    call    muse_print_str
+.k2_done:
+    lea     rbx, [dsp_opt_tbl]
+.k_opt:
+    mov     rbp, [rbx]
+    test    rbp, rbp
+    jz      .k_opt_done
+    cmp     dword [rbp], 0
+    je      .k_next
+    mov     edi, [rbx + 8]
+    call    dsp_load_kern
+    test    eax, eax
+    jns     .k_next
+    mov     dword [rbp], 0
+.k_next:
+    add     rbx, 16
+    jmp     .k_opt
+.k_opt_done:
 
     ; metadata block (coherent GTT, all GPUs)
     mov     rdi, DSP_SM_TOTAL
@@ -697,6 +848,157 @@ ergo_cb_dspark_step_df:
     ret
 
 ; ----------------------------------------------------------------------------
+; dsp_build_map(rdi = const CbDsArgs *, rsi = map) -> eax = workgroups, edx = tiles a split T, ecx = waves a merge workgroup;
+; eax = 0: no map, the step takes the other attention.
+; Work map of k_dsp_attn_bf16 (records: gen/gen_dsp_attn_bf16.py). The context keys of a request, [max(ring_begin, ring_end -
+; DSP_WINDOW), ring_end), are cut at the donor prefix; each part goes in splits of T tiles, T being the smallest number >=
+; DSP_AT_TMIN that keeps the step within DSP_AT_WG workgroups.
+; Self-contained (no relocations): tests/dsp_attn_test.py map runs these bytes on the CPU.
+; ----------------------------------------------------------------------------
+global dsp_build_map
+global dsp_build_map_end
+dsp_build_map:
+    push    rbx
+    push    rbp
+    push    r12
+    push    r13
+    push    r14
+    push    r15
+    sub     rsp, 8 * DSP_MAX_REQS + 8       ; a request: u32 tiles in the donor's ring, u32 tiles in its own
+    mov     r12, [rdi + CbDsArgs.req_slots]
+    mov     r13, [rdi + CbDsArgs.req_base_pos]
+    mov     r14d, [rdi + CbDsArgs.c_draft]
+    mov     rbp, rsi
+    test    r14d, r14d
+    jz      .no
+    lea     r15d, [r14 + r14]               ; workgroups besides the full splits: 2 a block, 2 a part
+    xor     ebx, ebx                        ; tiles of all parts
+    xor     ecx, ecx
+.part:
+    mov     eax, [r13 + rcx*8]              ; ring_end
+    test    eax, eax
+    js      .no
+    mov     edx, [r13 + rcx*8 + 4]          ; ring_begin
+    mov     r8d, eax
+    sub     r8d, DSP_WINDOW
+    jae     .win
+    xor     r8d, r8d
+.win:
+    cmp     r8d, edx
+    cmovb   r8d, edx
+    cmp     r8d, eax
+    cmova   r8d, eax                        ; first key
+    mov     r9d, [r12 + rcx*8 + 4]          ; donor prefix
+    cmp     r9d, r8d
+    cmovb   r9d, r8d
+    cmp     r9d, eax
+    cmova   r9d, eax                        ; first key from its own ring
+    movzx   r10d, word [r12 + rcx*8]        ; slot | donor << 8
+    mov     rdi, rcx
+    shl     rdi, 5
+    mov     [rbp + rdi + 8], r10d
+    mov     [rbp + rdi + 12], r8d
+    mov     [rbp + rdi + 16], r9d
+    mov     [rbp + rdi + 20], eax
+    mov     qword [rbp + rdi + 24], 0
+    xor     edx, edx
+    cmp     r9d, r8d
+    je      .donor_ok
+    lea     edx, [r9 + 31]
+    shr     edx, 5
+    shr     r8d, 5
+    sub     edx, r8d
+    add     r15d, 2
+.donor_ok:
+    mov     [rsp + rcx*8], edx
+    add     ebx, edx
+    xor     edx, edx
+    cmp     eax, r9d
+    je      .own_ok
+    lea     edx, [rax + 31]
+    shr     edx, 5
+    shr     r9d, 5
+    sub     edx, r9d
+    add     r15d, 2
+.own_ok:
+    mov     [rsp + rcx*8 + 4], edx
+    add     ebx, edx
+    inc     ecx
+    cmp     ecx, r14d
+    jb      .part
+
+    mov     r8d, DSP_AT_WG
+    sub     r8d, r15d
+    jle     .no
+    lea     eax, [r8 + rbx*2 - 1]
+    xor     edx, edx
+    div     r8d
+    mov     r8d, DSP_AT_TMIN
+    cmp     eax, r8d
+    cmova   r8d, eax                        ; T
+    xor     r9d, r9d                        ; workgroups
+    xor     r10d, r10d                      ; most splits of a kv head
+    xor     ecx, ecx
+.rec:
+    mov     rdi, rcx
+    shl     rdi, 5
+    mov     [rbp + rdi], r9d
+    mov     eax, [rsp + rcx*8]
+    lea     eax, [rax + r8 - 1]
+    xor     edx, edx
+    div     r8d
+    mov     r11d, eax                       ; splits in the donor's ring
+    mov     eax, [rsp + rcx*8 + 4]
+    lea     eax, [rax + r8 - 1]
+    xor     edx, edx
+    div     r8d                             ; splits in its own
+    lea     edx, [r11 + rax + 1]            ; + the block
+    cmp     edx, r10d
+    cmova   r10d, edx
+    lea     r9d, [r9 + rdx*2]
+    shl     eax, 16
+    or      eax, r11d
+    mov     [rbp + rdi + 4], eax
+    inc     ecx
+    cmp     ecx, r14d
+    jb      .rec
+    mov     edx, 32                         ; the kernel reads 32 records, 64 for more than 32 requests
+    mov     eax, DSP_MAX_REQS
+    cmp     ecx, edx
+    cmova   edx, eax
+.fill:
+    cmp     ecx, edx
+    jae     .filled
+    mov     rdi, rcx
+    shl     rdi, 5
+    mov     dword [rbp + rdi], -1
+    inc     ecx
+    jmp     .fill
+.filled:
+    lea     eax, [r10 + DSP_AT_MCH - 1]
+    xor     edx, edx
+    mov     ecx, DSP_AT_MCH
+    div     ecx
+    mov     ecx, DSP_AT_NW_MAX
+    cmp     eax, ecx
+    cmovb   ecx, eax
+    mov     edx, r8d
+    mov     eax, r9d
+    jmp     .out
+.no:
+    xor     eax, eax
+.out:
+    add     rsp, 8 * DSP_MAX_REQS + 8
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rbp
+    pop     rbx
+    ret
+dsp_build_map_end:
+
+; ----------------------------------------------------------------------------
 ; i32 ergo_cb_dspark_step(rdi = const CbDsArgs *)
 ; ----------------------------------------------------------------------------
 ; stack locals
@@ -708,8 +1010,13 @@ ergo_cb_dspark_step_df:
 %define L_SPLITS    24      ; d
 %define L_LAYER     28      ; d
 %define L_STEP      32      ; d
+%define L_A2WG      36      ; d  --dsp-attn2: attention workgroups, 0 = this step takes k_dsp_gqa_splitkv
 %define L_TMP       40      ; q
-%define L_SIZE      56
+%define L_A2T       48      ; d  tiles a split
+%define L_A2NW      52      ; d  waves a merge workgroup
+%define L_LM_M      56      ; d  rows of the LM head
+%define L_LM_STRIDE 60      ; d  bytes between the logit rows of two requests
+%define L_SIZE      72
 
 ergo_cb_dspark_step:
     push    rbx
@@ -721,6 +1028,7 @@ ergo_cb_dspark_step:
     sub     rsp, L_SIZE
     mov     [rsp + L_ARGS], rdi
     mov     r12, rdi
+    mov     dword [rsp + L_A2WG], 0
     mov     dword [dsp_ovl_done], 0
     mov     eax, -38
     cmp     dword [g_dsp_inited], 0
@@ -744,6 +1052,13 @@ ergo_cb_dspark_step:
     cmp     eax, DSP_BLOCK_SLOT - 1 ; out_draft_ids rows hold [anchor, K drafts]: K <= 7 (K = 8 overran
     ja      .einval                 ; into the next request's anchor; agy 12-21)
     mov     [rsp + L_K], eax
+    mov     ecx, DSP_BLOCK_SLOT
+    cmp     dword [g_dsp_lm_rows], 0
+    cmovne  ecx, eax                ; rows of a request in HID_BF16 and LOGITS
+    imul    eax, ecx, DSP_ROW_BYTES
+    mov     [rsp + L_LM_STRIDE], eax
+    imul    ecx, [rsp + L_C]
+    mov     [rsp + L_LM_M], ecx
     mov     eax, [rsp + L_NCTX]
     or      eax, [rsp + L_C]
     jz      .ok
@@ -836,8 +1151,55 @@ ergo_cb_dspark_step:
     mov     eax, DSP_SM_SPLITS_MAX
 .sp_ok:
     mov     [rsp + L_SPLITS], eax
+    cmp     dword [g_dsp_attn2], 0
+    je      .md_done
+    cmp     dword [dsp_attn2_ok], 0
+    je      .md_done
+    mov     rdi, r12
+    lea     rsi, [r13 + DSP_SM_DMAP]
+    call    dsp_build_map
+    mov     [rsp + L_A2WG], eax
+    mov     [rsp + L_A2T], edx
+    mov     [rsp + L_A2NW], ecx
 .md_done:
     sfence
+    ; GPU-read metadata -> each GPU's VRAM mirror (same offsets)
+    cmp     dword [g_dsp_smd_on], 0
+    je      .smd_done
+    xor     r11d, r11d
+.smd_g:
+    cmp     r11d, [g_n_gpus]
+    jge     .smd_fence
+    mov     r10, [g_dsp_ws + r11*8]
+    add     r10, DSP_WS_SMD
+    mov     r9, [g_dsp_sm]
+    mov     ecx, [rsp + L_NCTX]
+    lea     rsi, [r9 + DSP_SM_CTX_IDX]
+    lea     rdi, [r10 + DSP_SM_CTX_IDX]
+    rep     movsd
+    mov     ecx, [rsp + L_NCTX]
+    lea     rsi, [r9 + DSP_SM_CTX_META]
+    lea     rdi, [r10 + DSP_SM_CTX_META]
+    rep     movsq
+    mov     ecx, (DSP_SM_TEMPS + 256 - DSP_SM_TOK_IDS) / 8
+    lea     rsi, [r9 + DSP_SM_TOK_IDS]
+    lea     rdi, [r10 + DSP_SM_TOK_IDS]
+    rep     movsq
+    cmp     dword [rsp + L_A2WG], 0
+    je      .smd_nx
+    mov     ecx, 32 * 32 / 8                ; the records the kernel reads
+    mov     eax, DSP_MAX_REQS * 32 / 8
+    cmp     dword [rsp + L_C], 32
+    cmova   ecx, eax
+    lea     rsi, [r9 + DSP_SM_DMAP]
+    lea     rdi, [r10 + DSP_SM_DMAP]
+    rep     movsq
+.smd_nx:
+    inc     r11d
+    jmp     .smd_g
+.smd_fence:
+    sfence
+.smd_done:
 
     ; ========================================================================
     ; PHASE A: context K/V commit
@@ -849,6 +1211,7 @@ ergo_cb_dspark_step:
     cmp     ebx, [g_n_gpus]
     jge     .a1_ar
     mov     rbp, [g_dsp_ws + rbx*8]
+    DTAG    0
     mov     edi, ebx
     mov     esi, 40
     call    dsp_ka
@@ -857,7 +1220,7 @@ ergo_cb_dspark_step:
     mov     rdx, [r12 + CbDsArgs.taps_bf16]
     mov     rdx, [rdx + rbx*8]
     mov     [rax + 0x08], rdx
-    mov     rdx, [g_dsp_sm]
+    SMB_RDX
     add     rdx, DSP_SM_CTX_IDX
     mov     [rax + 0x10], rdx
     mov     ecx, [rsp + L_NCTX]
@@ -872,6 +1235,7 @@ ergo_cb_dspark_step:
     xor     r9d, r9d
     call    dsp_enq_sys
     ; fc GEMM -> BF16 partial
+    DTAG    1
     mov     edi, ebx
     mov     rsi, [cb_p2p_a + rbx*8]
     lea     rdx, [rbp + DSP_WS_CTX_TAPS]
@@ -884,6 +1248,7 @@ ergo_cb_dspark_step:
     inc     ebx
     jmp     .a1_g
 .a1_ar:
+    DTAG    2
     call    kfd_mgpu_kick_all
     mov     edi, [rsp + L_NCTX]
     mov     esi, ERGO_WS_BR_F32
@@ -897,6 +1262,7 @@ ergo_cb_dspark_step:
     mov     edi, ebx
     call    dsp_br
     mov     rcx, rax                ; res_x = fc output (in place)
+    DTAG    3
     mov     edi, ebx
     lea     rsi, [rbp + DSP_WS_CTX_H_BF16]
     lea     rdx, [rbp + DSP_WS_ZERO_F32]
@@ -911,6 +1277,7 @@ ergo_cb_dspark_step:
     mov     esi, r14d
     call    dsp_st_get_layer
     mov     r15, rax
+    DTAG    4
     mov     edi, ebx
     lea     rsi, [rbp + DSP_WS_KV_OUT]
     lea     rdx, [rbp + DSP_WS_CTX_H_BF16]
@@ -920,6 +1287,7 @@ ergo_cb_dspark_step:
     mov     r10d, DSP_HIDDEN
     xor     r11d, r11d
     call    dsp_gemm
+    DTAG    5
     mov     edi, ebx
     mov     esi, 80
     call    dsp_ka
@@ -933,7 +1301,7 @@ ergo_cb_dspark_step:
     mov     [rax + 0x20], rdx
     mov     rdx, [r15 + DSparkLayer.k_norm]
     mov     [rax + 0x28], rdx
-    mov     rdx, [g_dsp_sm]
+    SMB_RDX
     add     rdx, DSP_SM_CTX_META
     mov     [rax + 0x30], rdx
     mov     ecx, [rsp + L_NCTX]
@@ -965,6 +1333,7 @@ ergo_cb_dspark_step:
     cmp     ebx, [g_n_gpus]
     jge     .b2
     mov     rbp, [g_dsp_ws + rbx*8]
+    DTAG    6
     mov     edi, ebx
     mov     esi, 32
     call    dsp_ka
@@ -972,7 +1341,7 @@ ergo_cb_dspark_step:
     mov     [rax + 0x00], rdx
     mov     rdx, [g_dsp_embed_bf16]
     mov     [rax + 0x08], rdx
-    mov     rdx, [g_dsp_sm]
+    SMB_RDX
     add     rdx, DSP_SM_TOK_IDS
     mov     [rax + 0x10], rdx
     mov     dword [rax + 0x18], DSP_HIDDEN
@@ -986,6 +1355,7 @@ ergo_cb_dspark_step:
     xor     r9d, r9d
     call    dsp_enq_sys
     ; layer 0 input norm (x_ar = zeros)
+    DTAG    7
     mov     edi, ebx
     xor     esi, esi
     call    dsp_st_get_layer
@@ -1016,6 +1386,7 @@ ergo_cb_dspark_step:
     call    dsp_st_get_layer
     mov     r15, rax
     ; QKV GEMM
+    DTAG    8
     mov     edi, ebx
     lea     rsi, [rbp + DSP_WS_QKV_F32]
     lea     rdx, [rbp + DSP_WS_XN_BF16]
@@ -1026,6 +1397,7 @@ ergo_cb_dspark_step:
     xor     r11d, r11d
     call    dsp_gemm
     ; q/k norm + RoPE (mode 1)
+    DTAG    9
     mov     edi, ebx
     mov     esi, 80
     call    dsp_ka
@@ -1041,7 +1413,7 @@ ergo_cb_dspark_step:
     mov     [rax + 0x20], rdx
     mov     rdx, [r15 + DSparkLayer.k_norm]
     mov     [rax + 0x28], rdx
-    mov     rdx, [g_dsp_sm]
+    SMB_RDX
     add     rdx, DSP_SM_BASEPOS
     mov     [rax + 0x30], rdx
     mov     ecx, [rsp + L_M]
@@ -1056,7 +1428,73 @@ ergo_cb_dspark_step:
     mov     r8d, 32
     xor     r9d, r9d
     call    dsp_enq
-    ; split-KV attention over ring + K live block keys
+    ; attention over the context ring + K live block keys -> partials per split, then their merge -> BF16 [M, 2048]
+    cmp     dword [rsp + L_A2WG], 0
+    je      .att_old
+    DTAG    10
+    mov     edi, ebx
+    mov     esi, 80
+    call    dsp_ka
+    lea     rdx, [rbp + DSP_WS_OPART]
+    mov     [rax + 0x00], rdx
+    lea     rdx, [rbp + DSP_WS_MLPART]
+    mov     [rax + 0x08], rdx
+    lea     rdx, [rbp + DSP_WS_Q_F32]
+    mov     [rax + 0x10], rdx
+    lea     rdx, [rbp + DSP_WS_K_BLK]
+    mov     [rax + 0x18], rdx
+    lea     rdx, [rbp + DSP_WS_V_BLK]
+    mov     [rax + 0x20], rdx
+    mov     rdx, [r15 + DSparkLayer.k_ring]
+    mov     [rax + 0x28], rdx
+    mov     rdx, [r15 + DSparkLayer.v_ring]
+    mov     [rax + 0x30], rdx
+    SMB_RDX
+    add     rdx, DSP_SM_DMAP
+    mov     [rax + 0x38], rdx
+    mov     ecx, [rsp + L_C]
+    mov     [rax + 0x40], ecx
+    mov     ecx, [rsp + L_A2T]
+    mov     [rax + 0x44], ecx
+    mov     ecx, [rsp + L_K]
+    mov     [rax + 0x48], ecx
+    mov     dword [rax + 0x4C], DSP_RING_STRIDE
+    mov     ecx, [rsp + L_A2WG]
+    shl     ecx, 5
+    mov     edi, ebx
+    mov     esi, DSK_ATTN2
+    mov     rdx, rax
+    mov     r8d, 32
+    xor     r9d, r9d                                ; LDS: the descriptor's
+    call    dsp_enq
+    DTAG    11
+    mov     edi, ebx
+    mov     esi, 48
+    call    dsp_ka
+    lea     rdx, [rbp + DSP_WS_ATT_BF16]
+    mov     [rax + 0x00], rdx
+    lea     rdx, [rbp + DSP_WS_OPART]
+    mov     [rax + 0x08], rdx
+    lea     rdx, [rbp + DSP_WS_MLPART]
+    mov     [rax + 0x10], rdx
+    SMB_RDX
+    add     rdx, DSP_SM_DMAP
+    mov     [rax + 0x18], rdx
+    mov     ecx, [rsp + L_C]
+    mov     [rax + 0x20], ecx
+    mov     r8d, [rsp + L_A2NW]
+    mov     [rax + 0x24], r8d
+    shl     r8d, 5                                  ; block 32 NW, c * 64 workgroups
+    shl     ecx, 6
+    imul    ecx, r8d
+    mov     edi, ebx
+    mov     esi, DSK_ATTN2_MERGE
+    mov     rdx, rax
+    xor     r9d, r9d
+    call    dsp_enq
+    jmp     .att_o
+.att_old:
+    DTAG    10
     mov     edi, ebx
     mov     esi, 96
     call    dsp_ka
@@ -1072,7 +1510,7 @@ ergo_cb_dspark_step:
     mov     [rax + 0x20], rdx
     mov     rdx, [r15 + DSparkLayer.v_ring]
     mov     [rax + 0x28], rdx
-    mov     rdx, [g_dsp_sm]
+    SMB_RDX
     lea     rcx, [rdx + DSP_SM_SLOTS]
     mov     [rax + 0x30], rcx
     lea     rcx, [rdx + DSP_SM_BASEPOS]
@@ -1096,6 +1534,7 @@ ergo_cb_dspark_step:
     mov     r9d, 12800
     call    dsp_enq
     ; LSE merge -> BF16 [M, 2048]
+    DTAG    11
     mov     edi, ebx
     mov     esi, 48
     call    dsp_ka
@@ -1116,7 +1555,9 @@ ergo_cb_dspark_step:
     mov     r8d, 512
     mov     r9d, 64
     call    dsp_enq
+.att_o:
     ; o_proj -> BF16 partial
+    DTAG    12
     mov     edi, ebx
     mov     rsi, [cb_p2p_a + rbx*8]
     lea     rdx, [rbp + DSP_WS_ATT_BF16]
@@ -1129,6 +1570,7 @@ ergo_cb_dspark_step:
     inc     ebx
     jmp     .att_g
 .att_ar:
+    DTAG    13
     call    kfd_mgpu_kick_all
     mov     edi, [rsp + L_M]
     mov     esi, ERGO_WS_BR_F32
@@ -1151,8 +1593,10 @@ ergo_cb_dspark_step:
     lea     rsi, [rbp + DSP_WS_XN_BF16]
     lea     rcx, [rbp + DSP_WS_X_F32]
     mov     r8, [r15 + DSparkLayer.post_attn_layernorm]
+    DTAG    14
     mov     r9d, [rsp + L_M]
     call    dsp_norm
+    DTAG    15
     mov     edi, ebx
     lea     rsi, [rbp + DSP_WS_GU_F32]
     lea     rdx, [rbp + DSP_WS_XN_BF16]
@@ -1162,6 +1606,7 @@ ergo_cb_dspark_step:
     mov     r10d, DSP_HIDDEN
     xor     r11d, r11d
     call    dsp_gemm
+    DTAG    16
     mov     edi, ebx
     mov     esi, 56
     call    dsp_ka
@@ -1180,6 +1625,7 @@ ergo_cb_dspark_step:
     mov     r8d, 512
     mov     r9d, 64
     call    dsp_enq
+    DTAG    17
     mov     edi, ebx
     mov     rsi, [cb_p2p_a + rbx*8]
     lea     rdx, [rbp + DSP_WS_ACT_BF16]
@@ -1192,6 +1638,7 @@ ergo_cb_dspark_step:
     inc     ebx
     jmp     .mlp_g
 .mlp_ar:
+    DTAG    18
     call    kfd_mgpu_kick_all
     mov     edi, [rsp + L_M]
     mov     esi, ERGO_WS_BR_F32
@@ -1209,12 +1656,45 @@ ergo_cb_dspark_step:
     jb      .tail_next_ln
     lea     r13, [rbp + DSP_WS_HID_BF16]
     mov     r15, [g_dsp_final_norm + rbx*8]
-    jmp     .tail_w
+    cmp     dword [g_dsp_lm_rows], 0
+    je      .tail_w
+    DTAG    19
+    mov     edi, ebx
+    mov     esi, 48
+    call    dsp_ka
+    mov     [rsp + L_TMP], rax
+    mov     edi, ebx
+    call    dsp_br
+    mov     r9, [rsp + L_TMP]
+    mov     [r9 + 0x00], r13
+    mov     [r9 + 0x08], rax
+    lea     rdx, [rbp + DSP_WS_X_F32]               ; not updated: it has no reader after the last layer
+    mov     [r9 + 0x10], rdx
+    mov     [r9 + 0x18], r15
+    mov     ecx, [rsp + L_K]
+    mov     [r9 + 0x20], ecx
+    mov     eax, 65535
+    xor     edx, edx
+    div     ecx
+    inc     eax
+    mov     [r9 + 0x24], eax                        ; ceil(65536 / K)
+    mov     dword [r9 + 0x28], DSP_RMS_EPS_F32
+    mov     edi, ebx
+    mov     esi, DSK_FINAL_NORM
+    mov     rdx, r9
+    mov     ecx, [rsp + L_LM_M]
+    shl     ecx, 8                                  ; a 256-thread workgroup a row
+    mov     r8d, 256
+    mov     r9d, 32
+    call    dsp_enq
+    inc     ebx
+    jmp     .tail_g
 .tail_next_ln:
     mov     edi, ebx
     call    dsp_st_get_layer
     mov     r15, [rax + DSparkLayer.input_layernorm]
 .tail_w:
+    DTAG    19
     mov     edi, ebx
     call    dsp_br
     mov     rdx, rax
@@ -1236,12 +1716,13 @@ ergo_cb_dspark_step:
 .lm_g:
     cmp     ebx, [g_n_gpus]
     jge     .b4
+    DTAG    20
     mov     rbp, [g_dsp_ws + rbx*8]
     mov     edi, ebx
     lea     rsi, [rbp + DSP_WS_LOGITS]
     lea     rdx, [rbp + DSP_WS_HID_BF16]
     mov     rcx, [g_ergo_output_w + rbx*8]
-    mov     r8d, [rsp + L_M]
+    mov     r8d, [rsp + L_LM_M]
     mov     r9d, DSP_VOCAB_PER_GPU
     mov     r10d, DSP_HIDDEN
     xor     r11d, r11d
@@ -1295,6 +1776,10 @@ ergo_cb_dspark_step:
     mov     rbp, [g_dsp_ws + rbx*8]
     mov     edi, ebx
     mov     esi, 40
+    cmp     dword [g_dsp_fast_markov], 0
+    je      .mk_ka
+    mov     esi, 288                                ; + u32[64] prev ids
+.mk_ka:
     call    dsp_ka
     mov     ecx, [rsp + L_STEP]
     imul    rcx, rcx, DSP_ROW_BYTES
@@ -1308,10 +1793,27 @@ ergo_cb_dspark_step:
     mov     [rax + 0x10], rdx
     mov     ecx, [rsp + L_C]
     mov     [rax + 0x18], ecx
-    mov     dword [rax + 0x1C], DSP_SLOT_ROW_STRIDE
+    mov     ecx, [rsp + L_LM_STRIDE]
+    mov     [rax + 0x1C], ecx
     mov     ecx, [rsp + L_STEP]
     shl     ecx, 8                                  ; step * 64 * 4
-    mov     rdx, [g_dsp_sm]
+    cmp     dword [g_dsp_fast_markov], 0
+    jne     .mk_wmma
+    cmp     dword [g_dsp_smd_on], 0
+    je      .mkp_m
+    mov     r11, rax                                ; this step's prev ids -> the VRAM mirror
+    mov     r10d, ecx
+    mov     rsi, [g_dsp_sm]
+    lea     rsi, [rsi + r10 + DSP_SM_PREV]
+    lea     rdi, [rbp + r10 + DSP_WS_SMD + DSP_SM_PREV]
+    mov     ecx, 32
+    rep     movsq
+    sfence
+    mov     rax, r11
+    mov     ecx, r10d
+.mkp_m:
+    DTAG    21
+    SMB_RDX
     add     rdx, DSP_SM_PREV
     add     rdx, rcx
     mov     [rax + 0x20], rdx
@@ -1322,15 +1824,33 @@ ergo_cb_dspark_step:
     mov     r8d, 256
     mov     r9d, 65536
     call    dsp_enq_sys
+    jmp     .mk_topk
+.mk_wmma:
+    mov     rsi, [g_dsp_sm]
+    lea     rsi, [rsi + rcx + DSP_SM_PREV]          ; this step's prev ids, 0 from entry c on
+    lea     rdi, [rax + 0x20]
+    mov     ecx, 32
+    rep     movsq
+    DTAG    21
+    mov     edi, ebx
+    mov     esi, DSK_MARKOV_WMMA
+    mov     rdx, rax
+    mov     ecx, 4096 * 32                          ; one wave per 16 columns
+    mov     r8d, 256
+    xor     r9d, r9d
+    call    dsp_enq_sys
+.mk_topk:
     ; shard sampling prologue over the c corrected rows
+    DTAG    22
     mov     edi, ebx
     mov     esi, 64
     call    dsp_ka
     mov     rdx, [rsp + L_TMP]
     mov     [rax + 0x00], rdx
-    mov     rdx, [g_dsp_sm]
+    SMB_RDX
     lea     rcx, [rdx + DSP_SM_TEMPS]
     mov     [rax + 0x08], rcx
+    mov     rdx, [g_dsp_sm]                         ; candidates / stats: host-read GTT
     mov     ecx, ebx
     shl     ecx, 15
     lea     rcx, [rdx + rcx + DSP_SM_CAND]
@@ -1339,7 +1859,8 @@ ergo_cb_dspark_step:
     shl     ecx, 9
     lea     rcx, [rdx + rcx + DSP_SM_STATS]
     mov     [rax + 0x18], rcx
-    mov     dword [rax + 0x20], DSP_SLOT_ROW_STRIDE
+    mov     ecx, [rsp + L_LM_STRIDE]
+    mov     [rax + 0x20], ecx
     mov     dword [rax + 0x24], DSP_VOCAB_PER_GPU
     mov     ecx, ebx
     shl     ecx, 16
@@ -1352,7 +1873,7 @@ ergo_cb_dspark_step:
     mov     esi, DSK_SAMPLE_TOPK
     mov     rdx, rax
     mov     r8d, 1024
-    mov     r9d, 1536
+    mov     r9d, [dsp_topk_lds]
     call    dsp_enq
     inc     ebx
     jmp     .mk_g

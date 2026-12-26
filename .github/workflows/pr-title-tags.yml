@@ -1,0 +1,31 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+#
+# Keeps each PR's title tags ("[arch][area] subject"), labels and assignees in sync with its changed
+# files (ci/pr_title_tags.py). pull_request_target gives the token write access on fork PRs too; the
+# job checks out the base branch only and never runs code from the PR.
+name: pr-title-tags
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-title-tags-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sync title tags, labels and assignees
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/pr_title_tags.py

@@ -52,7 +52,7 @@ plasm/
 ├── Makefile                    # make verify | test-cpu | gfx1151 | clean (no GPU needed)
 ├── toolchain/
 │   ├── isa/                    # Pure NASM ISA macros (rdna4_gfx12.inc, gfx1250_strict.inc, cdna4_gfx950.inc)
-│   └── verify/                 # Disassembler/static verifiers (amdgpu.py, cdna4_verify.py)
+│   └── verify/                 # Disassembler/static verifiers (amdgpu.py, cdna4_verify.py), kernel bundle tool (kbundle.py)
 ├── arch/                       # One folder per GPU: runtime/, engines/, tests/, bench/, tools/
 │   ├── gfx950/                 # CDNA4 (MI355X)
 │   │   ├── runtime/            # AQL /dev/kfd driver (kfd.asm)
@@ -67,7 +67,7 @@ plasm/
 │   │   │   ├── qwen4-exl3/     # EXL3 QTIP 4-bit trellis engine (8 native RDNA4 kernels)
 │   │   │   ├── llama3/         # Llama-3 Q8_0 GGUF engine with tensor parallelism over PCIe
 │   │   │   └── dense/          # Dense Qwen3-0.6B /dev/kfd engine
-│   │   ├── tests/              # smoke/ (/dev/kfd single- and multi-GPU smoke tests), tok/ (tokenizer parity)
+│   │   ├── tests/              # smoke/ (/dev/kfd single- and multi-GPU smoke tests), hotswap/ (live kernel hot-swap test), tok/ (tokenizer parity)
 │   │   └── bench/dflash-fp4/   # FP4 cosine evaluation tools
 │   ├── gfx1250/                # MI455X: runtime/ (+ multi-GPU), engines/ (muse_spark, ergo, glm53_*, kimi_k3, minimax_m31), tests/smoke/, tools/
 │   └── gfx1151/                # Strix Halo (RDNA 3.5)
@@ -77,6 +77,7 @@ plasm/
 │       ├── tests/              # qwen4ctx/, p1/, p3/, ctx/ CPU and GPU verification
 │       └── tools/              # mkblob.py, build_qwen4.sh, serve/ (OpenAI HTTP front)
 ├── serving/                    # Arch- & model-agnostic zero-libc serving core (http_epoll, paged_kv, radix_tree, scheduler, OpenAI HTTP/SSE)
+├── hotswap/                    # Live kernel hot-swap core (pure NASM): kernel bundle ABI, slot & epoch tables, backend contract
 ├── baremetal/
 │   ├── efi/                    # Clean-room AMD-only PIC PE32+ UEFI scaffold (entry, pci_acpi, runtime, console, state)
 │   ├── drivers/amd_gfx12/      # Cold-boot Navi 48 driver (M0 probe, M1 PSP/SMU, M2 MEC/GPUVM, M3 Qwen3, Qwen4)
@@ -131,6 +132,8 @@ prefill and an OpenAI-style serve mode. It is a separate, opt-in build; see [arc
 ## `PLL` — Phase-Locked Loop Continual Compiler
 
 Plasm hosts **`PLL` (Phase-Locked Loop)**, its own continual online compiler — a closed hardware feedback loop that captures live traffic distributions (MoE routing skew, context length, KV fill), coordinates parallel local (`Qwen4-35B-A3B`) and optional external frontier LLM synthesis over a shared message board, emits native x86-64 (`uasm_x86`) and RDNA4 (`uasm_gfx12`) kernels and multi-op fusions directly into staging memory, and hot-swaps winners in **< 1 ms** (vs. ~9 s persistent CUDA-graph reload in datacenter continual compilers like Together Compiler / `TKCC`) through a 4-stage verification and two-tier persistent benchmark gate. See [docs/SELF_EVOLUTION_RFC.md](docs/SELF_EVOLUTION_RFC.md) (including a full comparison against `TKCC`).
+
+The first piece of the RFC is implemented: live GPU-kernel hot-swap for the R9700 (`gfx1201`) in pure assembly, on Linux `/dev/kfd` and bare-metal UEFI, with a bundle and slot-table contract that covers all eight targets. See [docs/HOTSWAP.md](docs/HOTSWAP.md).
 
 ```mermaid
 flowchart TD

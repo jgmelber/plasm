@@ -1,5 +1,6 @@
 ; Copyright (C) 2026 Advanced Micro Devices, Inc.
 ; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
 
 ; ============================================================================
 ; arch/gfx1201/engines/muse_glimmer/main.asm
@@ -91,9 +92,9 @@ default rel
 %define MG_VERIFY_COOP_MIN_POS  512
 %endif
 ; k_gqa_dsk_s1 partials in ACT_FFN_GU: O (16 KiB per split, row) below 64 MiB, {m, l} (256 B) above.
-; Decode rows (<= MG_MAX_SLOTS) span the whole context; verify rows (DF_B) only below MG_VERIFY_COOP_MIN_POS.
+; Decode spans the whole context. Verify uses this path only when every row is below MG_VERIFY_COOP_MIN_POS.
 %assign MG_DSK_DEC_RS   MG_MAX_SLOTS * (((MG_MAX_SEQ - 1) >> MG_DSK_LOG2_CHUNK) + 1)
-%assign MG_DSK_VER_RS   DF_B * (((MG_VERIFY_COOP_MIN_POS + DF_B - 2) >> MG_DSK_LOG2_CHUNK) + 1)
+%assign MG_DSK_VER_RS   MG_DF_BATCH_MAX_B * (((MG_VERIFY_COOP_MIN_POS - 1) >> MG_DSK_LOG2_CHUNK) + 1)
 %assign MG_DSK_RS       MG_DSK_DEC_RS
 %if MG_DSK_VER_RS > MG_DSK_RS
 %assign MG_DSK_RS       MG_DSK_VER_RS
@@ -162,6 +163,7 @@ extern g_output_norm
 
 extern dflash_load_model
 extern dflash_select_walk
+extern dflash_select_walk_n
 extern g_df_enabled
 extern g_df_layers
 extern g_df_fc
@@ -319,9 +321,18 @@ cb_pollfd:      resq 1          ; struct pollfd { i32 fd, i16 events, i16 revent
 cb_frame:       resb 48         ; cmd=1 (16B) or cmd=3 (40B) frame header
 cb_active:      resd 1
 cb_eof:         resd 1
-cb_df_rr:       resd 1
 cb_pf_budget:   resd 1          ; prefill rows allowed in this step (MG_PF_CHUNK - decode rows)
 cb_pf_rows:     resd 1          ; prefill rows packed in this step (decode rows follow)
+cb_inj_dec_only: resd 1         ; 1 => mixed step injects only the decode tail rows
+cb_inj_cnt:     resd 1          ; decode tail row count for cb_inj_dec_only
+cb_df_m:        resd 1          ; active slot count M in current batched DFlash-2 step
+cb_df_k:        resd 1          ; block size K per slot in current batched DFlash-2 step
+cb_df_slots:    resd MG_MAX_SLOTS
+cb_df_nacc:     resd MG_MAX_SLOTS
+b_df_inp_ids:   resd DF_MAX_B
+b_df_draft_ids: resd DF_MAX_B
+alignb 8
+cb_inj_meta:    resq DF_MAX_B   ; compacted {u32 pos, u32 slot} for batched tap injection
 cb_drain_buf:   resb 4096
 alignb 16
 samp_vals:      resd SAMP_MAX_CAND
@@ -959,6 +970,22 @@ muse_forward_cb:
     jmp .gqa_done
 
 .gqa_df_verify:
+%ifdef GFX1151
+    ; A batched verify can contain slots at different positions.
+    mov r10,[g_arena]
+    xor eax,eax
+    mov ecx,r12d
+.gqa_verify_max:
+    mov edx,[r10 + ARENA_ROW_META + rcx*8 - 8]
+    cmp edx,eax
+    cmova eax,edx
+    dec ecx
+    jnz .gqa_verify_max
+    cmp eax,MG_VERIFY_COOP_MIN_POS
+    jb .gqa_use_scalar_dec
+%else
+    cmp dword [g_is_df_verify],2
+    je .gqa_use_scalar_dec
     ; Single-slot contiguous verify rows use the per-row Split-KV GQA decode kernels at every
     ; position, exactly like CB / B=1 decode, so DFlash-2 greedy output equals the no-DFlash
     ; output and N=1 equals N>1. (MG_VERIFY_COOP_MIN_POS re-enables the shared-KV BQ=8 coop
@@ -970,6 +997,7 @@ muse_forward_cb:
     jb .gqa_use_scalar_dec
 %else
     jmp .gqa_use_scalar_dec
+%endif
 %endif
     mov ecx,4                   ; n_splits = 16 (64 WGs -> 100% R9700 CUs!) for SWA >= 512 or global 512..8191
     cmp dword [rbp + MGLayer.is_swa],0
@@ -1687,30 +1715,45 @@ fatal_sync:
 
 ; ============================================================================
 ; DFlash-2 GPU Driver:
-;   dflash_inject_taps(edi = B (1..16))
+;   dflash_inject_taps(edi = B)
+;   dflash_inject_taps_ex(edi = B, esi = row0, rdx = row_idx_or_0)
 ;   dflash_draft_block(edi = anchor_tok, esi = base_pos, edx = slot_id)
+;   dflash_draft_batch(edi = M, esi = K)  [SERVE_CB]
 ; ============================================================================
 dflash_inject_taps:
+    xor esi,esi
+    xor edx,edx
+dflash_inject_taps_ex:
     push rbx
     push rbp
     push r12
+    push r13
+    push r14
     push r15
+    sub rsp,8
 
     mov r12d,edi                ; B
+    mov r13d,esi                ; row0 (used when row_idx == 0)
+    mov r14,rdx                 ; optional u32* row_idx for gathered inject
     mov r15,[g_act]
 
     mov rax,[g_arena]
     add rax,ARENA_KA_BASE
     mov [g_ka_ptr],rax
 
-    ; 1. Concat 5 target taps [5, 16, 6656] -> Q8_1 [B, 33280]
+    ; 1. Concat 5 target taps [5, 512, 6656] -> Q8_1 [B, 33280]
     ALLOC_KA r9
     lea rax,[r15 + ACT_DF_FC_Q8]
     mov [r9+0x00],rax
-    lea rax,[r15 + ACT_TAPS]
+    imul rcx,r13,MG_D_MODEL * 4
+    lea rax,[r15 + ACT_TAPS + rcx]
     mov [r9+0x08],rax
     mov [r9+0x10],r12d
-    mov dword [r9+0x14],0
+    xor eax,eax
+    test r14,r14
+    setnz al
+    mov [r9+0x14],eax           ; use_idx
+    mov [r9+0x18],r14           ; row_idx
     mov eax,r12d
     shl eax,16                  ; B * 2048 * 32
     ENQ_REG KSLOT_DF_CONCAT_Q8, eax, 32, 0, 1
@@ -1778,7 +1821,7 @@ dflash_inject_taps:
     lea rax,[r15 + ACT_ROPE_FREQ]
     mov [r9+0x38],rax
     mov rax,[g_arena]
-    add rax,ARENA_ROW_META
+    lea rax,[rax + ARENA_ROW_META + r13*8]
     mov [r9+0x40],rax
     mov dword [r9+0x48],0       ; mode = 0 (inject)
     mov dword [r9+0x4C],0
@@ -1796,7 +1839,10 @@ dflash_inject_taps:
     test rax,rax
     js fatal_sync
 
+    add rsp,8
     pop r15
+    pop r14
+    pop r13
     pop r12
     pop rbp
     pop rbx
@@ -2184,6 +2230,472 @@ dflash_draft_block:
     pop rbp
     pop rbx
     ret
+
+%ifdef SERVE_CB
+; dflash_draft_batch(edi = M, esi = K):
+; Drafts (K - 1) tokens per slot across cb_df_slots[0..M-1] in one B = M * K forward
+; (B <= DF_MAX_B), storing slot m's drafts at b_df_draft_ids[m * K .. m * K + K - 2].
+dflash_draft_batch:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp,8
+
+    mov r12d,edi                ; M
+    mov r13d,esi                ; K
+    mov r14d,edi
+    imul r14d,esi               ; B = M * K
+    mov r15,[g_act]
+
+    ; 1. Build b_df_inp_ids[0..B-1] and ARENA_ROW_META[0..B-1]
+    mov rbp,[g_arena]
+    add rbp,ARENA_ROW_META
+    xor ebx,ebx                 ; m = 0..M-1
+    xor r8d,r8d                 ; row = 0..B-1
+.bd_init_m:
+    cmp ebx,r12d
+    jae .bd_init_done
+    mov ecx,[cb_df_slots + rbx*4]
+    imul rax,rcx,CBSlot_size
+    lea rdx,[cb_slots + rax]
+    mov r9d,[rdx + CBSlot.last_tok]
+    mov r10d,[rdx + CBSlot.pos]
+    xor r11d,r11d               ; j = 0..K-1
+.bd_init_j:
+    cmp r11d,r13d
+    jae .bd_init_m_next
+    mov eax,MG_TOK_MASK
+    test r11d,r11d
+    cmovz eax,r9d
+    mov [b_df_inp_ids + r8*4],eax
+    lea eax,[r10d + r11d]
+    mov [rbp + r8*8 + 0],eax
+    mov [rbp + r8*8 + 4],ecx
+    inc r8d
+    inc r11d
+    jmp .bd_init_j
+.bd_init_m_next:
+    inc ebx
+    jmp .bd_init_m
+.bd_init_done:
+
+    ; 2. Raw Q4_K embedding -> ACT_DF_X
+    mov rax,[g_arena]
+    add rax,ARENA_KA_BASE
+    mov [g_ka_ptr],rax
+
+    mov rdi,[g_arena]
+    add rdi,ARENA_TOK_IDS
+    lea rsi,[b_df_inp_ids]
+    mov ecx,r14d
+    rep movsd
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x00],rax
+    mov rax,[g_tok_embd_gpu]
+    mov [r9+0x08],rax
+    mov rax,[g_arena]
+    add rax,ARENA_TOK_IDS
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],0       ; do_norm = 0
+    mov dword [r9+0x1C],0
+    mov eax,r14d
+    shl eax,8
+    ENQ_REG KSLOT_EMBED_Q4K, eax, 256, 26656, 1
+
+    ; 3. 5 DFlash-2 layers across all B = M * K rows
+    xor ebx,ebx
+    lea rbp,[g_df_layers]
+.bd_lp:
+    cmp ebx,DF_N_LAYER
+    jae .bd_layers_done
+
+    ; 3a. attn_norm (F32 -> ACT_DF_NORM)
+    ALLOC_KA r9
+    mov qword [r9+0x00],0
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x08],rax
+    mov rax,[rbp + DFLayer.attn_norm]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],F32_EPS_1E5
+    mov dword [r9+0x1C],0
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x20],rax
+    mov eax,r14d
+    shl eax,8
+    ENQ_REG KSLOT_RMSNORM_Q8, eax, 256, 32, 1
+
+    ; 3b. attn_conv_proj (BF16 1664 x 6656) -> ACT_DF_DYN
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_DYN]
+    mov [r9+0x00],rax
+    mov rax,[rbp + DFLayer.attn_conv_proj]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],DF_CONV_PROJ_DIM
+    mov [r9+0x1C],r14d
+    lea eax,[r14d + 7]
+    shr eax,3
+    imul eax,eax,(DF_CONV_PROJ_DIM / 8) * 32
+    ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+
+    ; 3c. attn_conv side=0 (block_k = K) + inline Q8_1 -> ACT_X_Q8
+    ALLOC_KA r9
+    mov qword [r9+0x00],0
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_DYN]
+    mov [r9+0x10],rax
+    mov rax,[rbp + DFLayer.attn_conv_base]
+    mov [r9+0x18],rax
+    mov qword [r9+0x20],0
+    lea rax,[r15 + ACT_X_Q8]
+    mov [r9+0x28],rax
+    mov dword [r9+0x30],0       ; side = 0
+    mov [r9+0x34],r13d          ; block_k = K
+    mov eax,r14d
+    shl eax,13                  ; B * 256 * 32
+    ENQ_REG KSLOT_DF_DYN_CONV_Q8, eax, 32, 0, 1
+
+    ; 3d. Q, K, V projections
+    lea rdi,[r15 + ACT_DF_Q]
+    mov rsi,[rbp + DFLayer.attn_q]
+    lea rdx,[r15 + ACT_X_Q8]
+    mov ecx,MG_Q_DIM
+    mov r8d,MG_D_MODEL
+    mov r10d,r14d
+    call dispatch_q4k_mm
+
+    lea rdi,[r15 + ACT_DF_K]
+    mov rsi,[rbp + DFLayer.attn_k]
+    lea rdx,[r15 + ACT_X_Q8]
+    mov ecx,DF_KV_DIM
+    mov r8d,MG_D_MODEL
+    mov r10d,r14d
+    call dispatch_q4k_mm_nb
+
+    lea rdi,[r15 + ACT_DF_V]
+    mov rsi,[rbp + DFLayer.attn_v]
+    lea rdx,[r15 + ACT_X_Q8]
+    mov ecx,DF_KV_DIM
+    mov r8d,MG_D_MODEL
+    mov r10d,r14d
+    call dispatch_q4k_mm_nb
+
+    ; 3e. QK-norm + RoPE in-place (mode = 1)
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_Q]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_DF_K]
+    mov [r9+0x08],rax
+    mov qword [r9+0x10],0
+    mov qword [r9+0x18],0
+    mov qword [r9+0x20],0
+    mov rax,[rbp + DFLayer.attn_q_norm]
+    mov [r9+0x28],rax
+    mov rax,[rbp + DFLayer.attn_k_norm]
+    mov [r9+0x30],rax
+    lea rax,[r15 + ACT_ROPE_FREQ]
+    mov [r9+0x38],rax
+    mov rax,[g_arena]
+    add rax,ARENA_ROW_META
+    mov [r9+0x40],rax
+    mov dword [r9+0x48],1       ; mode = 1
+    mov dword [r9+0x4C],0
+    mov eax,r14d
+    shl eax,11                  ; B * 64 * 32
+    ENQ_REG KSLOT_DF_QK_ROPE_KV, eax, 32, 0, 1
+
+    ; 3f. Batched per-slot non-causal SWA-2048 GQA + inline Q8_1 -> ACT_ATTN_Q8
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_ATTN_Q8]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_DF_Q]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_K]
+    mov [r9+0x10],rax
+    lea rax,[r15 + ACT_DF_V]
+    mov [r9+0x18],rax
+    mov rax,[rbp + DFLayer.k_cache]
+    mov [r9+0x20],rax
+    mov rax,[rbp + DFLayer.v_cache]
+    mov [r9+0x28],rax
+    mov dword [r9+0x30],0
+    mov dword [r9+0x34],0
+    mov [r9+0x38],r13d          ; K
+    lea eax,[r13d + 1]
+    shr eax,1                   ; rp_per_slot = (K + 1) >> 1
+    mov [r9+0x3C],eax
+    mov rdx,[g_arena]
+    add rdx,ARENA_ROW_META
+    mov [r9+0x40],rdx           ; row_meta
+    imul eax,r12d               ; M * rp_per_slot
+    shl eax,11                  ; * 8 KV heads * 256 threads
+    ENQ_REG KSLOT_DF_GQA_Q8, eax, 256, 8192, 1
+
+    ; 3g. O_proj -> ACT_SUB
+    lea rdi,[r15 + ACT_SUB]
+    mov rsi,[rbp + DFLayer.attn_o]
+    lea rdx,[r15 + ACT_ATTN_Q8]
+    mov ecx,MG_D_MODEL
+    mov r8d,MG_Q_DIM
+    mov r10d,r14d
+    call dispatch_q4k_mm
+
+    ; 3h. attn_conv side=1 (block_k = K) + residual -> ACT_DF_X
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_SUB]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_DYN]
+    mov [r9+0x10],rax
+    mov rax,[rbp + DFLayer.attn_conv_base]
+    mov [r9+0x18],rax
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x20],rax
+    mov qword [r9+0x28],0
+    mov dword [r9+0x30],1       ; side = 1
+    mov [r9+0x34],r13d          ; block_k = K
+    mov eax,r14d
+    shl eax,13
+    ENQ_REG KSLOT_DF_DYN_CONV_Q8, eax, 32, 0, 1
+
+    ; 3i. ffn_norm (F32 -> ACT_DF_NORM)
+    ALLOC_KA r9
+    mov qword [r9+0x00],0
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x08],rax
+    mov rax,[rbp + DFLayer.ffn_norm]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],F32_EPS_1E5
+    mov dword [r9+0x1C],0
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x20],rax
+    mov eax,r14d
+    shl eax,8
+    ENQ_REG KSLOT_RMSNORM_Q8, eax, 256, 32, 1
+
+    ; 3j. ffn_conv_proj -> ACT_DF_DYN
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_DYN]
+    mov [r9+0x00],rax
+    mov rax,[rbp + DFLayer.ffn_conv_proj]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],DF_CONV_PROJ_DIM
+    mov [r9+0x1C],r14d
+    lea eax,[r14d + 7]
+    shr eax,3
+    imul eax,eax,(DF_CONV_PROJ_DIM / 8) * 32
+    ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+
+    ; 3k. ffn_conv side=0 (block_k = K) + inline Q8_1 -> ACT_X_Q8
+    ALLOC_KA r9
+    mov qword [r9+0x00],0
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_DYN]
+    mov [r9+0x10],rax
+    mov rax,[rbp + DFLayer.ffn_conv_base]
+    mov [r9+0x18],rax
+    mov qword [r9+0x20],0
+    lea rax,[r15 + ACT_X_Q8]
+    mov [r9+0x28],rax
+    mov dword [r9+0x30],0
+    mov [r9+0x34],r13d          ; block_k = K
+    mov eax,r14d
+    shl eax,13
+    ENQ_REG KSLOT_DF_DYN_CONV_Q8, eax, 32, 0, 1
+
+    ; 3l+3m. FFN Gate+Up + SwiGLU + inline Q8_1 -> ACT_FFN_Q8
+%ifdef GFX1151
+    cmp r14d,MG_B16_MAX_B
+    ja .bd_ffn_fused
+    lea rdi,[r15 + ACT_FFN_GU]
+    mov rsi,[rbp + DFLayer.ffn_gu]
+    lea rdx,[r15 + ACT_X_Q8]
+    mov ecx,MG_GU_DIM
+    mov r8d,MG_D_MODEL
+    mov r10d,r14d
+    call dispatch_q4k_mm
+
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_FFN_Q8]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_FFN_GU]
+    mov [r9+0x08],rax
+    mov eax,r14d
+    imul eax,eax,78 * 256
+    ENQ_REG KSLOT_SWIGLU_Q8, eax, 256, 0, 1
+    jmp .bd_ffn_done
+.bd_ffn_fused:
+%endif
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_FFN_Q8]
+    mov [r9+0x00],rax
+    mov rax,[rbp + DFLayer.ffn_gu]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_X_Q8]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],MG_GU_DIM
+    mov dword [r9+0x1C],MG_D_MODEL
+    mov [r9+0x20],r14d
+    mov dword [r9+0x24],MG_FF_Q8_BYTES
+    mov dword [r9+0x28],MG_D_Q8_BYTES
+    mov dword [r9+0x2C],0
+    lea eax,[r14d + 63]
+    shr eax,6
+    imul eax,eax,(MG_GU_DIM / 128) * 256
+    ENQ_REG KSLOT_Q4K_WMMA_PF_GU, eax, 256, 21504, 1
+.bd_ffn_done:
+
+    ; 3n. FFN Down -> ACT_SUB
+    lea rdi,[r15 + ACT_SUB]
+    mov rsi,[rbp + DFLayer.ffn_down]
+    lea rdx,[r15 + ACT_FFN_Q8]
+    mov ecx,MG_D_MODEL
+    mov r8d,MG_D_FF
+    mov r10d,r14d
+    call dispatch_q4k_mm
+
+    ; 3o. ffn_conv side=1 (block_k = K) + residual -> ACT_DF_X
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_SUB]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_DYN]
+    mov [r9+0x10],rax
+    mov rax,[rbp + DFLayer.ffn_conv_base]
+    mov [r9+0x18],rax
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x20],rax
+    mov qword [r9+0x28],0
+    mov dword [r9+0x30],1
+    mov [r9+0x34],r13d          ; block_k = K
+    mov eax,r14d
+    shl eax,13
+    ENQ_REG KSLOT_DF_DYN_CONV_Q8, eax, 32, 0, 1
+
+    add rbp,DFLayer_size
+    inc ebx
+    jmp .bd_lp
+
+.bd_layers_done:
+    ; 4. Final output_norm -> ACT_X_Q8 + ACT_DF_NORM
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_X_Q8]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_DF_X]
+    mov [r9+0x08],rax
+    mov rax,[g_df_out_norm]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],F32_EPS_1E5
+    mov dword [r9+0x1C],0
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x20],rax
+    mov eax,r14d
+    shl eax,8
+    ENQ_REG KSLOT_RMSNORM_Q8, eax, 256, 32, 1
+
+    ; 5. selector_hidden on all B rows -> ARENA_DF_GATES
+    ALLOC_KA r9
+    mov rax,[g_arena]
+    add rax,ARENA_DF_GATES
+    mov [r9+0x00],rax
+    mov rax,[g_df_sel_hidden]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_NORM]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],DF_SEL_RANK
+    mov [r9+0x1C],r14d
+    lea eax,[r14d + 7]
+    shr eax,3
+    imul eax,eax,(DF_SEL_RANK / 8) * 32
+    ENQ_REG KSLOT_DF_BF16_MM, eax, 32, 0, 1
+
+    ; 6. Shared target LM head on all B rows -> ACT_DF_LOGITS
+    lea rdi,[r15 + ACT_DF_LOGITS]
+    mov rsi,[g_output_w]
+    lea rdx,[r15 + ACT_X_Q8]
+    mov ecx,MG_VOCAB
+    mov r8d,MG_D_MODEL
+    mov r10d,r14d
+    call dispatch_q4k_mm
+
+    ; 7. Top-16 on all B rows -> ARENA_DF_UNARY + ARENA_DF_CAND
+    ALLOC_KA r9
+    lea rax,[r15 + ACT_DF_TOPK_PV]
+    mov [r9+0x00],rax
+    lea rax,[r15 + ACT_DF_TOPK_PI]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_LOGITS]
+    mov [r9+0x10],rax
+    mov dword [r9+0x18],MG_VOCAB
+    mov dword [r9+0x1C],0
+    mov eax,r14d
+    shl eax,14
+    ENQ_REG KSLOT_DF_TOPK16_S1, eax, 256, 6144, 1
+
+    ALLOC_KA r9
+    mov rbx,[g_arena]
+    lea rax,[rbx + ARENA_DF_UNARY]
+    mov [r9+0x00],rax
+    lea rax,[rbx + ARENA_DF_CAND]
+    mov [r9+0x08],rax
+    lea rax,[r15 + ACT_DF_TOPK_PV]
+    mov [r9+0x10],rax
+    lea rax,[r15 + ACT_DF_TOPK_PI]
+    mov [r9+0x18],rax
+    mov eax,r14d
+    shl eax,8
+    ENQ_REG KSLOT_DF_TOPK16_S2, eax, 256, 10240, 1
+
+    call kfd_kick
+    call kfd_sync
+    test rax,rax
+    js fatal_sync
+
+    ; 8. Per-slot CPU selector walk (K - 1 steps per slot)
+    mov rbp,[g_arena]
+    xor ebx,ebx                 ; m = 0..M-1
+.bd_walk_lp:
+    cmp ebx,r12d
+    jae .bd_walk_done
+    mov ecx,[cb_df_slots + rbx*4]
+    imul rax,rcx,CBSlot_size
+    mov edi,[cb_slots + rax + CBSlot.last_tok]
+    mov eax,ebx
+    imul eax,r13d               ; row0 = m * K
+    lea r8,[b_df_draft_ids + rax*4]
+    inc eax                     ; row1 = m * K + 1 (first draft row)
+    mov edx,eax
+    shl edx,6                   ; row1 * 64
+    lea rsi,[rbp + ARENA_DF_CAND + rdx]
+    lea rdx,[rbp + ARENA_DF_UNARY + rdx]
+    shl eax,10                  ; row1 * 1024
+    lea rcx,[rbp + ARENA_DF_GATES + rax]
+    lea r9d,[r13d - 1]
+    call dflash_select_walk_n
+    inc ebx
+    jmp .bd_walk_lp
+.bd_walk_done:
+
+    add rsp,8
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+%endif
 
 %ifdef SERVE_CB
 ; ============================================================================
@@ -2820,18 +3332,15 @@ run_cb_server:
     jmp .sched_loop
 
 .build_batch:
-    ; Fast-path: if DFlash-2 is enabled AND 1 <= cb_active <= 3 AND NO slot is in
-    ; SLOT_PREFILL (preserving Prefill-First!), run round-robin 16-token DFlash-2
-    ; speculative decode on the next eligible SLOT_DECODE slot!
-    ; This keeps N=1,2,3 at ~50 tok/s aggregate (~50/25/17 tok/s/req on Halo-1),
-    ; then seamlessly switches to parallel WMMA decode at N=4..16 (49..191 tok/s)!
+    ; When DFlash-2 is enabled and no slot is in SLOT_PREFILL:
+    ;   - M == 1: run the solo DFlash-2 path (DF_BLOCK_SIZE).
+    ;   - M >= 2: run batched DFlash-2 across all M slots with per-slot block size
+    ;     K(M) = min(DF_BLOCK_SIZE, MG_DF_BATCH_MAX_B / M), aligned to 8 when K >= 8.
     cmp dword [g_df_enabled],0
     je .normal_batch
-    cmp dword [cb_active],3
-    ja .normal_batch
 
-    ; Verify no active slot is waiting for prefill OR about to finish (<=1 tok left / near ctx end)
     xor ecx,ecx
+    xor r12d,r12d               ; M = active decode slot count
     lea rbp,[cb_slots]
 .chk_any_pf:
     cmp ecx,MG_MAX_SLOTS
@@ -2841,6 +3350,23 @@ run_cb_server:
     je .chk_next_s
     cmp eax,SLOT_PREFILL
     je .normal_batch
+    mov [cb_df_slots + r12*4],ecx
+    inc r12d
+.chk_next_s:
+    add rbp,CBSlot_size
+    inc ecx
+    jmp .chk_any_pf
+
+.no_pf_wait:
+    test r12d,r12d
+    jz .normal_batch
+    cmp r12d,1
+    ja .try_batched_df
+
+    ; Solo M == 1: check eligibility and run the single-slot DFlash-2 path
+    mov ecx,[cb_df_slots]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots + rax]
     cmp dword [rbp+CBSlot.df_synced],0
     je .normal_batch
     mov eax,[rbp+CBSlot.pos]
@@ -2851,43 +3377,295 @@ run_cb_server:
     sub eax,[rbp+CBSlot.emitted]
     cmp eax,2
     jb .normal_batch
-.chk_next_s:
-    add rbp,CBSlot_size
-    inc ecx
-    jmp .chk_any_pf
+    jmp .got_solo
 
-.no_pf_wait:
-    ; Pick next eligible SLOT_DECODE slot starting after cb_df_rr (round-robin)
-    mov edx,[cb_df_rr]
-    xor r8d,r8d                 ; attempt counter 0..MG_MAX_SLOTS-1
-.find_rr:
-    cmp r8d,MG_MAX_SLOTS
-    jae .normal_batch
-    inc edx
-    cmp edx,MG_MAX_SLOTS
-    jb .rr_wrap_ok
+.try_batched_df:
+    ; Compute K(M) = min(DF_BLOCK_SIZE, MG_DF_BATCH_MAX_B / M), aligned to 8 if >= 8
+    mov eax,MG_DF_BATCH_MAX_B
     xor edx,edx
-.rr_wrap_ok:
-    mov ecx,edx
-    imul rax,rcx,CBSlot_size
+    div r12d                    ; eax = MG_DF_BATCH_MAX_B / M
+    cmp eax,2
+    jb .normal_batch
+    cmp eax,DF_BLOCK_SIZE
+    jbe .bdf_k_clamped
+    mov eax,DF_BLOCK_SIZE
+.bdf_k_clamped:
+    cmp eax,8
+    jb .bdf_k_ready
+    and eax,-8
+.bdf_k_ready:
+    mov r13d,eax                ; r13d = K
+
+    ; Verify every decoding slot is synced and has room for K tokens and >= 2 remaining
+    xor ecx,ecx
+.bdf_chk_lp:
+    cmp ecx,r12d
+    jae .bdf_go
+    mov edx,[cb_df_slots + rcx*4]
+    imul rax,rdx,CBSlot_size
     lea rbp,[cb_slots + rax]
-    cmp dword [rbp+CBSlot.state],SLOT_DECODE
-    jne .next_rr
+    cmp dword [rbp+CBSlot.df_synced],0
+    je .normal_batch
     mov eax,[rbp+CBSlot.pos]
-    add eax,DF_BLOCK_SIZE
+    add eax,r13d
     cmp eax,MG_MAX_TOTAL
-    ja .next_rr
+    ja .normal_batch
     mov eax,[rbp+CBSlot.max_new]
     sub eax,[rbp+CBSlot.emitted]
     cmp eax,2
-    jae .got_solo
-.next_rr:
+    jb .normal_batch
+    inc ecx
+    jmp .bdf_chk_lp
+
+.bdf_go:
+    mov [cb_df_m],r12d
+    mov [cb_df_k],r13d
+
+    ; 1. Batched draft across all M slots (B = M * K)
+    mov edi,r12d
+    mov esi,r13d
+    call dflash_draft_batch
+
+    ; 2. Build B = M * K target verify batch and detect sampled slots
+    mov r12d,[cb_df_m]
+    mov r13d,[cb_df_k]
+    mov r15,[g_arena]
+    add r15,ARENA_ROW_META
+    mov dword [g_want_logits],0
+    xor ebx,ebx                 ; m = 0..M-1
+    xor r8d,r8d                 ; row = 0..B-1
+.bdf_fill_m:
+    cmp ebx,r12d
+    jae .bdf_fill_done
+    mov ecx,[cb_df_slots + rbx*4]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots + rax]
+    cmp dword [rbp+CBSlot.temp],0
+    je .bdf_temp_ok
+    mov dword [g_want_logits],1
+.bdf_temp_ok:
+    mov r9d,[rbp+CBSlot.last_tok]
+    mov r10d,[rbp+CBSlot.pos]
+    mov eax,ebx
+    imul eax,r13d
+    lea r11,[b_df_draft_ids + rax*4]
+    xor edx,edx                 ; j = 0..K-1
+.bdf_fill_j:
+    cmp edx,r13d
+    jae .bdf_fill_m_next
+    test edx,edx
+    jz .bdf_tok_anc
+    mov eax,[r11 + rdx*4 - 4]
+    jmp .bdf_tok_st
+.bdf_tok_anc:
+    mov eax,r9d
+.bdf_tok_st:
+    mov [b_tok_ids + r8*4],eax
+    lea eax,[r10d + edx]
+    mov [r15 + r8*8 + 0],eax
+    mov [r15 + r8*8 + 4],ecx
     inc r8d
-    jmp .find_rr
+    inc edx
+    jmp .bdf_fill_j
+.bdf_fill_m_next:
+    inc ebx
+    jmp .bdf_fill_m
+.bdf_fill_done:
+
+    ; 3. Verify all B = M * K rows in one target forward pass
+    mov dword [g_save_taps],1
+    mov dword [g_is_df_verify],2
+    mov edi,r8d                 ; B = M * K
+    mov esi,r8d
+    xor edx,edx
+    call muse_forward_cb
+    mov dword [g_is_df_verify],0
+    mov dword [g_save_taps],0
+
+    ; 4. Per-slot greedy verify / coupled inverse-CDF rejection sampling + compact inject list
+    mov r12d,[cb_df_m]
+    mov r13d,[cb_df_k]
+    xor r14d,r14d               ; r14d = B_inj
+    xor ebx,ebx                 ; m = 0..M-1
+.bdf_ver_m:
+    cmp ebx,r12d
+    jae .bdf_ver_done
+    mov ecx,[cb_df_slots + rbx*4]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots + rax]
+
+    ; j_max = min(K - 1, max_new - emitted - 1)
+    mov eax,[rbp+CBSlot.max_new]
+    sub eax,[rbp+CBSlot.emitted]
+    dec eax
+    lea edx,[r13d - 1]
+    cmp eax,edx
+    cmova eax,edx
+    push rax                    ; [rsp] = j_max (preserved across cb_sample_row)
+
+    mov r8d,ebx
+    imul r8d,r13d               ; base = m * K
+    xor r15d,r15d               ; r15d = n_accept
+    cmp dword [g_want_logits],0
+    jne .bdf_ver_samp
+
+    ; All-greedy batch: ARENA_OUT_IDS[base + j] already holds target argmax
+    mov r10,[g_arena]
+    add r10,ARENA_OUT_IDS
+.bdf_gr_lp:
+    cmp r15d,[rsp]
+    jae .bdf_ver_slot_done
+    lea eax,[r8d + r15d]
+    mov edx,[r10 + rax*4]
+    cmp edx,MG_TOK_EOS
+    je .bdf_ver_slot_done
+    cmp edx,MG_TOK_EOT
+    je .bdf_ver_slot_done
+    cmp edx,[b_df_draft_ids + rax*4]
+    jne .bdf_ver_slot_done
+    inc r15d
+    jmp .bdf_gr_lp
+
+.bdf_ver_samp:
+    ; Sampled (or mixed greedy + sampled) batch: cb_sample_row handles temp == 0 and temp > 0
+.bdf_rs_lp:
+    cmp r15d,[rsp]
+    jae .bdf_rs_bonus
+    lea edi,[r8d + r15d]
+    mov rsi,rbp
+    push r8
+    call cb_sample_row
+    pop r8
+    mov r10,[g_arena]
+    lea edx,[r8d + r15d]
+    mov [r10 + ARENA_OUT_IDS + rdx*4],eax
+    cmp eax,MG_TOK_EOS
+    je .bdf_ver_slot_done
+    cmp eax,MG_TOK_EOT
+    je .bdf_ver_slot_done
+    cmp eax,[b_df_draft_ids + rdx*4]
+    jne .bdf_ver_slot_done
+    inc r15d
+    jmp .bdf_rs_lp
+.bdf_rs_bonus:
+    lea edi,[r8d + r15d]
+    mov rsi,rbp
+    push r8
+    call cb_sample_row
+    pop r8
+    mov r10,[g_arena]
+    lea edx,[r8d + r15d]
+    mov [r10 + ARENA_OUT_IDS + rdx*4],eax
+
+.bdf_ver_slot_done:
+    pop rax                     ; eax = j_max
+    mov [cb_df_nacc + rbx*4],r15d
+    inc dword [rbp+CBSlot.df_attempts]
+    add [rbp+CBSlot.df_acc],r15d
+    add [rbp+CBSlot.df_dft],eax
+
+    ; Append accepted rows [base .. base + n_accept] to gathered tap-injection list
+    mov r10,[g_arena]
+    mov ecx,[cb_df_slots + rbx*4]
+    mov r9d,[rbp+CBSlot.pos]
+    xor edx,edx
+.bdf_inj_add:
+    cmp edx,r15d
+    ja .bdf_ver_m_next
+    lea eax,[r8d + edx]
+    mov [r10 + ARENA_LM_ROW_IDX + r14*4],eax
+    lea eax,[r9d + edx]
+    mov [cb_inj_meta + r14*8 + 0],eax
+    mov [cb_inj_meta + r14*8 + 4],ecx
+    inc r14d
+    inc edx
+    jmp .bdf_inj_add
+
+.bdf_ver_m_next:
+    inc ebx
+    jmp .bdf_ver_m
+.bdf_ver_done:
+    mov dword [g_want_logits],0
+
+    ; 5. Copy compacted row_meta and inject taps for all B_inj accepted rows in one pass
+    mov rdi,[g_arena]
+    add rdi,ARENA_ROW_META
+    lea rsi,[cb_inj_meta]
+    mov ecx,r14d
+    rep movsq
+    mov edi,r14d
+    xor esi,esi
+    mov rdx,[g_arena]
+    add rdx,ARENA_LM_ROW_IDX
+    call dflash_inject_taps_ex
+
+    ; 6. Emit accepted tokens for every slot in cb_df_slots[0..M-1]
+    mov r12d,[cb_df_m]
+    mov r13d,[cb_df_k]
+    xor ebx,ebx                 ; m = 0..M-1
+.bdf_em_m:
+    cmp ebx,r12d
+    jae .sched_loop
+    mov ecx,[cb_df_slots + rbx*4]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots + rax]
+    mov r14d,ebx
+    imul r14d,r13d              ; base = m * K
+    mov r15d,[cb_df_nacc + rbx*4]
+    xor r8d,r8d                 ; j = 0..n_accept
+.bdf_em_j:
+    cmp r8d,r15d
+    ja .bdf_em_m_next
+    mov rax,[g_arena]
+    lea edx,[r14d + r8d]
+    mov r10d,[rax + ARENA_OUT_IDS + rdx*4]
+    inc dword [rbp+CBSlot.pos]
+    cmp r10d,MG_TOK_EOS
+    je .bdf_finish_slot
+    cmp r10d,MG_TOK_EOT
+    je .bdf_finish_slot
+
+    mov edi,[rbp+CBSlot.req_id]
+    mov esi,r10d
+    push rbx
+    push rbp
+    push r8
+    sub rsp,8
+    call cb_emit_tok
+    add rsp,8
+    pop r8
+    pop rbp
+    pop rbx
+
+    inc dword [rbp+CBSlot.emitted]
+    mov [rbp+CBSlot.last_tok],r10d
+    mov eax,[rbp+CBSlot.emitted]
+    cmp eax,[rbp+CBSlot.max_new]
+    jae .bdf_finish_slot
+    mov eax,[rbp+CBSlot.pos]
+    cmp eax,MG_MAX_TOTAL
+    jae .bdf_finish_slot
+    inc r8d
+    jmp .bdf_em_j
+
+.bdf_finish_slot:
+    mov rdi,rbp
+    push rbx
+    sub rsp,8
+    call cb_emit_spec
+    mov edi,[rbp+CBSlot.req_id]
+    mov esi,[rbp+CBSlot.emitted]
+    mov dword [rbp+CBSlot.state],SLOT_FREE
+    dec dword [cb_active]
+    call cb_emit_done
+    add rsp,8
+    pop rbx
+
+.bdf_em_m_next:
+    inc ebx
+    jmp .bdf_em_m
 
 .got_solo:
-    mov [cb_df_rr],ecx
-
     ; --- DFlash-2 16-token speculative decode block for solo slot ecx (rbp) ---
     push rcx
     push rbp
@@ -2940,18 +3718,30 @@ run_cb_server:
     mov dword [g_save_taps],0
     mov dword [g_want_logits],0
 
+    ; Clamp max verifiable draft count to remaining tokens (matching .bdf_ver_m)
+    mov r13d,[rbp+CBSlot.max_new]
+    sub r13d,[rbp+CBSlot.emitted]
+    dec r13d                    ; max drafts verifiable before hitting max_new
+    cmp r13d,DF_N_DRAFT
+    jbe .df_jmax_ok
+    mov r13d,DF_N_DRAFT
+.df_jmax_ok:
     ; Greedy fast path vs exact lossless coupled rejection sampling!
     cmp dword [rbp+CBSlot.temp],0
     jne .df_reject_sample
 
-    ; Count n_accept (0..DF_N_DRAFT): consecutive matches out_ids[k] == df_draft_ids[k]
+    ; Count n_accept (0..r13d): consecutive matches out_ids[k] == df_draft_ids[k], stop at EOS/EOT
     mov r15,[g_arena]
     add r15,ARENA_OUT_IDS
     xor r12d,r12d               ; r12d = n_accept
 .df_chk_acc:
-    cmp r12d,DF_N_DRAFT
+    cmp r12d,r13d
     jae .df_acc_done
     mov eax,[r15 + r12*4]
+    cmp eax,MG_TOK_EOS
+    je .df_acc_done
+    cmp eax,MG_TOK_EOT
+    je .df_acc_done
     cmp eax,[df_draft_ids + r12*4]
     jne .df_acc_done
     inc r12d
@@ -2959,37 +3749,45 @@ run_cb_server:
 
 .df_reject_sample:
     ; Exact lossless speculative rejection sampling (coupled 1-uniform inverse-CDF!):
-    ;   For k = 0..DF_N_DRAFT-1: sample tok from row k's filtered target dist p_k.
+    ;   For k = 0..r13d-1: sample tok from row k's filtered target dist p_k.
     ;   P(tok == d_k) == p_k(d_k), and P(tok == x | tok != d_k) == p_k(x)/(1-p_k(d_k))!
     ;   Consumes EXACTLY 1 splitmix64 draw per emitted token -> 100% N=1 == N=4 batch invariant!
     mov r15,[g_arena]
     add r15,ARENA_OUT_IDS
     xor r12d,r12d               ; r12d = n_accept
 .df_rs_lp:
-    cmp r12d,DF_N_DRAFT
+    cmp r12d,r13d
     jae .df_rs_bonus
     push rcx
+    sub rsp,8
     mov edi,r12d
     mov rsi,rbp
     call cb_sample_row
+    add rsp,8
     pop rcx
     mov [r15 + r12*4],eax
+    cmp eax,MG_TOK_EOS
+    je .df_acc_done
+    cmp eax,MG_TOK_EOT
+    je .df_acc_done
     cmp eax,[df_draft_ids + r12*4]
     jne .df_acc_done            ; rejected at k: out_ids[0..k] ready, n_accept = k!
     inc r12d
     jmp .df_rs_lp
 .df_rs_bonus:
-    ; All DF_N_DRAFT drafts accepted -> sample bonus token from row DF_N_DRAFT!
+    ; All r13d drafts accepted -> sample bonus token from row r13d
     push rcx
-    mov edi,DF_N_DRAFT
+    sub rsp,8
+    mov edi,r13d
     mov rsi,rbp
     call cb_sample_row
+    add rsp,8
     pop rcx
-    mov [r15 + DF_N_DRAFT*4],eax
+    mov [r15 + r13*4],eax
 .df_acc_done:
     inc dword [rbp+CBSlot.df_attempts]
     add [rbp+CBSlot.df_acc],r12d
-    add dword [rbp+CBSlot.df_dft],DF_N_DRAFT
+    add [rbp+CBSlot.df_dft],r13d
     ; n_emit_max = n_accept + 1 (out_ids[0 .. n_accept] are ALL exact target tokens!)
     ; Inject taps for the accepted positions 0..n_accept into DFlash-2 KV cache!
     ; (ARENA_ROW_META[0..n_accept] still holds exact {pos+k, slot}!)
@@ -3061,6 +3859,10 @@ run_cb_server:
     mov dword [g_n_mixdec],0
     mov dword [cb_pf_budget],MG_PF_CHUNK
 %ifndef MG_CB_NO_MIXED
+    ; Pure Prefill-First when DFlash-2 is active: mixed chunks halve MG_PF_CHUNK and trickle
+    ; decode slots at 1 tok/chunk instead of letting all slots enter batched DFlash-2 together.
+    cmp dword [g_df_enabled],0
+    jne .budget_done
     xor ecx,ecx
     xor eax,eax
     lea rbp,[cb_slots]
@@ -3164,6 +3966,8 @@ run_cb_server:
 %ifdef MG_CB_NO_MIXED
     jmp .dec_added
 %else
+    cmp dword [g_df_enabled],0
+    jne .dec_added
     ; Mixed batch: decoding slots ride along after the prefill rows (no decode stall)
     jmp .add_dec_start
 %endif
@@ -3202,31 +4006,23 @@ run_cb_server:
     inc ecx
     jmp .add_dec
 .dec_added:
+    mov dword [cb_inj_dec_only],0
     cmp dword [g_is_prefill],0
-    je .dec_only_taps
-    ; Mixed batch: the decode rows are rows cb_pf_rows..B-1 of the forward. Without taps this
-    ; step, their drafter KV falls behind: mark those slots unsynced (no DFlash until resync).
+    je .cb_taps_ready
+    ; Mixed batch: keep decoding slots synced for DFlash-2 even when prefill rows are
+    ; outside the last 2048 prompt tokens by injecting just the decode tail rows.
     mov eax,r12d
     sub eax,[cb_pf_rows]
     mov [g_n_mixdec],eax
+    mov [cb_inj_cnt],eax
+    test eax,eax
+    jz .cb_taps_ready
+    cmp dword [g_df_enabled],0
+    je .cb_taps_ready
     cmp dword [g_save_taps],0
     jne .cb_taps_ready
-    mov ecx,[cb_pf_rows]
-    jmp .clr_df_sync
-.dec_only_taps:
-    ; Skip wasted dflash_inject_taps + extra kfd_sync on N>=4 parallel CB decode!
-    cmp r12d,4
-    jb .cb_taps_ready
-    mov dword [g_save_taps],0
-    xor ecx,ecx
-.clr_df_sync:
-    cmp ecx,r12d
-    jae .cb_taps_ready
-    mov eax,[b_row_slot + rcx*4]
-    imul rax,rax,CBSlot_size
-    mov dword [cb_slots + rax + CBSlot.df_synced],0
-    inc ecx
-    jmp .clr_df_sync
+    mov dword [g_save_taps],1
+    mov dword [cb_inj_dec_only],1
 .cb_taps_ready:
     ; Check if any output row in this batch belongs to a sampled slot (temp > 0.0f)
     mov dword [g_want_logits],0
@@ -3297,6 +4093,15 @@ run_cb_server:
     mov dword [g_is_prefill],0
     test eax,eax
     jz .skip_cb_inj
+    cmp dword [cb_inj_dec_only],0
+    je .cb_inj_all
+    mov dword [cb_inj_dec_only],0
+    mov edi,[cb_inj_cnt]
+    mov esi,[cb_pf_rows]
+    xor edx,edx
+    call dflash_inject_taps_ex
+    jmp .skip_cb_inj
+.cb_inj_all:
     mov edi,r12d
     call dflash_inject_taps
 .skip_cb_inj:

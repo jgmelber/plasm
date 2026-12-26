@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; k_cb_gqa_pf_fp8_ergo.asm: Ergo prefill attention, 32-token query tiles x 8 heads (256 rows) a workgroup,
 ; 64-key FP8 K/V tiles by TDM, 2 buffers, 4 waves. Imported from gluon/attn_pf.py (build_attn_pf.py 32:64:2:4).
 ; Regenerate: docker (Triton 3.9 gfx1250) python3 gluon/build_attn_pf.py --import 32:64:2:4, then copy
@@ -4438,7 +4441,7 @@ bits 64
     dd 0xbfcb000a                                     ; 06930: s_wait_tensorcnt 0xa
     dd 0xd0710001, 0x7c000000, 0x7c7c5404             ; 06934: tensor_load_to_lds s[4:7], s[84:91]
     dd 0xbf864000                                     ; 06940: s_set_vgpr_msb 0x4000
-    dd 0xbfa21392                                     ; 06944: s_cbranch_scc1 5010
+    dd 0xbfa21393                                     ; 06944: s_cbranch_scc1 5011
     dd 0xbf860040                                     ; 06948: s_set_vgpr_msb 64
     dd 0xd7610001, 0x02011a21                         ; 0694c: v_writelane_b32 v1 /*v257*/, s33, 13
     dd 0x7e0405fe                                     ; 06954: v_readfirstlane_b32 s2, v254
@@ -4745,7 +4748,7 @@ bits 64
     dd 0xd7610002, 0x02010221                         ; 071b0: v_writelane_b32 v2 /*v258*/, s33, 1
     dd 0xd7610002, 0x02010424                         ; 071b8: v_writelane_b32 v2 /*v258*/, s36, 2
     dd 0xbf864000                                     ; 071c0: s_set_vgpr_msb 0x4000
-    dd 0xbfa008b2                                     ; 071c4: s_branch 2226
+    dd 0xbfa008b3                                     ; 071c4: s_branch 2227
     dd 0xbf8600a0                                     ; 071c8: s_set_vgpr_msb 0xa0
     dd 0xd6350037, 0x04d890ff, 0x00002400             ; 071cc: v_mad_u32 v55 /*v567*/, 0x2400, s72, v54 /*v566*/
     dd 0xbf86a005                                     ; 071d8: s_set_vgpr_msb 0xa005
@@ -5567,6 +5570,7 @@ bits 64
     dd 0xbf860a40                                     ; 0835c: s_set_vgpr_msb 0xa40
     dd 0xd6c30098, 0x0201e556                         ; 08360: v_cvt_scalef32_pk8_fp8_f32 v[152:153] /*v[408:409]*/, v[86:93], 1.0
     dd 0xbf864042                                     ; 08368: s_set_vgpr_msb 0x4042
+    dd 0xbf884f9f                                     ; s_wait_alu depctr_va_vdst(4): the VALU still reads or writes these VGPRs
     dd 0xdbf404d0, 0x8e000037                         ; 0836c: ds_load_tr8_b64 v[142:143] /*v[398:399]*/, v55 /*v567*/ offset:1232
     dd 0xdbf41250, 0x90000037                         ; 08374: ds_load_tr8_b64 v[144:145] /*v[400:401]*/, v55 /*v567*/ offset:4688
     dd 0xdbf416d0, 0x92000037                         ; 0837c: ds_load_tr8_b64 v[146:147] /*v[402:403]*/, v55 /*v567*/ offset:5840
@@ -6695,7 +6699,7 @@ bits 64
     dd 0xbfc00000                                     ; 09f18: s_wait_loadcnt 0x0
     dd 0x7e5405a6                                     ; 09f1c: v_readfirstlane_b32 s42, v166 /*v678*/
     dd 0xbf860a00                                     ; 09f20: s_set_vgpr_msb 0xa00
-    dd 0xbfa2f4a8                                     ; 09f24: s_cbranch_scc1 62632
+    dd 0xbfa2f4a7                                     ; 09f24: s_cbranch_scc1 62631
     dd 0xbf860008                                     ; 09f28: s_set_vgpr_msb 8
     dd 0xcf41200e, 0x0029000e, 0x4e54084f             ; 09f2c: v_dual_add_nc_u32 v79, s14, v41 /*v553*/ :: v_dual_bitop2_b32 v78, s14, v8 /*v520*/ bitop3:0x54
     dd 0xcf41000e, 0x0028000e, 0x51002750             ; 09f38: v_dual_add_nc_u32 v80, s14, v40 /*v552*/ :: v_dual_add_nc_u32 v81, s14, v39 /*v551*/
@@ -7686,7 +7690,7 @@ bits 64
     dd 0xd50100e3, 0x000bc6ff, 0xff800000             ; 0b760: v_cndmask_b32_e64 v227 /*v483*/, 0xff800000, v227 /*v483*/, s2
     dd 0xbf864400                                     ; 0b76c: s_set_vgpr_msb 0x4400
     dd 0x029696ff, 0xff800000                         ; 0b770: v_cndmask_b32_e32 v75, 0xff800000, v75, vcc_lo
-    dd 0xbfa0ee93                                     ; 0b778: s_branch 61075
+    dd 0xbfa0ee92                                     ; 0b778: s_branch 61074
     dd 0xbf860001                                     ; 0b77c: s_set_vgpr_msb 1
     dd 0xd7600021, 0x02011b01                         ; 0b780: v_readlane_b32 s33, v1 /*v257*/, 13
     dd 0xbf860100                                     ; 0b788: s_set_vgpr_msb 0x100

@@ -1,4 +1,8 @@
 #!/bin/bash
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+# See LICENSE in the repository root.
+
 # arch/gfx1151/engines/qwen4ctx/build_qsa.sh - assemble the QSA long-context kernels (qsa_*.s, LLVM AMDGPU asm) for
 # gfx1151 and pack each into a Plasm blob (64-byte descriptor, code at byte 256) with arch/gfx1151/tools/mkblob.py.
 # Runs with ROCm's LLVM (/opt/rocm/llvm/bin) or any LLVM >= 20 (CPU only;
@@ -45,7 +49,11 @@ for s in "${SRCS[@]}"; do
   python3 -I "$PORT/arch/gfx1151/tools/mkblob.py" "$OUT/$k.so" "$k" "$OUT/$k.bin"
   python3 -I "$HERE/../../tests/qwen4ctx/kd_check.py" "$OUT/$k.bin"
   if [ "$MCPU" = "gfx1201" ]; then
-    python3 -I "$PORT/toolchain/verify/amdgpu.py" --objdump "$LLVM/llvm-objdump" --skip-desc 256 "$OUT/$k.bin" | tail -n 1
+    # the rope kernels end with their frequency table (qsa_rope_tab.inc, behind s_endpgm): data for the verifier
+    tab=0
+    grep -q 'qsa_rope_tab\.inc' "$s" && tab=$((4 * $(grep -c '^ *\.long' "$HERE/qsa_rope_tab.inc")))
+    python3 -I "$PORT/toolchain/verify/amdgpu.py" --objdump "$LLVM/llvm-objdump" --skip-desc 256 --data-tail "$tab" \
+      "$OUT/$k.bin" | tail -n 1
   fi
 done
 echo QSA BUILD OK "$MCPU" "$OUT"

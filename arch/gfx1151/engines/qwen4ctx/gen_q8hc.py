@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gen_q8hc.py - gfx1151 decode HC-down low-rank Q8_0 x Q8_1 GEMV for the 4-token verify batch
 (dec_q8hc_k8192.s; LLVM AMDGPU assembly, built by build_dec.sh).
 
@@ -26,9 +29,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_pf import K, check_vopd  # noqa: E402
+from gen_pf import K, check_vopd
 
-R8192 = 1   # k8192: rows per 256-thread workgroup (1: the translated grid)
+R8192 = 1  # k8192: rows per 256-thread workgroup (1: the translated grid)
 
 DPP = ("quad_perm:[1,0,3,2]", "quad_perm:[2,3,0,1]", "row_xmask:4", "row_xmask:8")
 
@@ -46,8 +49,14 @@ def load_x(k, vx, voff, sx):
     """x blocks of the 4 tokens at x + t * x_stride + voff: 9 dwords each {dx, q[8]} -> vx + 9 t"""
     for t in range(4):
         k("global_load_b32 v%d, v%d, s[%d:%d]" % (vx + 9 * t, voff, sx[t], sx[t] + 1))
-        k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:8" % (vx + 9 * t + 1, vx + 9 * t + 4, voff, sx[t], sx[t] + 1))
-        k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:24" % (vx + 9 * t + 5, vx + 9 * t + 8, voff, sx[t], sx[t] + 1))
+        k(
+            "global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:8"
+            % (vx + 9 * t + 1, vx + 9 * t + 4, voff, sx[t], sx[t] + 1)
+        )
+        k(
+            "global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:24"
+            % (vx + 9 * t + 5, vx + 9 * t + 8, voff, sx[t], sx[t] + 1)
+        )
 
 
 def load_w(k, vw, voff, sw):
@@ -75,11 +84,11 @@ def gen_k8192(R):
     assert 1 <= R <= 8
     k = K("k_dec_q8hc_k8192")
     sx = prologue(k)
-    k("v_mul_lo_u32 v10, v0, 40")       # x offset (thread = block)
-    k("v_mul_lo_u32 v12, v0, 34")       # W offset in the row
+    k("v_mul_lo_u32 v10, v0, 40")  # x offset (thread = block)
+    k("v_mul_lo_u32 v12, v0, 34")  # W offset in the row
     VX, VW = 20, 56
     load_x(k, VX, 10, sx)
-    k("s_add_u32 s26, s10, -1")          # last row
+    k("s_add_u32 s26, s10, -1")  # last row
     for r in range(R):
         k("s_mul_i32 s27, s2, %d" % R)
         if r:
@@ -117,7 +126,7 @@ def gen_k8192(R):
     k("s_barrier")
     # wave w finishes row w (w < R): lanes 0..7 load the 8 wave sums of its 4 tokens
     k("v_lshrrev_b32_e32 v13, 5, v0")
-    k("v_readfirstlane_b32 s15, v13")    # wave
+    k("v_readfirstlane_b32 s15, v13")  # wave
     k("s_cmp_ge_u32 s15, %d" % R)
     k("s_cbranch_scc1 .Lend")
     k("s_mul_i32 s27, s2, %d" % R)
@@ -127,7 +136,7 @@ def gen_k8192(R):
     k("v_and_b32_e32 v14, 31, v0")
     k("v_cmp_gt_u32_e32 vcc_lo, 8, v14")
     k("s_and_saveexec_b32 s14, vcc_lo")
-    k("s_lshl_b32 s16, s15, 7")          # wave * 128 = row's LDS base (4 tokens x 32 B)
+    k("s_lshl_b32 s16, s15, 7")  # wave * 128 = row's LDS base (4 tokens x 32 B)
     k("v_lshl_add_u32 v14, v14, 2, s16")
     for t in range(4):
         k("ds_load_b32 v%d, v14 offset:%d" % (1 + t, 32 * t))

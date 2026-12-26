@@ -1,3 +1,4 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
 # SPDX-License-Identifier: MIT
 """Generate the DSv4.1 Flash Engram table from tokenizer.json on the CPU.
 
@@ -7,8 +8,8 @@ in DeepSeek-V4.1-Flash/inference/engram.py for the training convention.
 
 import argparse
 import hashlib
-from pathlib import Path
 import struct
+from pathlib import Path
 
 from tokenizers import Regex, Tokenizer, normalizers
 
@@ -23,12 +24,18 @@ def build_table(tokenizer):
         raise ValueError(f"expected {TOKENS} tokens, got {size}")
     # Protect a standalone space from the strip operation.
     space = "\ue000"
-    fold = normalizers.Sequence([
-        normalizers.NFKC(), normalizers.NFD(), normalizers.StripAccents(),
-        normalizers.Lowercase(), normalizers.Replace(Regex(r"[ \t\r\n]+"), " "),
-        normalizers.Replace(Regex("^ $"), space), normalizers.Strip(),
-        normalizers.Replace(space, " "),
-    ])
+    fold = normalizers.Sequence(
+        [
+            normalizers.NFKC(),
+            normalizers.NFD(),
+            normalizers.StripAccents(),
+            normalizers.Lowercase(),
+            normalizers.Replace(Regex(r"[ \t\r\n]+"), " "),
+            normalizers.Replace(Regex("^ $"), space),
+            normalizers.Strip(),
+            normalizers.Replace(space, " "),
+        ]
+    )
     seen = {}
     ids = []
     for i in range(size):

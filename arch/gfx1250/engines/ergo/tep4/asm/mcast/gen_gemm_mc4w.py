@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """gfx1250 4-wave (1024-VGPR, 1 wave/SIMD, 2x2 wave layout = 128x128/wave) 256x256x128 BF16 Multicast GEMM.
 
   python3 gen_gemm_mc4w.py CX CY MC_A MC_B [NAME] [OUT_DIR]
@@ -33,7 +36,9 @@ OUT = Path(sys.argv[9]) if len(sys.argv) > 9 else Path(".")
 DIAG = os.environ.get("PF_DIAG", "")
 REUSE = int(os.environ.get("REUSE", "1"))
 WM_LEAD = int(os.environ.get("WM_LEAD", "0"))
-IL_MODE = int(os.environ.get("IL_MODE", "0"))   # 0=all DS then WMMA; 1=front-half interleave; 2=wmma-lead + front-half interleave; 3=even interleave
+IL_MODE = int(
+    os.environ.get("IL_MODE", "0")
+)  # 0=all DS then WMMA; 1=front-half interleave; 2=wmma-lead + front-half interleave; 3=even interleave
 TH_A = os.environ.get("TH_A", "TDM_FLAG_TH_HT")
 TH_B = os.environ.get("TH_B", "TDM_FLAG_TH_HT")
 if DIAG:
@@ -63,8 +68,8 @@ V_AL, V_BL = 3, 12
 V_A = [4, 5, 6]
 V_B = [8, 9, 10]
 V_ST, V_T0 = 13, 14
-SET = [16, 256]      # SET[0] in Bank 0, SET[1] in Bank 1
-ACC = 512            # ACC in Banks 2 & 3 (v512..v1023)
+SET = [16, 256]  # SET[0] in Bank 0, SET[1] in Bank 1
+ACC = 512  # ACC in Banks 2 & 3 (v512..v1023)
 NACC = MI * NJ * 8
 assert NACC <= 512
 
@@ -83,18 +88,25 @@ S_T6, S_CXI, S_CYI = 100, 101, 102
 WAIT_VA_VDST0 = "    G1250_S_WAIT_ALU 0x0f9f   ; depctr_va_vdst(0)"
 
 out = []
+
+
 def e(s=""):
     out.append(s)
 
+
 mode = 0
+
+
 def msb(m):
     global mode
     if m != mode:
         e(f"    G1250_S_SET_VGPR_MSB 0x{(mode << 8) | m:x}")
         mode = m
 
+
 def acc_reg(i, j):
     return ACC + 8 * (i * NJ + j)
+
 
 def ds_loads_list(p, kh, st):
     if DIAG in ("tdmonly", "wmmaonly"):
@@ -110,6 +122,7 @@ def ds_loads_list(p, kh, st):
             ins.append(f"    R4_DS_LOAD_B128 {b0 + 8 * j + 4 * h}, {V_B[st]}, {j * 16 * STR + kh * 64 + h * 16}")
     return ins
 
+
 def emit_ds_set(p, kh, st):
     dl = ds_loads_list(p, kh, st)
     if not dl:
@@ -117,6 +130,7 @@ def emit_ds_set(p, kh, st):
     msb(0x40 if p == 1 else 0x00)
     for ins in dl:
         e(ins)
+
 
 def emit_wmma_range(p, i_list):
     if DIAG in ("nowmma", "tdmonly"):
@@ -131,15 +145,18 @@ def emit_wmma_range(p, i_list):
             msb((ab << 6) | (ab << 4) | src01_msb)
             r = reg & 255
             if REUSE and j > 0:
-                e(f"    G1250_V_WMMA_F32_16X16X32_BF16_M {r}, R_VSRC({a0 + 8 * i}), R_VSRC({b0 + 8 * j}), R_VSRC({r}), 28")  # matrix_a_reuse + op_sel_hi 3 (LLVM's WMMA encoding)
+                e(
+                    f"    G1250_V_WMMA_F32_16X16X32_BF16_M {r}, R_VSRC({a0 + 8 * i}), R_VSRC({b0 + 8 * j}), R_VSRC({r}), 28"
+                )  # matrix_a_reuse + op_sel_hi 3 (LLVM's WMMA encoding)
             else:
                 e(f"    G1250_V_WMMA_F32_16X16X32_BF16 {r}, {a0 + 8 * i}, {b0 + 8 * j}, {r}")
+
 
 def emit_step(p_w, p_d, kh_d, st_d):
     if IL_MODE > 0:
         dl = ds_loads_list(p_d, kh_d, st_d)
         if not dl:
-            emit_wmma_range(p_w, range(0, MI))
+            emit_wmma_range(p_w, range(MI))
             return
         if DIAG in ("nowmma", "tdmonly"):
             emit_ds_set(p_d, kh_d, st_d)
@@ -154,7 +171,8 @@ def emit_step(p_w, p_d, kh_d, st_d):
                 if di < len(dl):
                     msb(ds_msb)
                     for _ in range(min(per, len(dl) - di)):
-                        e(dl[di]); di += 1
+                        e(dl[di])
+                        di += 1
                 emit_wmma_range(p_w, [i])
         elif IL_MODE == 2:
             # Lead with i=0 WMMA first (zero bubble!), then spread DS across i=1..MI//2, finish with pure WMMA!
@@ -165,7 +183,8 @@ def emit_step(p_w, p_d, kh_d, st_d):
                 if di < len(dl):
                     msb(ds_msb)
                     for _ in range(min(per, len(dl) - di)):
-                        e(dl[di]); di += 1
+                        e(dl[di])
+                        di += 1
                 emit_wmma_range(p_w, [i])
         elif IL_MODE == 3:
             # Even interleave across all MI rows (small batches, 4 DS per 8 WMMAs)
@@ -174,17 +193,19 @@ def emit_step(p_w, p_d, kh_d, st_d):
                 if di < len(dl):
                     msb(ds_msb)
                     for _ in range(min(per, len(dl) - di)):
-                        e(dl[di]); di += 1
+                        e(dl[di])
+                        di += 1
                 emit_wmma_range(p_w, [i])
         msb(0)
         return
     if WM_LEAD > 0:
-        emit_wmma_range(p_w, range(0, WM_LEAD))
+        emit_wmma_range(p_w, range(WM_LEAD))
         emit_ds_set(p_d, kh_d, st_d)
         emit_wmma_range(p_w, range(WM_LEAD, MI))
     else:
         emit_ds_set(p_d, kh_d, st_d)
-        emit_wmma_range(p_w, range(0, MI))
+        emit_wmma_range(p_w, range(MI))
+
 
 def tdm_issue(st, label):
     e(f"    R4_S_CMP_EQ_U32 {S_WAVE}, R_IMM(0)")
@@ -208,6 +229,7 @@ def tdm_issue(st, label):
         e(f"    R4_S_ADD_CO_U32 {d0 + 2}, {d0 + 2}, {S_T1}")
         e(f"    R4_S_ADD_CO_CI_U32 {d0 + 3}, {d0 + 3}, R_IMM(0)")
     e(f"{label}:")
+
 
 # --- Kernel Descriptor (1024 VGPRs -> rsrc1=0xc00f003f, kernarg_preload=10 dwords) ---
 e(f"; {NAME}.asm - 4-wave 1024-VGPR 256x256x128 BF16 Multicast GEMM (C={CX}x{CY} MC={MC_A}{MC_B})")
@@ -245,8 +267,8 @@ else:
 
 e(f"    R4_V_LSHRREV_B32_E32 {V_T0}, R_IMM(5), {V_TID}")
 e(f"    R4_V_READFIRSTLANE_B32 {S_WAVE}, {V_T0}")
-e(f"    R4_S_LSHR_B32 {S_WM}, {S_WAVE}, R_IMM(1)")       # wm = wave >> 1 (0..1)
-e(f"    R4_S_AND_B32 {S_WN}, {S_WAVE}, R_IMM(1)")        # wn = wave & 1  (0..1)
+e(f"    R4_S_LSHR_B32 {S_WM}, {S_WAVE}, R_IMM(1)")  # wm = wave >> 1 (0..1)
+e(f"    R4_S_AND_B32 {S_WN}, {S_WAVE}, R_IMM(1)")  # wn = wave & 1  (0..1)
 e(f"    R4_V_AND_B32_E32 {V_LR}, R_IMM(15), {V_TID}")
 e(f"    R4_V_LSHRREV_B32_E32 {V_HALF}, R_IMM(4), {V_TID}")
 e(f"    R4_V_AND_B32_E32 {V_HALF}, R_IMM(1), {V_HALF}")
@@ -352,7 +374,7 @@ msb(0x80)  # dst=2 (v512..v767)
 for r in range(min(256, NACC)):
     e(f"    R4_V_MOV_B32_E32 {r}, R_IMM(0)")
 if NACC > 256:
-    msb(0xc0)  # dst=3 (v768..v1023)
+    msb(0xC0)  # dst=3 (v768..v1023)
     for r in range(NACC - 256):
         e(f"    R4_V_MOV_B32_E32 {r}, R_IMM(0)")
 msb(0)
@@ -427,7 +449,7 @@ else:
 
 e(".last:")
 e("    R4_S_WAIT_DSCNT 0")
-emit_wmma_range(1, range(0, MI))
+emit_wmma_range(1, range(MI))
 msb(0)
 
 # Epilogue: hoisted fast path + slow masked path

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """pfgen.py - generator for the qwen4 chunked-prefill matrix kernels on gfx1151 (RDNA 3.5, wave32).
 
 Writes LLVM AMDGPU assembly (llvm-mc -mcpu=gfx1151) for every pf_* kernel and a manifest
@@ -1759,7 +1762,10 @@ def emit_hcmix(k, TM, TN, BM, vacc, vl, v16, vh, sw, sR, sRow0, sCur, sN0, sTmp,
         s_add64(k, sq, sH["RSTD"], "s%d" % sTmp)  # sq: rstd base until the loads are issued
         for i in range(RB):
             # row = srow + 4i (rows past C are inside the CMAX-row buffers; their results are not stored)
-            k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d" % (vrs + 4 * i, vrs + 4 * i + 3, vzero, sq, sq + 1, 64 * i))
+            k(
+                "global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d"
+                % (vrs + 4 * i, vrs + 4 * i + 3, vzero, sq, sq + 1, 64 * i)
+            )
             for c in range(4):
                 x = vres + 4 * i + c
                 if i:
@@ -2008,7 +2014,7 @@ def build_bf16(cfg):
     _vl, v16, vh, sw, _vtt = lane_setup(k)
     lend = k.new("end")
     MB = CMAX // BM
-    lg = MB.bit_length() - 1
+    lg = MB.bit_length() - 1  # noqa: F841
     sMb, sNt, sRow0, sR, sN0, sNseg = [k.sa(1) for _ in range(6)]
     sW, sY = k.sa(2, align=2), k.sa(2, align=2)
     NTb = sum(n // 64 for _, n in segs)
@@ -2951,7 +2957,12 @@ class Moe16:
                             else:
                                 k("v_mov_b32 v%d, v%d" % (U, Q))
                             k("v_and_or_b32 v%d, v%d, s%d, v%d" % (dst, U, msk, dst))
-                    for dst, SP, BP, NP in ((L0, SP0, BP0, NP0), (L1, SP0, BP0, NP0), (G0, SP1, BP1, NP1), (G1, SP1, BP1, NP1)):
+                    for dst, SP, BP, NP in (
+                        (L0, SP0, BP0, NP0),
+                        (L1, SP0, BP0, NP0),
+                        (G0, SP1, BP1, NP1),
+                        (G1, SP1, BP1, NP1),
+                    ):
                         k("v_pk_fma_f16 v%d, v%d, v%d, v%d" % (dst, dst, SP, BP))
                         k("v_pk_add_f16 v%d, v%d, v%d" % (dst, dst, NP))
                 # low sub-block dwords 8*half .. +7 -> LDS dwords 8*half..; high -> 16 + 8*half..
@@ -3002,7 +3013,7 @@ class Moe16:
                     store(4 * jj + 2 * nib, O)
                     store(4 * jj + 2 * nib + 1, O + 4)
         elif f == "Q6_K":
-            hh, r = p >> 1, p & 1
+            hh, r = p >> 1, p & 1  # noqa: F841
             ql, qh, scw, dw = raw, raw + 16, raw + 24, raw + 25
             dF, t0, t1 = T, T + 1, T + 2
             SP = [T + 3, T + 4, T + 5, T + 6]
@@ -3104,7 +3115,7 @@ def build_moe16(cfg):
         o_S = k.karg("slot_tok", 8)
     else:
         o_X = k.karg("H", 8)
-        o_C = k.karg("C", 4)
+        o_C = k.karg("C", 4)  # noqa: F841
         k.karg("pad", 4)
         o_W = [k.karg("Wdown", 8)]
         o_Y = k.karg("Ypair", 8)
@@ -3116,7 +3127,7 @@ def build_moe16(cfg):
     sE = k.load_karg64(o_E)
     sS = k.load_karg64(o_S)
     k("s_waitcnt lgkmcnt(0)")
-    vl, v16, vh, sw, vt = lane_setup(k)
+    vl, v16, vh, sw, vt = lane_setup(k)  # noqa: RUF059
     c = m16_consts(k, f)
     dec = Moe16(k, f, c)
     lend = k.new("end")
@@ -3213,7 +3224,10 @@ def build_moe16(cfg):
     def x_loads():
         k("s_and_saveexec_b32 s%d, s%d" % (sT + 1, sAm))
         for q in range(XCH // 16):
-            k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d" % (vXr + 4 * q, vXr + 4 * q + 3, vXo, sXc, sXc + 1, 16 * q))
+            k(
+                "global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d"
+                % (vXr + 4 * q, vXr + 4 * q + 3, vXo, sXc, sXc + 1, 16 * q)
+            )
         k("s_mov_b32 exec_lo, -1")
 
     def a_fill():
@@ -3613,7 +3627,7 @@ def build_dense16(cfg):
     sWk = [k.load_karg64(o) for o in o_W]
     sYk = [k.load_karg64(o) for o in o_Y]
     k("s_waitcnt lgkmcnt(0)")
-    vl, v16, vh, sw, vt = lane_setup(k)
+    vl, v16, vh, sw, vt = lane_setup(k)  # noqa: RUF059
     c = m16_consts(k, "Q4_K")
     c.m1032 = s_const(k, H16_M1032)
     c.s16th = s_const(k, H16_SIXTEENTH)
@@ -3717,7 +3731,10 @@ def build_dense16(cfg):
     def x_loads():
         k("s_and_saveexec_b32 s%d, s%d" % (sT + 1, sAm))
         for q in range(XCH // 16):
-            k("global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d" % (vXr + 4 * q, vXr + 4 * q + 3, vXo, sXc, sXc + 1, 16 * q))
+            k(
+                "global_load_b128 v[%d:%d], v%d, s[%d:%d] offset:%d"
+                % (vXr + 4 * q, vXr + 4 * q + 3, vXo, sXc, sXc + 1, 16 * q)
+            )
         k("s_mov_b32 exec_lo, -1")
 
     def a_fill():  # the MoE kernels' Q8_1 -> f16 sigma conversion (build_moe16 gu); a16: copy (as moe_hdn)
@@ -3810,8 +3827,24 @@ def build_dense16(cfg):
         k.lab(lend)
         k("s_endpgm")
         k.notes.update(
-            {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
-             "mode": "h16", "epi": "swiglu_f16", "a16": a16, "gm": GM, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+            {
+                "BM": BM,
+                "BK": BK,
+                "nK": nK,
+                "LDS": LDS,
+                "block": WG,
+                "K": K,
+                "segs": segs,
+                "TM": TM,
+                "TN": 2,
+                "mode": "h16",
+                "epi": "swiglu_f16",
+                "a16": a16,
+                "gm": GM,
+                "CMAX": CMAX,
+                "NT": NT,
+                "grid_wg": NT * nMG,
+            }
         )
         return k
     # ---------------- epilogue: Y[mg*BM + 16tm + 2v + h][n0 + 32w + 16cc + lane16] (f32, or f16 with out16), rows < C
@@ -3857,8 +3890,24 @@ def build_dense16(cfg):
     k.lab(lend)
     k("s_endpgm")
     k.notes.update(
-        {"BM": BM, "BK": BK, "nK": nK, "LDS": LDS, "block": WG, "K": K, "segs": segs, "TM": TM, "TN": 2,
-         "mode": "h16", "epi": "f16" if o16 else "f32", "a16": a16, "gm": GM, "CMAX": CMAX, "NT": NT, "grid_wg": NT * nMG}
+        {
+            "BM": BM,
+            "BK": BK,
+            "nK": nK,
+            "LDS": LDS,
+            "block": WG,
+            "K": K,
+            "segs": segs,
+            "TM": TM,
+            "TN": 2,
+            "mode": "h16",
+            "epi": "f16" if o16 else "f32",
+            "a16": a16,
+            "gm": GM,
+            "CMAX": CMAX,
+            "NT": NT,
+            "grid_wg": NT * nMG,
+        }
     )
     return k
 
@@ -3899,12 +3948,25 @@ def variants(CMAX):
     V.append(dict(d, name="pf_gemm_shexp_dn_c%d" % c, K=512, segs=[("Q4_0", 2048)], TM=4, TN=1, epi="f32"))
     # hc down (K 8192, N 260): 16-row tiles, BK 128 (8-byte pieces) -> 11.5 KB LDS and 2x the workgroups of
     # TM 2 / BK 256; same per-output arithmetic (one f32 accumulation over the 256 K blocks in order)
-    V.append(dict(d, name="pf_gemm_hc_dn_c%d" % c, K=8192, segs=[("Q8_0", 260)], TM=1, TN=1, epi="f32", BK=128, piece=8))
+    V.append(
+        dict(d, name="pf_gemm_hc_dn_c%d" % c, K=8192, segs=[("Q8_0", 260)], TM=1, TN=1, epi="f32", BK=128, piece=8)
+    )
     V.append(dict(d, name="pf_gemm_hc_up_c%d" % c, K=256, segs=[("Q8_0", 8192)], TM=4, TN=1, epi="f32"))
     # hc up + k_hc_pre_mix (prefill_qwen4.asm pf_hc_rest). BK 128 with 8-byte pieces: 23 KiB LDS (5 WGs per WGP);
     # mrev: last row group first, so the res_hc rows pf_hc_cn wrote last are read while still in the 32 MB MALL
     V.append(
-        dict(d, name="pf_gemm_hc_upmix_c%d" % c, K=256, segs=[("Q8_0", 2048)], TM=2, TN=2, epi="hcmix", BK=128, piece=8, mrev=True)
+        dict(
+            d,
+            name="pf_gemm_hc_upmix_c%d" % c,
+            K=256,
+            segs=[("Q8_0", 2048)],
+            TM=2,
+            TN=2,
+            epi="hcmix",
+            BK=128,
+            piece=8,
+            mrev=True,
+        )
     )
     # MTP layer blk.40 (all Q5_K)
     V.append(dict(d, name="pf_gemm_mtp_eh_c%d" % c, K=4096, segs=[("Q5_K", 2048)], TM=4, TN=1, epi="f32"))
@@ -3965,32 +4027,104 @@ def variants(CMAX):
             }
         )
     for f in ("IQ4_XS", "Q4_K", "Q5_K"):
-        V.append({"mode": "hgu", "CMAX": c, "fmt": f, "K": 2048, "TM": 8, "segs": [(f, 512), (f, 512)],
-                  "name": "pf_gemm_moe_hgu_%s_c%d" % (f.lower().replace("_", ""), c)})
+        V.append(
+            {
+                "mode": "hgu",
+                "CMAX": c,
+                "fmt": f,
+                "K": 2048,
+                "TM": 8,
+                "segs": [(f, 512), (f, 512)],
+                "name": "pf_gemm_moe_hgu_%s_c%d" % (f.lower().replace("_", ""), c),
+            }
+        )
     for f in ("Q5_K", "Q6_K"):
-        V.append({"mode": "hdn", "CMAX": c, "fmt": f, "K": 512, "TM": 7, "segs": [(f, 2048)], "yf16": True,
-                  "name": "pf_gemm_moe_hdn_%s_y16_c%d" % (f.lower().replace("_", ""), c)})
+        V.append(
+            {
+                "mode": "hdn",
+                "CMAX": c,
+                "fmt": f,
+                "K": 512,
+                "TM": 7,
+                "segs": [(f, 2048)],
+                "yf16": True,
+                "name": "pf_gemm_moe_hdn_%s_y16_c%d" % (f.lower().replace("_", ""), c),
+            }
+        )
     for f in ("Q5_K", "Q6_K"):
-        V.append({"mode": "hdn", "CMAX": c, "fmt": f, "K": 512, "TM": 7, "segs": [(f, 2048)],
-                  "name": "pf_gemm_moe_hdn_%s_c%d" % (f.lower().replace("_", ""), c)})
+        V.append(
+            {
+                "mode": "hdn",
+                "CMAX": c,
+                "fmt": f,
+                "K": 512,
+                "TM": 7,
+                "segs": [(f, 2048)],
+                "name": "pf_gemm_moe_hdn_%s_c%d" % (f.lower().replace("_", ""), c),
+            }
+        )
     # dense f16: same ABI as the iu8 dense kernels above; gdn_in's Q8_0 beta/alpha rows go to pf_gemm_ba
-    for nm, K, segs in (("gdn_in", 2048, [("Q4_0", 12288)]), ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)]),
-                        ("out", 4096, [("Q4_0", 2048)]), ("shexp_dn", 512, [("Q4_0", 2048)])):
+    for nm, K, segs in (
+        ("gdn_in", 2048, [("Q4_0", 12288)]),
+        ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)]),
+        ("out", 4096, [("Q4_0", 2048)]),
+        ("shexp_dn", 512, [("Q4_0", 2048)]),
+    ):
         V.append({"mode": "h16", "CMAX": c, "K": K, "TM": 8, "segs": segs, "name": "pf_gemm_h16_%s_c%d" % (nm, c)})
     # gdn_in with an f16 QKVZ output ([C][12288] halves; pf_gdn_scan_h reads it): half the bytes of the f32 rows
-    V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": 8, "segs": [("Q4_0", 12288)], "out16": True,
-              "name": "pf_gemm_h16o_gdn_in_c%d" % c})
+    V.append(
+        {
+            "mode": "h16",
+            "CMAX": c,
+            "K": 2048,
+            "TM": 8,
+            "segs": [("Q4_0", 12288)],
+            "out16": True,
+            "name": "pf_gemm_h16o_gdn_in_c%d" % c,
+        }
+    )
     for gm in GM_SWEEP:  # tile-order experiments
-        for nm, K, segs, o16 in (("gdn_in", 2048, [("Q4_0", 12288)], False), ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)], False),
-                                 ("out", 4096, [("Q4_0", 2048)], False)):
+        for nm, K, segs, o16 in (
+            ("gdn_in", 2048, [("Q4_0", 12288)], False),
+            ("qsa_in", 2048, [("Q4_0", 8192), ("Q4_0", 512), ("Q4_0", 512)], False),
+            ("out", 4096, [("Q4_0", 2048)], False),
+        ):
             if True:  # gm >= nMG: the M-group-fastest order
-                V.append({"mode": "h16", "CMAX": c, "K": K, "TM": 8, "segs": segs, "out16": o16, "gm": gm,
-                          "name": "pf_gemm_h16g%d_%s_c%d" % (gm, nm, c)})
+                V.append(
+                    {
+                        "mode": "h16",
+                        "CMAX": c,
+                        "K": K,
+                        "TM": 8,
+                        "segs": segs,
+                        "out16": o16,
+                        "gm": gm,
+                        "name": "pf_gemm_h16g%d_%s_c%d" % (gm, nm, c),
+                    }
+                )
     # shared expert on f16: gate/up + SwiGLU -> H f16 (sigma order), down from H
-    V.append({"mode": "h16", "CMAX": c, "K": 2048, "TM": SHX_TM, "segs": [("Q4_0", 512), ("Q4_0", 512)], "epi": "swiglu",
-              "name": "pf_gemm_h16_shexp_gu_c%d" % c})
-    V.append({"mode": "h16", "CMAX": c, "K": 512, "TM": 8, "segs": [("Q4_0", 2048)], "a16": True,
-              "name": "pf_gemm_h16a_shexp_dn_c%d" % c})
+    V.append(
+        {
+            "mode": "h16",
+            "CMAX": c,
+            "K": 2048,
+            "TM": SHX_TM,
+            "segs": [("Q4_0", 512), ("Q4_0", 512)],
+            "epi": "swiglu",
+            "name": "pf_gemm_h16_shexp_gu_c%d" % c,
+        }
+    )
+    V.append(
+        {
+            "mode": "h16",
+            "CMAX": c,
+            "K": 512,
+            "TM": 8,
+            "segs": [("Q4_0", 2048)],
+            "a16": True,
+            "name": "pf_gemm_h16a_shexp_dn_c%d" % c,
+        }
+    )
     V.append(dict(d, name="pf_gemm_ba_c%d" % c, K=2048, segs=[("Q8_0", 64)], TM=4, TN=1, epi="f32"))
     # bf16 tile order (wg_banded): bands of gm 32-row M-blocks. router / indexer (N 256 / 640, X f32 8 KiB per
     # row) re-read X per tile in the M-block-fastest order; PLE (N 10240, 42 MB of weights) needs bands wide
@@ -3998,8 +4132,12 @@ def variants(CMAX):
     # 3230 -> 971, PLE 7776 -> 6939 (M-block fastest -> these gm).
     B = []
     B.append({"gm": 2, "name": "pf_gemm_bf16_router_c%d" % c, "K": 2048, "segs": [("BF16", 256)], "CMAX": c})
-    B.append({"gm": 8, "name": "pf_gemm_bf16_ple_c%d" % c, "K": 2048, "segs": [("BF16", 8192), ("BF16", 2048)], "CMAX": c})
-    B.append({"gm": 2, "name": "pf_gemm_bf16_indexer_c%d" % c, "K": 2048, "segs": [("BF16", 512), ("BF16", 128)], "CMAX": c})
+    B.append(
+        {"gm": 8, "name": "pf_gemm_bf16_ple_c%d" % c, "K": 2048, "segs": [("BF16", 8192), ("BF16", 2048)], "CMAX": c}
+    )
+    B.append(
+        {"gm": 2, "name": "pf_gemm_bf16_indexer_c%d" % c, "K": 2048, "segs": [("BF16", 512), ("BF16", 128)], "CMAX": c}
+    )
     for gm in GM_SWEEP:  # tile-order experiments
         for b_ in list(B[:3]):
             B.append(dict(b_, gm=gm, name=b_["name"].replace("pf_gemm_bf16_", "pf_gemm_bf16g%d_" % gm)))
@@ -4164,7 +4302,19 @@ def generate(outdir, cmaxes=(128, 256, 512), arch="gfx1151"):
 
 
 TYPEID = {"Q4_0": 2, "Q8_0": 8, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "IQ4_XS": 23, "BF16": 30}
-KIND = {"dense": 1, "bf16": 2, "gu": 3, "dn": 4, "group": 5, "combine": 6, "dot": 7, "hgu": 8, "hdn": 9, "hcmix": 10, "h16": 11}
+KIND = {
+    "dense": 1,
+    "bf16": 2,
+    "gu": 3,
+    "dn": 4,
+    "group": 5,
+    "combine": 6,
+    "dot": 7,
+    "hgu": 8,
+    "hdn": 9,
+    "hcmix": 10,
+    "h16": 11,
+}
 
 
 def write_abi(outdir, man):

@@ -1,9 +1,13 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Opt-in four-device TP4 bit-exact parity suite for batched-serial-load kernels.
 
 Opt in with PLASM_RUN_GFX1250_TP4=1 on a dedicated four-device gfx1250 SPX host.
 Compiles baseline images from `git show <base>` (default 5e19227) and current
 images from the working tree, then runs all five parity harnesses.
 """
+
 import os
 import shutil
 import subprocess
@@ -75,11 +79,33 @@ def test_serial_load_batch_tp4_parity(tmp_path, name, src_c, kern_asm, defs):
     (tmp_path / "images.asm").write_text(IMAGES_ASM)
 
     subprocess.run(
-        ["nasm", "-f", "bin", "-Wall", "-Werror", f"-I{ISA}/", *defs, str(tmp_path / "orig.asm"), "-o", str(tmp_path / "orig.bin")],
+        [
+            "nasm",
+            "-f",
+            "bin",
+            "-Wall",
+            "-Werror",
+            f"-I{ISA}/",
+            *defs,
+            str(tmp_path / "orig.asm"),
+            "-o",
+            str(tmp_path / "orig.bin"),
+        ],
         check=True,
     )
     subprocess.run(
-        ["nasm", "-f", "bin", "-Wall", "-Werror", f"-I{ISA}/", *defs, str(KERNELS / kern_asm), "-o", str(tmp_path / "fast.bin")],
+        [
+            "nasm",
+            "-f",
+            "bin",
+            "-Wall",
+            "-Werror",
+            f"-I{ISA}/",
+            *defs,
+            str(KERNELS / kern_asm),
+            "-o",
+            str(tmp_path / "fast.bin"),
+        ],
         check=True,
     )
     subprocess.run(
@@ -91,9 +117,19 @@ def test_serial_load_batch_tp4_parity(tmp_path, name, src_c, kern_asm, defs):
     exe = tmp_path / name
     subprocess.run(
         [
-            "gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-no-pie",
-            f"-I{HARNESS_DIR}", str(HARNESS_DIR / src_c), str(tmp_path / "images.o"), str(kfd_obj),
-            "-lm", "-o", str(exe),
+            "gcc",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-no-pie",
+            f"-I{HARNESS_DIR}",
+            str(HARNESS_DIR / src_c),
+            str(tmp_path / "images.o"),
+            str(kfd_obj),
+            "-lm",
+            "-o",
+            str(exe),
         ],
         check=True,
     )

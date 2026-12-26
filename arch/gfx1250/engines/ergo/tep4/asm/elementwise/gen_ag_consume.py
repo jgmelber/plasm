@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """Hand-written gfx1250 ASM generator for ergo_ag_consume & ergo_ag_consume_mx.
 
   python3 gen_ag_consume.py MX CH BLOCK [NAME] [OUT_DIR]
@@ -17,7 +20,6 @@ Key optimizations over Gluon:
   6. Multi-chunk per thread (CH=2048/4096/8192) to saturate 17 TB/s HBM with low dispatch overhead.
 """
 
-import os
 import sys
 from pathlib import Path
 
@@ -30,7 +32,7 @@ OUT = Path(sys.argv[5]) if len(sys.argv) > 5 else Path(".")
 H = 8192
 NC = H // CH
 assert H % CH == 0 and (NC & (NC - 1)) == 0
-assert CH % (BLOCK * 8) == 0, f"CH={CH} must be multiple of BLOCK*8={BLOCK*8}"
+assert CH % (BLOCK * 8) == 0, f"CH={CH} must be multiple of BLOCK*8={BLOCK * 8}"
 NVEC = CH // (BLOCK * 8)  # number of b128 (8 bf16) chunks per thread
 assert NVEC >= 1 and NVEC <= 4
 
@@ -46,18 +48,18 @@ V_TID = 0
 V_OFF16 = 1
 V_OFF8 = 2
 V_OFFXS = 3
-V_SENT = 4       # v[4:7]
-V_DATA = 8       # v[8 : 8 + 4*NVEC]
-V_F = 24         # v[24:31] = 8 fp32 values for quant (8 VGPRs)
+V_SENT = 4  # v[4:7]
+V_DATA = 8  # v[8 : 8 + 4*NVEC]
+V_F = 24  # v[24:31] = 8 fp32 values for quant (8 VGPRs)
 V_T0, V_T1, V_T2, V_T3 = 32, 33, 34, 35
-V_Q = 36         # v[36:37] = 8 fp8 packed output
-V_MASK = 38      # tid & 3
+V_Q = 36  # v[36:37] = 8 fp8 packed output
+V_MASK = 38  # tid & 3
 
 # SGPR map (preloaded from s[2:11] -> s[4:13])
-S_XG = 4         # s[4:5]
-S_XO = 6         # s[6:7]
-S_XQ = 8         # s[8:9]   (if MX)
-S_XS = 10        # s[10:11] (if MX)
+S_XG = 4  # s[4:5]
+S_XO = 6  # s[6:7]
+S_XQ = 8  # s[8:9]   (if MX)
+S_XS = 10  # s[10:11] (if MX)
 S_PID = 14
 S_ROW = 15
 S_C0 = 16
@@ -67,15 +69,19 @@ S_SAV = 22
 WAIT_VA_VDST0 = "    G1250_S_WAIT_ALU 0x0f9f   ; depctr_va_vdst(0)"
 
 out = []
+
+
 def e(s=""):
     out.append(s)
 
+
 import math
+
 nc_shift = int(math.log2(NC))
 ch_shift = int(math.log2(CH))
-stride_b16 = BLOCK * 16   # bytes between NVEC iterations in bf16
-stride_b8 = BLOCK * 8     # bytes between NVEC iterations in fp8
-stride_xs = BLOCK // 4    # bytes between NVEC iterations in xs
+stride_b16 = BLOCK * 16  # bytes between NVEC iterations in bf16
+stride_b8 = BLOCK * 8  # bytes between NVEC iterations in fp8
+stride_xs = BLOCK // 4  # bytes between NVEC iterations in xs
 
 # Kernel Descriptor: <= 64 VGPRs (rsrc1 = 0xc00f0003 for 64 VGPRs, max waves/SIMD!)
 # 0 LDS, kernarg_preload = 10 dwords (s[2:11])
@@ -111,8 +117,8 @@ else:
 
 # Base element offset = row * 8192 + c0 (64-bit: row << 13 | c0)
 # BF16 byte offset = (row << 14) + (c0 << 1)
-e(f"    R4_S_LSHR_B32 {S_T1}, {S_ROW}, R_IMM(18)")           # hi32 of (row << 14)
-e(f"    R4_S_LSHL_B32 {S_T0}, {S_ROW}, R_IMM(14)")           # lo32 of (row << 14)
+e(f"    R4_S_LSHR_B32 {S_T1}, {S_ROW}, R_IMM(18)")  # hi32 of (row << 14)
+e(f"    R4_S_LSHL_B32 {S_T0}, {S_ROW}, R_IMM(14)")  # lo32 of (row << 14)
 e(f"    R4_S_LSHL_B32 {S_T2}, {S_C0}, R_IMM(1)")
 e(f"    R4_S_ADD_CO_U32 {S_T0}, {S_T0}, {S_T2}")
 e(f"    R4_S_ADD_CO_CI_U32 {S_T1}, {S_T1}, R_IMM(0)")
@@ -200,7 +206,7 @@ if MX:
         e(f"    G1250_V_MOV_B32_DPP {V_T1}, {V_T0}, DPP_ROW_XMASK(1), DPP_ALL_ROWS_BANKS|DPP_BC")
         e(f"    G1250_V_MAX_NUM_F32_E32 {V_T0}, R_VSRC({V_T0}), {V_T1}")
         # e = ceil_pow2(amax * (1/448)), clamped to >= 1
-        e(f"    G1250_V_MUL_F32_E32 {V_T0}, S_LIT32, {V_T0}, 0x3B124925")   # 1.0/448.0
+        e(f"    G1250_V_MUL_F32_E32 {V_T0}, S_LIT32, {V_T0}, 0x3B124925")  # 1.0/448.0
         e(f"    G1250_V_AND_B32_E32 {V_T1}, S_LIT32, {V_T0}, 0x007FFFFF")
         e(f"    G1250_V_BFE_U32 {V_T0}, R_VSRC({V_T0}), R_IMM(23), R_IMM(8)")
         e(f"    G1250_V_CMP_NE_U32_E32 R_IMM(0), {V_T1}")

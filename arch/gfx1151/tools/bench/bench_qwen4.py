@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+# SPDX-License-Identifier: MIT
+
 """arch/gfx1151/tools/bench/bench_qwen4.py - Qwen4-35B-A3B on Strix Halo: Plasm vs llama.cpp, same prompt ids.
 
   python3 -I bench_qwen4.py --engine <serve qwen4_kfd> --ll <llama.cpp bin dir> --models <dir> [--out DIR]
@@ -32,6 +35,7 @@ Method (what the numbers mean, so that the two engines compare like for like):
 The whole run holds the GPU lock (GPU_LOCK, default /tmp/qwen4-gpu.lock; waits up to --lock-wait s). Output: DIR/results.jsonl and DIR/results.md;
 per-run Plasm logs DIR/plasm.pN.rK.log.
 """
+
 import argparse
 import fcntl
 import hashlib
@@ -57,8 +61,9 @@ LLAMA = {
 
 
 def post(path, req, timeout=7200):
-    r = urllib.request.Request(f"http://127.0.0.1:{LL_PORT}{path}", data=json.dumps(req).encode(),
-                               headers={"Content-Type": "application/json"})
+    r = urllib.request.Request(
+        f"http://127.0.0.1:{LL_PORT}{path}", data=json.dumps(req).encode(), headers={"Content-Type": "application/json"}
+    )
     return json.load(urllib.request.urlopen(r, timeout=timeout))
 
 
@@ -69,10 +74,29 @@ class LlamaServer:
             raise RuntimeError(f"port {LL_PORT} is already in use (another llama-server?)")
         except OSError:
             pass
-        self.log = open(log, "w")
-        self.p = subprocess.Popen([str(pathlib.Path(ll) / "llama-server"), "-m", model, "-ngl", "99", "-fa", "on",
-                                   "-c", str(ctx), "-np", "1", "--host", "127.0.0.1", "--port", str(LL_PORT)]
-                                  + extra, stdout=self.log, stderr=subprocess.STDOUT)
+        self.log = open(log, "w")  # noqa: SIM115
+        self.p = subprocess.Popen(
+            [
+                str(pathlib.Path(ll) / "llama-server"),
+                "-m",
+                model,
+                "-ngl",
+                "99",
+                "-fa",
+                "on",
+                "-c",
+                str(ctx),
+                "-np",
+                "1",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(LL_PORT),
+            ]
+            + extra,
+            stdout=self.log,
+            stderr=subprocess.STDOUT,
+        )
         for _ in range(900):
             if self.p.poll() is not None:
                 self.close()
@@ -97,8 +121,11 @@ class LlamaServer:
 
 def make_prompts(a, model, out, dev):
     text = pathlib.Path(a.text).read_bytes()
-    meta = {"text": str(pathlib.Path(a.text).resolve()), "sha256": hashlib.sha256(text).hexdigest(),
-            "gguf": str(pathlib.Path(model).name)}
+    meta = {
+        "text": str(pathlib.Path(a.text).resolve()),
+        "sha256": hashlib.sha256(text).hexdigest(),
+        "gguf": str(pathlib.Path(model).name),
+    }
     mf = out / "prompts.meta.json"
     old = json.loads(mf.read_text()) if mf.exists() else None
     stale = old is not None and old != meta
@@ -131,9 +158,23 @@ def run_plasm(a, n, out, rep):
     for attempt in range(1, 5):
         res.unlink(missing_ok=True)  # never read a previous run's result back as this one's
         with open(log, "w") as lf:
-            cp = subprocess.run([sys.executable, "-I", str(TIMED), a.engine, str(out / f"p{n}.ids.json"), str(a.new),
-                                 str(res), "--warmup", str(a.warmup)], env=env, stdout=lf, stderr=subprocess.STDOUT,
-                                check=False)
+            cp = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    str(TIMED),
+                    a.engine,
+                    str(out / f"p{n}.ids.json"),
+                    str(a.new),
+                    str(res),
+                    "--warmup",
+                    str(a.warmup),
+                ],
+                env=env,
+                stdout=lf,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
         r = json.loads(res.read_text()) if res.exists() else {"rc": cp.returncode or -1}
         if r.get("rc") != 3:
             break
@@ -143,24 +184,47 @@ def run_plasm(a, n, out, rep):
     tps = None
     if "Avg tok/step (x100):" in stats:
         tps = int(stats.rsplit(":", 1)[1]) / 100.0
-    return {"engine": "plasm", "n_prompt": n, "rep": rep, "rc": r.get("rc"), "starts": attempt,
-            "n_gen": len(r.get("plasm", [])), "load_s": r.get("load_s"), "prefill_tok_s": r.get("prefill_tok_s"),
-            "decode_tok_s": r.get("decode_tok_s"), "tok_per_step": tps}
+    return {
+        "engine": "plasm",
+        "n_prompt": n,
+        "rep": rep,
+        "rc": r.get("rc"),
+        "starts": attempt,
+        "n_gen": len(r.get("plasm", [])),
+        "load_s": r.get("load_s"),
+        "prefill_tok_s": r.get("prefill_tok_s"),
+        "decode_tok_s": r.get("decode_tok_s"),
+        "tok_per_step": tps,
+    }
 
 
 def run_llama(cfg, n, ids, a, rep):
     if rep == 0:
         for _ in range(a.warmup):  # warm the server at this prompt length (graphs, buffers, kernels for this shape)
             post("/completion", {"prompt": ids[::-1], "n_predict": 16, "temperature": 0, "cache_prompt": False})
-    req = {"prompt": ids, "n_predict": a.new, "temperature": 0, "top_k": 1, "samplers": ["top_k"],
-           "cache_prompt": False, "seed": 1234}
+    req = {
+        "prompt": ids,
+        "n_predict": a.new,
+        "temperature": 0,
+        "top_k": 1,
+        "samplers": ["top_k"],
+        "cache_prompt": False,
+        "seed": 1234,
+    }
     t = post("/completion", req)["timings"]
     acc = None
     if t.get("draft_n"):
         acc = t["draft_n_accepted"] / t["draft_n"]
-    return {"engine": cfg, "n_prompt": n, "rep": rep, "rc": 0, "n_gen": t.get("predicted_n"),
-            "prefill_tok_s": t.get("prompt_per_second"), "decode_tok_s": t.get("predicted_per_second"),
-            "draft_accept": acc}
+    return {
+        "engine": cfg,
+        "n_prompt": n,
+        "rep": rep,
+        "rc": 0,
+        "n_gen": t.get("predicted_n"),
+        "prefill_tok_s": t.get("prompt_per_second"),
+        "decode_tok_s": t.get("predicted_per_second"),
+        "draft_accept": acc,
+    }
 
 
 def table(rows, lens, configs, new):
@@ -174,10 +238,15 @@ def table(rows, lens, configs, new):
         if len(v) > 1:
             c += f" ({min(v):.1f}..{max(v):.1f})"
         return c + (f" [{drop} dropped]" if drop else "")
+
     lines = []
     for key, title in (("decode_tok_s", "Decode tok/s"), ("prefill_tok_s", "Prefill tok/s")):
-        lines += [f"### {title}", "", "| engine | " + " | ".join(f"{n} ctx" for n in lens) + " |",
-                  "| :--- |" + " ---: |" * len(lens)]
+        lines += [
+            f"### {title}",
+            "",
+            "| engine | " + " | ".join(f"{n} ctx" for n in lens) + " |",
+            "| :--- |" + " ---: |" * len(lens),
+        ]
         for cfg in configs:
             lines.append(f"| {cfg} | " + " | ".join(cell(cfg, n, key) for n in lens) + " |")
         lines.append("")
@@ -194,8 +263,11 @@ def main():
     ap.add_argument("--new", type=int, default=256)
     ap.add_argument("--reps", type=int, default=1)
     ap.add_argument("--configs", default="plasm,vk,vk-mtp,rocm,rocm-mtp")
-    ap.add_argument("--text", default=argparse.__file__,
-                    help="prompt text (default: this Python's argparse.py, which differs between Python versions)")
+    ap.add_argument(
+        "--text",
+        default=argparse.__file__,
+        help="prompt text (default: this Python's argparse.py, which differs between Python versions)",
+    )
     ap.add_argument("--warmup", type=int, default=1, help="untimed requests before each measured one (see Method)")
     ap.add_argument("--lock-wait", type=int, default=3600, help="seconds to wait for the GPU lock")
     ap.add_argument("--ll-args", default="", help="extra llama-server arguments, e.g. '-b 2048 -ub 512'")
@@ -207,7 +279,7 @@ def main():
     model = str(pathlib.Path(a.models) / GGUF)
 
     lockf = os.environ.get("GPU_LOCK", "/tmp/qwen4-gpu.lock")
-    lock = open(lockf, "a")
+    lock = open(lockf, "a")  # noqa: SIM115
     t_lock = time.monotonic()
     while True:
         try:
@@ -226,8 +298,9 @@ def main():
         for cfg in configs:
             srv = None
             if cfg != "plasm":
-                srv = LlamaServer(a.ll, model, max(a.lens) + a.new + 512, LLAMA[cfg] + a.ll_args.split(),
-                                  out / f"{cfg}.server.log")
+                srv = LlamaServer(
+                    a.ll, model, max(a.lens) + a.new + 512, LLAMA[cfg] + a.ll_args.split(), out / f"{cfg}.server.log"
+                )
             try:
                 for n in a.lens:
                     for rep in range(a.reps):
@@ -241,8 +314,10 @@ def main():
                 if srv:
                     srv.close()
     md = table(rows, a.lens, configs, a.new)
-    md = (f"Method: see the header of {pathlib.Path(__file__).name}; warmup {a.warmup} request(s) per point; "
-          f"{a.reps} rep(s), mean (min..max); failed or early-stopped rows dropped.\n\n") + md
+    md = (
+        f"Method: see the header of {pathlib.Path(__file__).name}; warmup {a.warmup} request(s) per point; "
+        f"{a.reps} rep(s), mean (min..max); failed or early-stopped rows dropped.\n\n"
+    ) + md
     (out / "results.md").write_text(md + "\n")
     print(md)
 

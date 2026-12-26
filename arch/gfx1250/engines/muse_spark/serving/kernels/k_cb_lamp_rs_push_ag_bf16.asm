@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/kernels/k_cb_lamp_rs_push_ag_bf16.asm
 ; Zero-Barrier Parallel-Poll Lamport BF16 Reduce-Scatter + Direct 7-Peer AG Push!
@@ -83,6 +86,7 @@ bits 64
     %endrep
 
 .spin_grp_%1:
+    G1250_S_WAIT_ALU 0x0f9f  ; gfx1250 hazard: va_vdst(0): the check of the poll before
     ; Issue all 4 loads in parallel!
     %assign _i 0
     %rep 4

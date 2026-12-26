@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; arch/gfx1201/engines/qwen4/qwen4_consts.inc - Qwen4-35B-A3B Engine Constants & ABI
 ; ============================================================================
@@ -155,13 +158,15 @@ struc CBSlot
     .df_valid:      resd 1      ; +0x60 1 if DFlash2 KV ring is in sync with this solo slot
     .df_steps:      resd 1      ; +0x64 DFlash2 verify steps completed for this request
     .df_accepts:    resd 1      ; +0x68 accepted draft tokens across DFlash2 verify steps
-    .df_pad:        resd 1      ; +0x6C
+    .pf_started:    resd 1      ; +0x6C first tick has restored or zeroed home_state_va
     .temp:          resd 1      ; +0x70 f32 sampling temperature (0.0 = greedy fast path)
     .top_p:         resd 1      ; +0x74 f32 nucleus probability cutoff (0 < top_p <= 1.0)
     .top_k:         resd 1      ; +0x78 u32 top-k cutoff (0 = full top-512)
     .min_p:         resd 1      ; +0x7C f32 min-p relative cutoff (0.0 <= min_p < 1.0)
     .rng_state:     resq 1      ; +0x80 u64 per-request splitmix64 RNG state
-    .samp_pad:      resq 1      ; +0x88 align CBSlot to 16 bytes (0x90 = 144 B)
+    .cached:        resd 1      ; processed rows in the saved recurrent state
+    .save_pos:      resd 1      ; prefill boundary to checkpoint for this request
+    .last_used:     resq 1
 endstruc
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 640 MiB state BO) ---
@@ -170,6 +175,10 @@ endstruc
 %define ST_GDN_STATE        0x00000000  ; +0x0000000: 30 * 32 * 128 * 128 * 4 = 60 MiB
 %define ST_GDN_CONV         0x03C00000  ; +0x3C00000: 30 * 3 * 8192 * 4       = 2.88 MiB
 %define ST_PLE_CONV         0x03F00000  ; +0x3F00000: 9 * 8192 * 4            = 288 KiB
+%define CB_PREFIX_H         (ST_SLOT_STRIDE - Q4_HC_DIM * 4)
+%if CB_PREFIX_H < ST_PLE_CONV + 9 * Q4_HC_DIM * 4
+%error "CB prefix hidden row overlaps PLE history"
+%endif
 %ifndef QSA_CTX
 %define ST_KV_K             0x1C000000  ; 11 * 2048 * 2 * 256 * 4 = 44 MiB (10 trunk + 1 MTP)
 %define ST_KV_V             0x1EC00000  ; 11 * 2048 * 2 * 256 * 4 = 44 MiB

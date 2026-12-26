@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; ergo/serve/kernels/k_cb_qkv_rope_paged_kv_fp8_ergo.asm
 ; Ergo (hd = 128) ragged continuous-batching QKV split + per-head q/k RMSNorm
@@ -27,7 +30,8 @@
 ; +0x48: u32 max_pages_req (block-table row stride)
 ; +0x4C: f32 q_scale       (multiplies q after norm/RoPE; Ergo: 1.0f = 0x3F800000.
 ;                           The attention kernel applies log2(e)/sqrt(128) itself.)
-; +0x50: u64 k_scale_pool  f32[N_pages, n_kv, 16]
+; +0x50: u64 k_scale_pool  f32[N_pages, n_kv, 16]; 0 = BF16 pools (sliding-window layers, AgentX rule):
+;                          k_pool / v_pool are bf16[N_pages, 16, n_kv, 128] and no scales are written
 ; +0x58: u64 v_scale_pool  f32[N_pages, n_kv, 16]
 ; +0x60: u64 q_norm_w      f32[128] (this layer's q_norm weight, used as is)
 ; +0x68: u64 k_norm_w      f32[128] (this layer's k_norm weight, used as is)
@@ -229,6 +233,7 @@ times (256 - 64) db 0
     R4_S_LSHL_B32        27, 26, R_IMM(9)
     R4_S_ADD_CO_U32      40, 4, 27
     R4_S_ADD_CO_CI_U32   41, 5, R_IMM(0)
+    G1250_S_WAIT_ALU 0x0f9f   ; gfx1250 hazard: va_vdst(0)
     R4_GLOBAL_LOAD_B128  2, 1, 40, 0                ; v[2:5] = x[4l .. 4l+3]
 
     R4_S_CMP_GE_U32      26, 28
@@ -328,6 +333,9 @@ times (256 - 64) db 0
     R4_S_MOV_B32_LIT     34, 0xFFFFFFFF
     R4_S_CMP_EQ_U32      36, 34
     R4_S_CBRANCH_SCC1    .head_next
+    R4_S_OR_B32          34, 48, 49                 ; no k_scale_pool: BF16 pool (sliding-window layers)
+    R4_S_CMP_EQ_U32      34, R_IMM(0)
+    R4_S_CBRANCH_SCC1    .kv_bf16
 
     ; amax over 128 dims
     R4_V_AND_B32_E32     14, 37, 2
@@ -392,6 +400,24 @@ times (256 - 64) db 0
 .head_next:
     R4_S_ADD_CO_U32      26, 26, R_IMM(8)
     R4_S_BRANCH          .head_lp
+
+.kv_bf16:
+    ; pool[(((page << 4) + (pos & 15)) * n_kv + kv_h) * 256 B] = bf16_rne(v): lane l -> bytes 8l .. 8l+7
+    G1250_V_CVT_PK_BF16_F32 18, R_VSRC(2), R_VSRC(3)
+    G1250_V_CVT_PK_BF16_F32 19, R_VSRC(4), R_VSRC(5)
+    R4_V_LSHLREV_B32_E32 22, R_IMM(3), 0            ; v22 = lane * 8
+    R4_S_AND_B32         35, 30, R_IMM(15)
+    R4_S_LSHL_B32        34, 36, R_IMM(4)
+    R4_S_ADD_CO_U32      34, 34, 35
+    R4_S_MUL_I32         34, 34, 20
+    R4_S_ADD_CO_U32      34, 34, 33
+    R4_S_LSHR_B32        35, 34, R_IMM(24)
+    R4_S_LSHL_B32        34, 34, R_IMM(8)
+    R4_S_ADD_CO_U32      42, 42, 34
+    R4_S_ADD_CO_CI_U32   43, 43, 35
+    WAIT_VA_VDST
+    G1250_GLOBAL_STORE_B64 22, 18, 42, 0
+    R4_S_BRANCH          .head_next
 
     ; Instruction-prefetch guard: 16 KB of s_nop past the end of code.
     times 4096 dd 0xBF800000

@@ -1,3 +1,6 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+
 ; ============================================================================
 ; serving/scheduler.asm
 ; Zero-Libc Continuous Batching Iteration-Level Scheduler (Phase 3)
@@ -35,6 +38,8 @@ extern kv_hybrid_evict_swa_window
 extern radix_match_prefix
 extern radix_insert
 extern radix_insert_resume
+; Pages a page-aligned resume reads: position 16 h looks back WINDOW - 1 tokens, i.e. to page h - WINDOW / 16.
+%define SCHED_SWA_WIN_PAGES ((KV_SWA_WINDOW_DEFAULT + KV_PAGE_SIZE - 1) / KV_PAGE_SIZE)
 ; Last two spare words of the 128-byte request. H1 owns the first.
 %define RX_TAIL  (SchedReq._pad + 4)
 %define RX_EPOCH (SchedReq._pad + 8)
@@ -47,10 +52,18 @@ global sched_swa_pressure
 sched_swa_pressure: dd 0              ; opt in only for sliding-window callers with private page references
 global sched_swa_trim_keep
 sched_swa_trim_keep: dd 192            ; eager SWA trim keep window (0=off, or 128..65536; default 192 = 128+64 margin)
+global sched_swa_ckpt
+sched_swa_ckpt: dd 0                  ; != 0: strict SWA trim. Of a cached prompt only the keep window at its end and one window
+                                      ; in front of every multiple of this many pages stay (power of two > the window; needs
+                                      ; sched_swa_radix_commit_first), of a cached reply only its last window. 0 = legacy trim
+global sched_evict_batch
+sched_evict_batch: dd 0               ; extra pages an eviction frees. Every eviction resets all append cursors, so under
+                                      ; pressure many small ones make each append walk its path from the root
 extern radix_pin_path
 extern radix_unpin_path
 extern radix_evict_lru
 extern radix_swa_trim
+extern radix_swa_trim_span
 
 section .data
 align 4
@@ -76,10 +89,10 @@ sched_decode_cap: dd 0                  ; decode rows per batch (0 = token_budge
 ; TP4 CB uses at most 64 slots. Inactive for larger generic schedulers.
 ; First dword of the existing 12 padding bytes. No ABI size change.
 %define H1_MISSES SchedReq._pad
-%define H1_LIMIT 4
 section .data
-global sched_h1, sched_mixed_cap
+global sched_h1, sched_mixed_cap, sched_h1_limit
 sched_h1:        dd 0
+sched_h1_limit:  dd 4       ; misses before a skipped prefill outranks shorter ones
 sched_mixed_cap: dd 1024
 global sched_align64
 global sched_pd_interval, sched_pd_burst, sched_pd_wait, sched_pd_run
@@ -345,11 +358,13 @@ sched_ensure_pages:
     cmp     ebx, r15d
     jae     .ev_calc_swa
     mov     esi, r15d                       ; target free_top for full_pool
+    add     esi, [sched_evict_batch]
 .ev_calc_swa:
     xor     edx, edx
     cmp     eax, r15d
     jae     .ev_call
     mov     edx, r15d                       ; target free_top for swa_pool
+    add     edx, [sched_evict_batch]
 .ev_call:
     call    radix_evict_lru
 
@@ -1105,16 +1120,17 @@ sched_build_batch_rr:
     call    radix_match_prefix_swa          ; usable hit: live SWA window before the first new token
     mov     r14d, eax                       ; hit_pages
 
-    ; Hybrid SWA window guard: ensure every trailing page in [max(0, hit-129) .. hit-1]
-    ; has a live pid_swa (!= RADIX_NULL). Only triggers when interior nodes had pid_swa
-    ; stripped in Split-KV mode; zero-cost fast-path when all trailing SWA pages are live.
+    ; Hybrid SWA window guard: ensure every trailing page in [max(0, hit-window) .. hit-1]
+    ; has a live pid_swa (!= RADIX_NULL). Same page count as radix_match_prefix_swa and the
+    ; reclaim (WINDOW / 16): asking for one page more (129 for 128) walks every hit whose
+    ; tree keeps exactly one window back to zero.
 .swa_guard_lp:
     test    r14d, r14d
     jz      .admit_done_match
     xor     ecx, ecx
-    cmp     r14d, KV_SWA_MAX_PAGES_DEFAULT
+    cmp     r14d, SCHED_SWA_WIN_PAGES
     jbe     .swa_g_scan
-    lea     ecx, [r14d - KV_SWA_MAX_PAGES_DEFAULT]
+    lea     ecx, [r14d - SCHED_SWA_WIN_PAGES]
 .swa_g_scan:
     mov     rdx, [rsp + 0x18]               ; out_swa_pages
 .swa_g_inner:
@@ -1328,7 +1344,7 @@ sched_build_batch_rr:
     cmp     dword [rsp + 0x08], 0
     je      .h1_selected
     ; Key is (-overdue_misses, remaining, slot). Miss counts below
-    ; H1_LIMIT compare as zero. Keep the first equal slot in scan order.
+    ; sched_h1_limit compare as zero. Keep the first equal slot in scan order.
     mov     r8, [r12 + Scheduler.reqs]
     xor     r9d, r9d
     xor     r10d, r10d
@@ -1344,7 +1360,7 @@ sched_build_batch_rr:
     sub     r14d, [r8 + SchedReq.prefill_done]
     jbe     .h1_skip
     mov     r15d, [r8 + H1_MISSES]
-    cmp     r15d, H1_LIMIT
+    cmp     r15d, [sched_h1_limit]
     jae     .h1_age
     xor     r15d, r15d
 .h1_age:
@@ -1950,6 +1966,8 @@ sched_radix_append:
     push    r12
     sub     rsp, 8                          ; 2 pushes + 8B -> 16B aligned for nested calls
     mov     rbx, rdi                        ; save tree
+    mov     eax, [rbp + RX_TAIL]
+    mov     [rsp], eax                      ; 0: first append of this request
     cmp     dword [sched_fast_radix], 1
     jne     .slow_ins
     xor     r9d, r9d
@@ -1989,6 +2007,9 @@ sched_radix_append:
     shr     eax, KV_PAGE_SHIFT
     mov     ecx, [rbp + SchedReq.prompt_len]
     shr     ecx, KV_PAGE_SHIFT
+    mov     r9d, [sched_swa_ckpt]
+    test    r9d, r9d
+    jnz     .trim_strict
     sub     eax, ecx
     jbe     .trim_keep_ok
     add     edx, eax
@@ -1996,6 +2017,48 @@ sched_radix_append:
     mov     rdi, rbx
     mov     esi, r12d
     call    radix_swa_trim
+    jmp     .append_ret
+
+    ; Strict: eax = pages now, ecx = prompt pages, committed_pages = pages before this append. Exactly the
+    ; pages that left a kept window with this append are visited, whether or not they are live.
+.trim_strict:
+    mov     r8d, [rbp + SchedReq.committed_pages]
+    cmp     eax, ecx
+    ja      .trim_reply
+    ; prompt: [before - keep, now - keep), checkpoints stay
+    mov     ecx, eax
+    sub     ecx, r8d                        ; pages appended = pages that left the window
+    jbe     .append_ret
+    mov     r8d, eax
+    sub     r8d, edx
+    jbe     .append_ret                     ; still inside the first window
+    dec     r8d                             ; page index of the first candidate (deepest)
+    cmp     dword [rsp], 0
+    jne     .trim_span
+    or      ecx, -1                         ; first append: down to the root, whatever earlier turns left there
+    jmp     .trim_span
+.trim_reply:
+    ; reply: [max(prompt end, before - window), now - window). The keep window at the prompt end stays.
+    mov     edx, SCHED_SWA_WIN_PAGES
+    sub     r8d, edx
+    jb      .trim_reply_lo
+    cmp     r8d, ecx
+    cmovb   r8d, ecx
+    jmp     .trim_reply_n
+.trim_reply_lo:
+    mov     r8d, ecx
+.trim_reply_n:
+    sub     eax, edx                        ; now - window
+    jbe     .append_ret
+    mov     ecx, eax
+    sub     ecx, r8d
+    jbe     .append_ret
+    lea     r8d, [rax - 1]
+    xor     r9d, r9d                        ; no checkpoints
+.trim_span:
+    mov     rdi, rbx
+    mov     esi, r12d
+    call    radix_swa_trim_span
 .append_ret:
     mov     eax, r12d
     add     rsp, 8
@@ -2078,7 +2141,6 @@ sched_swa_reclaim:
 ; at H so *out_last_node is the node of page H - 1 (RADIX_NULL for H = 0). out_swa_pages NULL =
 ; no SWA pool: only the full check applies. Counts cuts in radix_swa_cuts / radix_swa_cut_pages.
 ; ----------------------------------------------------------------------------
-%define SCHED_SWA_WIN_PAGES ((KV_SWA_WINDOW_DEFAULT + KV_PAGE_SIZE - 1) / KV_PAGE_SIZE)
 global radix_match_prefix_swa
 radix_match_prefix_swa:
     push    rbx

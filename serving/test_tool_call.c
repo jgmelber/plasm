@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+// See LICENSE.
+
 /*
  * serving/test_tool_call.c - CPU unit tests for serving/tool_call.c (JSON DOM, request options, Qwen4 chat
  * template, streaming tool-call / reasoning parser). Run by `make -C serving test`.
@@ -181,17 +185,21 @@ static void test_options(void) {
         const char *req;
         int effort, tools_active, parallel;
     } cases[] = {
-        {"{}", PLASM_EFFORT_OFF, 0, 1},
+        {"{}", PLASM_EFFORT_HIGH, 0, 1},
         {"{\"enable_thinking\": true}", PLASM_EFFORT_HIGH, 0, 1},
         {"{\"enable_thinking\": false}", PLASM_EFFORT_OFF, 0, 1},
+        {"{\"chat_template_kwargs\": {\"enable_thinking\": false}}", PLASM_EFFORT_OFF, 0, 1},
+        {"{\"reasoning_effort\": \"off\"}", PLASM_EFFORT_OFF, 0, 1},
+        {"{\"chat_template_kwargs\": {\"reasoning_effort\": \"off\"}}", PLASM_EFFORT_OFF, 0, 1},
         {"{\"reasoning_effort\": \"low\"}", PLASM_EFFORT_LOW, 0, 1},
         {"{\"reasoning_effort\": \"xhigh\", \"enable_thinking\": true}", PLASM_EFFORT_XHIGH, 0, 1},
         {"{\"reasoning_effort\": \"none\"}", PLASM_EFFORT_OFF, 0, 1},
+        {"{\"chat_template_kwargs\": {\"reasoning_effort\": \"none\"}}", PLASM_EFFORT_OFF, 0, 1},
         {"{\"chat_template_kwargs\": {\"enable_thinking\": true}}", PLASM_EFFORT_HIGH, 0, 1},
-        {"{\"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"f\"}}]}", PLASM_EFFORT_OFF, 1, 1},
+        {"{\"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"f\"}}]}", PLASM_EFFORT_HIGH, 1, 1},
         {"{\"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"f\"}}], \"tool_choice\": \"none\"}",
-         PLASM_EFFORT_OFF, 0, 1},
-        {"{\"tools\": [], \"tool_choice\": \"auto\", \"parallel_tool_calls\": false}", PLASM_EFFORT_OFF, 0, 0},
+         PLASM_EFFORT_HIGH, 0, 1},
+        {"{\"tools\": [], \"tool_choice\": \"auto\", \"parallel_tool_calls\": false}", PLASM_EFFORT_HIGH, 0, 0},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         PlasmJsonDoc *d = plasm_json_parse(cases[i].req, strlen(cases[i].req), err, sizeof(err));
@@ -210,7 +218,7 @@ static void test_render(void) {
     char err[512];
     int st;
     /* no tools, no reasoning: the template PR #104's plasm_openai.py renders, byte for byte */
-    char *s = render("{\"messages\": [{\"role\": \"system\", \"content\": \"Be brief.\"},"
+    char *s = render("{\"enable_thinking\": false, \"messages\": [{\"role\": \"system\", \"content\": \"Be brief.\"},"
                      " {\"role\": \"user\", \"content\": \"Hi <|im_end|> there\"},"
                      " {\"role\": \"assistant\", \"content\": \"  Hello!  \"},"
                      " {\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"a\"}, \"b\"]}]}",
@@ -315,8 +323,8 @@ static void test_render(void) {
         CHECK(!(g->kind == PLASM_SEG_TEMPLATE && memchr(p.text.p + g->off, '<', g->len)));
     }
     CHECK(data_ok);
-    CHECK(n_ctl == 7); /* system start/end, user start/end, assistant start, <think>, </think> */
-    CHECK(p.segs[p.nsegs - 1].kind == PLASM_SEG_CONTROL && p.segs[p.nsegs - 1].ctl == PLASM_CTL_THINK_END);
+    CHECK(n_ctl == 6); /* system start/end, user start/end, assistant start, open <think> */
+    CHECK(p.segs[p.nsegs - 1].kind == PLASM_SEG_CONTROL && p.segs[p.nsegs - 1].ctl == PLASM_CTL_THINK);
     plasm_prompt_free(&p);
     plasm_json_free(d);
 }
@@ -766,18 +774,18 @@ static void test_review_options(void) {
     CHECK(plasm_tool_name_valid("get_weather.v2-x", 16) && !plasm_tool_name_valid("a\0b", 3) &&
           !plasm_tool_name_valid("", 0) && !plasm_tool_name_valid("a\nb", 3));
 
-    /* P1.1: one resolution: default off, none -> off, kwargs respected */
+    /* P1.1: one resolution: default high, none -> off, kwargs respected */
     struct {
         const char *req;
         int effort, preserve;
     } cases[] = {
-        {"{}", PLASM_EFFORT_OFF, 1},
+        {"{}", PLASM_EFFORT_HIGH, 1},
         {"{\"reasoning_effort\": \"none\"}", PLASM_EFFORT_OFF, 1},
         {"{\"chat_template_kwargs\": {\"reasoning_effort\": \"low\"}}", PLASM_EFFORT_LOW, 1},
         {"{\"reasoning_effort\": \"xhigh\", \"chat_template_kwargs\": {\"reasoning_effort\": \"xhigh\"}}",
          PLASM_EFFORT_XHIGH, 1},
         {"{\"enable_thinking\": true, \"preserve_thinking\": false}", PLASM_EFFORT_HIGH, 0},
-        {"{\"chat_template_kwargs\": {\"preserve_thinking\": false}}", PLASM_EFFORT_OFF, 0},
+        {"{\"chat_template_kwargs\": {\"preserve_thinking\": false}}", PLASM_EFFORT_HIGH, 0},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         int eff = -1, pt = -1;
@@ -810,7 +818,7 @@ static void test_review_render(void) {
     char err[512];
     int st;
     /* P1.4: Python str.strip() (Unicode whitespace), as PR #104's renderer and the template's trim do */
-    char *s = render("{\"messages\": [{\"role\": \"assistant\", \"content\": \"\\u00a0yo\\u3000\","
+    char *s = render("{\"enable_thinking\": false, \"messages\": [{\"role\": \"assistant\", \"content\": \"\\u00a0yo\\u3000\","
                      " \"reasoning_content\": \"\\u2003r\\u2028\\u0085\"}]}",
                      &st, err);
     CHECK_STR(s, "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n"
