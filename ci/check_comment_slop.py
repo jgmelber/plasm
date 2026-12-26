@@ -45,7 +45,7 @@ DENSITY_WARN_PCT = 50
 TEST_PATH_RE = re.compile(r"(^|/)tests?(/|_|\.)|(^|/)testing(/|_)|_tests?\.|(^|/)test_")
 # The same kernel ported to several arch/<gfx>/ trees carries the same header in each port.
 ARCH_RE = re.compile(r"^arch/[^/]+/")
-LICENSE_LINE_RE = re.compile(r"(Copyright \(C\) .*Advanced Micro Devices|SPDX-License-Identifier:)")
+LICENSE_LINE_RE = re.compile(r"(Copyright\b.*Advanced Micro Devices|SPDX-License-Identifier:)", re.IGNORECASE)
 
 # ---------------------------------------------------------------------------------------------
 # Claim rules. Each is (category, advice, pattern); the pattern is matched against the text of

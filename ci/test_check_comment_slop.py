@@ -162,6 +162,11 @@ class Shape(unittest.TestCase):
         self.assertEqual(len(blocks), 5)  # only the third line of each file is a comment block
         self.assertEqual(len(slop.find_duplicates(blocks)), 1)  # which still repeats
 
+    def test_asm_copyright_without_spdx_or_c_mark(self):
+        header = ["; Copyright 2026 Advanced Micro Devices, Inc."]
+        diff = "".join(diff_of(f"a/k{i}.asm", header, start=10 * i + 1) for i in range(5))
+        self.assertEqual(slop.collect(diff)[0], [])
+
     def test_arch_ports_are_one_site(self):
         text = "; prefetch superblock headers into scalar registers group"
         diff = "".join(diff_of(f"arch/gfx{g}/k.asm", [text]) for g in (1100, 1151, 1201))
