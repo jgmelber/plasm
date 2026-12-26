@@ -158,15 +158,18 @@ struc CBSlot
     .df_valid:      resd 1      ; +0x60 1 if DFlash2 KV ring is in sync with this solo slot
     .df_steps:      resd 1      ; +0x64 DFlash2 verify steps completed for this request
     .df_accepts:    resd 1      ; +0x68 accepted draft tokens across DFlash2 verify steps
-    .pf_started:    resd 1      ; +0x6C first tick has restored or zeroed home_state_va
+    .df_drafted:    resd 1      ; +0x6C drafted tokens across DFlash2 verify steps
     .temp:          resd 1      ; +0x70 f32 sampling temperature (0.0 = greedy fast path)
     .top_p:         resd 1      ; +0x74 f32 nucleus probability cutoff (0 < top_p <= 1.0)
     .top_k:         resd 1      ; +0x78 u32 top-k cutoff (0 = full top-512)
     .min_p:         resd 1      ; +0x7C f32 min-p relative cutoff (0.0 <= min_p < 1.0)
     .rng_state:     resq 1      ; +0x80 u64 per-request splitmix64 RNG state
-    .cached:        resd 1      ; processed rows in the saved recurrent state
-    .save_pos:      resd 1      ; prefill boundary to checkpoint for this request
-    .last_used:     resq 1
+    .df_k_ring_va:  resq 1      ; +0x88 GPU VA of this slot's 20 MiB DFlash2 K|V ring
+    .cached:        resd 1      ; +0x90 processed rows in the saved recurrent state
+    .save_pos:      resd 1      ; +0x94 prefill boundary to checkpoint for this request
+    .last_used:     resq 1      ; +0x98 LRU clock when slot last finished
+    .pf_started:    resd 1      ; +0xA0 first tick has restored or zeroed cur_state_va
+    .cb_pad:        resd 1      ; +0xA4 pad to 8-byte alignment (0xA8 = 168 B)
 endstruc
 
 ; --- GPU Runtime State & Activation Buffer Offsets (inside 640 MiB state BO) ---
@@ -391,6 +394,8 @@ endstruc
 %define HOST_DF_TOPK_IDX        0x20900     ; u32[15 * 16]   (960 B <= 1 KiB: 0x20900..0x20CFF, clear of 0x20800 & 0x21000)
 %define DF_ST_K_RING            0x0000000   ; 5 * 2 MiB = 10 MiB
 %define DF_ST_V_RING            0x0A00000   ; 5 * 2 MiB = 10 MiB
+%define DF_RING_HALF_BYTES      0x0A00000   ; 10 MiB (5 layers * 2048 * 2 * 128 * 4)
+%define DF_RING_SLOT_BYTES      0x1400000   ; 20 MiB per slot (K_ring + V_ring)
 %define DF_ST_TAPS_CTX          0x1400000   ; 8 * 10240 * 4 = 320 KiB
 %define DF_ST_TAPS_Q8           0x1480000   ; 8 * 320 * 40  = 100 KiB
 %define DF_ST_H                 0x14A0000   ; 16 * 8192 = 128 KiB

@@ -349,6 +349,7 @@ cb_ring_owner:  resd 1          ; slot index currently owning g_state MTP ring, 
 cb_pf_tick:     resd 1          ; 1 = the previous scheduler tick ran prefill: decode gets the next tick
 cb_pf_rr:       resd 1
 cb_pf_chunks:   resd 1
+cb_df2_nonelig_tick: resd 1     ; 1 = the previous tick ran Pass 3 for non-eligible decode slots
 alignb 8
 cb_last_pf:     resq 1
 cb_batch_n:     resd 1
@@ -364,6 +365,12 @@ cb_batch_kv_v:  resq 8
 cb_pollfd:      resb 8
 cb_frame:       resb 64         ; holds cmd=1 (16 B) or cmd=3 ADD_SAMPLED (40 B) header
 cb_hex_buf:     resb 16
+alignb 8
+cb_pool_va:     resq (Q4_MAX_SLOTS + ST_N_SLOTS + 2)
+cb_df2_pair:    resd 2
+cb_df2_oldpos:  resd 2
+cb_df2_nemit:   resd 2
+cb_df2_bonus:   resd 2
 %endif
 %define PROMPT_FILE_MAX (8 << 20) ; CLI @path prompt text bound (8 MiB)
 prompt_buf:     resb PROMPT_FILE_MAX
@@ -4114,6 +4121,391 @@ qsa_attn_layer_cb:
     pop r12
     pop rbp
     ret
+
+; qsa_attn_layer_cb2() - Multi-slot QSA attention for 2 slots x 4 consecutive rows (B=8).
+; Needs rbx = g_state, r15 = Q4Layer*, df_cb2_pos[0..1], df_cb2_ctx[0..1].
+qsa_attn_layer_cb2:
+    push rbp
+    push r12
+    push r13
+    push r14
+    sub rsp,24                  ; [rsp+0]=layer_off, [rsp+8]=first_flag, [rsp+12]=any_sparse, [rsp+16..23]=n_short[0..1]
+
+    mov eax,[r15+Q4Layer.state_idx]
+    mov rcx,CTX_LAYER_STRIDE
+    imul rax,rcx
+    mov [rsp+0],rax
+
+    ; a. One batched B=8 indexer GEMV (parallel with Q, K, V) -> ACT_QSA_IQK[0..7]
+    lea rdi,[rbx+ACT_QSA_IQK]
+    mov rsi,[r15+Q4Layer.idx_qk]
+    lea rdx,[rbx+ACT_CUR]
+    mov ecx,QSA_IDX_ROWS
+    mov r8d,Q4_N_EMBD
+    xor r9d,r9d
+    mov eax,ACT_QSA_IQK_STRIDE
+    mov r10d,(Q4_N_EMBD * 4)
+    call df_gemv_bf16_b8
+
+    ; b. k_qsa_qk_rope for g = 0 (rows 0..3) and g = 1 (rows 4..7) in parallel
+    xor r12d,r12d
+.q2_qr:
+    cmp r12d,2
+    jae .q2_qr_done
+    mov r14,[df_cb2_ctx + r12*8]
+    add r14,[rsp+0]
+    ALLOC_KA r9
+    mov eax,r12d
+    shl rax,16                  ; g * 4 * 16384
+    lea rdx,[rbx+ACT_ATTN_Q+rax]
+    mov [r9+KA_QR_Q_OUT],rdx
+    lea rdx,[rbx+ACT_ATTN_GATE+rax]
+    mov [r9+KA_QR_GATE_OUT],rdx
+    shl rax,1                   ; g * 4 * 32768
+    lea rdx,[rbx+ACT_ATTN_QFULL+rax]
+    mov [r9+KA_QR_QFULL],rdx
+    mov eax,r12d
+    shl rax,13                  ; g * 4 * 2048
+    lea rdx,[rbx+ACT_ATTN_K+rax]
+    mov [r9+KA_QR_K_IN],rdx
+    lea rdx,[rbx+ACT_ATTN_V+rax]
+    mov [r9+KA_QR_V_IN],rdx
+    CTXP rdx,CTX_K_OFF
+    mov [r9+KA_QR_K_CACHE],rdx
+    CTXP rdx,CTX_V_OFF
+    mov [r9+KA_QR_V_CACHE],rdx
+    mov rdx,[r15+Q4Layer.attn_q_norm]
+    mov [r9+KA_QR_Q_NORM],rdx
+    mov rdx,[r15+Q4Layer.attn_k_norm]
+    mov [r9+KA_QR_K_NORM],rdx
+    mov eax,[df_cb2_pos + r12*4]
+    mov [r9+KA_QR_POS0],eax
+    mov dword [r9+KA_QR_NROWS],4
+    mov r10d,1
+    test r12d,r12d
+    jz .q2_qr_b
+    xor r10d,r10d
+.q2_qr_b:
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_QK_ROPE
+    mov rsi,r9
+    mov edx,(4 * 18 * 32)
+    mov ecx,32
+    xor r8d,r8d
+    mov r9d,r10d
+    call kfd_enqueue
+    inc r12d
+    jmp .q2_qr
+.q2_qr_done:
+
+    ; c. k_qsa_iprep for g = 0 and g = 1 (parallel with stage b)
+    xor r12d,r12d
+.q2_ip:
+    cmp r12d,2
+    jae .q2_ip_done
+    mov r14,[df_cb2_ctx + r12*8]
+    add r14,[rsp+0]
+    ALLOC_KA r9
+    mov eax,r12d
+    imul eax,eax,(4 * ACT_QSA_IQK_STRIDE)
+    lea rdx,[rbx+ACT_QSA_IQK+rax]
+    mov [r9+KA_IP_IQK],rdx
+    mov eax,r12d
+    shl rax,13                  ; g * 4 * 2048
+    lea rdx,[rbx+ACT_QSA_IQ+rax]
+    mov [r9+KA_IP_IQ_OUT],rdx
+    CTXP rdx,CTX_IK_OFF
+    mov [r9+KA_IP_IK],rdx
+    CTXP rdx,CTX_IP_OFF
+    mov [r9+KA_IP_IP],rdx
+    mov rdx,[r15+Q4Layer.idx_q_norm]
+    mov [r9+KA_IP_Q_NORM],rdx
+    mov rdx,[r15+Q4Layer.idx_k_norm]
+    mov [r9+KA_IP_K_NORM],rdx
+    mov eax,[df_cb2_pos + r12*4]
+    mov [r9+KA_IP_POS0],eax
+    mov dword [r9+KA_IP_NROWS],4
+    ENQ KSLOT_QSA_IPREP, 256, 256, 4096, 0
+    inc r12d
+    jmp .q2_ip
+.q2_ip_done:
+
+    ; d1. k_qsa_score for any sparse slot ((pos + 4) >> 2 > QSA_DENSE_NV)
+    mov dword [rsp+8],1         ; first_flag = 1
+    mov dword [rsp+12],0        ; any_sparse = 0
+    xor r12d,r12d
+.q2_sc:
+    cmp r12d,2
+    jae .q2_sc_done
+    mov r13d,[df_cb2_pos + r12*4]
+    lea ebp,[r13d+4]
+    shr ebp,2                   ; nv_max
+    cmp ebp,QSA_DENSE_NV
+    jbe .q2_sc_next
+    mov dword [rsp+12],1
+    mov r14,[df_cb2_ctx + r12*8]
+    mov rcx,r14
+    add r14,[rsp+0]
+    ALLOC_KA r9
+    mov eax,r12d
+    shl rax,13
+    lea rdx,[rbx+ACT_QSA_IQ+rax]
+    mov [r9+KA_SC_IQ],rdx
+    CTXP rdx,CTX_IP_OFF
+    mov [r9+KA_SC_IP],rdx
+    mov rdx,CTX_SCORES_OFF
+    add rdx,rcx
+    mov [r9+KA_SC_SCORES],rdx
+    mov [r9+KA_SC_POS0],r13d
+    mov dword [r9+KA_SC_NROWS],4
+    mov dword [r9+KA_SC_STRIDE],QSA_NPOOL_CAP
+    mov [r9+KA_SC_NV_MAX],ebp
+    lea edx,[rbp+127]
+    and edx,~127
+    mov r10d,[rsp+8]
+    mov dword [rsp+8],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_SCORE
+    mov rsi,r9
+    mov ecx,128
+    xor r8d,r8d
+    mov r9d,r10d
+    call kfd_enqueue
+.q2_sc_next:
+    inc r12d
+    jmp .q2_sc
+.q2_sc_done:
+
+    ; d2. k_qsa_topk for any sparse slot
+    cmp dword [rsp+12],0
+    je .q2_tk_done
+    mov dword [rsp+8],1
+    xor r12d,r12d
+.q2_tk:
+    cmp r12d,2
+    jae .q2_tk_done
+    mov r13d,[df_cb2_pos + r12*4]
+    lea ebp,[r13d+4]
+    shr ebp,2
+    cmp ebp,QSA_DENSE_NV
+    jbe .q2_tk_next
+    mov rcx,[df_cb2_ctx + r12*8]
+    ALLOC_KA r9
+    mov rdx,CTX_SCORES_OFF
+    add rdx,rcx
+    mov [r9+KA_TK_SCORES],rdx
+    mov eax,r12d
+    shl rax,14                  ; g * 4 * 4096
+    lea rdx,[rbx+ACT_QSA_SEL+rax]
+    mov [r9+KA_TK_SEL],rdx
+    mov [r9+KA_TK_POS0],r13d
+    mov dword [r9+KA_TK_NROWS],4
+    mov dword [r9+KA_TK_STRIDE],QSA_NPOOL_CAP
+    lea eax,[rbp+64]
+    and eax,~63
+    mov ecx,64
+    cmp eax,ecx
+    cmovb eax,ecx
+    mov [r9+KA_TK_NCOLS],eax
+    mov r10d,[rsp+8]
+    mov dword [rsp+8],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_TOPK
+    mov rsi,r9
+    mov edx,(4 * 1024)
+    mov ecx,1024
+    mov r8d,17920
+    mov r9d,r10d
+    call kfd_enqueue
+.q2_tk_next:
+    inc r12d
+    jmp .q2_tk
+.q2_tk_done:
+
+    ; e. Attention per slot with per-row QSA_SHORT_CELLS split (qwen4_ctx.inc section 4)
+    mov dword [rsp+8],1         ; first_flag for stage e
+    xor r12d,r12d
+.q2_at:
+    cmp r12d,2
+    jae .q2_at_done
+    mov r13d,[df_cb2_pos + r12*4]
+    mov eax,QSA_SHORT_CELLS
+    sub eax,r13d
+    ja .q2_has_short
+    xor eax,eax
+    jmp .q2_ns_ok
+.q2_has_short:
+    cmp eax,4
+    jbe .q2_ns_ok
+    mov eax,4
+.q2_ns_ok:
+    mov [rsp+16+r12*4],eax      ; n_short[g] in 0..4
+    mov ebp,eax                 ; ebp = n_short[g]
+    mov r14,[df_cb2_ctx + r12*8]
+    add r14,[rsp+0]
+
+    test ebp,ebp
+    jz .q2_at_split
+    ; Short rows: g*4 .. g*4 + n_short - 1
+    ALLOC_KA r9
+    mov eax,r12d
+    shl rax,16                  ; g * 4 * 16384
+%ifdef QSA_KV_F16
+    lea rdx,[rbx+ACT_ATTN_OUT+rax]
+    mov [r9+KA_APF_OUT],rdx
+    lea rdx,[rbx+ACT_ATTN_Q+rax]
+    mov [r9+KA_APF_Q],rdx
+    CTXP rdx,CTX_K_OFF
+    mov [r9+KA_APF_K_CACHE],rdx
+    CTXP rdx,CTX_V_OFF
+    mov [r9+KA_APF_V_CACHE],rdx
+    lea rdx,[rbx+ACT_ATTN_GATE+rax]
+    mov [r9+KA_APF_GATE],rdx
+    lea rdx,[rbx+ACT_QSA_SEL]
+    mov [r9+KA_APF_SEL],rdx
+    mov [r9+KA_APF_POS0],r13d
+    mov [r9+KA_APF_NROWS],ebp
+    mov dword [r9+KA_APF_SCALE],Q4_ATTN_SCALE_F32
+    mov dword [r9+KA_APF_SCALE+4],0
+    mov edx,ebp
+    shl edx,9                   ; n_short * 2 * 256
+    mov r10d,[rsp+8]
+    mov dword [rsp+8],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_ATTN_PF
+    mov rsi,r9
+    mov ecx,256
+    xor r8d,r8d
+    mov r9d,r10d
+    call kfd_enqueue
+%else
+    lea rdx,[rbx+ACT_ATTN_OUT+rax]
+    mov [r9+0x00],rdx
+    lea rdx,[rbx+ACT_ATTN_Q+rax]
+    mov [r9+0x08],rdx
+    CTXP rdx,CTX_K_OFF
+    mov [r9+0x10],rdx
+    CTXP rdx,CTX_V_OFF
+    mov [r9+0x18],rdx
+    lea rdx,[rbx+ACT_ATTN_GATE+rax]
+    mov [r9+0x20],rdx
+    lea eax,[r13d+1]
+    mov [r9+0x28],eax
+    mov dword [r9+0x2C],Q4_ATTN_SCALE_F32
+    mov qword [r9+0x30],0
+    imul edx,ebp,(16 * 32)
+    mov r10d,[rsp+8]
+    mov dword [rsp+8],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_GQA_GATE_FAST
+    mov rsi,r9
+    mov ecx,32
+    xor r8d,r8d
+    mov r9d,r10d
+    call kfd_enqueue
+%endif
+
+.q2_at_split:
+    mov eax,4
+    sub eax,ebp                 ; n_split = 4 - n_short[g]
+    jz .q2_at_next
+    ALLOC_KA r9
+    mov ecx,r12d
+    shl ecx,2
+    add ecx,ebp                 ; first split row = g*4 + n_short
+    shl rcx,14                  ; * 16384
+    lea rdx,[rbx+ACT_ATTN_Q+rcx]
+    mov [r9+KA_AT_Q],rdx
+    CTXP rdx,CTX_K_OFF
+    mov [r9+KA_AT_K_CACHE],rdx
+    CTXP rdx,CTX_V_OFF
+    mov [r9+KA_AT_V_CACHE],rdx
+    mov ecx,r12d
+    shl ecx,2
+    add ecx,ebp                 ; first split row = g*4 + n_short
+    shl rcx,12                  ; * 4096
+    lea rdx,[rbx+ACT_QSA_SEL+rcx]
+    mov [r9+KA_AT_SEL],rdx
+    mov ecx,r12d
+    imul rcx,rcx,(4 * 16 * QSA_NCH * 1024)
+    lea rdx,[rbx+ACT_QSA_PART_O+rcx]
+    mov [r9+KA_AT_PART_O],rdx
+    mov ecx,r12d
+    shl rcx,15                  ; g * 4 * 8192
+    lea rdx,[rbx+ACT_QSA_PART_ML+rcx]
+    mov [r9+KA_AT_PART_ML],rdx
+    lea ecx,[r13d+ebp]
+    mov [r9+KA_AT_POS0],ecx
+    mov [r9+KA_AT_NROWS],eax
+    mov dword [r9+KA_AT_SCALE],Q4_ATTN_SCALE_F32
+    mov dword [r9+KA_AT_SCALE+4],0
+    imul edx,eax,(2 * QSA_NCH * 256)
+    mov r10d,[rsp+8]
+    mov dword [rsp+8],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_ATTN
+    mov rsi,r9
+    mov ecx,256
+    xor r8d,r8d
+    mov r9d,r10d
+    call kfd_enqueue
+.q2_at_next:
+    inc r12d
+    jmp .q2_at
+.q2_at_done:
+
+    ; f. k_qsa_combine for slots with split-K rows
+    mov dword [rsp+8],1
+    xor r12d,r12d
+.q2_cb:
+    cmp r12d,2
+    jae .q2_cb_done
+    mov ebp,[rsp+16+r12*4]      ; n_short[g]
+    mov eax,4
+    sub eax,ebp                 ; n_split
+    jz .q2_cb_next
+    mov r13d,[df_cb2_pos + r12*4]
+    ALLOC_KA r9
+    mov ecx,r12d
+    shl ecx,2
+    add ecx,ebp
+    shl rcx,14
+    lea rdx,[rbx+ACT_ATTN_OUT+rcx]
+    mov [r9+KA_CB_OUT],rdx
+    lea rdx,[rbx+ACT_ATTN_GATE+rcx]
+    mov [r9+KA_CB_GATE],rdx
+    mov ecx,r12d
+    imul rcx,rcx,(4 * 16 * QSA_NCH * 1024)
+    lea rdx,[rbx+ACT_QSA_PART_O+rcx]
+    mov [r9+KA_CB_PART_O],rdx
+    mov ecx,r12d
+    shl rcx,15
+    lea rdx,[rbx+ACT_QSA_PART_ML+rcx]
+    mov [r9+KA_CB_PART_ML],rdx
+    lea ecx,[r13d+ebp]
+    mov [r9+KA_CB_POS0],ecx
+    mov [r9+KA_CB_NROWS],eax
+    imul edx,eax,(16 * 32)
+    mov r10d,[rsp+8]
+    mov dword [rsp+8],0
+    mov rdi,[g_code_vram]
+    add rdi,KSLOT_QSA_COMBINE
+    mov rsi,r9
+    mov ecx,32
+    xor r8d,r8d
+    mov r9d,r10d
+    call kfd_enqueue
+.q2_cb_next:
+    inc r12d
+    jmp .q2_cb
+.q2_cb_done:
+
+    add rsp,24
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    ret
 %endif
 
 ; ============================================================================
@@ -5307,14 +5699,17 @@ cb_emit_mtp:
     pop r12
     ret
 
-; cb_emit_df(edi = req_id, esi = steps, edx = accepts) -> "F:<hex8>:<hex8>:<hex8>:<hex8>\n"
+; cb_emit_df(edi = req_id, esi = steps, edx = accepts, ecx = drafted) -> "F:<hex8>:<hex8>:<hex8>:<hex8>\n"
 cb_emit_df:
     push r12
     push r13
     push r14
+    push r15
+    sub rsp,8
     mov r12d,edi
     mov r13d,esi
     mov r14d,edx
+    mov r15d,ecx
     lea rdi,[m_df_stat]
     call kfd_print_str
     mov edi,r12d
@@ -5329,7 +5724,29 @@ cb_emit_df:
     call cb_print_hex32
     lea rdi,[m_colon]
     call kfd_print_str
+    test r15d,r15d
+    jz .cb_df_k_def
+    test r13d,r13d
+    jz .cb_df_k_def
+    mov eax,r13d
+    shr eax,1
+    add eax,r15d
+    xor edx,edx
+    div r13d
+    mov ecx,eax
+    imul ecx,r13d
+    cmp ecx,r14d
+    jae .cb_df_k_floor
+    inc eax
+.cb_df_k_floor:
+    mov edi,eax
+    cmp edi,1
+    jae .cb_df_k_hi
+    mov edi,1
+    jmp .cb_df_k_ok
+.cb_df_k_def:
     mov edi,[g_df_b_m1]
+.cb_df_k_hi:
     cmp edi,7
     jbe .cb_df_k_ok
     mov edi,7
@@ -5337,6 +5754,8 @@ cb_emit_df:
     call cb_print_hex32
     lea rdi,[m_nl]
     call kfd_print_str
+    add rsp,8
+    pop r15
     pop r14
     pop r13
     pop r12
@@ -5390,8 +5809,10 @@ cb_read_exact:
     pop rbx
     ret
 
-; cb_zero_slot_state(rdi = gpu_va): GPU-zeroes 64 MiB (0x01000000 floats)
+; cb_zero_slot_state(rdi = state_va, rsi = df_ring_va_or_0): GPU-zeroes 64 MiB state (+ optional 20 MiB DF2 ring)
 cb_zero_slot_state:
+    push r12
+    mov r12,rsi
     mov rax,[g_arena]
     add rax,KSLOT_KERNARG_BASE
     mov [g_ka_ptr],rax
@@ -5399,13 +5820,104 @@ cb_zero_slot_state:
     mov [r9+0x00],rdi
     mov dword [r9+0x08],(ST_SLOT_STRIDE / 4)
     ENQ KSLOT_ZERO_F32, (ST_SLOT_STRIDE / 4), 256, 0, 1
+    test r12,r12
+    jz .z_sync
+    ALLOC_KA r9
+    mov [r9+0x00],r12
+    mov dword [r9+0x08],(DF_RING_SLOT_BYTES / 4)
+    ENQ KSLOT_ZERO_F32, (DF_RING_SLOT_BYTES / 4), 256, 0, 0
+.z_sync:
     call kfd_sync
     test rax,rax
     js .z_err
+    pop r12
     ret
 .z_err:
     mov rdi,0xE024
     jmp fatal
+
+; cb_pick_free_ckpts(edi = count <= 8): selects count pool buffers not owned by any active slot.
+; Writes pool indices to g_b8_slots[0..count-1] and VAs to g_b8_bases[0..count-1].
+cb_pick_free_ckpts:
+    xor r8d,r8d                 ; found
+    xor ecx,ecx                 ; p = 0 .. Q4_MAX_SLOTS + ST_N_SLOTS + 1
+.pk_p:
+    cmp r8d,edi
+    jae .pk_done
+    cmp ecx,(Q4_MAX_SLOTS + ST_N_SLOTS + 2)
+    jae .pk_done
+    mov rax,[cb_pool_va + rcx*8]
+    xor edx,edx
+    lea rsi,[cb_slots]
+.pk_s:
+    cmp edx,Q4_MAX_SLOTS
+    jae .pk_take
+    cmp dword [rsi+CBSlot.state],SLOT_FREE
+    je .pk_s_next
+    cmp [rsi+CBSlot.cur_state_va],rax
+    je .pk_p_next
+.pk_s_next:
+    add rsi,CBSlot_size
+    inc edx
+    jmp .pk_s
+.pk_take:
+    mov [g_b8_slots + r8*4],ecx
+    mov [g_b8_bases + r8*8],rax
+    inc r8d
+.pk_p_next:
+    inc ecx
+    jmp .pk_p
+.pk_done:
+    ret
+
+; cb_pick_home_free() -> rax = free 64 MiB VA, edx = pool_idx (prefers home buffers 9..9+N-1)
+cb_pick_home_free:
+    mov ecx,(ST_N_SLOTS + 2)
+.ph_lp1:
+    cmp ecx,(Q4_MAX_SLOTS + ST_N_SLOTS + 2)
+    jae .ph_p2
+    mov rax,[cb_pool_va + rcx*8]
+    xor edx,edx
+    lea rsi,[cb_slots]
+.ph_s1:
+    cmp edx,Q4_MAX_SLOTS
+    jae .ph_ret
+    cmp dword [rsi+CBSlot.state],SLOT_FREE
+    je .ph_s1_next
+    cmp [rsi+CBSlot.cur_state_va],rax
+    je .ph_n1
+.ph_s1_next:
+    add rsi,CBSlot_size
+    inc edx
+    jmp .ph_s1
+.ph_n1:
+    inc ecx
+    jmp .ph_lp1
+.ph_p2:
+    xor ecx,ecx
+.ph_lp2:
+    cmp ecx,(ST_N_SLOTS + 2)
+    jae .ph_ret
+    mov rax,[cb_pool_va + rcx*8]
+    xor edx,edx
+    lea rsi,[cb_slots]
+.ph_s2:
+    cmp edx,Q4_MAX_SLOTS
+    jae .ph_ret
+    cmp dword [rsi+CBSlot.state],SLOT_FREE
+    je .ph_s2_next
+    cmp [rsi+CBSlot.cur_state_va],rax
+    je .ph_n2
+.ph_s2_next:
+    add rsi,CBSlot_size
+    inc edx
+    jmp .ph_s2
+.ph_n2:
+    inc ecx
+    jmp .ph_lp2
+.ph_ret:
+    mov edx,ecx
+    ret
 
 ; cb_copy_gpu_f32(rdi = dst_va, rsi = src_va, edx = n_dwords): GPU copy + sync
 cb_copy_gpu_f32:
@@ -5460,7 +5972,7 @@ cb_flush_ring_owner:
     pop rbp
     ret
 
-; cb_bind_slot(rbp = &cb_slots[s]): binds g_gdn_cur, g_conv_cur, g_ple_cur, g_ctx/g_kv_*, g_tok_hist_ptr
+; cb_bind_slot(rbp = &cb_slots[s]): binds g_gdn_cur, g_conv_cur, g_ple_cur, g_ctx/g_kv_*, g_tok_hist_ptr, DF2 ring
 cb_bind_slot:
     mov rax,[rbp+CBSlot.cur_state_va]
     mov [g_gdn_cur],rax
@@ -5470,6 +5982,13 @@ cb_bind_slot:
     mov [g_ple_cur],rdx
     mov rax,[rbp+CBSlot.hist_ptr]
     mov [g_tok_hist_ptr],rax
+    cmp dword [g_df_enabled],0
+    je .bind_no_df
+    mov rax,[rbp+CBSlot.df_k_ring_va]
+    mov [g_df_k_ring_cur],rax
+    add rax,DF_RING_HALF_BYTES
+    mov [g_df_v_ring_cur],rax
+.bind_no_df:
 %ifdef QSA_CTX
     mov rax,[rbp+CBSlot.kv_or_ctx_va]
     mov [g_ctx],rax
@@ -5488,8 +6007,9 @@ cb_bind_slot:
 %endif
 
 cb_save_prefix:
-    mov rsi,[rbp+CBSlot.home_state_va]
-    lea rdi,[rsi+ST_SLOT_STRIDE]
+    mov rsi,[rbp+CBSlot.cur_state_va]
+    mov rdi,[rbp+CBSlot.home_state_va]
+    add rdi,ST_SLOT_STRIDE
     mov edx,(ST_SLOT_STRIDE / 4)
     call cb_copy_gpu_f32
     mov eax,[rbp+CBSlot.pf_pos]
@@ -5664,7 +6184,7 @@ cb_poll_stdin:
     mov r10d,r14d
     cmp dword [g_df_enabled],0
     je .trunk_boundary
-    ; Rebuild the entire DFlash2 window in its shared ring before decoding.
+    ; Rebuild the entire DFlash2 window in the slot's ring before decoding.
     xor eax,eax
     sub r10d,2048
     cmovb r10d,eax
@@ -5704,6 +6224,22 @@ cb_poll_stdin:
     mov edi,r13d
     call cb_emit_cached
 %endif
+    ; Pick a free 64 MiB state buffer BEFORE marking slot active (avoids colliding with live pool owners)
+    cmp dword [g_df_cb_multi],0
+    je .add_use_home
+    call cb_pick_home_free
+    mov [rbp+CBSlot.cur_state_va],rax
+    cmp edx,(ST_N_SLOTS + 2)
+    jb .add_ring_idx
+    xor edx,edx
+.add_ring_idx:
+    mov [rbp+CBSlot.mtp_ring_idx],edx
+    jmp .add_state_set
+.add_use_home:
+    mov rax,[rbp+CBSlot.home_state_va]
+    mov [rbp+CBSlot.cur_state_va],rax
+    mov dword [rbp+CBSlot.mtp_ring_idx],0
+.add_state_set:
     mov dword [rbp+CBSlot.state],SLOT_PREFILL
     mov [rbp+CBSlot.req_id],r13d
     mov [rbp+CBSlot.n_prompt],r14d
@@ -5712,11 +6248,11 @@ cb_poll_stdin:
     mov dword [rbp+CBSlot.emitted],0
     mov dword [rbp+CBSlot.last_tok],0
     mov dword [rbp+CBSlot.mtp_valid],1
-    mov dword [rbp+CBSlot.mtp_ring_idx],0
     mov dword [rbp+CBSlot.mtp_steps],0
     mov dword [rbp+CBSlot.mtp_accepts],0
     mov dword [rbp+CBSlot.df_steps],0
     mov dword [rbp+CBSlot.df_accepts],0
+    mov dword [rbp+CBSlot.df_drafted],0
     ; Sanitize & store sampling parameters + deterministic splitmix64 RNG state
     movss xmm0,[cb_frame+16]            ; temp
     xorps xmm1,xmm1
@@ -5758,10 +6294,10 @@ cb_poll_stdin:
     mov rdi,[cb_frame+32]               ; seed_u64
     call samp_init_rng
     mov [rbp+CBSlot.rng_state],rax
-    mov rax,[rbp+CBSlot.home_state_va]
-    mov [rbp+CBSlot.cur_state_va],rax
     inc dword [cb_active]
-    ; Single-owner DFlash2 KV ring invariant: if concurrency >= 2, invalidate df_valid on all slots
+    ; Multi-ring DFlash2 keeps each slot's KV ring isolated; only single-ring mode invalidates on N >= 2
+    cmp dword [g_df_cb_multi],0
+    jne .poll_again
     cmp dword [cb_active],2
     jb .poll_again
     xor ecx,ecx
@@ -5863,6 +6399,8 @@ run_cb_server:
     mov dword [cb_pf_tick],0
     mov dword [cb_pf_rr],0
     mov dword [cb_pf_chunks],0
+    mov dword [cb_df2_nonelig_tick],0
+    mov qword [cb_last_pf],0
 
     ; Announce capabilities: C:<max_total>, S:<max_slots>, READY
     lea rdi,[m_ctx]
@@ -5958,7 +6496,10 @@ run_cb_server:
     mov dword [cb_pf_tick],1    ; the next tick is a decode tick if any slot is decoding
     cmp dword [rbp+CBSlot.pf_started],0
     je .pf_first
-    ; A prefill that resumes after another slot's chunk can have holes in its DFlash2 tail window.
+    ; A prefill that resumes after another slot's chunk can have holes in its shared DFlash2 tail window.
+    ; Per-slot DFlash2 rings (g_df_cb_multi != 0) stay isolated across interleaved prefills.
+    cmp dword [g_df_cb_multi],0
+    jne .pf_not_first
     cmp rbp,[cb_last_pf]
     je .pf_not_first
     mov dword [rbp+CBSlot.df_valid],0
@@ -5966,16 +6507,22 @@ run_cb_server:
 .pf_first:
     mov dword [rbp+CBSlot.pf_started],1
     mov dword [rbp+CBSlot.df_valid],1
-    mov rdi,[rbp+CBSlot.home_state_va]
+    mov rdi,[rbp+CBSlot.cur_state_va]
 %ifdef CB_PREFIX_CACHE
     cmp dword [rbp+CBSlot.pf_pos],0
     je .pf_zero
-    lea rsi,[rdi+ST_SLOT_STRIDE]
+    mov rsi,[rbp+CBSlot.home_state_va]
+    add rsi,ST_SLOT_STRIDE
     mov edx,(ST_SLOT_STRIDE / 4)
     call cb_copy_gpu_f32
     jmp .pf_not_first
 .pf_zero:
 %endif
+    xor esi,esi
+    cmp dword [g_df_enabled],0
+    je .pf_zero_go
+    mov rsi,[rbp+CBSlot.df_k_ring_va]
+.pf_zero_go:
     call cb_zero_slot_state
 .pf_not_first:
     mov [cb_last_pf],rbp
@@ -5991,7 +6538,7 @@ run_cb_server:
     cmp eax,[rbp+CBSlot.n_prompt]
     jne .pf_suffix
     ; The checkpoint contains the post-L39 row in unused space above ST_PLE_CONV.
-    mov rsi,[rbp+CBSlot.home_state_va]
+    mov rsi,[rbp+CBSlot.cur_state_va]
     add rsi,CB_PREFIX_H
     call qwen4_prefill_head
     mov r15d,eax
@@ -6139,6 +6686,11 @@ run_cb_server:
 
     mov dword [rbp+CBSlot.state],SLOT_DECODE
     mov dword [rbp+CBSlot.mtp_valid],1
+    cmp dword [g_df_cb_multi],0
+    je .pf_df_single
+    mov eax,[g_df_enabled]
+    jmp .pf_df_set
+.pf_df_single:
     xor eax,eax
     cmp dword [cb_active],1
     jne .pf_df_set
@@ -6175,7 +6727,7 @@ run_cb_server:
 .no_pf:
     ; --- Pass 1.5: Solo GPU DFlash2 B=8 Fast-Path (when cb_active == 1 & df_valid == 1!) ---
     cmp dword [cb_active],1
-    jne .chk_pass2
+    jne .chk_pass16
     cmp dword [g_df_enabled],0
     je .chk_pass2
     xor ecx,ecx
@@ -6200,7 +6752,9 @@ run_cb_server:
     cmp eax,2
     jb .chk_pass2
 
-    ; Enforce single-owner checkpoint ring invariant
+    ; Enforce single-owner checkpoint ring invariant (single-ring mode only)
+    cmp dword [g_df_cb_multi],0
+    jne .df_ring_ok
     mov eax,[cb_ring_owner]
     cmp eax,-1
     je .df_ring_ok
@@ -6212,13 +6766,14 @@ run_cb_server:
     pop rbp
     pop rcx
 .df_ring_ok:
+    mov dword [g_df_use_pool_ckpts],0
     push rcx                        ; save slot index
     call cb_bind_slot
     mov eax,[rbp+CBSlot.mtp_ring_idx]
     mov [g_cur_slot],eax
     mov r14d,[rbp+CBSlot.pos]
 
-    ; 1. Draft 7 tokens with GPU DFlash2 -> df_blk_toks[0..7]
+    ; 1. Draft tokens with GPU DFlash2 -> df_blk_toks[0..7]
     mov edi,[rbp+CBSlot.last_tok]
     mov esi,r14d
     call df_draft_b8
@@ -6291,13 +6846,22 @@ run_cb_server:
 .cb_df_samp_rej:
     mov [cb_bonus_tok],eax
 .cb_df_acc_done:
+    mov eax,[g_df_b_m1]
+    cmp eax,7
+    jbe .cb_df_dk_ok
+    mov eax,7
+.cb_df_dk_ok:
     inc dword [rbp+CBSlot.df_steps]
     add [rbp+CBSlot.df_accepts],ebx
-    mov dword [rbp+CBSlot.mtp_valid],0  ; blk.40 not updated during DFlash2; parallel CB fallback if N>=2!
+    add [rbp+CBSlot.df_drafted],eax
+    mov dword [rbp+CBSlot.mtp_valid],0
 
-    ; 4. Commit checkpoint m (0.000 ms O(1)!)
+    ; 4. Commit checkpoint m
     pop rcx                         ; slot index
+    cmp dword [g_df_cb_multi],0
+    jne .cb_df_no_owner
     mov [cb_ring_owner],ecx
+.cb_df_no_owner:
     mov eax,[g_b8_slots + rbx*4]
     mov [rbp+CBSlot.mtp_ring_idx],eax
     mov [g_cur_slot],eax
@@ -6356,7 +6920,476 @@ run_cb_server:
     call df_absorb_n
     jmp .cb_sched_loop
 
+.chk_pass16:
+    ; --- Pass 1.6: Batched DFlash2 (M=2 x K=4 = B=8) for N >= 2 active slots ---
+    cmp dword [g_df_cb_multi],0
+    je .chk_pass2
+
+    ; Count eligible and non-eligible SLOT_DECODE slots
+    xor ecx,ecx
+    xor r12d,r12d                   ; n_df_elig
+    xor r13d,r13d                   ; n_non_elig
+    xor r15d,r15d                   ; last eligible slot index (used when n_df_elig == 1)
+    lea rbp,[cb_slots]
+.p16_scan:
+    cmp ecx,Q4_MAX_SLOTS
+    jae .p16_scan_done
+    cmp dword [rbp+CBSlot.state],SLOT_DECODE
+    jne .p16_scan_next
+    cmp dword [rbp+CBSlot.df_valid],1
+    jne .p16_not_elig
+    mov eax,[rbp+CBSlot.pos]
+    add eax,4
+    cmp eax,Q4_MAX_SEQ
+    ja .p16_not_elig
+    mov eax,[rbp+CBSlot.max_new]
+    sub eax,[rbp+CBSlot.emitted]
+    cmp eax,2
+    jb .p16_not_elig
+    inc r12d
+    mov r15d,ecx
+    jmp .p16_scan_next
+.p16_not_elig:
+    inc r13d
+.p16_scan_next:
+    add rbp,CBSlot_size
+    inc ecx
+    jmp .p16_scan
+.p16_scan_done:
+    test r12d,r12d
+    jz .do_parallel_cb
+    ; Alternate 1:1 with Pass 3 when non-eligible decode slots coexist with DF2-eligible slots
+    test r13d,r13d
+    jz .p16_nonelig_ok
+    cmp dword [cb_df2_nonelig_tick],0
+    jne .p16_nonelig_clear
+    mov dword [cb_df2_nonelig_tick],1
+    jmp .do_parallel_cb
+.p16_nonelig_clear:
+    mov dword [cb_df2_nonelig_tick],0
+.p16_nonelig_ok:
+    cmp r12d,1
+    je .p16_solo_while_pf
+
+    ; Pick 2 eligible SLOT_DECODE slots in round-robin order -> cb_df2_pair[0..1]
+    mov r13d,[cb_dec_rr]
+    xor r14d,r14d                   ; scanned
+    xor r12d,r12d                   ; picked (0..2)
+.p16_pick:
+    cmp r14d,Q4_MAX_SLOTS
+    jae .p16_pick_done
+    cmp r12d,2
+    jae .p16_pick_done
+    mov ecx,r13d
+    inc r13d
+    cmp r13d,Q4_MAX_SLOTS
+    jb .p16_rr_ok
+    xor r13d,r13d
+.p16_rr_ok:
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots+rax]
+    cmp dword [rbp+CBSlot.state],SLOT_DECODE
+    jne .p16_pick_next
+    cmp dword [rbp+CBSlot.df_valid],1
+    jne .p16_pick_next
+    mov eax,[rbp+CBSlot.pos]
+    add eax,4
+    cmp eax,Q4_MAX_SEQ
+    ja .p16_pick_next
+    mov eax,[rbp+CBSlot.max_new]
+    sub eax,[rbp+CBSlot.emitted]
+    cmp eax,2
+    jb .p16_pick_next
+    mov [cb_df2_pair + r12*4],ecx
+    inc r12d
+.p16_pick_next:
+    inc r14d
+    jmp .p16_pick
+.p16_pick_done:
+    mov [cb_dec_rr],r13d
+    cmp r12d,2
+    jb .do_parallel_cb
+
+    ; Set g_samp_active = 1 if either slot in the pair uses stochastic sampling
+    mov dword [g_samp_active],0
+    mov ecx,[cb_df2_pair+0]
+    imul rax,rcx,CBSlot_size
+    cmp dword [cb_slots + rax + CBSlot.temp],0
+    je .p16_chk_s1
+    mov dword [g_samp_active],1
+.p16_chk_s1:
+    mov ecx,[cb_df2_pair+4]
+    imul rax,rcx,CBSlot_size
+    cmp dword [cb_slots + rax + CBSlot.temp],0
+    je .p16_draft
+    mov dword [g_samp_active],1
+
+.p16_draft:
+    ; 1. Batched DFlash2 draft for both slots (2 x 4 = 8 rows, 1 sync)
+    mov edi,[cb_df2_pair+0]
+    mov esi,[cb_df2_pair+4]
+    call df_draft_cb2
+
+    ; Copy df_blk_toks[0..3] and [4..7] -> each slot's hist_ptr[pos .. pos+3] for PLE lookup
+    mov ecx,[cb_df2_pair+0]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots+rax]
+    mov r14d,[rbp+CBSlot.pos]
+    mov [cb_df2_oldpos+0],r14d
+    mov rdx,[rbp+CBSlot.hist_ptr]
+%assign _d 0
+%rep 4
+    mov eax,[df_blk_toks + _d*4]
+    mov [rdx + r14*4 + _d*4],eax
+%assign _d (_d + 1)
+%endrep
+
+    mov ecx,[cb_df2_pair+4]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots+rax]
+    mov r14d,[rbp+CBSlot.pos]
+    mov [cb_df2_oldpos+4],r14d
+    mov rdx,[rbp+CBSlot.hist_ptr]
+%assign _d 0
+%rep 4
+    mov eax,[df_blk_toks + 16 + _d*4]
+    mov [rdx + r14*4 + _d*4],eax
+%assign _d (_d + 1)
+%endrep
+
+    ; 2. Batched target verify for both slots (B=8, 8 free checkpoints, 1 sync)
+    mov edi,[cb_df2_pair+0]
+    mov esi,[cb_df2_pair+4]
+    call qwen4_verify_cb2
+
+    ; 3. Per-slot verification, zero-copy checkpoint commit, and token emission
+    xor r14d,r14d                   ; g = 0, 1
+.p16_post_g:
+    cmp r14d,2
+    jae .p16_absorb
+    mov ecx,[cb_df2_pair + r14*4]
+    imul rax,rcx,CBSlot_size
+    lea rbp,[cb_slots+rax]
+    mov r15d,r14d
+    shl r15d,2                      ; row_base = g * 4 (0 or 4)
+
+    cmp dword [g_samp_active],0
+    jne .p16_ver_samp_or_mixed
+
+    ; Pure greedy pair: read KSLOT_HOST_ARGMAX[row_base .. row_base+3]
+    mov r8,[g_arena]
+    add r8,KSLOT_HOST_ARGMAX
+    xor ebx,ebx
+.p16_gr_lp:
+    cmp ebx,3
+    jae .p16_gr_done
+    lea ecx,[r15d+ebx]
+    mov eax,[r8 + rcx*4]
+    cmp eax,[df_blk_toks + 4 + rcx*4]
+    jne .p16_gr_done
+    inc ebx
+    jmp .p16_gr_lp
+.p16_gr_done:
+    lea ecx,[r15d+ebx]
+    mov eax,[r8 + rcx*4]
+    mov [cb_df2_bonus + r14*4],eax
+    jmp .p16_ver_done
+
+.p16_ver_samp_or_mixed:
+    cmp dword [rbp+CBSlot.temp],0
+    je .p16_ver_mixed_gr
+    ; Exact maximal-coupling speculative rejection sampling (1 RNG draw/emitted token)
+    xor ebx,ebx
+.p16_sp_lp:
+    cmp ebx,3
+    jae .p16_sp_bonus
+    lea edi,[r15d+ebx]
+    call samp_sample_row
+    lea ecx,[r15d+ebx]
+    cmp eax,[df_blk_toks + 4 + rcx*4]
+    jne .p16_sp_rej
+    inc ebx
+    jmp .p16_sp_lp
+.p16_sp_bonus:
+    lea edi,[r15d+ebx]
+    call samp_sample_row
+.p16_sp_rej:
+    mov [cb_df2_bonus + r14*4],eax
+    jmp .p16_ver_done
+
+.p16_ver_mixed_gr:
+    xor ebx,ebx
+.p16_mg_lp:
+    cmp ebx,3
+    jae .p16_mg_bonus
+    lea edi,[r15d+ebx]
+    call samp_argmax_row
+    lea ecx,[r15d+ebx]
+    cmp eax,[df_blk_toks + 4 + rcx*4]
+    jne .p16_mg_rej
+    inc ebx
+    jmp .p16_mg_lp
+.p16_mg_bonus:
+    lea edi,[r15d+ebx]
+    call samp_argmax_row
+.p16_mg_rej:
+    mov [cb_df2_bonus + r14*4],eax
+
+.p16_ver_done:
+    inc dword [rbp+CBSlot.df_steps]
+    add [rbp+CBSlot.df_accepts],ebx
+    add dword [rbp+CBSlot.df_drafted],3
+    mov dword [rbp+CBSlot.mtp_valid],0
+
+    ; Zero-copy commit: adopt g_b8_bases[row_base + ebx]
+    lea ecx,[r15d+ebx]
+    mov eax,[g_b8_slots + rcx*4]
+    cmp eax,(ST_N_SLOTS + 2)
+    jb .p16_idx_ok
+    xor eax,eax
+.p16_idx_ok:
+    mov [rbp+CBSlot.mtp_ring_idx],eax
+    mov rax,[g_b8_bases + rcx*8]
+    mov [rbp+CBSlot.cur_state_va],rax
+
+    ; Emit accepted drafts df_blk_toks[row_base + 1 .. row_base + ebx]
+    xor r12d,r12d
+.p16_em_lp:
+    cmp r12d,ebx
+    jae .p16_em_bonus
+    lea ecx,[r15d+r12d]
+    mov r13d,[df_blk_toks + 4 + rcx*4]
+    cmp r13d,Q4_EOS_ID
+    je .p16_slot_fin
+    cmp r13d,[g_tok_im_end]
+    je .p16_slot_fin
+    cmp r13d,Q4_PLE_EOS_ID
+    je .p16_slot_fin
+    mov edi,[rbp+CBSlot.req_id]
+    mov esi,r13d
+    call cb_emit_tok
+    inc dword [rbp+CBSlot.emitted]
+    mov eax,[rbp+CBSlot.emitted]
+    cmp eax,[rbp+CBSlot.max_new]
+    jae .p16_slot_fin
+    inc r12d
+    jmp .p16_em_lp
+
+.p16_em_bonus:
+    mov r13d,[cb_df2_bonus + r14*4]
+    cmp r13d,Q4_EOS_ID
+    je .p16_slot_fin
+    cmp r13d,[g_tok_im_end]
+    je .p16_slot_fin
+    cmp r13d,Q4_PLE_EOS_ID
+    je .p16_slot_fin
+    mov edi,[rbp+CBSlot.req_id]
+    mov esi,r13d
+    call cb_emit_tok
+    inc dword [rbp+CBSlot.emitted]
+    mov eax,[cb_df2_oldpos + r14*4]
+    lea eax,[eax+ebx+1]
+    mov [rbp+CBSlot.pos],eax
+    mov [rbp+CBSlot.last_tok],r13d
+    mov rdx,[rbp+CBSlot.hist_ptr]
+    mov [rdx + rax*4],r13d
+    mov ecx,[rbp+CBSlot.emitted]
+    cmp ecx,[rbp+CBSlot.max_new]
+    jae .p16_slot_fin
+    cmp eax,Q4_MAX_TOTAL
+    jae .p16_slot_fin
+    lea eax,[ebx+1]
+    mov [cb_df2_nemit + r14*4],eax
+    jmp .p16_post_next
+
+.p16_slot_fin:
+    mov dword [cb_df2_nemit + r14*4],0
+    mov esi,[rbp+CBSlot.df_steps]
+    test esi,esi
+    jz .p16_fin_nodf
+    mov edi,[rbp+CBSlot.req_id]
+    mov edx,[rbp+CBSlot.df_accepts]
+    mov ecx,[rbp+CBSlot.df_drafted]
+    call cb_emit_df
+.p16_fin_nodf:
+    mov esi,[rbp+CBSlot.mtp_steps]
+    test esi,esi
+    jz .p16_fin_nom
+    mov edi,[rbp+CBSlot.req_id]
+    mov edx,[rbp+CBSlot.mtp_accepts]
+    call cb_emit_mtp
+.p16_fin_nom:
+    mov esi,[rbp+CBSlot.emitted]
+    call cb_finish_slot
+
+.p16_post_next:
+    inc r14d
+    jmp .p16_post_g
+
+.p16_absorb:
+    ; 4. Batched DFlash2 tap absorption for active slots (1 sync)
+    mov edx,[cb_df2_nemit+0]
+    mov ecx,[cb_df2_nemit+4]
+    mov eax,edx
+    or eax,ecx
+    jz .cb_sched_loop
+    mov edi,[cb_df2_pair+0]
+    mov esi,[cb_df2_pair+4]
+    mov r8d,[cb_df2_oldpos+0]
+    mov r9d,[cb_df2_oldpos+4]
+    call df_absorb_cb2
+    jmp .cb_sched_loop
+
+.p16_solo_while_pf:
+    ; One decoding slot while other slot(s) prefill: run solo DFlash2 with pool-safe checkpoints
+    imul rax,r15,CBSlot_size
+    lea rbp,[cb_slots+rax]
+    mov eax,Q4_MAX_SEQ
+    sub eax,[rbp+CBSlot.pos]
+    cmp eax,4
+    jb .do_parallel_cb
+    mov dword [g_df_use_pool_ckpts],1
+    call cb_bind_slot
+    mov r14d,[rbp+CBSlot.pos]
+
+    mov edi,[rbp+CBSlot.last_tok]
+    mov esi,r14d
+    call df_draft_b8
+
+    ; Clamp verify width to min(g_df_b, 8, Q4_MAX_SEQ - pos)
+    mov r12d,[g_df_b]
+    cmp r12d,8
+    jbe .p16s_nb_le8
+    mov r12d,8
+.p16s_nb_le8:
+    mov eax,Q4_MAX_SEQ
+    sub eax,r14d
+    cmp r12d,eax
+    jbe .p16s_nb_ok
+    mov r12d,eax
+.p16s_nb_ok:
+    mov rdx,[rbp+CBSlot.hist_ptr]
+    xor ecx,ecx
+.p16s_cp_h:
+    cmp ecx,r12d
+    jae .p16s_cp_done
+    mov eax,[df_blk_toks + rcx*4]
+    lea r8d,[r14d+ecx]
+    mov [rdx + r8*4],eax
+    inc ecx
+    jmp .p16s_cp_h
+.p16s_cp_done:
+    xor eax,eax
+    cmp dword [rbp+CBSlot.temp],0
+    setne al
+    mov [g_samp_active],eax
+    lea rdi,[df_blk_toks]
+    mov esi,r14d
+    mov edx,r12d
+    call qwen4_verify_b8
+    mov dword [g_df_use_pool_ckpts],0
+
+    lea r13d,[r12d-1]               ; max_draft = n_cb - 1
+    cmp dword [rbp+CBSlot.temp],0
+    jne .p16s_samp
+    mov r8,[g_arena]
+    add r8,KSLOT_HOST_ARGMAX
+    xor ebx,ebx
+.p16s_gr_lp:
+    cmp ebx,r13d
+    jae .p16s_gr_done
+    mov eax,[r8 + rbx*4]
+    cmp eax,[df_blk_toks + 4 + rbx*4]
+    jne .p16s_gr_done
+    inc ebx
+    jmp .p16s_gr_lp
+.p16s_gr_done:
+    mov eax,[r8 + rbx*4]
+    mov [cb_bonus_tok],eax
+    jmp .p16s_acc_done
+.p16s_samp:
+    xor ebx,ebx
+.p16s_sp_lp:
+    cmp ebx,r13d
+    jae .p16s_sp_bonus
+    mov edi,ebx
+    call samp_sample_row
+    cmp eax,[df_blk_toks + 4 + rbx*4]
+    jne .p16s_sp_rej
+    inc ebx
+    jmp .p16s_sp_lp
+.p16s_sp_bonus:
+    mov edi,ebx
+    call samp_sample_row
+.p16s_sp_rej:
+    mov [cb_bonus_tok],eax
+.p16s_acc_done:
+    inc dword [rbp+CBSlot.df_steps]
+    add [rbp+CBSlot.df_accepts],ebx
+    add [rbp+CBSlot.df_drafted],r13d
+    mov dword [rbp+CBSlot.mtp_valid],0
+
+    mov eax,[g_b8_slots + rbx*4]
+    cmp eax,(ST_N_SLOTS + 2)
+    jb .p16s_idx_ok
+    xor eax,eax
+.p16s_idx_ok:
+    mov [rbp+CBSlot.mtp_ring_idx],eax
+    mov rax,[g_b8_bases + rbx*8]
+    mov [rbp+CBSlot.cur_state_va],rax
+
+    xor r12d,r12d
+.p16s_em_lp:
+    cmp r12d,ebx
+    jae .p16s_em_bonus
+    mov r13d,[df_blk_toks + 4 + r12*4]
+    cmp r13d,Q4_EOS_ID
+    je .solo_finish
+    cmp r13d,[g_tok_im_end]
+    je .solo_finish
+    cmp r13d,Q4_PLE_EOS_ID
+    je .solo_finish
+    mov edi,[rbp+CBSlot.req_id]
+    mov esi,r13d
+    call cb_emit_tok
+    inc dword [rbp+CBSlot.emitted]
+    mov eax,[rbp+CBSlot.emitted]
+    cmp eax,[rbp+CBSlot.max_new]
+    jae .solo_finish
+    inc r12d
+    jmp .p16s_em_lp
+.p16s_em_bonus:
+    mov r15d,[cb_bonus_tok]
+    cmp r15d,Q4_EOS_ID
+    je .solo_finish
+    cmp r15d,[g_tok_im_end]
+    je .solo_finish
+    cmp r15d,Q4_PLE_EOS_ID
+    je .solo_finish
+    mov edi,[rbp+CBSlot.req_id]
+    mov esi,r15d
+    call cb_emit_tok
+    inc dword [rbp+CBSlot.emitted]
+    mov r12d,r14d
+    lea r14d,[r14d+ebx+1]
+    mov [rbp+CBSlot.pos],r14d
+    mov [rbp+CBSlot.last_tok],r15d
+    mov rdx,[rbp+CBSlot.hist_ptr]
+    mov [rdx + r14*4],r15d
+    mov eax,[rbp+CBSlot.emitted]
+    cmp eax,[rbp+CBSlot.max_new]
+    jae .solo_finish
+    cmp r14d,Q4_MAX_TOTAL
+    jae .solo_finish
+    mov edi,r12d
+    lea esi,[ebx+1]
+    call df_absorb_n
+    jmp .cb_sched_loop
+
 .chk_pass2:
+    ; Multi-ring DFlash2 never enters the single-owner MTP=3 ring
+    cmp dword [g_df_cb_multi],0
+    jne .do_parallel_cb
     ; A lone decoder can use MTP while peers prefill. With two decoders and a
     ; pending prefill, batch both so neither waits through two prefill chunks.
     xor ecx,ecx
@@ -6588,6 +7621,7 @@ run_cb_server:
     jz .solo_fin_no_df
     mov edi,[rbp+CBSlot.req_id]
     mov edx,[rbp+CBSlot.df_accepts]
+    mov ecx,[rbp+CBSlot.df_drafted]
     call cb_emit_df
 .solo_fin_no_df:
     mov esi,[rbp+CBSlot.mtp_steps]
@@ -6604,8 +7638,11 @@ run_cb_server:
 
     ; --- Pass 3: Parallel Multi-Slot Decode (up to 8 slots per fused B=4/B=8 pass!) ---
 .do_parallel_cb:
-    ; Flush any slot residing in g_state MTP ring back to its home_state_va ONCE
+    ; Flush any slot residing in g_state MTP ring back to its home_state_va (non-multi-DF2 mode)
+    cmp dword [g_df_cb_multi],0
+    jne .cb_skip_flush
     call cb_flush_ring_owner
+.cb_skip_flush:
 
     xor r12d,r12d               ; batch_n = 0..8
     mov dword [g_samp_active],0
@@ -6626,6 +7663,22 @@ run_cb_server:
     lea rbp,[cb_slots + rax]
     cmp dword [rbp+CBSlot.state],SLOT_DECODE
     jne .pick_next
+    ; In multi-ring DFlash2 mode with N >= 2, keep DF2-eligible slots out of plain CB so their KV rings stay synced
+    cmp dword [g_df_cb_multi],0
+    je .pick_take
+    cmp dword [cb_active],2
+    jb .pick_take
+    cmp dword [rbp+CBSlot.df_valid],1
+    jne .pick_take
+    mov eax,[rbp+CBSlot.pos]
+    add eax,4
+    cmp eax,Q4_MAX_SEQ
+    ja .pick_take
+    mov eax,[rbp+CBSlot.max_new]
+    sub eax,[rbp+CBSlot.emitted]
+    cmp eax,2
+    jae .pick_next
+.pick_take:
 
     mov [cb_batch_slots + r12*4],ecx
     mov eax,[rbp+CBSlot.last_tok]
@@ -6634,7 +7687,7 @@ run_cb_server:
     mov [cb_batch_pos + r12*4],eax
     mov rax,[rbp+CBSlot.hist_ptr]
     mov [cb_batch_hist + r12*8],rax
-    mov rax,[rbp+CBSlot.home_state_va]
+    mov rax,[rbp+CBSlot.cur_state_va]
     mov [cb_batch_state + r12*8],rax
     mov rax,[rbp+CBSlot.kv_or_ctx_va]
     mov [cb_batch_ctx + r12*8],rax
@@ -6686,6 +7739,8 @@ run_cb_server:
 .cb_tok_got:
 
     inc dword [rbp+CBSlot.pos]
+    mov dword [rbp+CBSlot.df_valid],0
+    mov dword [rbp+CBSlot.mtp_valid],0
     cmp r15d,Q4_EOS_ID
     je .cb_slot_done
     cmp r15d,[g_tok_im_end]
@@ -6715,6 +7770,7 @@ run_cb_server:
     jz .cb_fin_no_df
     mov edi,[rbp+CBSlot.req_id]
     mov edx,[rbp+CBSlot.df_accepts]
+    mov ecx,[rbp+CBSlot.df_drafted]
     call cb_emit_df
 .cb_fin_no_df:
     mov esi,[rbp+CBSlot.mtp_steps]
@@ -7391,6 +8447,51 @@ _start:
     ; Optional GPU DFlash2 allocation & weight load (MUST run before first kfd_sync!)
     call df_try_init
     call df_post_model_init
+%ifdef SERVE_CB
+    ; Populate 64 MiB state buffer pool (0..6 g_state, 7..8 extra, 9..9+N-1 slot homes) and per-slot DF2 KV rings
+    cmp dword [g_df_enabled],0
+    je .cb_df_pool_done
+    xor ecx,ecx
+.cb_pool_r0:
+    cmp ecx,ST_N_SLOTS
+    jae .cb_pool_r1
+    mov rax,rcx
+    shl rax,26
+    add rax,[g_state]
+    mov [cb_pool_va + rcx*8],rax
+    inc ecx
+    jmp .cb_pool_r0
+.cb_pool_r1:
+    mov rax,[g_df_extra_slots]
+    mov [cb_pool_va + ST_N_SLOTS*8],rax
+    add rax,ST_SLOT_STRIDE
+    mov [cb_pool_va + (ST_N_SLOTS+1)*8],rax
+    xor ecx,ecx
+    lea r13,[cb_slots]
+.cb_pool_hm:
+    cmp ecx,Q4_MAX_SLOTS
+    jae .cb_df_pool_done
+    mov rax,[r13+CBSlot.home_state_va]
+    mov [cb_pool_va + (ST_N_SLOTS+2)*8 + rcx*8],rax
+    test ecx,ecx
+    jz .cb_ring_s0
+    cmp dword [g_df_cb_multi],0
+    je .cb_ring_s0
+    lea eax,[ecx-1]
+    imul rax,rax,DF_RING_SLOT_BYTES
+    add rax,[g_df_cb_rings]
+    mov [r13+CBSlot.df_k_ring_va],rax
+    jmp .cb_ring_next
+.cb_ring_s0:
+    mov rax,[g_df_state]
+    add rax,DF_ST_K_RING
+    mov [r13+CBSlot.df_k_ring_va],rax
+.cb_ring_next:
+    add r13,CBSlot_size
+    inc ecx
+    jmp .cb_pool_hm
+.cb_df_pool_done:
+%endif
     ; First GPU use: the shim creates the compute queue now (after all allocations and uploads) and
     ; verifies it with one fence; a failed start exits 3 inside the shim. READY comes only after this.
     call kfd_sync

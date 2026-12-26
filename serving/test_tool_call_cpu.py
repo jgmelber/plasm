@@ -741,9 +741,7 @@ def native_tests(ctx, mode):
             {"role": "assistant", "content": " Sure. ", "reasoning_content": "  ok "},
             {"role": "user", "content": "Again: 1234 café \U0001f642"},
         ]
-        st, r = http_json(
-            port, "POST", "/v1/chat/completions", chat(msgs, max_tokens=64, enable_thinking=False)
-        )
+        st, r = http_json(port, "POST", "/v1/chat/completions", chat(msgs, max_tokens=64, enable_thinking=False))
         assert st == 200, r
         want = ref.tokenize(pr104_render(msgs).encode("utf-8"), parse_special=True)
         got = log.last_prompt()
@@ -760,9 +758,7 @@ def native_tests(ctx, mode):
         alph = ["a", "Z", " ", "\n", "\t", "'s", "1", "!?", "é", "中", "\U0001f642", " the", "  ", "\r\n"]
         for _ in range(6):
             msgs = [{"role": "user", "content": "".join(rnd.choice(alph) for _ in range(rnd.randint(1, 30)))}]
-            st, r = http_json(
-                port, "POST", "/v1/chat/completions", chat(msgs, max_tokens=8, enable_thinking=False)
-            )
+            st, r = http_json(port, "POST", "/v1/chat/completions", chat(msgs, max_tokens=8, enable_thinking=False))
             assert st == 200, r
             assert log.last_prompt()["prompt"] == ref.tokenize(pr104_render(msgs).encode(), parse_special=True)
         # non-text content is json.dumps of what json.loads made of it: floats normalized, integers exact
@@ -778,8 +774,7 @@ def native_tests(ctx, mode):
             "0.1000000000000000055511151231257827",
         ):
             raw = (
-                '{"model":"m","max_tokens":8,"enable_thinking":false,'
-                '"messages":[{"role":"user","content":%s}]}' % lit
+                '{"model":"m","max_tokens":8,"enable_thinking":false,"messages":[{"role":"user","content":%s}]}' % lit
             ).encode()
             st, r = http_json(port, "POST", "/v1/chat/completions", raw=raw)
             assert st == 200, (lit, r)
@@ -993,9 +988,7 @@ def native_tests(ctx, mode):
 
     def t_stop_strings():
         u = [{"role": "user", "content": "STOPWORD"}]
-        _st, r = http_json(
-            port, "POST", "/v1/chat/completions", chat(u, stop=["STOP", "zzz"], enable_thinking=False)
-        )
+        _st, r = http_json(port, "POST", "/v1/chat/completions", chat(u, stop=["STOP", "zzz"], enable_thinking=False))
         assert r["choices"][0]["message"]["content"] == "alpha beta " and r["choices"][0]["finish_reason"] == "stop", r
         _st, evs, done = http_sse(
             port, "/v1/chat/completions", chat(u, stop="STOP", stream=True, enable_thinking=False)
@@ -4305,9 +4298,7 @@ def proxy_tests(ctx):
             assert op._token_id_ok(end, op._vocab_size(tk), op._vocab_ids(tk)), label
             tc, tc_end = tok_ids(tk, "<tool_call>"), tok_ids(tk, "</tool_call>")
             call = [tc] + list(b'{"name": "get_weather", "arguments": {"city": "X"}}') + [tc_end]
-            req = chat(
-                [{"role": "user", "content": "w"}], tools=TOOLS, max_tokens=300, enable_thinking=False
-            )
+            req = chat([{"role": "user", "content": "w"}], tools=TOOLS, max_tokens=300, enable_thinking=False)
             for pure in (False, True):
                 for tail, ok in [
                     (b'data: {"choices": [{"text": "%d 65", "finish_reason": "stop"}]}\n\n' % end, False),
@@ -4482,9 +4473,7 @@ def proxy_tests(ctx):
         error with no finish), both parsers; the EOS id alone finishes the call"""
         tc, tc_end = tok_ids(tk, "<tool_call>"), tok_ids(tk, "</tool_call>")
         call = [tc] + list(b'{"name": "get_weather", "arguments": {"city": "X"}}') + [tc_end]
-        req = chat(
-            [{"role": "user", "content": "w"}], tools=TOOLS, max_tokens=300, enable_thinking=False
-        )
+        req = chat([{"role": "user", "content": "w"}], tools=TOOLS, max_tokens=300, enable_thinking=False)
         for pure in (False, True):
             for tail, ok in [
                 (b'data: {"choices": [{"text": "%d 65", "finish_reason": "stop"}]}\n\n' % end, False),

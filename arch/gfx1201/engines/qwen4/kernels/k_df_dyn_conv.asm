@@ -1,3 +1,7 @@
+; Copyright (C) 2026 Advanced Micro Devices, Inc.
+; SPDX-License-Identifier: MIT
+; See LICENSE in the repository root.
+
 ; ============================================================================
 ; qwen4-dflash2/kernels/k_df_dyn_conv.asm - RDNA4 (gfx1201) Dynamic 2-Tap Grouped Conv
 ;
@@ -15,7 +19,7 @@
 ;   +0x18: u64 base       (float[2, 2, 2048])
 ;   +0x20: u64 res        (float[B, 2048], optional 0)
 ;   +0x28: u64 out_q8     (Q8_1[B, 2048], optional 0)
-;   +0x30: u32 side       (0 = input/prepare, 1 = output/finish)
+;   +0x30: u32 side       (bit 0: 0 = input/prepare, 1 = output/finish; bit 1: 4-token group boundary)
 ;   +0x34: u32 B          (8)
 ; Launch: block_x = 256, grid_x = B * 2048 (8 workgroups per row)
 ; ============================================================================
@@ -28,8 +32,11 @@ times (256 - 64) db 0
 
     R4_S_MOV_B32         2, S_TTMP9                 ; s2 = tgid (0 .. B*8 - 1)
     R4_S_LOAD_B256       4, 0, 0                    ; s[4:5]=out_f32, s[6:7]=x, s[8:9]=dyn, s[10:11]=base
-    R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=res, s[14:15]=out_q8, s16=side, s17=B
+    R4_S_LOAD_B256       12, 0, 32                  ; s[12:13]=res, s[14:15]=out_q8, s16=side|flags, s17=B
     R4_S_WAIT_KMCNT      0
+
+    R4_S_AND_B32         26, 16, R_IMM(2)           ; s26 = group4 flag (0 or 2)
+    R4_S_AND_B32         16, 16, R_IMM(1)           ; s16 = side (0 or 1)
 
     ; t = tgid >> 3, chunk = tgid & 7 (each chunk is 256 channels)
     R4_S_LSHR_B32        18, 2, R_IMM(3)            ; s18 = t (0..B-1)
@@ -72,8 +79,13 @@ times (256 - 64) db 0
     R4_V_ADD_F32_E32     6, R_VSRC(6), 7
     R4_V_MUL_F32_E32     5, R_VSRC(5), 6            ; v5 = acc (tap 0)
 
-    ; Tap 1 if t > 0
-    R4_S_CMP_EQ_U32      18, R_IMM(0)
+    ; Tap 1 if t > 0 (group4 == 0) or (t & 3) > 0 (group4 != 0)
+    R4_S_MOV_B32         21, 18
+    R4_S_CMP_EQ_U32      26, R_IMM(0)
+    R4_S_CBRANCH_SCC1    .chk_t0
+    R4_S_AND_B32         21, 18, R_IMM(3)
+.chk_t0:
+    R4_S_CMP_EQ_U32      21, R_IMM(0)
     R4_S_CBRANCH_SCC1    .skip_tap1
 
     ; x_{t-1} ptr = x + (t - 1) * 8192 -> s[24:25]

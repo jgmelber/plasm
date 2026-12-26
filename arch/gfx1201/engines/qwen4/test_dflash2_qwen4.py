@@ -102,11 +102,13 @@ class Engine:
         self.buf = b""
         self.seen = collections.deque(maxlen=3)
         self.df_on = False
+        self.df_multi = False
         self.max_slots = 1
         while True:
             line = self.readline()
             if line.startswith(DF_ON):
                 self.df_on = True
+                self.df_multi = "batched per-slot rings" in line
             elif line.startswith("S:"):
                 self.max_slots = int(line.removeprefix("S:"), 16)
             elif line == "READY":
@@ -301,26 +303,42 @@ def main():
             e = Engine(a.cb, df_on_args, engine_env(a.model_dir, blocks[0]), a.timeout)
             n = min(4, e.max_slots, len(PROMPTS))
             if n >= 2:
-                # On turn eight the long prompt starts in slot zero. The short one writes
-                # the shared ring and finishes before the long one resumes alone.
+                # On turn eight the long prompt starts in slot zero. The short one runs
+                # before the long one resumes alone; per-slot rings stay isolated while a
+                # single shared ring must invalidate DFlash-2 on the interrupted prompt.
                 for _ in range(7):
                     e.cb_requests([(1, prompt_ids[0][:1], 1)])
                 mixed = e.cb_requests([(1, prompt_ids[-1], a.max_new), (2, prompt_ids[0], 1)])
                 tokens, steps, _ = mixed[1]
                 equal = tokens == cb_solo[-1] and mixed[2][0] == cb_solo[0][:1]
-                check("cb.interrupted_prefill", equal and steps == 0, f"tokens equal={equal}, DFlash-2 steps={steps}")
+                steps_ok = steps > 0 if e.df_multi else steps == 0
+                check(
+                    "cb.interrupted_prefill",
+                    equal and steps_ok,
+                    f"tokens equal={equal}, DFlash-2 steps={steps}, multi={e.df_multi}",
+                )
             first = e.cb_requests([(1, prompt_ids[0], a.max_new)])[1]
             together = e.cb_requests([(10 + i, prompt_ids[i], a.max_new) for i in range(n)])
             again = e.cb_requests([(20, prompt_ids[1], a.max_new)])[20]
-            return n, first, together, again, e.close()
+            return n, e.df_multi, first, together, again, e.close()
 
         got = case("cb.batch", batch)
         if got:
-            n, first, together, again, rc = got
+            n, df_multi, first, together, again, rc = got
             equal = [together[10 + i][0] == cb_solo[i] for i in range(n)]
-            ok = first[0] == cb_solo[0] and first[1] > 0 and all(equal) and again[0] == cb_solo[1] and again[1] > 0
+            batch_steps = [together[10 + i][1] for i in range(n)]
+            batch_df_ok = (not df_multi) or all(s > 0 for s in batch_steps)
+            ok = (
+                first[0] == cb_solo[0]
+                and first[1] > 0
+                and all(equal)
+                and batch_df_ok
+                and again[0] == cb_solo[1]
+                and again[1] > 0
+            )
             detail = (
-                f"solo equal={first[0] == cb_solo[0]} (DFlash-2 steps={first[1]}), {n} together equal={equal}, "
+                f"solo equal={first[0] == cb_solo[0]} (DFlash-2 steps={first[1]}), {n} together equal={equal} "
+                f"(steps={batch_steps}, multi={df_multi}), "
                 f"solo after the batch equal={again[0] == cb_solo[1]} (DFlash-2 steps={again[1]}), rc={rc}"
             )
             check("cb.batch", ok and rc == 0, detail)

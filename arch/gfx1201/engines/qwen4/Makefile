@@ -95,9 +95,10 @@ endif
 #                   PF=0: CB_KV_SLOT_BYTES 0x5800000 of dense KV)
 #   prefill (PF=1)  PF_BO_SIZE = PF_C x 588,160 B of activation rows (the PFS_* strides of
 #                   prefill_qwen4.inc) + under 1 MiB of 64 KiB alignment, PF_CODE_SIZE 0x80000
-# Not counted: DFlash-2, which is opt-in (about 453 MiB more at PF_C=512) and stays on MTP=3 when it
-# does not fit. With QSA_KV_F16=1, 8 x 32768 (~30.1 GiB), 16 x 16384 (~31.1 GiB), 4 x 65536 (~29.6 GiB)
-# and 1 x 262144 (~29.3 GiB) all fit a 32 GB R9700 with headroom for DFlash-2.
+# Not counted: DFlash-2, which is opt-in (about 453 MiB + (Q4_MAX_SLOTS - 1) * 20 MiB for per-slot
+# batched rings at PF_C=512) and stays on MTP=3 when it does not fit. With QSA_KV_F16=1, 8 x 32768 (~30.1 GiB),
+# 16 x 16384 (~31.1 GiB), 4 x 65536 (~29.6 GiB) and 1 x 262144 (~29.3 GiB) fit a 32 GB R9700 with headroom
+# for DFlash-2 (batched rings fall back to single-ring if the extra per-slot rings do not fit).
 # VRAM_MIB is mem_info_vram_total of the 32 GB Radeon AI PRO R9700 (34,208,743,424 B). VRAM_RESERVE_MIB
 # is what the engine cannot have: amdgpu's own 60 MB on an idle card and the page-table reserve of amdkfd
 # (total system + GPU memory >> 14, 64 MiB at 1 TiB). Set VRAM_MIB to check against another card.
